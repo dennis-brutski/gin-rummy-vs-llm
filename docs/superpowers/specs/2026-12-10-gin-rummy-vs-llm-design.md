@@ -154,6 +154,7 @@ The Flutter/Android toolchain setup done for the spike is kept.
 - LLM vs LLM matches, both watched on the phone (with reasoning) and run at scale for results.
 - Smooth play and quick turns matter; polished modern look.
 - The spike's toolchain setup is kept.
+- In human vs LLM games the opponent's reasoning is hidden during the hand (it would reveal its cards), shown on the hand result screen and in replay; a setting can show it live.
 
 ## My calls (correct if wrong)
 
