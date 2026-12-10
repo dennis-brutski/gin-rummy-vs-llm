@@ -10,12 +10,16 @@ A mobile gin rummy game where you play against small LLMs running on the phone, 
 ## Layout
 
 - `engine/`: pure Dart package `gin_engine`: cards, melds, scoring, game flow, bots, simulator CLI in `engine/bin/`. Tests in `engine/test/`.
+- `llm/`: package `gin_llm`: prompts, reply parsing, `LlmPlayer`, decision log. Talks to models only through `LlmClient`; tests use the fake in `llm/test/support/`.
+- `llm_llamadart/`: llamadart adapter and the PC match command. Needs native runtimes and model downloads: analyzed in checks, run by hand.
+- `tool/check.sh`: the repo's checks (`bash tool/check.sh`), and `bash tool/check.sh get` to fetch packages.
 - `docs/`: spec, plans, spike data. `/spike/` is a throwaway experiment and is git-ignored.
 - A Flutter app comes later in `app/`, depending on `engine/` by path.
 
 ## Commands
 
 ```sh
+bash tool/check.sh            # all packages, once it exists
 cd engine
 dart pub get
 dart analyze --fatal-infos
