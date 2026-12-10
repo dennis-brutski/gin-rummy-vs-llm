@@ -33,10 +33,10 @@ Plan 2 of 4. Builds on plan 1 (`docs/superpowers/plans/2026-12-10-engine-core.md
 
 ---
 
-### Task 1: `gin_llm` package, check script and prompt v1
+### Task 1: `gin_llm` package and prompt v1
 
 **Files:**
-- Create: `tool/check.sh`, `llm/pubspec.yaml`, `llm/analysis_options.yaml`, `llm/lib/gin_llm.dart`, `llm/lib/src/prompt.dart`, `llm/lib/src/primer.dart`
+- Create: `llm/pubspec.yaml`, `llm/analysis_options.yaml`, `llm/lib/gin_llm.dart`, `llm/lib/src/prompt.dart`, `llm/lib/src/primer.dart`
 - Test: `llm/test/prompt_test.dart`
 
 **Interfaces:**
@@ -47,7 +47,7 @@ Plan 2 of 4. Builds on plan 1 (`docs/superpowers/plans/2026-12-10-engine-core.md
   - `final class Prompt` with `final String system`, `final String user`, `final List<Action> order` (legal actions in shown order; letter `A` = `order[0]`).
   - `Prompt buildPrompt(PlayerView view, List<Action> legal, {required AnswerMode mode, required int shuffleSeed, String? retryError})`.
   - `int shuffleSeedFor(int gameSeed, PlayerView view)` per Global Constraints.
-- `tool/check.sh [get]`: for each of `engine llm llm_llamadart` that has a `pubspec.yaml`: with `get`, run `dart pub get`; without, run `dart analyze --fatal-infos` and, if the package has a `test/` folder, `dart test`. Uses `${DART:-dart}`. Exits non-zero on the first failure. The factory target calls it for setup (`get`, with network) and checks (offline).
+- `tool/check.sh [get]` already exists: it analyzes and tests every package among `engine llm llm_llamadart` that has a `pubspec.yaml` (`get` fetches instead). The factory's setup and checks call it, so a new package needs no change there.
 
 `rulesPrimer` (exact text, v1):
 
@@ -94,7 +94,7 @@ Reply with JSON: {"action": "<the exact text of one legal move>"}
 
 (The hand line sorts by suit then rank: in the example ♣ comes before ♦; write the test against the real sort, not this illustration.) Recent moves: the last 6 history entries, `you` / `opponent`, by action id. Phase line: `Your turn: take or pass the face-up card.` / `draw.` / `discard.` Answer lines: `json_action` as above; `json_reason`: `Reply with JSON: {"reason": "<one or two sentences>", "action": "<the exact text of one legal move>"}`; `score`: `Answer with the letter of your move only.` With `retryError`, append a blank line and `Your last answer was not accepted: <retryError>. Answer again.`
 
-- [ ] **Step 1: Create** `llm/pubspec.yaml` (`name: gin_llm`, sdk `^3.14.0`, dependency `gin_engine: {path: ../engine}`, dev `test`, `lints`), `analysis_options.yaml` as in `engine/`, and `tool/check.sh` (executable). Run `bash tool/check.sh` – expected: engine and llm pass (llm has no tests yet: analyze only).
+- [ ] **Step 1: Create** `llm/pubspec.yaml` (`name: gin_llm`, sdk `^3.14.0`, dependency `gin_engine: {path: ../engine}`, dev `test`, `lints`) and `analysis_options.yaml` as in `engine/`. Run `bash tool/check.sh` – expected: engine and llm pass (llm has no tests yet: analyze only).
 - [ ] **Step 2: Write the failing tests** in `llm/test/prompt_test.dart`:
   - `system is the primer`: `buildPrompt(...).system == rulesPrimer`.
   - `shows own hand sorted, never the opponent's cards`: for `newGame(5)` at seat 0, the user text contains every card of `hands[0]` in suit-then-rank order and no card of `hands[1]` except the face-up card.
@@ -106,7 +106,7 @@ Reply with JSON: {"action": "<the exact text of one legal move>"}
 - [ ] **Step 3: Run** `cd llm && dart test` – expected: FAIL.
 - [ ] **Step 4: Implement** `primer.dart` and `prompt.dart`.
 - [ ] **Step 5: Run** `bash tool/check.sh` – expected: pass.
-- [ ] **Step 6: Commit** `git commit -m "llm: package, check script, prompt v1"`.
+- [ ] **Step 6: Commit** `git commit -m "llm: package and prompt v1"`.
 
 ### Task 2: LlmClient interface, reply parsing and a scripted fake
 
