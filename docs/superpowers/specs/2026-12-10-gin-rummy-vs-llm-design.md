@@ -26,7 +26,7 @@ The owner is also learning Flutter through this project.
 - iPhone build. The architecture must allow it (Flutter, no Android-only logic outside the LLM binding), but it isn't built in v1.
 - Playing against Claude. Designed in as another player type (see Players) but built later.
 - Online multiplayer, accounts, leaderboards, monetisation.
-- Fine-tuning itself. v1 only produces the data.
+- Fine-tuning itself. It is the next project (see Training and evaluation); v1 builds what it needs: the teacher, the yardstick, the evaluation runner and a log that keeps full positions.
 
 ## Anti-goals (a failure even if it works)
 
@@ -58,7 +58,8 @@ lib/players/     Player interface + implementations: Human, Bot, LocalLlm, (late
 lib/llm/         prompt building, response parsing, llama.cpp binding wrapper.
 lib/log/         decision log writer (JSONL).
 lib/ui/          screens and widgets.
-bin/simulate.dart  headless runner (PC): engine + players + llama.cpp server or local binding.
+bin/simulate.dart  headless runner (PC): engine + players + llamadart on the PC.
+bin/evaluate.dart  evaluation runner: fixed position set + round robin (see Training and evaluation).
 ```
 
 The engine is a pure function library: `(state, action) → new state`, plus `legalActions(state, seat)`. Randomness comes only from an injected seeded shuffle, so any game can be replayed from its seed and action list.
@@ -77,7 +78,11 @@ abstract class Player {
 
 **LLM safety net:** the engine never trusts the model. If the answer doesn't parse or isn't in `legal`, retry once (with the error stated). If the retry fails too, the Bot plays that decision and the log marks it `fallback: true`. A model can never break the rules or stall the game.
 
-**Bot:** a simple heuristic player (draw the discard if it completes or extends a meld; otherwise draw from the stock; discard the highest deadwood card not close to a meld; knock as soon as legal). It serves as fallback, test double, and a baseline opponent for benchmarks.
+**Engine bots** (pure Dart, in the engine package, fast enough for millions of decisions on the PC):
+
+- **Random:** a uniformly random legal action. Sanity baseline.
+- **Greedy (the yardstick):** the rule-based expert from the 2026 gin rummy study (arXiv 2607.06854): exact meld decomposition (lowest-deadwood arrangement); take the face-up card only if it strictly lowers best deadwood; discard the card that minimises resulting deadwood, highest value on ties; knock as soon as legal; gin when it costs no delay; no opponent modelling. In that study this simple bot beat every trained agent 70–99% of the time. **It is used only to measure, never as a source of training labels.** It is also the LLM fallback, the test double and the default "Bot" opponent in the app.
+- **Teacher:** scores **every** legal action with a value, so training gets a ranking and not just one move. Starting point: Greedy's heuristics plus Tonic-style opponent-card estimation and a knock threshold that drops as the hand goes on (EAAI 2021), then determinized rollouts (deal the unseen cards consistently with what this player has seen, play each candidate out with Greedy, average the hand result). The study found plain fair IS-MCTS weak against Greedy (10–26% at 10–120 rollouts), so **the Teacher only counts as a teacher once it beats Greedy clearly in the evaluation runner**; until then it is tuned, not used.
 
 **Claude (later):** another `Player` that calls the Anthropic Messages API with the same prompt and response format. API key entered by the owner and stored in secure storage on the device; personal use only.
 
@@ -129,7 +134,31 @@ One JSON object per AI decision, appended to `decisions.jsonl` (on the phone: ap
  "cost_usd":null,"seed":123456}
 ```
 
-Plus one line per finished game (seed, players, winner, scores), so outcomes can be joined to decisions. Benchmark metrics (legal-move rate, format accuracy, win rate, p95 latency) and later training data (valid decisions, weighted toward won games) both come from this file. Changing the prompt means bumping `prompt_version`, never mixing versions silently.
+Plus one line per finished game (seed, players, winner, scores), so outcomes can be joined to decisions. Each decision line also stores the **full position** (both hands, stock order, discard pile, seed), not only the player's view, so any position can be relabelled by the Teacher later. Benchmark metrics (legal-move rate, format accuracy, win rate, p95 latency) come from this file. **Training labels never come from the LLMs' own moves**: the log is a source of positions the models actually reach, which the Teacher labels. Changing the prompt means bumping `prompt_version`, never mixing versions silently.
+
+## Training and evaluation
+
+Background: NotebookLM notebook "Training small LLMs to play gin rummy" (https://notebook.google.com/notebook/a86c9d28-f886-4a88-910b-2b332b29a1b0), full texts of the studies cited here.
+
+### Evaluation (v1)
+
+`bin/evaluate.dart` on the PC, same engine and prompts as the app:
+
+- **Fixed position set:** a few thousand positions generated by engine self-play (seeded, versioned, checked in as JSONL), labelled with Greedy's and the Teacher's choice. Held out: never used for training. Per player: legal-move rate, agreement with Teacher, agreement with Greedy, mean value lost vs the Teacher's best move.
+- **Round robin:** every player against every other (Random, Greedy, Teacher, each LLM configuration), whole games to 100, enough games per pair for a 95% confidence interval to separate them. Report win rate with CI, points per game, gin and undercut rates, and **number of opponents beaten**, because rankings in card games can be circular (Alpha-Kitten: 15% of top-agent trios beat each other in a circle) and one fixed opponent misleads.
+- Every LLM configuration is measured untrained first. That baseline is the first result of the experiment.
+
+### Training (next project, after v1)
+
+The recipe the sources support, closest to "Can LLMs Master Complex Card Games?" (gin rummy was one of its eight games; Qwen2.5 0.5B–14B; 400k gin decisions from a rule-based teacher; action-only JSON output):
+
+1. **Data:** Teacher-labelled positions in **exactly the app's prompt format** (rules primer, raw view, shuffled legal moves), target = Teacher's best action as `{"action": …}`. Order of 400k decisions; positions from engine self-play plus positions the LLMs reached in logged games. Chess (searchless chess) shows small datasets overfit and value-ranked targets beat copying the move: keep the Teacher's values for later steps.
+2. **SFT with LoRA** on Qwen3 0.6B / 1.7B, mixing in general instruction data so the model keeps its language skills (the card-games paper mixed general data to stop the decline; exact ratio to be tuned). Export base GGUF + LoRA adapter; llamadart loads adapters.
+3. **Preference step** (cheap offline "RL", as SpinGPT did with ORPO): Teacher's best action preferred over worse legal actions.
+4. **Online RL** (e.g. GRPO with game results) only if 2–3 level off. The gin study's best reward was knock-first plus a small deadwood-reduction bonus; dense short-term rewards backfired.
+5. **Reasons:** v1 trains action-only, as the sources do. Reason text for spectator mode comes later, either templated from the Teacher's analysis or written by Claude for the Teacher's move.
+
+Not to do (from the sources): imitate an imperfect LLM (the gin study's imitation of an LLM guide reached ~8% vs Greedy); train on the yardstick; distil several different teachers into one (Alpha-Kitten: weaker than its best teacher); expect a rules primer alone to make an untrained model play well (Alpha-Kitten: 30B models ignored rules stated word for word).
 
 ## Testing (from the owner's "Test best practices" notebook)
 
@@ -191,6 +220,8 @@ Consequences for the design: default device CPU; default answer mode json_action
 - Engine picks the meld arrangement; players don't arrange melds by hand.
 - One retry then Bot fallback for bad LLM answers.
 - `reason` before `action` in the response; reasoning toggleable.
+- Two engine bots with separate jobs: Greedy is the yardstick (never trained on), Teacher produces training labels and must first beat Greedy.
+- Fine-tuning follows the card-games recipe (action-only JSON, Teacher labels, LoRA, general data mixed in), then a preference step; online RL only if needed.
 - Models download in-app from Hugging Face (`hf://` URIs, llamadart's cache); import from a file is a later option.
 - Log format JSONL, exported through the share sheet.
 - Headless simulator lives in the same repo (`bin/simulate.dart`), talks to llama.cpp on the PC with the same model files and sampling settings as the phone, so results are comparable (sampling settings are logged).
