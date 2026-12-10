@@ -1,6 +1,6 @@
 # Gin Rummy vs LLM: Design
 
-Date: 2026-12-10 · Status: draft, awaiting approval
+Date: 2026-12-10 · Status: approved by the owner
 
 ## Intent
 
@@ -118,7 +118,14 @@ abstract class Player {
 5. **Results:** per model pair: games won, average and p95 seconds per move, illegal-move and fallback rate. Replay a game from the log, move by move.
 6. **Models:** which GGUF models are on the device, their size, download (with progress and retry) and delete. The screen stays awake while downloading or playing.
 
-Visual design is a separate step: mockups made with Claude design before UI code, approved by the owner. Direction: modern, polished, a custom card table, smooth card animations; not stock Material.
+Visual design (approved 2026-12-10): canvas "Gin rummy vs LLM: UI mockups", https://claude.ai/artifact/F6k8FCewXZsXdpFvMyaNGR, with Home, Table, Spectator, Hand result, Results at 390×844. Look "Midnight felt":
+
+- Ground #0E1A16, surfaces #132520 / #12241E, borders #24382F, text #EDEAE0, muted #9FB0A6.
+- Amber #E8B04B = the human player and primary actions (dark text #1A1408 on it); teal #7FC8D8 = the AI seat, its thinking state and reasons.
+- Cards ivory #F7F4EC, red suits #C8323C, black #1B1F24; card back #1E4B52 with an ivory border.
+- Space Grotesk for headings, scores and card faces; Inter for text. Rounded surfaces (14–28 px), 44 px minimum touch targets, stroke icons.
+- Hand layout: melds row above, loose (deadwood) cards below with a dashed amber outline.
+- Dark only in v1; light mode later. The Models screen was not mocked; build it in the same look.
 
 ## Decision log
 
