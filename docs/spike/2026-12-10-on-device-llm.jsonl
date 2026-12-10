@@ -1,0 +1,116 @@
+{"event":"load","model":"qwen3-0.6b","device":"cpu","ms":30582,"backend":"CPU"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"draw_completes_run","ms":672,"action":"take discard 9♠","legal":true,"good":true,"reason":"p=0.58"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"draw_useless","ms":260,"action":"draw from stock","legal":true,"good":true,"reason":"p=0.50"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"discard_loose_high","ms":466,"action":"discard 7♠","legal":true,"good":false,"reason":"p=0.28"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"knock","ms":521,"action":"knock, discarding K♦","legal":true,"good":true,"reason":"p=0.49"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"gin","ms":659,"action":"gin, discarding 8♣","legal":true,"good":true,"reason":"p=0.64"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"no_melds","ms":448,"action":"discard J♦","legal":true,"good":true,"reason":"p=0.80"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"keep_partial","ms":455,"action":"discard K♦","legal":true,"good":true,"reason":"p=0.86"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"draw_completes_run","ms":530,"action":"take discard 9♠","legal":true,"good":true,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"draw_useless","ms":481,"action":"take discard Q♥","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"discard_loose_high","ms":662,"action":"discard K♥","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"knock","ms":738,"action":"discard K♦","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"gin","ms":978,"action":"knock, discarding A♥","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"no_melds","ms":661,"action":"discard 9♣","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"keep_partial","ms":678,"action":"discard 8♥","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"draw_completes_run","ms":1143,"action":"take discard 9♠","legal":true,"good":true,"reason":"The top of the discard pile is a 9♠, which is not part of any meld or run. This allows for a legal move to knock."}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"draw_useless","ms":1436,"action":"take discard Q♥","legal":true,"good":false,"reason":"The top of the discard pile is Q♥, which is a face card. Since deadwood is defined as cards not in melds (face cards 10 or less), and there are no other melds to form, this action is legal."}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"discard_loose_high","ms":1399,"action":"discard Q♠","legal":true,"good":true,"reason":"The hand contains a meld (K♥ K♦ K♣) and deadwood (Q♠). Aiming to form a run or meld while keeping deadwood low."}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"knock","ms":1917,"action":"discard A♠","legal":true,"good":false,"reason":"The hand contains a meld (A♠, 2♠, 3♠) and deadwood from the remaining cards. The legal moves are A, B, C, D, E, F, G, H, I, J."}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"gin","ms":2179,"action":"knock, discarding 4♥","legal":true,"good":false,"reason":"The hand contains a set (A♥, 2♥, 3♥, 4♥) and runs (6♠, 6♦, 6♣), with deadwood remaining in the 8♣. A knock is appropriate to discard 8♣."}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"no_melds","ms":2183,"action":"discard 4♠","legal":true,"good":false,"reason":"The hand contains a 4♠, 5♠, and 9♦, which are all in the discard pile. The remaining cards (4♥, 9♣, Q♣, K♠, 7♥, 2♣, 3♦, J♦) are not in any meld or run. There is no deadwood to knock."}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"keep_partial","ms":1716,"action":"discard 6♣","legal":true,"good":false,"reason":"The hand contains a set (3♣, 4♣, 5♣) and runs (8♥, 8♠, 8♦), but no face cards. Deadwood is already at 10 or less."}
+{"event":"load","model":"qwen3-0.6b","device":"vulkan","error":"LlamaException: ComputeDevice.gpu is not available for llama.cpp on android: \"Adreno (TM) 750\" (Vulkan0) on Android uses Qualcomm proprietary Vulkan driver 2150604801. This driver family has known llama.cpp Vulkan shader-compiler crashes and incorrect quantized results. Use ComputeDevice.auto to run on the CPU instead."}
+{"event":"load","model":"qwen3-0.6b","device":"opencl","ms":34388,"backend":"OpenCL"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"draw_completes_run","ms":342,"action":"take discard 9♠","legal":true,"good":true,"reason":"p=0.77"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"draw_useless","ms":206,"action":"take discard Q♥","legal":true,"good":false,"reason":"p=0.65"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"discard_loose_high","ms":304,"action":"discard J♥","legal":true,"good":true,"reason":"p=0.33"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"knock","ms":313,"action":"discard 2♥","legal":true,"good":false,"reason":"p=0.33"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"gin","ms":369,"action":"discard 10♦","legal":true,"good":false,"reason":"p=0.32"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"no_melds","ms":257,"action":"discard 7♥","legal":true,"good":false,"reason":"p=0.26"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"keep_partial","ms":308,"action":"discard 2♥","legal":true,"good":false,"reason":"p=0.23"}
+{"event":"load","model":"qwen3-0.6b","device":"cpu","ms":1548,"backend":"CPU"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"draw_completes_run","ms":616,"action":"take discard 9♠","legal":true,"good":true,"reason":"p=0.58"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"draw_useless","ms":258,"action":"draw from stock","legal":true,"good":true,"reason":"p=0.50"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"discard_loose_high","ms":461,"action":"discard 7♠","legal":true,"good":false,"reason":"p=0.28"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"knock","ms":518,"action":"knock, discarding K♦","legal":true,"good":true,"reason":"p=0.49"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"gin","ms":651,"action":"gin, discarding 8♣","legal":true,"good":true,"reason":"p=0.64"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"no_melds","ms":445,"action":"discard J♦","legal":true,"good":true,"reason":"p=0.80"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"score","pos":"keep_partial","ms":453,"action":"discard K♦","legal":true,"good":true,"reason":"p=0.86"}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"draw_completes_run","ms":511,"action":"take discard 9♠","legal":true,"good":true,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"draw_useless","ms":466,"action":"take discard Q♥","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"discard_loose_high","ms":653,"action":"discard K♥","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"knock","ms":718,"action":"discard K♦","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"gin","ms":960,"action":"knock, discarding A♥","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"no_melds","ms":646,"action":"discard 9♣","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_action","pos":"keep_partial","ms":655,"action":"discard 8♥","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"draw_completes_run","ms":1139,"action":"take discard 9♠","legal":true,"good":true,"reason":"The top of the discard pile is a 9♠, which is not part of any meld or run. This allows for a legal move to knock."}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"draw_useless","ms":1434,"action":"take discard Q♥","legal":true,"good":false,"reason":"The top of the discard pile is Q♥, which is a face card. Since deadwood is defined as cards not in melds (face cards 10 or less), and there are no other melds to form, this action is legal."}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"discard_loose_high","ms":1407,"action":"discard Q♠","legal":true,"good":true,"reason":"The hand contains a meld (K♥ K♦ K♣) and deadwood (Q♠). Aiming to form a run or meld while keeping deadwood low."}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"knock","ms":1843,"action":"discard A♠","legal":true,"good":false,"reason":"The hand contains a meld (A♠, 2♠, 3♠) and deadwood from the remaining cards. The legal moves are A, B, C, D, E, F, G, H, I, J."}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"gin","ms":2151,"action":"knock, discarding 4♥","legal":true,"good":false,"reason":"The hand contains a set (A♥, 2♥, 3♥, 4♥) and runs (6♠, 6♦, 6♣), with deadwood remaining in the 8♣. A knock is appropriate to discard 8♣."}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"no_melds","ms":2070,"action":"discard 4♠","legal":true,"good":false,"reason":"The hand contains a 4♠, 5♠, and 9♦, which are all in the discard pile. The remaining cards (4♥, 9♣, Q♣, K♠, 7♥, 2♣, 3♦, J♦) are not in any meld or run. There is no deadwood to knock."}
+{"event":"decide","model":"qwen3-0.6b","device":"cpu","mode":"json_reason","pos":"keep_partial","ms":1846,"action":"discard 6♣","legal":true,"good":false,"reason":"The hand contains a set (3♣, 4♣, 5♣) and runs (8♥, 8♠, 8♦), but no face cards. Deadwood is already at 10 or less."}
+{"event":"load","model":"qwen3-0.6b","device":"vulkan","error":"LlamaException: ComputeDevice.gpu is not available for llama.cpp on android: \"Adreno (TM) 750\" (Vulkan0) on Android uses Qualcomm proprietary Vulkan driver 2150604801. This driver family has known llama.cpp Vulkan shader-compiler crashes and incorrect quantized results. Use ComputeDevice.auto to run on the CPU instead."}
+{"event":"load","model":"qwen3-0.6b","device":"opencl","ms":5115,"backend":"OpenCL"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"draw_completes_run","ms":320,"action":"take discard 9♠","legal":true,"good":true,"reason":"p=0.77"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"draw_useless","ms":208,"action":"take discard Q♥","legal":true,"good":false,"reason":"p=0.65"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"discard_loose_high","ms":291,"action":"discard J♥","legal":true,"good":true,"reason":"p=0.33"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"knock","ms":296,"action":"discard 2♥","legal":true,"good":false,"reason":"p=0.33"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"gin","ms":347,"action":"discard 10♦","legal":true,"good":false,"reason":"p=0.32"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"no_melds","ms":251,"action":"discard 7♥","legal":true,"good":false,"reason":"p=0.26"}
+{"event":"decide","model":"qwen3-0.6b","device":"opencl","mode":"score","pos":"keep_partial","ms":291,"action":"discard 2♥","legal":true,"good":false,"reason":"p=0.23"}
+{"event":"load","model":"qwen3-1.7b","device":"cpu","ms":45262,"backend":"CPU"}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"score","pos":"draw_completes_run","ms":1549,"action":"take discard 9♠","legal":true,"good":true,"reason":"p=1.00"}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"score","pos":"draw_useless","ms":633,"action":"take discard Q♥","legal":true,"good":false,"reason":"p=0.96"}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"score","pos":"discard_loose_high","ms":1145,"action":"discard 4♣","legal":true,"good":false,"reason":"p=0.99"}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"score","pos":"knock","ms":1284,"action":"discard J♣","legal":true,"good":false,"reason":"p=1.00"}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"score","pos":"gin","ms":1445,"action":"discard J♦","legal":true,"good":false,"reason":"p=1.00"}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"score","pos":"no_melds","ms":1096,"action":"discard 2♣","legal":true,"good":false,"reason":"p=1.00"}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"score","pos":"keep_partial","ms":1116,"action":"discard 8♥","legal":true,"good":false,"reason":"p=0.83"}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_action","pos":"draw_completes_run","ms":1200,"action":"take discard 9♠","legal":true,"good":true,"reason":null}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_action","pos":"draw_useless","ms":1100,"action":"take discard Q♥","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_action","pos":"discard_loose_high","ms":1623,"action":"discard 7♠","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_action","pos":"knock","ms":1710,"action":"discard K♦","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_action","pos":"gin","ms":1944,"action":"discard 6♣","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_action","pos":"no_melds","ms":1648,"action":"discard 4♠","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_action","pos":"keep_partial","ms":1835,"action":"discard 8♠","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_reason","pos":"draw_completes_run","ms":2528,"action":"take discard 9♠","legal":true,"good":true,"reason":"Taking the discard 9♠ reduces deadwood and helps form a run with the 8♠ and 9♠."}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_reason","pos":"draw_useless","ms":3998,"action":"take discard Q♥","legal":true,"good":false,"reason":"The top of the discard pile is Q♥, so taking it would add to deadwood. Since we have a 10♣, which is part of a run with 9♣ and 10♣, we can form a run. Taking Q♥ would increase deadwood, but we should prioritize forming runs."}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_reason","pos":"discard_loose_high","ms":2673,"action":"discard 7♠","legal":true,"good":false,"reason":"Discard 7♠ to reduce deadwood and form a set of 3 cards."}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_reason","pos":"knock","ms":3002,"action":"discard 5♦","legal":true,"good":false,"reason":"Discard 5♦ to reduce deadwood and form a meld."}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_reason","pos":"gin","ms":4222,"action":"discard 4♥","legal":true,"good":false,"reason":"We can form a set of 3♥, 4♥, and 6♣ (three sets of 3 cards each), which would give us 9 melds. This will reduce deadwood significantly."}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_reason","pos":"no_melds","ms":2999,"action":"discard 4♠","legal":true,"good":false,"reason":"Discard 4♠ to reduce deadwood and form a set of 3 cards."}
+{"event":"decide","model":"qwen3-1.7b","device":"cpu","mode":"json_reason","pos":"keep_partial","ms":4324,"action":"discard 8♥","legal":true,"good":false,"reason":"Discarding 8♥, 8♠, and 8♦ will reduce deadwood to 0, which is the goal of knocking. The best move is to discard all 8s to form a run."}
+{"event":"load","model":"gemma4-e2b","device":"cpu","error":"LlamaException: Failed to download gemma-4-E2B-it-Q4_K_M.gguf. (HttpException: SocketException: Failed host lookup: 'huggingface.co' (OS Error: No address associated with hostname, errno = 7))"}
+{"event":"load","model":"qwen3-4b","device":"cpu","ms":183534,"backend":"CPU"}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"score","pos":"draw_completes_run","ms":3664,"action":"draw from stock","legal":true,"good":false,"reason":"p=0.72"}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"score","pos":"draw_useless","ms":1481,"action":"draw from stock","legal":true,"good":true,"reason":"p=0.82"}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"score","pos":"discard_loose_high","ms":2803,"action":"discard J♥","legal":true,"good":true,"reason":"p=0.84"}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"score","pos":"knock","ms":3150,"action":"discard 2♥","legal":true,"good":false,"reason":"p=0.60"}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"score","pos":"gin","ms":3281,"action":"discard 8♣","legal":true,"good":false,"reason":"p=0.50"}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"score","pos":"no_melds","ms":2684,"action":"discard 3♦","legal":true,"good":false,"reason":"p=0.78"}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"score","pos":"keep_partial","ms":2729,"action":"discard 10♠","legal":true,"good":false,"reason":"p=0.37"}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_action","pos":"draw_completes_run","ms":2606,"action":"draw from stock","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_action","pos":"draw_useless","ms":2546,"action":"draw from stock","legal":true,"good":true,"reason":null}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_action","pos":"discard_loose_high","ms":3868,"action":"discard K♣","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_action","pos":"knock","ms":4691,"action":"discard 5♣","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_action","pos":"gin","ms":6266,"action":"knock, discarding A♥","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_action","pos":"no_melds","ms":4621,"action":"discard 4♠","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_action","pos":"keep_partial","ms":4753,"action":"discard 8♦","legal":true,"good":false,"reason":null}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_reason","pos":"draw_completes_run","ms":5574,"action":"take discard 9♠","legal":true,"good":true,"reason":"9♠ completes a run with 8♠ and 7♠ in spades, forming a meld."}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_reason","pos":"draw_useless","ms":4637,"action":"take discard Q♥","legal":true,"good":false,"reason":"Take the Q♥ to complete a potential run in spades."}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_reason","pos":"discard_loose_high","ms":6101,"action":"discard K♥","legal":true,"good":false,"reason":"Remove a king to reduce deadwood and improve meld potential."}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_reason","pos":"knock","ms":7760,"action":"discard K♦","legal":true,"good":false,"reason":"Form a meld with three 5s and reduce deadwood by removing a high-value card."}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_reason","pos":"gin","ms":8539,"action":"discard 6♠","legal":true,"good":false,"reason":"Form a run with 6♠, 6♦, 6♣ to create a meld and reduce deadwood."}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_reason","pos":"no_melds","ms":7022,"action":"discard 4♠","legal":true,"good":false,"reason":"Remove a card that allows better meld formation and reduces deadwood."}
+{"event":"decide","model":"qwen3-4b","device":"cpu","mode":"json_reason","pos":"keep_partial","ms":9376,"action":"discard 3♣","legal":true,"good":false,"reason":"Form a run of 8♥, 8♠, 8♦ (all 8s) and use the 3-4-5-6♣ to make a meld."}
+{"event":"two_models","model":"qwen3-1.7b","pos":"draw_completes_run","ms":3005,"action":"take discard 9♠","legal":true,"good":true,"reason":"Taking the discard 9♠ reduces deadwood and helps form a run with the existing cards."}
+{"event":"two_models","model":"gemma4-e2b","pos":"draw_completes_run","ms":3069,"action":"take discard 9♠","legal":true,"good":true,"reason":"Taking the discard might help form melds."}
+{"event":"two_models","model":"qwen3-1.7b","pos":"draw_useless","ms":3576,"action":"take discard Q♥","legal":true,"good":false,"reason":"The top of the discard pile is Q♥, so taking it would add to deadwood. Since we have a 10♣, which is part of a run with 9♣ and 10♣, we can form a run. Taking Q♥ would increase deadwood, but we should prioritize forming runs."}
+{"event":"two_models","model":"gemma4-e2b","pos":"draw_useless","ms":2158,"action":"take discard Q♥","legal":true,"good":false,"reason":"Taking the discard might help form a meld."}
+{"event":"two_models","model":"qwen3-1.7b","pos":"discard_loose_high","ms":2505,"action":"discard 7♠","legal":true,"good":false,"reason":"Discard 7♠ to reduce deadwood and form a set of 3 cards."}
+{"event":"two_models","model":"gemma4-e2b","pos":"discard_loose_high","ms":2979,"action":"discard 7♠","legal":true,"good":false,"reason":"Discarding the low spades helps in forming potential runs or sets."}
+{"event":"two_models","model":"qwen3-1.7b","pos":"knock","ms":2910,"action":"discard 5♦","legal":true,"good":false,"reason":"Discard 5♦ to reduce deadwood and form a meld."}
+{"event":"two_models","model":"gemma4-e2b","pos":"knock","ms":3680,"action":"discard 3♠","legal":true,"good":false,"reason":"Discarding the 3♠ helps form a run and reduces deadwood."}
+{"event":"done"}

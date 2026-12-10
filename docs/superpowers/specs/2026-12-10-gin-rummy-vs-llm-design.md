@@ -38,7 +38,7 @@ The owner is also learning Flutter through this project.
 ## Constraints
 
 - Flutter (Dart) for app and engine. Android first.
-- On-device inference with GGUF models via llama.cpp. Fallback if the Flutter binding proves unreliable: flutter_gemma (LiteRT, Gemma models).
+- On-device inference with GGUF models via llama.cpp through the `llamadart` package (chosen after the spike), on the CPU.
 - Test phone: Galaxy S24 Ultra, 12 GB RAM, Snapdragon 8 Gen 3.
 - Dev machine: Linux, 54 GB RAM; the headless simulator runs there.
 
@@ -84,7 +84,8 @@ abstract class Player {
 ### LLM prompt and response
 
 - One prompt template, versioned (`prompt_version` in every log line). Content: the rules in short form, the player's view, the legal actions as a numbered or id'd list, and the required response format.
-- Response: JSON `{"reason": "<one or two sentences>", "action": "<id of a legal action>"}`. Reason comes first. Use llama.cpp grammar-constrained sampling (GBNF/JSON schema) where the binding supports it, so the output always parses.
+- Response: JSON `{"reason": "<one or two sentences>", "action": "<legal action>"}`, reason first, enforced with llamadart `createStructuredJson` and an `enum` of the legal actions, so the output always parses and is legal. Third mode: next-token scoring over lettered actions (no reason, gives per-move probabilities).
+- The order of legal actions is shuffled per prompt (seeded) and logged, to avoid position bias.
 - Reasoning can be turned off per player (`action` only) to measure what it costs in time and play quality.
 - Each turn is two decisions: draw (stock or discard), then discard / knock / gin. They can't be merged, because the drawn card is only known after the draw.
 
@@ -106,7 +107,7 @@ abstract class Player {
 3. **Spectator:** both hands face up, a thought bubble per seat with the last `reason`, controls for pause / step / 1× 2× 4×, move counter, seconds per move, illegal-move count.
 4. **Hand result:** both hands with melds laid out, lay-offs, points, running score.
 5. **Results:** per model pair: games won, average and p95 seconds per move, illegal-move and fallback rate. Replay a game from the log, move by move.
-6. **Models:** which GGUF models are on the device, their size, load/unload. Models are imported from a file (download in-app: later).
+6. **Models:** which GGUF models are on the device, their size, download (with progress and retry) and delete. The screen stays awake while downloading or playing.
 
 Visual design is a separate step: mockups made with Claude design before UI code, approved by the owner. Direction: modern, polished, a custom card table, smooth card animations; not stock Material.
 
@@ -143,9 +144,32 @@ A bare Flutter app on the S24 Ultra, before any product code. Measure:
 3. Two models loaded at once (needed for spectator mode): does memory hold, how much slower?
 4. Does grammar-constrained output work through the binding?
 
-Results go into this document (binding, default model, model size range) before the plan.
-
 The Flutter/Android toolchain setup done for the spike is kept.
+
+### Spike findings (2026-12-10, S24 Ultra, Android 17)
+
+Raw data: `docs/spike/2026-12-10-on-device-llm.jsonl`. 7 hand-made positions, temp 0, Q4_K_M models, llamadart 0.27.1.
+
+- **Binding: llamadart works.** Prebuilt runtimes, no NDK work, models download on the phone from `hf://` URIs into the app cache. Same package runs in `dart run` on the PC.
+- **CPU only on the phone.** llamadart refuses Vulkan on the Adreno 750 (known driver bugs). OpenCL loads, but crashed the app on structured (grammar) output and returned visibly different, worse scores than the CPU for the same prompt. Use `ComputeDevice.cpu`.
+- **Legal output is solved.** Schema-constrained JSON (`createStructuredJson` with an `enum` of legal moves) and next-token scoring both produced 100% legal moves on every model. The retry/fallback path stays as a safety net but should be rare.
+- **Speed per decision (CPU):**
+
+  | Model | score | json_action | json_reason |
+  |---|---|---|---|
+  | Qwen3 0.6B | 0.3–0.7 s | 0.5–1.0 s | 1.1–2.2 s |
+  | Qwen3 1.7B | 0.6–1.5 s | 1.1–1.9 s | 2.5–4.3 s |
+  | Gemma 4 E2B | – | – | 2.2–3.7 s (two-model run) |
+  | Qwen3 4B | 1.5–3.7 s | 2.5–6.3 s | 4.6–9.4 s |
+
+  Up to ~1.7B fits "quick turns" (two decisions per turn); 4B with reasons is too slow for play but fine for watching.
+- **Play quality out of the box is poor at every size.** No model reliably found the knock, the gin, or the obviously loose card; reasons are fluent but often wrong (calling 6♠ 6♦ 6♣ a run). 4B was not clearly better than 1.7B. Bigger is not the fix; better input or fine-tuning is.
+- **Position bias.** The good answer was often the last option, and 0.6B's apparent 6/7 in score mode is likely a bias toward late letters. → Shuffle legal-move order per prompt and log the order; evaluate on many engine-generated positions, never on a handful.
+- **Two models at once works** (Qwen3 1.7B + Gemma 4 E2B on CPU, 12 GB phone), so spectator mode can keep both loaded.
+- **Phone sleep kills the network and stalls play.** Keep the screen awake during matches and model downloads; retry downloads.
+- **Next-token scoring** (`engine.scoreNextToken` over lettered moves) is a third answer mode worth keeping: fastest, always legal, gives a probability per move (useful as a confidence display and for training analysis), but no reason text.
+
+Consequences for the design: default device CPU; default answer mode json_action for play, json_reason for spectator, score as an option; default model range 0.6B–1.7B for play; prompt option order shuffled; the evaluation set comes from the engine.
 
 ## Decided by the owner
 
@@ -162,7 +186,7 @@ The Flutter/Android toolchain setup done for the spike is kept.
 - Engine picks the meld arrangement; players don't arrange melds by hand.
 - One retry then Bot fallback for bad LLM answers.
 - `reason` before `action` in the response; reasoning toggleable.
-- Models are imported from files in v1; no in-app download.
+- Models download in-app from Hugging Face (`hf://` URIs, llamadart's cache); import from a file is a later option.
 - Log format JSONL, exported through the share sheet.
 - Headless simulator lives in the same repo (`bin/simulate.dart`), talks to llama.cpp on the PC with the same model files and sampling settings as the phone, so results are comparable (sampling settings are logged).
 - A game in progress survives closing the app: it is saved as seed + action list and replayed on start.
