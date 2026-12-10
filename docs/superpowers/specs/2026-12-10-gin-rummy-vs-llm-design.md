@@ -1,0 +1,175 @@
+# Gin Rummy vs LLM: Design
+
+Date: 2026-12-10 · Status: draft, awaiting approval
+
+## Intent
+
+A mobile gin rummy game where the opponent is a language model running on the phone. It is two things at once:
+
+- **A real game.** It should look polished and modern, play smoothly, and keep turns quick.
+- **An experiment.** How well do small LLMs play cards? Compare models against each other, watch how they reason, and later fine-tune a small model on the decisions the app logs.
+
+The LLM is what makes the opponent interesting. A rule-based bot exists too, but as a fallback, test double and benchmark, not as the headline.
+
+The owner is also learning Flutter through this project.
+
+## Goals
+
+1. Play a full gin rummy game (to 100 points) against an on-device LLM on Android (Galaxy S24 Ultra first).
+2. Watch two LLMs play each other on the phone (spectator mode), with each move's reasoning shown.
+3. See results: win rates, seconds per move, illegal-move rate, per model.
+4. Run many model-vs-model games headless on a PC with the same engine and prompt, for benchmarks and training data.
+5. Log every AI decision in one format that serves both benchmarking and later fine-tuning.
+
+## Non-goals (for now)
+
+- iPhone build. The architecture must allow it (Flutter, no Android-only logic outside the LLM binding), but it isn't built in v1.
+- Playing against Claude. Designed in as another player type (see Players) but built later.
+- Online multiplayer, accounts, leaderboards, monetisation.
+- Fine-tuning itself. v1 only produces the data.
+
+## Anti-goals (a failure even if it works)
+
+- Turns that feel sluggish or janky: the UI freezes while the model thinks, or nothing shows the opponent is busy.
+- An LLM that can make an illegal move, or a game that crashes or stalls because a model gave a bad answer.
+- An app that looks like a default Material demo.
+- Logs that can't be trusted for comparing models (mixed prompt versions, missing failures).
+
+## Constraints
+
+- Flutter (Dart) for app and engine. Android first.
+- On-device inference with GGUF models via llama.cpp. Fallback if the Flutter binding proves unreliable: flutter_gemma (LiteRT, Gemma models).
+- Test phone: Galaxy S24 Ultra, 12 GB RAM, Snapdragon 8 Gen 3.
+- Dev machine: Linux, 54 GB RAM; the headless simulator runs there.
+
+## Approaches considered
+
+| Option | Trade-off |
+|---|---|
+| **Flutter + llama.cpp binding** *(chosen)* | Draws every pixel itself: the best fit for a polished custom card table, identical on Android and iOS. Owner wants to learn Flutter. Dart engine also runs headless on the PC. Risk: Flutter's llama.cpp bindings are younger than React Native's; the spike settles this. |
+| React Native (Expo) + llama.rn | Most mature on-device GGUF binding, TypeScript engine, closest match to HTML design mockups. Owner knows neither framework, so no head start, and it doesn't serve the learning goal. |
+| Native Kotlin + LiteRT-LM | Best official Android AI support and performance, but iPhone means a second UI (Swift) or Kotlin Multiplatform. Too much work for "iPhone later". |
+
+## Architecture
+
+```
+lib/engine/      pure Dart: cards, deck, melds, deadwood, game state, rules, scoring. No Flutter import, no clock, no I/O.
+lib/players/     Player interface + implementations: Human, Bot, LocalLlm, (later) Claude.
+lib/llm/         prompt building, response parsing, llama.cpp binding wrapper.
+lib/log/         decision log writer (JSONL).
+lib/ui/          screens and widgets.
+bin/simulate.dart  headless runner (PC): engine + players + llama.cpp server or local binding.
+```
+
+The engine is a pure function library: `(state, action) → new state`, plus `legalActions(state, seat)`. Randomness comes only from an injected seeded shuffle, so any game can be replayed from its seed and action list.
+
+### Players
+
+```dart
+abstract class Player {
+  Future<Decision> decide(PlayerView view, List<Action> legal);
+}
+```
+
+- `PlayerView` is what that seat may see: its own hand, the discard pile, the number of cards left in the stock, the move history, the score. Never the opponent's hand or the stock order.
+- The player must return one of `legal`. Any seat can be any player type: human vs LLM, LLM vs LLM, bot vs LLM, bot vs bot.
+- `Decision` carries the action plus optional `reason` text and metadata (raw output, timings, tokens) for the log.
+
+**LLM safety net:** the engine never trusts the model. If the answer doesn't parse or isn't in `legal`, retry once (with the error stated). If the retry fails too, the Bot plays that decision and the log marks it `fallback: true`. A model can never break the rules or stall the game.
+
+**Bot:** a simple heuristic player (draw the discard if it completes or extends a meld; otherwise draw from the stock; discard the highest deadwood card not close to a meld; knock as soon as legal). It serves as fallback, test double, and a baseline opponent for benchmarks.
+
+**Claude (later):** another `Player` that calls the Anthropic Messages API with the same prompt and response format. API key entered by the owner and stored in secure storage on the device; personal use only.
+
+### LLM prompt and response
+
+- One prompt template, versioned (`prompt_version` in every log line). Content: the rules in short form, the player's view, the legal actions as a numbered or id'd list, and the required response format.
+- Response: JSON `{"reason": "<one or two sentences>", "action": "<id of a legal action>"}`. Reason comes first. Use llama.cpp grammar-constrained sampling (GBNF/JSON schema) where the binding supports it, so the output always parses.
+- Reasoning can be turned off per player (`action` only) to measure what it costs in time and play quality.
+- Each turn is two decisions: draw (stock or discard), then discard / knock / gin. They can't be merged, because the drawn card is only known after the draw.
+
+## Game rules (standard gin rummy, owner's call to change)
+
+- 2 players, 52 cards, 10 cards each. Ace is low (A-2-3 is a run, Q-K-A is not). Face cards count 10, ace 1, others pip value.
+- Melds: sets of 3–4 of a kind, runs of 3+ in one suit.
+- First turn: the non-dealer may take the upcard; if they decline, the dealer may; if both decline, the non-dealer draws from the stock.
+- Knock when deadwood ≤ 10. Gin = 0 deadwood: bonus 25, defender may not lay off. Big gin (all 11 cards melded after the draw) = bonus 31.
+- On a knock the defender lays off onto the knocker's melds. Undercut (defender's deadwood ≤ knocker's): defender scores the difference + 25.
+- If only 2 cards remain in the stock and no one has knocked, the hand is a draw (no score).
+- Game to 100. Game bonus 100, plus 25 per hand won ("box"). Shutout bonuses: none in v1.
+- Meld arrangement for scoring is computed by the engine (the arrangement with minimum deadwood), not chosen by the player.
+
+## Screens
+
+1. **Home:** new game (pick the opponent: Bot or a local model), watch a match (pick two models), results, models.
+2. **Table:** your hand at the bottom (drag or tap to discard, sorted with meld grouping shown), opponent hand face down, stock and discard pile in the middle, deadwood counter, knock/gin buttons when legal. While the LLM thinks: a visible "thinking" state on its seat, and the UI stays responsive.
+3. **Spectator:** both hands face up, a thought bubble per seat with the last `reason`, controls for pause / step / 1× 2× 4×, move counter, seconds per move, illegal-move count.
+4. **Hand result:** both hands with melds laid out, lay-offs, points, running score.
+5. **Results:** per model pair: games won, average and p95 seconds per move, illegal-move and fallback rate. Replay a game from the log, move by move.
+6. **Models:** which GGUF models are on the device, their size, load/unload. Models are imported from a file (download in-app: later).
+
+Visual design is a separate step: mockups made with Claude design before UI code, approved by the owner. Direction: modern, polished, a custom card table, smooth card animations; not stock Material.
+
+## Decision log
+
+One JSON object per AI decision, appended to `decisions.jsonl` (on the phone: app documents folder, exportable through the share sheet; on the PC: a file per run).
+
+```json
+{"ts":"…","game_id":"…","hand_no":2,"turn":14,"phase":"discard","seat":1,
+ "player_type":"local_llm","model":"qwen2.5-1.5b-instruct-q4_k_m","provider":"llama.cpp",
+ "prompt_version":"v1","reasoning":true,"sampling":{"temperature":0.2,"seed":7},
+ "view":{…},"legal":["…"],"raw_output":"…","reason":"…","action":"…",
+ "valid":true,"retry":false,"fallback":false,"error":null,
+ "tokens":{"in":612,"out":41},"latency_ms":{"model":1530,"total":1610},
+ "cost_usd":null,"seed":123456}
+```
+
+Plus one line per finished game (seed, players, winner, scores), so outcomes can be joined to decisions. Benchmark metrics (legal-move rate, format accuracy, win rate, p95 latency) and later training data (valid decisions, weighted toward won games) both come from this file. Changing the prompt means bumping `prompt_version`, never mixing versions silently.
+
+## Testing (from the owner's "Test best practices" notebook)
+
+- **Engine (most tests):** behaviour tests through the public API (given state + action → expected state/score), including the tricky cases: overlapping melds (a card usable in a set or a run), lay-offs, undercut, big gin, stock-exhaustion draw. Property tests over random seeds: 52 cards always accounted for, deadwood ≥ 0, a player's view never contains the opponent's hidden cards, every game terminates, the bot only plays legal actions.
+- **Players / LLM adapter:** parser and retry/fallback logic tested with a fake model that returns scripted outputs (valid, malformed, illegal). Never a real model in the regular test run.
+- **Contract check (separate, manual or nightly):** run each real model on a fixed set of positions; check that its output parses and is legal. Catches prompt/model drift.
+- **UI / end to end (few):** widget tests with the Bot as opponent. One integration test: start a game → draw → discard → knock → see the hand result. Find elements by semantics labels, no fixed sleeps.
+- No clock or randomness inside the engine; timings live in the player layer.
+
+## Spike (first step, throwaway code, findings kept)
+
+A bare Flutter app on the S24 Ultra, before any product code. Measure:
+
+1. Does the Flutter llama.cpp binding build and run? (Else: flutter_gemma.)
+2. Three model sizes (~0.5–1B, ~1.5B, ~3–4B, 4-bit): load time, seconds per decision with and without `reason`, JSON parse rate, legal-move rate on a few realistic positions.
+3. Two models loaded at once (needed for spectator mode): does memory hold, how much slower?
+4. Does grammar-constrained output work through the binding?
+
+Results go into this document (binding, default model, model size range) before the plan.
+
+The Flutter/Android toolchain setup done for the spike is kept.
+
+## Decided by the owner
+
+- Flutter; Android first, iPhone later.
+- On-device LLM first; Claude designed in, built later.
+- LLM vs LLM matches, both watched on the phone (with reasoning) and run at scale for results.
+- Smooth play and quick turns matter; polished modern look.
+- The spike's toolchain setup is kept.
+
+## My calls (correct if wrong)
+
+- Standard gin rummy rules as above (ace low, undercut 25, big gin 31, game to 100).
+- Engine picks the meld arrangement; players don't arrange melds by hand.
+- One retry then Bot fallback for bad LLM answers.
+- `reason` before `action` in the response; reasoning toggleable.
+- Models are imported from files in v1; no in-app download.
+- Log format JSONL, exported through the share sheet.
+- Headless simulator lives in the same repo (`bin/simulate.dart`), talks to llama.cpp on the PC with the same model files and sampling settings as the phone, so results are comparable (sampling settings are logged).
+- A game in progress survives closing the app: it is saved as seed + action list and replayed on start.
+- LLM vs LLM on the phone runs only while the spectator screen is open; bulk runs belong to the PC.
+
+## Left to the builder
+
+- State management library, package layout below the folders above, animation approach.
+- Which llama.cpp Flutter package, within what the spike shows.
+- Exact prompt wording (versioned).
+- Bot heuristics beyond the outline above.
