@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Table: you vs Qwen3</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B1512}
+a{color:#E8B04B}a:hover{color:#F3C870}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0E1A16; color: #EDEAE0; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; padding: 16px 16px 20px; gap: 14px; position: relative; overflow: hidden">
+
+<div style="display: flex; align-items: center; justify-content: space-between; height: 44px">
+<button aria-label="Menu" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #24382F; background: #132520; color: #EDEAE0; display: flex; align-items: center; justify-content: center">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+<div style="display: flex; align-items: baseline; gap: 10px; font-family: 'Space Grotesk', sans-serif">
+<span style="font-size: 13px; color: #9FB0A6; letter-spacing: .08em; text-transform: uppercase">Game to 100</span>
+<span style="font-size: 22px; font-weight: 700; color: #E8B04B">34</span>
+<span style="font-size: 16px; color: #6F8278">–</span>
+<span style="font-size: 22px; font-weight: 700; color: #7FC8D8">52</span>
+</div>
+<button aria-label="Hand history" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #24382F; background: #132520; color: #EDEAE0; display: flex; align-items: center; justify-content: center">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
+</button>
+</div>
+
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; background: #132520; border: 1px solid #24382F">
+<div style="width: 40px; height: 40px; border-radius: 12px; background: #173338; border: 1px solid #2E5A61; display: flex; align-items: center; justify-content: center; color: #7FC8D8">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="7" width="14" height="11" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9.5 15h5"/></svg>
+</div>
+<div style="flex: 1; min-width: 0">
+<div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 16px">Qwen3 1.7B</div>
+<div style="font-size: 12px; color: #9FB0A6">On device · 10 cards</div>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 999px; background: #173338; color: #7FC8D8; font-size: 13px; font-weight: 500">
+<span style="display: flex; gap: 3px"><span style="width: 5px; height: 5px; border-radius: 50%; background: #7FC8D8"></span><span style="width: 5px; height: 5px; border-radius: 50%; background: #7FC8D8; opacity: .6"></span><span style="width: 5px; height: 5px; border-radius: 50%; background: #7FC8D8; opacity: .3"></span></span>
+Thinking 1.2s
+</div>
+</div>
+
+<div style="display: flex; justify-content: center; height: 64px; padding-left: 26px">
+<sc-for list="{{backs}}" as="b" hint-placeholder-count="10">
+<div style="width: 44px; height: 64px; margin-left: -26px; border-radius: 7px; background: #1E4B52; border: 2px solid #EDEAE0; box-sizing: border-box; box-shadow: 0 2px 6px rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center">
+<div style="width: 26px; height: 44px; border-radius: 4px; border: 1px solid #7FC8D8; opacity: .5"></div>
+</div>
+</sc-for>
+</div>
+
+<div style="flex: 1; border-radius: 28px; background: #12241E; border: 1px solid #1F352C; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 16px">
+<div style="display: flex; gap: 28px; align-items: flex-end">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+<div style="position: relative; width: 72px; height: 104px">
+<div style="position: absolute; left: 4px; top: 4px; width: 72px; height: 104px; border-radius: 9px; background: #163B40; border: 2px solid #C9C4B6; box-sizing: border-box"></div>
+<div style="position: absolute; left: 0; top: 0; width: 72px; height: 104px; border-radius: 9px; background: #1E4B52; border: 2px solid #EDEAE0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 14px rgba(0,0,0,.45)"><div style="width: 46px; height: 78px; border-radius: 6px; border: 1px solid #7FC8D8; opacity: .55"></div></div>
+</div>
+<span style="font-size: 12px; color: #9FB0A6">Stock · 21</span>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+<div style="width: 72px; height: 104px; border-radius: 9px; background: #F7F4EC; box-shadow: 0 6px 14px rgba(0,0,0,.45); padding: 7px 8px; box-sizing: border-box; display: flex; flex-direction: column; color: #1B1F24; font-family: 'Space Grotesk', sans-serif; transform: rotate(4deg)">
+<span style="font-size: 20px; font-weight: 700; line-height: 1">9</span>
+<span style="font-size: 16px; line-height: 1">♠</span>
+<span style="flex: 1; display: flex; align-items: center; justify-content: center; font-size: 34px">♠</span>
+</div>
+<span style="font-size: 12px; color: #9FB0A6">Discard</span>
+</div>
+</div>
+<div style="font-size: 13px; color: #B9C6BE; text-align: center">Qwen3 discarded <strong style="color: #EDEAE0">9♠</strong>. Your turn: draw a card.</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="font-family: 'Space Grotesk', sans-serif; font-size: 14px; font-weight: 600">Your hand</span>
+<span style="font-size: 13px; color: #9FB0A6">Deadwood <strong style="color: #E8B04B; font-size: 15px">19</strong></span>
+</div>
+<div style="display: flex; gap: 12px">
+<sc-for list="{{melds}}" as="m" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; padding-left: 26px">
+<sc-for list="{{m.cards}}" as="c" hint-placeholder-count="3">
+<div style="width: 52px; height: 74px; margin-left: -26px; border-radius: 8px; background: #F7F4EC; box-shadow: 0 3px 8px rgba(0,0,0,.4); padding: 5px 6px; box-sizing: border-box; display: flex; flex-direction: column; font-family: 'Space Grotesk', sans-serif; line-height: 1; color: {{c.color}}">
+<span style="font-size: 17px; font-weight: 700">{{c.r}}</span>
+<span style="font-size: 14px">{{c.s}}</span>
+</div>
+</sc-for>
+</div>
+<span style="font-size: 11px; color: #9FB0A6; letter-spacing: .06em; text-transform: uppercase">{{m.label}}</span>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; padding-left: 14px">
+<sc-for list="{{loose}}" as="c" hint-placeholder-count="4">
+<div style="width: 52px; height: 74px; margin-left: -14px; border-radius: 8px; background: #F7F4EC; box-shadow: 0 3px 8px rgba(0,0,0,.4); padding: 5px 6px; box-sizing: border-box; display: flex; flex-direction: column; font-family: 'Space Grotesk', sans-serif; line-height: 1; color: {{c.color}}; outline: 2px dashed #E8B04B; outline-offset: -2px">
+<span style="font-size: 17px; font-weight: 700">{{c.r}}</span>
+<span style="font-size: 14px">{{c.s}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div style="display: flex; gap: 10px">
+<button style="flex: 1; height: 52px; border-radius: 16px; border: none; background: #E8B04B; color: #1A1408; font-size: 16px; font-weight: 600">Take 9♠</button>
+<button style="flex: 1; height: 52px; border-radius: 16px; border: 1px solid #3A5247; background: #132520; color: #EDEAE0; font-size: 16px; font-weight: 600">Draw from stock</button>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const card = (r, s) => ({ r, s, color: s === '♥' || s === '♦' ? '#C8323C' : '#1B1F24' });
+    return {
+      backs: Array.from({ length: 10 }, (_, i) => ({ i })),
+      melds: [
+        { label: 'Run', cards: [card('6', '♠'), card('7', '♠'), card('8', '♠')] },
+        { label: 'Set', cards: [card('K', '♥'), card('K', '♦'), card('K', '♣')] },
+      ],
+      loose: [card('2', '♦'), card('3', '♦'), card('4', '♣'), card('J', '♥')],
+    };
+  }
+}
+</script>
+</body>
+</html>

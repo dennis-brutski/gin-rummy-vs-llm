@@ -1,0 +1,11 @@
+name: gin_llm
+description: "LLM players for gin rummy: prompts, parsing, decision log."
+publish_to: none
+environment:
+  sdk: ^3.14.0
+dependencies:
+  gin_engine:
+    path: ../engine
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

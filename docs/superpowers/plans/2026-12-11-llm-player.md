@@ -14,6 +14,7 @@ Plan 2 of 4. Builds on plan 1 (`docs/superpowers/plans/2026-12-10-engine-core.md
 
 ## Global Constraints
 
+- Package skeletons already exist (`pubspec.yaml` with every dependency this plan needs, `pubspec.lock`, `analysis_options.yaml`, an empty library file). Agents have no network, so they never add or change dependencies; if one seems needed, stop and say so.
 - `llm/lib/` has no `dart:io`, no Flutter import and no wall clock: time comes from an injected `DateTime Function() now`, durations from `Stopwatch`.
 - The prompt gives **no engine hints**: no deadwood numbers, no meld grouping, no "you can knock". The hand is shown sorted by suit (♣ ♦ ♥ ♠) then rank, as a person holds it; that is the only ordering.
 - Legal moves are shown as lettered lines `A) …` in a seeded shuffle; the letter order is logged. Shuffle seed per decision: `gameSeed * 100003 + handNo * 1009 + history.length`.
@@ -36,7 +37,7 @@ Plan 2 of 4. Builds on plan 1 (`docs/superpowers/plans/2026-12-10-engine-core.md
 ### Task 1: `gin_llm` package and prompt v1
 
 **Files:**
-- Create: `llm/pubspec.yaml`, `llm/analysis_options.yaml`, `llm/lib/gin_llm.dart`, `llm/lib/src/prompt.dart`, `llm/lib/src/primer.dart`
+- Create: `llm/lib/src/prompt.dart`, `llm/lib/src/primer.dart`
 - Test: `llm/test/prompt_test.dart`
 
 **Interfaces:**
@@ -94,7 +95,7 @@ Reply with JSON: {"action": "<the exact text of one legal move>"}
 
 (The hand line sorts by suit then rank: in the example ♣ comes before ♦; write the test against the real sort, not this illustration.) Recent moves: the last 6 history entries, `you` / `opponent`, by action id. Phase line: `Your turn: take or pass the face-up card.` / `draw.` / `discard.` Answer lines: `json_action` as above; `json_reason`: `Reply with JSON: {"reason": "<one or two sentences>", "action": "<the exact text of one legal move>"}`; `score`: `Answer with the letter of your move only.` With `retryError`, append a blank line and `Your last answer was not accepted: <retryError>. Answer again.`
 
-- [ ] **Step 1: Create** `llm/pubspec.yaml` (`name: gin_llm`, sdk `^3.14.0`, dependency `gin_engine: {path: ../engine}`, dev `test`, `lints`) and `analysis_options.yaml` as in `engine/`. Run `bash tool/check.sh` – expected: engine and llm pass (llm has no tests yet: analyze only).
+- [ ] **Step 1: Check the skeleton:** `llm/` exists with its pubspec; `llm/lib/gin_llm.dart` exports what this plan adds. Run `bash tool/check.sh` – expected: pass.
 - [ ] **Step 2: Write the failing tests** in `llm/test/prompt_test.dart`:
   - `system is the primer`: `buildPrompt(...).system == rulesPrimer`.
   - `shows own hand sorted, never the opponent's cards`: for `newGame(5)` at seat 0, the user text contains every card of `hands[0]` in suit-then-rank order and no card of `hands[1]` except the face-up card.
@@ -184,7 +185,7 @@ Reply with JSON: {"action": "<the exact text of one legal move>"}
 ### Task 5: llamadart adapter and the PC match command
 
 **Files:**
-- Create: `llm_llamadart/pubspec.yaml`, `llm_llamadart/analysis_options.yaml`, `llm_llamadart/lib/gin_llm_llamadart.dart`, `llm_llamadart/lib/src/llamadart_client.dart`, `llm_llamadart/bin/match.dart`, `llm_llamadart/README.md`
+- Create: `llm_llamadart/lib/src/llamadart_client.dart`, `llm_llamadart/bin/match.dart`, `llm_llamadart/README.md`
 
 **Interfaces:**
 - Consumes: `LlmClient`, `LlmRequest`, `LlmReply`, `LlmPlayer`, `DecisionLog`, `GreedyPlayer`, `RandomPlayer`, `playGame`; llamadart `LlamaEngine.load`, `LlamaModel`, `ModelSource.parse`, `ModelParams(contextSize: 4096, device: ComputeDevice.cpu)`, `createStructuredJson` with `LlamaStructuredOutput.jsonSchema` (an `enum` of `request.choices`; `reason` property first in `json_reason`), `chatTemplate` + `tokenize` + `scoreNextToken` over letters `A…` for `score` (renormalise; highest wins; fill `LlmReply.action` and `probabilities`), `enableThinking: false`, `GenerationParams(maxTokens:, temp:)`.
@@ -192,7 +193,7 @@ Reply with JSON: {"action": "<the exact text of one legal move>"}
 
 This package is not unit-tested (the spike validated llamadart; its runtimes and models need the network). Acceptance is analysis in the factory plus one manual run by the owner.
 
-- [ ] **Step 1: Create** the package (`name: gin_llm_llamadart`, deps `gin_engine`, `gin_llm` by path, `llamadart: ^0.27.1`) and the adapter, mirroring `spike/lib/main.dart`'s calls (the owner's machine has it; agents: the calls are listed in Interfaces above).
+- [ ] **Step 1: Write** the adapter in the existing package (`gin_llm_llamadart`: `gin_engine`, `gin_llm`, `llamadart: ^0.27.1`), mirroring `spike/lib/main.dart`'s calls (the owner's machine has it; agents: the calls are listed in Interfaces above).
 - [ ] **Step 2: Write** `README.md`: the command above, what the output means, where the log goes, and that the first run downloads the model.
 - [ ] **Step 3: Run** `bash tool/check.sh` – expected: all three packages analyze clean; tests pass for `engine` and `llm`.
 - [ ] **Step 4: Commit** `git commit -m "llm_llamadart: adapter and PC match command"`.

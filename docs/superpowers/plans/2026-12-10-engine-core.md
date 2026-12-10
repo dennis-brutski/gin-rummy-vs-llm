@@ -14,6 +14,7 @@ This is plan 1 of 4: engine core → LLM player and decision log → Flutter app
 
 ## Global Constraints
 
+- Package skeletons already exist (`pubspec.yaml` with every dependency this plan needs, `pubspec.lock`, `analysis_options.yaml`, an empty library file). Agents have no network, so they never add or change dependencies; if one seems needed, stop and say so.
 - Engine code has no Flutter import, no `DateTime.now()`, no `dart:io` in `lib/src/` (the CLI in `bin/` may use `dart:io`).
 - Randomness only from `dart:math` `Random(seed)` created from an explicit seed; same seed + same actions = same game.
 - Rules, verbatim from the spec: 52 cards, 10 each. Ace low (A-2-3 is a run, Q-K-A is not). Face cards 10, ace 1, others pip value. Melds: sets of 3–4 of a kind, runs of 3+ in one suit. Knock when deadwood ≤ 10. Gin = 0 deadwood: bonus 25, defender may not lay off. Big gin (all 11 cards melded after the draw) = bonus 31. Undercut (defender's deadwood ≤ knocker's): defender scores the difference + 25. Only 2 cards left in the stock and no knock: hand is a draw. Game to 100; game bonus 100 plus 25 per hand won; no shutout bonus.
@@ -35,7 +36,8 @@ This is plan 1 of 4: engine core → LLM player and decision log → Flutter app
 ### Task 1: Package and cards
 
 **Files:**
-- Create: `engine/pubspec.yaml`, `engine/analysis_options.yaml`, `engine/lib/gin_engine.dart`, `engine/lib/src/card.dart`
+- Create: `engine/lib/src/card.dart`
+- Modify: `engine/lib/gin_engine.dart` (exists, empty)
 - Test: `engine/test/card_test.dart`
 
 **Interfaces:**
@@ -45,7 +47,7 @@ This is plan 1 of 4: engine core → LLM player and decision log → Flutter app
   - `List<Card> fullDeck()` – 52 cards, fixed order (suits in enum order, ranks ascending).
   - `gin_engine.dart` exports everything public from `lib/src/`.
 
-- [ ] **Step 1: Create the package.** `engine/pubspec.yaml`: `name: gin_engine`, `environment: sdk: ^3.14.0`, `dev_dependencies: test: ^1.25.0, lints: ^5.0.0`. `analysis_options.yaml`: `include: package:lints/recommended.yaml`. Run `cd engine && dart pub get` – expected: "Got dependencies!".
+- [ ] **Step 1: Check the package skeleton.** `engine/pubspec.yaml` (`gin_engine`, sdk `^3.14.0`, dev `test`, `lints`) and `analysis_options.yaml` exist; run `bash tool/check.sh` – expected: pass.
 
 - [ ] **Step 2: Write the failing tests** in `engine/test/card_test.dart`:
 
