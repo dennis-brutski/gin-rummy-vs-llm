@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spectator: Qwen3 vs Gemma</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B1512}
+a{color:#E8B04B}a:hover{color:#F3C870}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0E1A16; color: #EDEAE0; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; padding: 16px 16px 20px; gap: 12px; overflow: hidden">
+
+<div style="display: flex; align-items: center; justify-content: space-between; height: 44px">
+<button aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #24382F; background: #132520; color: #EDEAE0; display: flex; align-items: center; justify-content: center">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+</button>
+<div style="text-align: center">
+<div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 16px">Match · Hand 3</div>
+<div style="font-size: 12px; color: #9FB0A6">Move 14 · stock 18</div>
+</div>
+<div style="padding: 6px 10px; border-radius: 999px; background: #2A1F10; color: #E8B04B; font-size: 12px; font-weight: 600">LIVE</div>
+</div>
+
+<sc-for list="{{seats}}" as="p" hint-placeholder-count="2">
+<div style="border-radius: 18px; background: #132520; border: 1px solid {{p.border}}; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="width: 10px; height: 10px; border-radius: 50%; background: {{p.color}}"></div>
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 15px; flex: 1">{{p.name}}</span>
+<span style="font-size: 12px; color: #9FB0A6">{{p.stats}}</span>
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 18px; color: {{p.color}}">{{p.score}}</span>
+</div>
+<div style="display: flex; padding-left: 20px">
+<sc-for list="{{p.cards}}" as="c" hint-placeholder-count="10">
+<div style="width: 36px; height: 52px; margin-left: -20px; border-radius: 6px; background: #F7F4EC; box-shadow: 0 2px 6px rgba(0,0,0,.4); padding: 4px 5px; box-sizing: border-box; display: flex; flex-direction: column; font-family: 'Space Grotesk', sans-serif; line-height: 1; color: {{c.color}}; outline: {{c.ring}}; outline-offset: -2px">
+<span style="font-size: 13px; font-weight: 700">{{c.r}}</span>
+<span style="font-size: 11px">{{c.s}}</span>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; gap: 8px; align-items: flex-start; background: #0E1A16; border-radius: 12px; padding: 10px 12px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9FB0A6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+<div style="font-size: 13px; line-height: 1.45; color: #D6DDD8">{{p.reason}}<div style="font-size: 12px; color: #9FB0A6; margin-top: 4px">{{p.move}}</div></div>
+</div>
+</div>
+</sc-for>
+
+<div style="display: flex; align-items: center; justify-content: center; gap: 22px; padding: 6px 0">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 4px">
+<div style="width: 46px; height: 66px; border-radius: 7px; background: #1E4B52; border: 2px solid #EDEAE0; box-sizing: border-box"></div>
+<span style="font-size: 11px; color: #9FB0A6">Stock</span>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 4px">
+<div style="width: 46px; height: 66px; border-radius: 7px; background: #F7F4EC; padding: 5px; box-sizing: border-box; color: #C8323C; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 15px; line-height: 1">J<br>♥</div>
+<span style="font-size: 11px; color: #9FB0A6">Discard</span>
+</div>
+<div style="font-size: 12px; color: #9FB0A6; max-width: 140px; line-height: 1.4">Gemma's move was legal. Its reason misreads the hand: 2♥ isn't part of a run.</div>
+</div>
+
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 8px">
+<button aria-label="Pause" style="width: 52px; height: 48px; border-radius: 14px; border: none; background: #E8B04B; color: #1A1408; display: flex; align-items: center; justify-content: center">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+</button>
+<button aria-label="Step one move" style="width: 52px; height: 48px; border-radius: 14px; border: 1px solid #3A5247; background: #132520; color: #EDEAE0; display: flex; align-items: center; justify-content: center">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6l8 6-8 6V6zM18 6v12"/></svg>
+</button>
+<div role="group" aria-label="Speed" style="flex: 1; display: flex; border-radius: 14px; border: 1px solid #3A5247; overflow: hidden">
+<button style="flex: 1; border: none; background: #24382F; color: #EDEAE0; font-weight: 600; font-size: 14px">1×</button>
+<button style="flex: 1; border: none; background: #132520; color: #9FB0A6; font-size: 14px">2×</button>
+<button style="flex: 1; border: none; background: #132520; color: #9FB0A6; font-size: 14px">4×</button>
+</div>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 12px; color: #9FB0A6">
+<span>Reasons on · CPU</span>
+<span>Illegal moves 0 · fallbacks 0</span>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const card = (r, s, hot) => ({ r, s, color: s === '♥' || s === '♦' ? '#C8323C' : '#1B1F24', ring: hot ? '2px solid #E8B04B' : 'none' });
+    const hand = (str, hot) => str.split(' ').map((x) => card(x.slice(0, -1), x.slice(-1), x === hot));
+    return {
+      seats: [
+        { name: 'Qwen3 1.7B', color: '#E8B04B', border: '#24382F', score: '41', stats: '2.6 s/move',
+          cards: hand('5♣ 6♣ 7♣ 9♦ 9♠ 9♥ 2♠ 4♥ Q♦ K♠', ''),
+          reason: '“Drawing from the stock: the J♥ does not connect to anything I hold.”', move: 'Drew from stock · 2.4 s' },
+        { name: 'Gemma 4 E2B', color: '#7FC8D8', border: '#2E5A61', score: '27', stats: '3.1 s/move',
+          cards: hand('A♣ 2♣ 3♣ 8♦ 8♣ 8♠ 10♥ 2♥ 6♦ 5♠', 'J♥'),
+          reason: '“Keeping 2♥ for a run with A♣ 2♣. Discarding J♥, the highest card.”', move: 'Discarded J♥ · 3.3 s' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>
