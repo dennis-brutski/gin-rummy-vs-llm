@@ -83,7 +83,11 @@ abstract class Player {
 
 ### LLM prompt and response
 
-- One prompt template, versioned (`prompt_version` in every log line). Content: the rules in short form, the player's view, the legal actions as a numbered or id'd list, and the required response format.
+- One prompt template, versioned (`prompt_version` in every log line). The experiment measures how well the model itself plays: **the prompt gives no engine hints** (no deadwood per move, no meld detection, no "you can knock"). Content:
+  1. A thorough **rules primer** first, as the system message: card values, what sets and runs are (with examples and counter-examples, e.g. 6♠ 6♦ 6♣ is a set, not a run), deadwood, drawing, discarding, knocking, gin, lay-offs, scoring, and basic goals. It sits at the start so llamadart's prompt-prefix reuse caches it across decisions.
+  2. The player's view: its own hand, top of the discard pile, stock count, recent moves, score.
+  3. The legal actions (legality is not a hint, it's the answer space), in shuffled order.
+  4. The required response format.
 - Response: JSON `{"reason": "<one or two sentences>", "action": "<legal action>"}`, reason first, enforced with llamadart `createStructuredJson` and an `enum` of the legal actions, so the output always parses and is legal. Third mode: next-token scoring over lettered actions (no reason, gives per-move probabilities).
 - The order of legal actions is shuffled per prompt (seeded) and logged, to avoid position bias.
 - Reasoning can be turned off per player (`action` only) to measure what it costs in time and play quality.
@@ -178,6 +182,7 @@ Consequences for the design: default device CPU; default answer mode json_action
 - LLM vs LLM matches, both watched on the phone (with reasoning) and run at scale for results.
 - Smooth play and quick turns matter; polished modern look.
 - The spike's toolchain setup is kept.
+- Prompts give the model no engine hints (no deadwood or meld annotations): the point is how well LLMs play gin themselves. Instead the prompt opens with a thorough rules primer. A model fine-tuned on this game comes soon after v1.
 - In human vs LLM games the opponent's reasoning is hidden during the hand (it would reveal its cards), shown on the hand result screen and in replay; a setting can show it live.
 
 ## My calls (correct if wrong)
