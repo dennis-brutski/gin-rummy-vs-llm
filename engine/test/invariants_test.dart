@@ -92,6 +92,28 @@ void main() {
     final r = await playGame([RandomPlayer(1), RandomPlayer(2)], 5);
     expect(r.winner, isNotNull);
     expect(r.players, ['random', 'random']);
+    expect(r.seed, 5);
+    expect(r.hands, greaterThanOrEqualTo(1));
+    expect(r.handResults, hasLength(r.hands));
+  });
+
+  test('playGame stops after maxHands with no winner', () async {
+    final r = await playGame(
+      [RandomPlayer(1), RandomPlayer(2)],
+      3,
+      maxHands: 1,
+    );
+    expect(r.winner, isNull);
+    expect(r.seed, 3);
+    expect(r.hands, 1);
+    expect(r.handResults, hasLength(1));
+    final hand = r.handResults.single;
+    // A decided hand, so a winner taken from it would not be null.
+    expect(hand.winner, isNotNull);
+    expect(r.finalScores, [
+      for (var seat = 0; seat < 2; seat++)
+        hand.winner == seat ? hand.points : 0,
+    ]);
   });
 
   test('playGame rejects an illegal decision', () async {
