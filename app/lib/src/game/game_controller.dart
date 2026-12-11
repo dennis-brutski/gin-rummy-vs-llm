@@ -75,6 +75,7 @@ class GameController extends ChangeNotifier {
   Future<Decision>? _humanAsk;
   final _lastDecision = <int, Decision>{};
   final _handDecisions = <Decision>[];
+  final _decisions = <({int seat, Decision decision})>[];
   bool _paused = false;
   double _speed = 1;
   bool _running = false;
@@ -91,6 +92,11 @@ class GameController extends ChangeNotifier {
 
   /// This hand's decisions, in order.
   List<Decision> get handDecisions => List.unmodifiable(_handDecisions);
+
+  /// Every decision since this controller started, with its seat, in order
+  /// (a restored game's earlier moves are not among them).
+  List<({int seat, Decision decision})> get decisions =>
+      List.unmodifiable(_decisions);
 
   /// The result of the hand just finished; null while a hand is in play.
   HandResult? get lastHandResult => _handOver ? _state.lastHand : null;
@@ -231,6 +237,7 @@ class GameController extends ChangeNotifier {
     _actions.add(d.action.id);
     _lastDecision[seat] = d;
     _handDecisions.add(d);
+    _decisions.add((seat: seat, decision: d));
     _onDecision?.call(before, seat, legal, d);
     _notify();
     final saved = SavedGame(

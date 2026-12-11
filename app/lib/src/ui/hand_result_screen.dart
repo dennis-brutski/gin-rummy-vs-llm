@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
 import '../models/model_catalog.dart';
+import 'action_text.dart';
 import 'playing_card.dart';
 import 'theme.dart';
 
 /// After a hand: who scored and how, both hands with melds and lay-offs, the
-/// running score, how the AI played (when it gives reasons), and `Next hand`
+/// running score, how each model played (when it gives reasons), and `Next hand`
 /// or, at game over, the winner and `Home`.
 class HandResultScreen extends StatelessWidget {
   const HandResultScreen({
@@ -27,7 +28,6 @@ class HandResultScreen extends StatelessWidget {
     final s = c.state;
     final r = c.lastHandResult ?? engine.HandResult.drawn;
     final you = _humanSeat(c);
-    final ai = 1 - you;
     final names = [for (final seat in c.seats) playerLabel(seat.name)];
     return Scaffold(
       body: SafeArea(
@@ -47,15 +47,18 @@ class HandResultScreen extends StatelessWidget {
                         _HandPanel(
                           name: names[seat],
                           role: _role(r, seat),
-                          isAi: seat == ai,
+                          isAi: _isTeal(seat, you),
                           arrangement: _arrangement(r, seat, s.hands[seat]),
                           laidOff: seat == r.knocker ? const [] : r.laidOff,
                           note: _note(r, seat, names),
                         ),
                         const SizedBox(height: 14),
                       ],
-                      if (c.seats[ai].kind != 'bot')
-                        _AiMoves(name: names[ai], moves: _aiMoves(c, ai)),
+                      for (final seat in [0, 1])
+                        if (seat != you && c.seats[seat].kind != 'bot') ...[
+                          _AiMoves(name: names[seat], moves: _aiMoves(c, seat)),
+                          const SizedBox(height: 14),
+                        ],
                     ],
                   ),
                 ),
@@ -74,14 +77,21 @@ class HandResultScreen extends StatelessWidget {
     );
   }
 
-  static int _humanSeat(GameController c) {
+  /// The human's seat; null in a match between two non-human players.
+  static int? _humanSeat(GameController c) {
     final i = c.seats.indexWhere((s) => s.kind == 'human');
-    return i < 0 ? 0 : i;
+    return i < 0 ? null : i;
   }
 
-  /// The knocker first, as in the mockup; on a draw, the AI first.
-  static List<int> _handOrder(engine.HandResult r, int you) {
-    final first = r.knocker ?? 1 - you;
+  /// Teal for the AI against a human; in a match, seat 1 is amber and seat
+  /// 2 teal, as on the spectator screen.
+  static bool _isTeal(int seat, int? you) =>
+      you == null ? seat == 1 : seat != you;
+
+  /// The knocker first, as in the mockup; on a draw, the AI (or, in a match,
+  /// seat 1) first.
+  static List<int> _handOrder(engine.HandResult r, int? you) {
+    final first = r.knocker ?? (you == null ? 0 : 1 - you);
     return [first, 1 - first];
   }
 
@@ -124,8 +134,8 @@ class HandResultScreen extends StatelessWidget {
     return parts.join(' ');
   }
 
-  /// The AI seat's decisions this hand, with their move numbers. Decisions
-  /// line up with the end of the hand's history (a restored game has fewer).
+  /// [ai]'s decisions this hand, with their move numbers. Decisions line up
+  /// with the end of the hand's history (a restored game has fewer).
   static List<(int, engine.Decision)> _aiMoves(GameController c, int ai) {
     final history = c.state.history;
     final decisions = c.handDecisions;
@@ -137,7 +147,11 @@ class HandResultScreen extends StatelessWidget {
     ];
   }
 
-  static String _gameOverText(engine.GameState s, List<String> names, int you) {
+  static String _gameOverText(
+    engine.GameState s,
+    List<String> names,
+    int? you,
+  ) {
     final w = s.lastHand?.winner ?? 0;
     final f = s.finalScores ?? s.scores;
     final who = w == you ? '${names[w]} win' : '${names[w]} wins';
@@ -388,7 +402,7 @@ class _AiMoves extends StatelessWidget {
                     TextSpan(
                       children: [
                         TextSpan(
-                          text: _describe(d.action),
+                          text: describeAction(d.action),
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             color: AppColors.teal,
@@ -411,17 +425,6 @@ class _AiMoves extends StatelessWidget {
       ],
     );
   }
-
-  static String _describe(engine.Action a) => switch (a) {
-    engine.DrawStock() => 'Drew from the stock.',
-    engine.TakeDiscard(:final card) => 'Took $card.',
-    engine.TakeUpcard(:final card) => 'Took the upcard $card.',
-    engine.PassUpcard() => 'Passed.',
-    engine.Discard(:final card) => 'Discarded $card.',
-    engine.Knock(:final discard) => 'Knocked, discarding $discard.',
-    engine.Gin(:final discard) => 'Went gin, discarding $discard.',
-    engine.BigGin() => 'Big gin.',
-  };
 }
 
 class _ScoreLine extends StatelessWidget {
@@ -433,25 +436,40 @@ class _ScoreLine extends StatelessWidget {
 
   final List<String> names;
   final List<int> scores;
-  final int you;
+
+  /// The human's seat, shown first in amber; null in a match (seat 1 first).
+  final int? you;
 
   @override
   Widget build(BuildContext context) {
-    Widget seat(int i) => Text.rich(
-      TextSpan(
-        text: '${names[i]} ',
+    // A long model name shrinks; the score always shows.
+    Widget seat(int i) => Flexible(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
         children: [
-          TextSpan(
-            text: '${scores[i]}',
+          Flexible(
+            child: Text(
+              '${names[i]} ',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontFamily: 'Space Grotesk', fontSize: 15),
+            ),
+          ),
+          Text(
+            '${scores[i]}',
             style: TextStyle(
+              fontFamily: 'Space Grotesk',
               fontSize: 20,
               fontWeight: FontWeight.w700,
-              color: i == you ? AppColors.amber : AppColors.teal,
+              color: HandResultScreen._isTeal(i, you)
+                  ? AppColors.teal
+                  : AppColors.amber,
             ),
           ),
         ],
       ),
-      style: const TextStyle(fontFamily: 'Space Grotesk', fontSize: 15),
     );
     return Semantics(
       label: 'Score, ${names[0]} ${scores[0]}, ${names[1]} ${scores[1]}',
@@ -461,12 +479,12 @@ class _ScoreLine extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          seat(you),
+          seat(you ?? 0),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 18),
             child: Text('·', style: TextStyle(color: AppColors.muted)),
           ),
-          seat(1 - you),
+          seat(1 - (you ?? 0)),
         ],
       ),
     );

@@ -24,6 +24,25 @@ class _Explaining implements Player {
   }
 }
 
+/// Greedy whose reasons read `<prefix> <n>`.
+class _Saying implements Player {
+  _Saying(this.prefix);
+
+  final String prefix;
+  final _greedy = GreedyPlayer();
+  var _n = 0;
+
+  @override
+  String get name => prefix;
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+    final d = await _greedy.decide(view, legal);
+    _n++;
+    return Decision(d.action, reason: '$prefix $_n');
+  }
+}
+
 /// Greedy self-play from [newGame] until a hand ends as [want] says (or the
 /// game ends, when [gameOver]); returns the seed and every action id.
 Future<(int, List<String>)> _play({
@@ -172,6 +191,82 @@ void main() {
     await _show(tester, b);
     expect(find.textContaining('played the hand'), findsNothing);
     b.dispose();
+  });
+
+  testWidgets('with no human seat, each model lists its own moves', (
+    tester,
+  ) async {
+    final c = GameController(
+      seats: [
+        SeatInfo(name: 'qwen3-0.6b', kind: 'llm', player: _Saying('Qwen')),
+        SeatInfo(name: 'gemma-4-e2b', kind: 'llm', player: _Saying('Gemma')),
+      ],
+      seed: 3,
+      store: MemoryGameStore(),
+    );
+    unawaited(c.start());
+    for (var i = 0; i < 400 && c.lastHandResult == null; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(c.lastHandResult, isNotNull);
+    await _show(tester, c);
+
+    expect(find.text('How Qwen3 0.6B played the hand'), findsOneWidget);
+    expect(find.text('How Gemma 4 E2B played the hand'), findsOneWidget);
+    for (final (seat, who) in [(0, 'Qwen'), (1, 'Gemma')]) {
+      final moves = c.state.history.where((h) => h.seat == seat).length;
+      expect(moves, greaterThan(0));
+      for (var n = 1; n <= moves; n++) {
+        expect(find.textContaining('“$who $n”'), findsOneWidget);
+      }
+    }
+    c.dispose();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a model in seat 1 against the Bot lists its moves', (
+    tester,
+  ) async {
+    final c = GameController(
+      seats: [
+        SeatInfo(name: 'qwen3-0.6b', kind: 'llm', player: _Saying('Qwen')),
+        SeatInfo(name: 'bot', kind: 'bot', player: GreedyPlayer()),
+      ],
+      seed: 3,
+      store: MemoryGameStore(),
+    );
+    unawaited(c.start());
+    for (var i = 0; i < 400 && c.lastHandResult == null; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(c.lastHandResult, isNotNull);
+    await _show(tester, c);
+
+    expect(find.text('How Qwen3 0.6B played the hand'), findsOneWidget);
+    expect(find.text('How Bot played the hand'), findsNothing);
+    expect(find.textContaining('“Qwen 1”'), findsOneWidget);
+    c.dispose();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('game over with no human seat: the winner wins', (tester) async {
+    final (seed, ids) = await _play(gameOver: true);
+    final c = GameController(
+      seats: [
+        SeatInfo(name: 'qwen3-0.6b', kind: 'llm', player: GreedyPlayer()),
+        SeatInfo(name: 'gemma-4-e2b', kind: 'llm', player: GreedyPlayer()),
+      ],
+      seed: seed,
+      store: MemoryGameStore(),
+      replay: ids,
+    );
+    expect(c.state.phase, Phase.gameOver);
+    final w = c.lastHandResult!.winner!;
+    final f = c.state.finalScores!;
+    await _show(tester, c);
+    final who = w == 0 ? 'Qwen3 0.6B wins' : 'Gemma 4 E2B wins';
+    expect(find.text('Game over: $who ${f[w]}–${f[1 - w]}'), findsOneWidget);
+    c.dispose();
   });
 
   testWidgets('game over shows winner and Home', (tester) async {

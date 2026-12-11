@@ -13,9 +13,18 @@ const double _groupGap = 12;
 /// Your hand: the best melds (from `bestMelds`) in a row above, the loose
 /// cards below with a dashed outline, and the `Deadwood N` total.
 class HandView extends StatelessWidget {
-  const HandView({super.key, required this.cards, this.selected, this.onTap});
+  const HandView({
+    super.key,
+    required this.cards,
+    this.selected,
+    this.onTap,
+    this.title = 'Your hand',
+  });
 
   final List<engine.Card> cards;
+
+  /// The heading beside the deadwood total.
+  final String title;
   final engine.Card? selected;
   final ValueChanged<engine.Card>? onTap;
 
@@ -32,12 +41,12 @@ class HandView extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'Your hand',
+                title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: const TextStyle(
                   fontFamily: 'Space Grotesk',
                   fontSize: 14,
                   fontWeight: FontWeight.w600,

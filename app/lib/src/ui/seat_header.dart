@@ -10,6 +10,7 @@ class SeatHeader extends StatelessWidget {
     required this.name,
     required this.score,
     this.isAi = true,
+    this.accent,
     this.thinking,
     this.reason,
   });
@@ -18,13 +19,18 @@ class SeatHeader extends StatelessWidget {
   final int score;
   final bool isAi;
 
+  /// The seat's colour for its icon and score, when seats are told apart by
+  /// colour (the spectator screen); by default teal for the AI, amber for
+  /// the human, with a plain score.
+  final Color? accent;
+
   /// How long the seat has been deciding; null when it is not.
   final Duration? thinking;
   final String? reason;
 
   @override
   Widget build(BuildContext context) {
-    final accent = isAi ? AppColors.teal : AppColors.amber;
+    final accent = this.accent ?? (isAi ? AppColors.teal : AppColors.amber);
     final thinking = this.thinking;
     final reason = this.reason;
     return Container(
@@ -74,9 +80,12 @@ class SeatHeader extends StatelessWidget {
                       'Score $score',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: AppColors.muted,
+                        fontWeight: this.accent == null
+                            ? null
+                            : FontWeight.w600,
+                        color: this.accent ?? AppColors.muted,
                       ),
                     ),
                   ],

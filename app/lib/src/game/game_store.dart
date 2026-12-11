@@ -40,6 +40,29 @@ abstract interface class GameStore {
   Future<void> addFinished(SavedGame g);
 }
 
+/// Passes finished games on to [inner] but keeps no game in progress, so a
+/// watched match never replaces the game you can continue.
+class FinishedOnlyGameStore implements GameStore {
+  FinishedOnlyGameStore(this.inner);
+
+  final GameStore inner;
+
+  @override
+  Future<SavedGame?> load() async => null;
+
+  @override
+  Future<void> save(SavedGame g) async {}
+
+  @override
+  Future<void> clear() async {}
+
+  @override
+  Future<List<SavedGame>> finished() => inner.finished();
+
+  @override
+  Future<void> addFinished(SavedGame g) => inner.addFinished(g);
+}
+
 /// Keeps everything in memory (tests).
 class MemoryGameStore implements GameStore {
   SavedGame? _current;
