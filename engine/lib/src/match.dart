@@ -1,3 +1,4 @@
+import 'actions.dart';
 import 'game.dart';
 import 'player.dart';
 import 'scoring.dart';
@@ -33,10 +34,14 @@ final class GameRecord {
 /// Plays a whole game between [players] (index = seat).
 ///
 /// Throws a [StateError] if a player returns an action that is not legal.
+/// [onDecision], if given, sees each legal decision with the position it was
+/// made in, before it is applied.
 Future<GameRecord> playGame(
   List<Player> players,
   int seed, {
   int maxHands = 200,
+  void Function(GameState before, int seat, List<Action> legal, Decision d)?
+  onDecision,
 }) async {
   var s = newGame(seed);
   final results = <HandResult>[];
@@ -55,6 +60,7 @@ Future<GameRecord> playGame(
         '${player.name} (seat ${s.turn}) played illegal "${d.action.id}"',
       );
     }
+    onDecision?.call(s, s.turn, legal, d);
     s = apply(s, d.action);
   }
   final over = s.phase == Phase.gameOver;

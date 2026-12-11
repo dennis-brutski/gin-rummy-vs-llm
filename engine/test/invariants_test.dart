@@ -116,6 +116,38 @@ void main() {
     ]);
   });
 
+  test('onDecision sees every decision before it is applied', () async {
+    var seen = 0;
+    final r = await playGame(
+      [RandomPlayer(1), RandomPlayer(2)],
+      7,
+      onDecision: (before, seat, legal, d) {
+        seen++;
+        expect(before.turn, seat);
+        expect(before.phase, isNot(anyOf(Phase.handOver, Phase.gameOver)));
+        expect(legal, legalActions(before));
+        expect(legal, contains(d.action));
+      },
+    );
+
+    // Replay the same game: every applied action counts once.
+    var applied = 0;
+    var s = newGame(7);
+    final players = [RandomPlayer(1), RandomPlayer(2)];
+    while (s.phase != Phase.gameOver) {
+      if (s.phase == Phase.handOver) {
+        s = nextHand(s);
+        continue;
+      }
+      final legal = legalActions(s);
+      final d = await players[s.turn].decide(viewFor(s, s.turn), legal);
+      s = apply(s, d.action);
+      applied++;
+    }
+    expect(s.finalScores, r.finalScores);
+    expect(seen, applied);
+  });
+
   test('playGame rejects an illegal decision', () async {
     final cheat = _AlwaysDrawStock();
     expect(() => playGame([cheat, RandomPlayer(1)], 5), throwsStateError);
