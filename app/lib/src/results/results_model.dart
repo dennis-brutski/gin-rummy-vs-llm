@@ -86,7 +86,7 @@ List<PairResult> summarize(Iterable<Map<String, Object?>> lines) {
         games: a.games,
         winsA: a.wins,
         winsB: b.wins,
-        ciA: _interval(a.wins, a.games),
+        ciA: winInterval(a.wins, a.games),
         meanSecA: _mean(a.seconds),
         p95SecA: _p95(a.seconds),
         meanSecB: _mean(b.seconds),
@@ -120,7 +120,8 @@ class _Side {
   double rate(int n) => moves == 0 ? 0 : n / moves;
 }
 
-(double, double) _interval(int wins, int games) {
+/// The 95% Wilson interval `(lo, hi)` of [wins] out of [games].
+(double, double) winInterval(int wins, int games) {
   final ci = wilson(wins, games);
   return (ci.lo, ci.hi);
 }

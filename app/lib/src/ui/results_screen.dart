@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:gin_engine/gin_engine.dart' show wilson;
 import 'package:material_ui/material_ui.dart';
 
 import '../device/device_services.dart';
@@ -388,7 +387,7 @@ class _PairCard extends StatelessWidget {
     final ofB = tab.vsYou && tab.humans.contains(p.a);
     final rated = ofB ? p.b : p.a;
     final wins = ofB ? p.winsB : p.winsA;
-    final (lo, hi) = ofB ? _interval(p.winsB, p.games) : p.ciA;
+    final (lo, hi) = ofB ? winInterval(p.winsB, p.games) : p.ciA;
     final rate = wins / p.games;
     final colour = tab.models.contains(rated)
         ? AppColors.teal
@@ -456,11 +455,6 @@ class _PairCard extends StatelessWidget {
   static String _moves(double mean, double p95, double bad, double fallback) =>
       '${mean.toStringAsFixed(1)} s/move · p95 ${p95.toStringAsFixed(1)} s · '
       '${_percent(1 - bad)} legal · ${_percent(fallback)} fallback';
-
-  static (double, double) _interval(int wins, int games) {
-    final ci = wilson(wins, games);
-    return (ci.lo, ci.hi);
-  }
 }
 
 /// The win rate as a bar, with the interval's ends marked across it.
