@@ -103,6 +103,32 @@ void main() {
     c.dispose();
   });
 
+  testWidgets('a HumanPlayer reused after dispose mid-turn is asked again', (
+    tester,
+  ) async {
+    final human = SeatInfo(name: 'You', kind: 'human', player: HumanPlayer());
+    final first = GameController(
+      seats: [human, _bot()],
+      seed: 1,
+      store: MemoryGameStore(),
+    );
+    await _drive(tester, first.start());
+    expect(first.humanLegal, isNotEmpty);
+    first.dispose();
+
+    final second = GameController(
+      seats: [human, _bot()],
+      seed: 1,
+      store: MemoryGameStore(),
+    );
+    await _drive(tester, second.start());
+    expect(second.humanLegal, isNotEmpty);
+    second.act(second.humanLegal.first);
+    await tester.pump();
+    expect(second.state.history.length, 1);
+    second.dispose();
+  });
+
   testWidgets('act ignores illegal or foreign actions', (tester) async {
     final gated = _GatedPlayer();
     final c = GameController(

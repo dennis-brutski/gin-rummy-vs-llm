@@ -20,6 +20,13 @@ class HumanPlayer implements Player {
     return pending.future;
   }
 
+  /// Abandons the waiting [decide] whose future is [decision], so a later
+  /// [decide] (from a new controller) starts clean; the abandoned future
+  /// never completes. Ignored when [decision] is not the one waiting.
+  void cancel(Future<Decision> decision) {
+    if (_pending?.future == decision) _pending = null;
+  }
+
   /// Completes the waiting [decide] with [action]; ignored when none waits.
   void submit(Action action) {
     final pending = _pending;

@@ -72,6 +72,7 @@ class GameController extends ChangeNotifier {
   Timer? _waitTimer;
   Completer<void>? _waitDone;
   List<Action> _humanLegal = const [];
+  Future<Decision>? _humanAsk;
   final _lastDecision = <int, Decision>{};
   final _handDecisions = <Decision>[];
   bool _paused = false;
@@ -177,10 +178,13 @@ class GameController extends ChangeNotifier {
     final seat = before.turn;
     final legal = legalActions(before);
     final human = seats[seat].player as HumanPlayer;
-    if (human.waiting) return;
+    if (_humanAsk != null) return;
     _humanLegal = legal;
     _notify();
-    human.decide(viewFor(before, seat), legal).then((d) async {
+    final ask = human.decide(viewFor(before, seat), legal);
+    _humanAsk = ask;
+    ask.then((d) async {
+      _humanAsk = null;
       if (_disposed) return;
       await _record(before, seat, legal, d);
       _lastWasBot = false;
@@ -261,6 +265,14 @@ class GameController extends ChangeNotifier {
     _waitTimer?.cancel();
     final waiting = _waitDone;
     if (waiting != null && !waiting.isCompleted) waiting.complete();
+    final ask = _humanAsk;
+    if (ask != null) {
+      _humanAsk = null;
+      _humanLegal = const [];
+      for (final s in seats) {
+        if (s.player is HumanPlayer) (s.player as HumanPlayer).cancel(ask);
+      }
+    }
     super.dispose();
   }
 }
