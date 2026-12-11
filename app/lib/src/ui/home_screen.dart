@@ -18,6 +18,7 @@ class HomeScreen extends StatelessWidget {
     required this.onPlayBot,
     required this.onPlayModel,
     required this.onModels,
+    this.onWatch,
     this.continueDetail,
     this.onContinue,
     this.busy,
@@ -30,6 +31,9 @@ class HomeScreen extends StatelessWidget {
   /// Called with an installed model picked as the opponent.
   final ValueChanged<ModelInfo> onPlayModel;
   final VoidCallback onModels;
+
+  /// Opens the match setup; without it `Watch a match` says it comes later.
+  final VoidCallback? onWatch;
 
   /// What the saved game is (`Hand 4 vs …`); null when there is none.
   final String? continueDetail;
@@ -169,7 +173,8 @@ class HomeScreen extends StatelessWidget {
                 icon: Icons.visibility_outlined,
                 title: 'Watch a match',
                 detail: 'Two models, reasons shown',
-                onTap: () => _comingLater(context, 'Watching a match'),
+                onTap:
+                    onWatch ?? () => _comingLater(context, 'Watching a match'),
               ),
               const SizedBox(height: 12),
               Row(
