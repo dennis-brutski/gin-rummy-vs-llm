@@ -1,0 +1,390 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gin_app/src/game/game_controller.dart';
+import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/game/human_player.dart';
+import 'package:gin_engine/gin_engine.dart';
+
+/// A bot that waits for [gate] (when set) before answering like Greedy.
+class _GatedPlayer implements Player {
+  final _greedy = GreedyPlayer();
+  Completer<void>? gate;
+  int calls = 0;
+
+  @override
+  String get name => 'gated';
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+    calls++;
+    final g = gate;
+    if (g != null) await g.future;
+    return _greedy.decide(view, legal);
+  }
+}
+
+SeatInfo _bot([Player? p]) =>
+    SeatInfo(name: 'Bot', kind: 'bot', player: p ?? GreedyPlayer());
+
+SeatInfo _human() =>
+    SeatInfo(name: 'You', kind: 'human', player: HumanPlayer());
+
+/// Pumps fake time until [f] completes.
+Future<void> _drive(WidgetTester tester, Future<void> f) async {
+  var done = false;
+  unawaited(f.whenComplete(() => done = true));
+  for (var i = 0; i < 100000 && !done; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(done, isTrue, reason: 'future did not complete');
+}
+
+bool _over(GameState s) =>
+    s.phase == Phase.handOver || s.phase == Phase.gameOver;
+
+void main() {
+  testWidgets('bot vs bot plays a hand to the end', (tester) async {
+    final c = GameController(
+      seats: [_bot(), _bot()],
+      seed: 1,
+      store: MemoryGameStore(),
+    );
+    await _drive(tester, c.start());
+    expect(_over(c.state), isTrue);
+    expect(c.lastHandResult, isNotNull);
+    expect(c.handDecisions.length, c.state.history.length);
+    c.dispose();
+  });
+
+  testWidgets('bots wait between their moves so they can be watched', (
+    tester,
+  ) async {
+    final c = GameController(
+      seats: [_bot(), _bot()],
+      seed: 1,
+      store: MemoryGameStore(),
+    );
+    unawaited(c.start());
+    await tester.pump();
+    expect(c.state.history.length, 1);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(c.state.history.length, 1);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(c.state.history.length, 2);
+    c.setSpeed(4);
+    // The wait already running keeps its length; the next is 150 ms.
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(c.state.history.length, 3);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(c.state.history.length, 4);
+    c.pause();
+    await _drive(tester, c.start());
+    c.dispose();
+  });
+
+  testWidgets('human seat waits for act', (tester) async {
+    final c = GameController(
+      seats: [_human(), _bot()],
+      seed: 1,
+      store: MemoryGameStore(),
+    );
+    await _drive(tester, c.start());
+    await tester.pump();
+    expect(c.state.turn, 0);
+    expect(c.humanLegal, isNotEmpty);
+    expect(c.humanLegal, legalActions(c.state));
+    final before = c.state.history.length;
+    c.act(c.humanLegal.first);
+    await tester.pump();
+    expect(c.state.history.length, before + 1);
+    expect(c.lastDecision[0]?.action, c.state.history.last.action);
+    c.dispose();
+  });
+
+  testWidgets('act ignores illegal or foreign actions', (tester) async {
+    final gated = _GatedPlayer();
+    final c = GameController(
+      seats: [_human(), _bot(gated)],
+      seed: 1,
+      store: MemoryGameStore(),
+    );
+    await _drive(tester, c.start());
+    final start = c.state;
+    // Illegal: a discard while the upcard is offered.
+    c.act(Discard(c.state.hands[0].first));
+    await tester.pump();
+    expect(identical(c.state, start), isTrue);
+
+    // A double tap applies once, and nothing works on the bot's turn.
+    gated.gate = Completer();
+    c.act(const PassUpcard());
+    c.act(const PassUpcard());
+    await tester.pump();
+    expect(c.state.history.length, 1);
+    expect(c.state.turn, 1);
+    expect(c.humanLegal, isEmpty);
+    c.act(const PassUpcard());
+    await tester.pump();
+    expect(c.state.history.length, 1);
+    gated.gate!.complete();
+    await tester.pump();
+    c.dispose();
+  });
+
+  testWidgets('thinkingSeat is set while the bot decides', (tester) async {
+    final gated = _GatedPlayer()..gate = Completer();
+    final c = GameController(
+      seats: [_bot(gated), _human()],
+      seed: 1,
+      store: MemoryGameStore(),
+    );
+    unawaited(c.start());
+    await tester.pump();
+    expect(c.thinkingSeat, 0);
+    expect(c.humanLegal, isEmpty);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(c.thinkingFor, const Duration(milliseconds: 300));
+    gated.gate!.complete();
+    await tester.pump();
+    expect(c.thinkingSeat, isNull);
+    expect(c.state.history.length, 1);
+    c.dispose();
+  });
+
+  testWidgets('pause stops after the current decision; step does exactly one', (
+    tester,
+  ) async {
+    final gated = _GatedPlayer()..gate = Completer();
+    final c = GameController(
+      seats: [_bot(gated), _bot(gated)],
+      seed: 1,
+      store: MemoryGameStore(),
+    );
+    final run = c.start();
+    await tester.pump();
+    expect(c.thinkingSeat, 0);
+    c.pause();
+    expect(c.paused, isTrue);
+    gated.gate!.complete();
+    gated.gate = null;
+    await _drive(tester, run);
+    await tester.pump(const Duration(seconds: 5));
+    expect(c.state.history.length, 1);
+
+    await _drive(tester, c.step());
+    expect(c.state.history.length, 2);
+    await tester.pump(const Duration(seconds: 5));
+    expect(c.state.history.length, 2);
+
+    c.resume();
+    expect(c.paused, isFalse);
+    await tester.pump(const Duration(seconds: 2));
+    expect(c.state.history.length, greaterThan(2));
+    c.pause();
+    await tester.pump(const Duration(seconds: 1));
+    c.dispose();
+  });
+
+  testWidgets('decisions are reported and kept for the hand', (tester) async {
+    final seen = <(int, String)>[];
+    final c = GameController(
+      seats: [_bot(), _bot()],
+      seed: 1,
+      store: MemoryGameStore(),
+      onDecision: (before, seat, legal, d) {
+        if (before.turn == seat && legal.contains(d.action)) {
+          seen.add((seat, d.action.id));
+        }
+      },
+    );
+    await _drive(tester, c.start());
+    expect(seen, [for (final h in c.state.history) (h.seat, h.action.id)]);
+    expect(
+      [for (final d in c.handDecisions) d.action],
+      [for (final h in c.state.history) h.action],
+    );
+    if (c.state.phase == Phase.handOver) {
+      final run = c.nextHand();
+      await tester.pump();
+      expect(c.state.handNo, 2);
+      expect(c.handDecisions, hasLength(1));
+      expect(c.handDecisions.single.action, c.state.history.single.action);
+      c.pause();
+      await _drive(tester, run);
+    }
+    await tester.pump(const Duration(seconds: 1));
+    c.dispose();
+  });
+
+  testWidgets('every action is saved', (tester) async {
+    final store = MemoryGameStore();
+    final c = GameController(seats: [_human(), _bot()], seed: 7, store: store);
+    await _drive(tester, c.start());
+    c.act(c.humanLegal.first);
+    await tester.pump();
+    final saved = (await store.load())!;
+    expect(saved.seed, 7);
+    expect(saved.players, ['human', 'bot']);
+    expect(saved.actions, [for (final h in c.state.history) h.action.id]);
+    await tester.pump(const Duration(seconds: 2));
+    c.dispose();
+  });
+
+  testWidgets('restore replays to the same state', (tester) async {
+    final store = MemoryGameStore();
+    late GameController c;
+    var count = 0;
+    c = GameController(
+      seats: [_bot(), _bot()],
+      seed: 3,
+      store: store,
+      onDecision: (_, _, _, _) {
+        if (++count == 15) c.pause();
+      },
+    );
+    await _drive(tester, c.start());
+    await tester.pump();
+    expect(c.state.history.length, 15);
+    final saved = (await store.load())!;
+    expect(saved.actions.length, 15);
+
+    final restored = GameController(
+      seats: [_bot(), _bot()],
+      seed: saved.seed,
+      store: store,
+      replay: saved.actions,
+    );
+    expect(restored.restoreFailed, isFalse);
+    expect(restored.state.hands, c.state.hands);
+    expect(restored.state.discardPile, c.state.discardPile);
+    expect(restored.state.stock, c.state.stock);
+    expect(restored.state.turn, c.state.turn);
+    expect(restored.state.phase, c.state.phase);
+    c.dispose();
+    restored.dispose();
+  });
+
+  testWidgets('unreplayable save is dropped', (tester) async {
+    final store = MemoryGameStore();
+    await store.save(
+      SavedGame(seed: 5, players: ['human', 'bot'], actions: ['pass', 'bogus']),
+    );
+    expect(replayActions(5, ['pass', 'bogus']), isNull);
+
+    final c = GameController(
+      seats: [_human(), _bot()],
+      seed: 5,
+      store: store,
+      replay: const ['pass', 'bogus'],
+    );
+    await tester.pump();
+    expect(c.restoreFailed, isTrue);
+    expect(c.state.history, isEmpty);
+    expect(c.state.hands, newGame(5).hands);
+    expect(await store.load(), isNull);
+    c.dispose();
+  });
+
+  testWidgets('finished game is stored', (tester) async {
+    final store = MemoryGameStore();
+    final c = GameController(seats: [_bot(), _bot()], seed: 2, store: store);
+    await _drive(tester, c.start());
+    while (c.state.phase != Phase.gameOver) {
+      await _drive(tester, c.nextHand());
+    }
+    final finished = await store.finished();
+    expect(finished, hasLength(1));
+    expect(finished.single.seed, 2);
+    expect(finished.single.players, ['bot', 'bot']);
+    expect(replayActions(2, finished.single.actions)?.phase, Phase.gameOver);
+    expect(await store.load(), isNull);
+    c.dispose();
+  });
+
+  group('replayActions', () {
+    test('replays across hands', () {
+      var s = newGame(4);
+      final ids = <String>[];
+      while (s.handNo < 3 || s.history.isEmpty) {
+        if (s.phase == Phase.handOver) {
+          s = nextHand(s);
+          continue;
+        }
+        if (s.phase == Phase.gameOver) break;
+        final legal = legalActions(s);
+        final a = legal.contains(const DrawStock())
+            ? const DrawStock()
+            : legal.first;
+        ids.add(a.id);
+        s = apply(s, a);
+      }
+      final r = replayActions(4, ids)!;
+      expect(r.handNo, s.handNo);
+      expect(r.hands, s.hands);
+      expect(r.history.length, s.history.length);
+    });
+
+    test('empty list is a new game', () {
+      expect(replayActions(9, const [])!.hands, newGame(9).hands);
+    });
+  });
+
+  group('SavedGame', () {
+    test('round-trips through JSON', () {
+      final g = SavedGame(
+        seed: 3,
+        players: ['human', 'qwen'],
+        actions: ['pass', 'draw stock'],
+      );
+      final back = SavedGame.fromJson(g.toJson());
+      expect(back.seed, 3);
+      expect(back.players, ['human', 'qwen']);
+      expect(back.actions, ['pass', 'draw stock']);
+    });
+  });
+
+  group('FileGameStore', () {
+    late Directory dir;
+    setUp(() async => dir = await Directory.systemTemp.createTemp('store'));
+    tearDown(() async => dir.delete(recursive: true));
+
+    test('saves, loads and clears the current game', () async {
+      final store = FileGameStore(dir);
+      expect(await store.load(), isNull);
+      await store.save(
+        SavedGame(seed: 1, players: ['human', 'bot'], actions: ['pass']),
+      );
+      expect(File('${dir.path}/current_game.json').existsSync(), isTrue);
+      final loaded = (await FileGameStore(dir).load())!;
+      expect(loaded.seed, 1);
+      expect(loaded.actions, ['pass']);
+      await store.clear();
+      expect(await store.load(), isNull);
+      await store.clear();
+    });
+
+    test('a corrupt current game loads as none', () async {
+      File('${dir.path}/current_game.json').writeAsStringSync('{nope');
+      expect(await FileGameStore(dir).load(), isNull);
+    });
+
+    test('appends finished games', () async {
+      final store = FileGameStore(dir);
+      expect(await store.finished(), isEmpty);
+      await store.addFinished(
+        SavedGame(seed: 1, players: ['human', 'bot'], actions: ['pass']),
+      );
+      await store.addFinished(
+        SavedGame(seed: 2, players: ['bot', 'bot'], actions: []),
+      );
+      expect(
+        File('${dir.path}/finished_games.jsonl').readAsLinesSync(),
+        hasLength(2),
+      );
+      final all = await FileGameStore(dir).finished();
+      expect([for (final g in all) g.seed], [1, 2]);
+    });
+  });
+}
