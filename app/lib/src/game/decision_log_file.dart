@@ -33,8 +33,13 @@ Future<List<Map<String, Object?>>> readDecisionLog(Directory documents) async {
   await for (final line in text) {
     try {
       final json = jsonDecode(line) as Map<String, Object?>;
-      const ['view', 'legal', 'legal_order', 'position', 'raw_output']
-          .forEach(json.remove);
+      const [
+        'view',
+        'legal',
+        'legal_order',
+        'position',
+        'raw_output',
+      ].forEach(json.remove);
       lines.add(json);
     } on Object {
       // A line cut off by a crash, or empty.

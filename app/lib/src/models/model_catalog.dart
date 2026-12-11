@@ -55,6 +55,10 @@ ModelInfo? modelById(String id) {
 }
 
 /// What screens call a seat or saved player named [name]: a catalog model's
-/// label for its id, `Bot` for `bot`, otherwise [name] itself.
-String playerLabel(String name) =>
-    name == 'bot' ? 'Bot' : modelById(name)?.label ?? name;
+/// label for its id, `Bot` for `bot`, `You` for `human`, otherwise [name]
+/// itself.
+String playerLabel(String name) => switch (name) {
+  'bot' => 'Bot',
+  'human' => 'You',
+  _ => modelById(name)?.label ?? name,
+};

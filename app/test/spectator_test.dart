@@ -548,4 +548,48 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 4));
   });
+
+  testWidgets('a watched match logs its end', (tester) async {
+    final device = FakeDeviceServices();
+    addTearDown(device.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      GinApp(
+        models: ScriptedModelStore(installed: {_qwen.id}),
+        games: MemoryGameStore(),
+        device: device,
+        seed: 3,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Watch a match'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Start'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final c = tester
+        .widget<SpectatorScreen>(find.byType(SpectatorScreen))
+        .controller;
+    c.setSpeed(4);
+    for (var i = 0; i < 20000 && c.state.phase != Phase.gameOver; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(c.state.phase, Phase.gameOver);
+
+    final log = File('${device.dir.path}/decisions.jsonl');
+    final line = [
+      for (final l in log.readAsLinesSync())
+        jsonDecode(l) as Map<String, Object?>,
+    ].singleWhere((l) => l['type'] == 'game');
+    expect(line['game_id'], '3');
+    expect(line['players'], [_qwen.id, 'Bot']);
+    expect(line['player_types'], ['local_llm', 'bot']);
+    expect(line['winner'], c.state.lastHand!.winner);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 4));
+  });
 }

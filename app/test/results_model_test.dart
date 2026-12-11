@@ -8,8 +8,7 @@ import 'package:gin_engine/gin_engine.dart';
 
 Iterable<Map<String, Object?>> _lines(String jsonl) => [
   for (final l in const LineSplitter().convert(jsonl))
-    if (l.isNotEmpty)
-      jsonDecode(l) as Map<String, Object?>,
+    if (l.isNotEmpty) jsonDecode(l) as Map<String, Object?>,
 ];
 
 /// Qwen wins games 1 and 2 (once from each seat) and loses game 3.

@@ -18,6 +18,7 @@ class HomeScreen extends StatelessWidget {
     required this.onPlayBot,
     required this.onPlayModel,
     required this.onModels,
+    required this.onResults,
     this.onWatch,
     this.continueDetail,
     this.onContinue,
@@ -31,6 +32,8 @@ class HomeScreen extends StatelessWidget {
   /// Called with an installed model picked as the opponent.
   final ValueChanged<ModelInfo> onPlayModel;
   final VoidCallback onModels;
+
+  final VoidCallback onResults;
 
   /// Opens the match setup; without it `Watch a match` says it comes later.
   final VoidCallback? onWatch;
@@ -186,7 +189,7 @@ class HomeScreen extends StatelessWidget {
                       iconColour: AppColors.amber,
                       title: 'Results',
                       detail: 'Win rates, speed, legal moves',
-                      onTap: () => _comingLater(context, 'Results'),
+                      onTap: onResults,
                     ),
                   ),
                   const SizedBox(width: 12),
