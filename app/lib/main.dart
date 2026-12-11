@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'src/device/device_services.dart';
 import 'src/device/llamadart_models.dart';
+import 'src/device/shared_wakelock.dart';
 import 'src/game/decision_log_file.dart';
 import 'src/game/game_controller.dart';
 import 'src/game/game_store.dart';
@@ -65,13 +66,18 @@ class _GinAppState extends State<GinApp> {
   final _nav = GlobalKey<NavigatorState>();
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   late Settings _settings = widget.settings ?? Settings();
-  late final _downloads = ModelDownloads(
-    store: widget.models,
-    device: widget.device,
-  );
+
+  /// Shared by the open game and the downloads: the screen sleeps only when
+  /// neither needs it.
+  late final _device = SharedWakelock(widget.device);
+  late final _downloads = ModelDownloads(store: widget.models, device: _device);
   SavedGame? _saved;
   String? _savedDetail;
   String? _busy;
+
+  /// True from a New game or Continue tap until its game is left; further
+  /// taps meanwhile are ignored, so a model is never loaded twice.
+  bool _starting = false;
 
   @override
   void initState() {
@@ -112,15 +118,12 @@ class _GinAppState extends State<GinApp> {
 
   String _describe(SavedGame g, GameState s) {
     final ai = g.players.indexWhere((p) => p != 'human');
-    final name = ai < 0 ? 'You' : _displayName(g.players[ai]);
+    final name = ai < 0 ? 'You' : playerLabel(g.players[ai]);
     final you = g.players.indexOf('human');
     final yours = you < 0 ? '' : ' · you ${s.scores[you]}';
     final theirs = ai < 0 ? '' : ', $name ${s.scores[ai]}';
     return 'Hand ${s.handNo} vs $name$yours$theirs';
   }
-
-  String _displayName(String player) =>
-      player == 'bot' ? 'Bot' : modelById(player)?.label ?? player;
 
   int _newSeed() => widget.seed ?? Random().nextInt(1 << 31);
 
@@ -155,10 +158,8 @@ class _GinAppState extends State<GinApp> {
     List<String> replay = const [],
   }) async {
     final docs = await widget.device.documents();
-    final log = decisionLogFile(
-      docs,
-      gameId: '$seed-${DateTime.now().millisecondsSinceEpoch}',
-    );
+    // From the seed, which is saved, so a continued game keeps its id.
+    final log = decisionLogFile(docs, gameId: '$seed');
     final controller = GameController(
       seats: seats,
       seed: seed,
@@ -171,7 +172,7 @@ class _GinAppState extends State<GinApp> {
       controller.dispose();
       return;
     }
-    unawaited(widget.device.keepAwake(true));
+    unawaited(_device.keepAwake(true));
     await nav.push(
       MaterialPageRoute<void>(
         builder: (_) => GameFlow(
@@ -180,19 +181,32 @@ class _GinAppState extends State<GinApp> {
         ),
       ),
     );
-    unawaited(widget.device.keepAwake(false));
+    unawaited(_device.keepAwake(false));
     await _loadSaved();
   }
 
-  void _playBot() => _play([_humanSeat(), _botSeat()], _newSeed());
+  /// Runs [start] unless another start is still under way.
+  Future<void> _once(Future<void> Function() start) async {
+    if (_starting) return;
+    _starting = true;
+    try {
+      await start();
+    } finally {
+      _starting = false;
+    }
+  }
 
-  Future<void> _playModel(ModelInfo m) async {
+  void _playBot() => _once(() => _play([_humanSeat(), _botSeat()], _newSeed()));
+
+  void _playModel(ModelInfo m) => _once(() async {
     final seed = _newSeed();
     final seat = await _llmSeat(m, seed);
     if (seat != null) await _play([_humanSeat(), seat], seed);
-  }
+  });
 
-  Future<void> _continue() async {
+  void _continue() => _once(_continueSaved);
+
+  Future<void> _continueSaved() async {
     final saved = _saved;
     if (saved == null) return;
     final seats = <SeatInfo>[];

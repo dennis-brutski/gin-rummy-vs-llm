@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -41,6 +42,68 @@ Future<void> _pumpApp(
 Future<void> _teardown(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 1));
+}
+
+/// A [FakeModelStore] whose [open] waits until [gate] completes.
+class _SlowModelStore extends FakeModelStore {
+  _SlowModelStore({super.installed});
+
+  final gate = Completer<void>();
+
+  @override
+  Future<LlmClient> open(ModelInfo m) async {
+    await gate.future;
+    return super.open(m);
+  }
+}
+
+/// The decision log lines written so far.
+List<Map<String, Object?>> _logLines(FakeDeviceServices device) {
+  final log = File('${device.dir.path}/decisions.jsonl');
+  if (!log.existsSync()) return [];
+  return [
+    for (final l in log.readAsLinesSync())
+      jsonDecode(l) as Map<String, Object?>,
+  ];
+}
+
+/// Plays the human's first legal action until the log has more than [count]
+/// lines.
+Future<void> _playUntilLogged(
+  WidgetTester tester,
+  FakeDeviceServices device,
+  int count,
+) async {
+  final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
+  for (var i = 0; i < 40 && _logLines(device).length <= count; i++) {
+    if (c.humanLegal.isNotEmpty) c.act(c.humanLegal.first);
+    await tester.pump(const Duration(milliseconds: 700));
+  }
+  expect(_logLines(device).length, greaterThan(count));
+}
+
+/// Leaves the screen on top as the phone's back button does.
+Future<void> _back(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+}
+
+/// Starts downloading [m] on the Models screen and comes back Home.
+Future<void> _startDownload(WidgetTester tester, ModelInfo m) async {
+  await tester.tap(find.bySemanticsLabel(RegExp('^Models')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.bySemanticsLabel('Download ${m.label}'));
+  await tester.pump();
+  await _back(tester);
+}
+
+Future<void> _playBot(WidgetTester tester) async {
+  await tester.tap(find.text('New game'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.bySemanticsLabel('Bot'));
+  await tester.pumpAndSettle();
+  expect(find.byType(TableScreen), findsOneWidget);
 }
 
 void main() {
@@ -215,6 +278,201 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+  });
+
+  testWidgets('screen stays awake while a download outlives a game', (
+    tester,
+  ) async {
+    final models = FakeModelStore();
+    final m = modelCatalog[0];
+    await _pumpApp(
+      tester,
+      models: models,
+      games: MemoryGameStore(),
+      device: device,
+      seed: 3,
+    );
+    await _startDownload(tester, m);
+    expect(device.isAwake, isTrue);
+
+    await _playBot(tester);
+    await _back(tester);
+    expect(find.byType(TableScreen), findsNothing);
+    expect(device.isAwake, isTrue);
+
+    await models.finish(m);
+    await tester.pumpAndSettle();
+    expect(device.isAwake, isFalse);
+  });
+
+  testWidgets('screen stays awake when a download ends during a game', (
+    tester,
+  ) async {
+    final models = FakeModelStore();
+    final m = modelCatalog[0];
+    await _pumpApp(
+      tester,
+      models: models,
+      games: MemoryGameStore(),
+      device: device,
+      seed: 3,
+    );
+    await _startDownload(tester, m);
+    await _playBot(tester);
+
+    await models.finish(m);
+    await tester.pump();
+    expect(device.isAwake, isTrue);
+
+    await _back(tester);
+    expect(device.isAwake, isFalse);
+  });
+
+  testWidgets('a continued game keeps its game id in the decision log', (
+    tester,
+  ) async {
+    final m = modelCatalog[1];
+    final games = MemoryGameStore();
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(installed: {m.id}),
+      games: games,
+      device: device,
+      seed: 5,
+    );
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('${m.label}, Installed'));
+    await tester.pumpAndSettle();
+    await _playUntilLogged(tester, device, 0);
+    final before = _logLines(device).length;
+
+    await _back(tester);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
+    await tester.pumpAndSettle();
+    await _playUntilLogged(tester, device, before);
+
+    final ids = {for (final l in _logLines(device)) l['game_id']};
+    expect(ids, hasLength(1));
+    await _teardown(tester);
+  });
+
+  testWidgets('continue against an installed model loads it and replays', (
+    tester,
+  ) async {
+    final m = modelCatalog[1];
+    final models = FakeModelStore(installed: {m.id});
+    final games = MemoryGameStore();
+    final first = legalActions(newGame(7)).first.id;
+    await games.save(
+      SavedGame(seed: 7, players: ['human', m.id], actions: [first]),
+    );
+    await _pumpApp(tester, models: models, games: games, device: device);
+    expect(find.textContaining('vs ${m.label}'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
+    await tester.pumpAndSettle();
+
+    expect(models.opened, [m.id]);
+    final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
+    expect(c.state.seed, 7);
+    expect(c.state.history.length, 1);
+    expect(c.seats[1].kind, 'llm');
+    expect(c.seats[1].name, m.id);
+    await _teardown(tester);
+  });
+
+  testWidgets('continue against a model no longer installed opens Models', (
+    tester,
+  ) async {
+    final m = modelCatalog[1];
+    final models = FakeModelStore();
+    final games = MemoryGameStore();
+    final first = legalActions(newGame(7)).first.id;
+    await games.save(
+      SavedGame(seed: 7, players: ['human', m.id], actions: [first]),
+    );
+    await _pumpApp(tester, models: models, games: games, device: device);
+
+    await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ModelsScreen), findsOneWidget);
+    expect(find.byType(TableScreen), findsNothing);
+    expect(models.opened, isEmpty);
+  });
+
+  testWidgets('a second Continue tap while loading is ignored', (tester) async {
+    final m = modelCatalog[1];
+    final models = _SlowModelStore(installed: {m.id});
+    final games = MemoryGameStore();
+    final first = legalActions(newGame(7)).first.id;
+    await games.save(
+      SavedGame(seed: 7, players: ['human', m.id], actions: [first]),
+    );
+    await _pumpApp(tester, models: models, games: games, device: device);
+
+    final cont = find.bySemanticsLabel(RegExp('^Continue game'));
+    await tester.tap(cont);
+    await tester.pump();
+    await tester.tap(cont);
+    await tester.pump();
+    models.gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(models.opened, [m.id]);
+    expect(find.byType(TableScreen), findsOneWidget);
+    await _teardown(tester);
+  });
+
+  testWidgets('New game while a model loads is ignored', (tester) async {
+    final m = modelCatalog[1];
+    final models = _SlowModelStore(installed: {m.id});
+    await _pumpApp(
+      tester,
+      models: models,
+      games: MemoryGameStore(),
+      device: device,
+    );
+
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('New game'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final pick = find.bySemanticsLabel('${m.label}, Installed');
+      if (pick.evaluate().isNotEmpty) {
+        await tester.tap(pick);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
+    expect(find.text('Loading ${m.label}…'), findsOneWidget);
+    models.gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(models.opened, [m.id]);
+    expect(find.byType(TableScreen), findsOneWidget);
+    await _teardown(tester);
+  });
+
+  testWidgets('screens show the model label, not its id', (tester) async {
+    final m = modelCatalog[1];
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(installed: {m.id}),
+      games: MemoryGameStore(),
+      device: device,
+    );
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('${m.label}, Installed'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TableScreen), findsOneWidget);
+    expect(find.text(m.label), findsWidgets);
+    expect(find.textContaining(m.id), findsNothing);
+    await _teardown(tester);
   });
 
   test('settings default to reasons hidden and json_reason', () {
