@@ -1,0 +1,136 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:gin_engine/gin_engine.dart';
+
+/// A game as seed, players and the ids of every action taken, in order.
+class SavedGame {
+  SavedGame({
+    required this.seed,
+    required List<String> players,
+    required List<String> actions,
+  }) : players = List.unmodifiable(players),
+       actions = List.unmodifiable(actions);
+
+  factory SavedGame.fromJson(Map<String, Object?> json) => SavedGame(
+    seed: json['seed'] as int,
+    players: [for (final p in json['players'] as List) p as String],
+    actions: [for (final a in json['actions'] as List) a as String],
+  );
+
+  final int seed;
+
+  /// By seat: `human`, `bot` or a model id.
+  final List<String> players;
+  final List<String> actions;
+
+  Map<String, Object?> toJson() => {
+    'seed': seed,
+    'players': players,
+    'actions': actions,
+  };
+}
+
+/// Where the game in progress and the finished games are kept.
+abstract interface class GameStore {
+  Future<SavedGame?> load();
+  Future<void> save(SavedGame g);
+  Future<void> clear();
+  Future<List<SavedGame>> finished();
+  Future<void> addFinished(SavedGame g);
+}
+
+/// Keeps everything in memory (tests).
+class MemoryGameStore implements GameStore {
+  SavedGame? _current;
+  final _finished = <SavedGame>[];
+
+  @override
+  Future<SavedGame?> load() async => _current;
+
+  @override
+  Future<void> save(SavedGame g) async => _current = g;
+
+  @override
+  Future<void> clear() async => _current = null;
+
+  @override
+  Future<List<SavedGame>> finished() async => List.of(_finished);
+
+  @override
+  Future<void> addFinished(SavedGame g) async => _finished.add(g);
+}
+
+/// `current_game.json` and `finished_games.jsonl` in [dir].
+class FileGameStore implements GameStore {
+  FileGameStore(this.dir);
+
+  final Directory dir;
+
+  File get _current => File('${dir.path}/current_game.json');
+  File get _finished => File('${dir.path}/finished_games.jsonl');
+
+  @override
+  Future<SavedGame?> load() async {
+    if (!await _current.exists()) return null;
+    try {
+      final json = jsonDecode(await _current.readAsString());
+      return SavedGame.fromJson(json as Map<String, Object?>);
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> save(SavedGame g) async {
+    await dir.create(recursive: true);
+    // Write aside and rename, so a crash never leaves half a file.
+    final tmp = File('${_current.path}.tmp');
+    await tmp.writeAsString(jsonEncode(g.toJson()), flush: true);
+    await tmp.rename(_current.path);
+  }
+
+  @override
+  Future<void> clear() async {
+    if (await _current.exists()) await _current.delete();
+  }
+
+  @override
+  Future<List<SavedGame>> finished() async {
+    if (!await _finished.exists()) return [];
+    final games = <SavedGame>[];
+    for (final line in await _finished.readAsLines()) {
+      if (line.trim().isEmpty) continue;
+      try {
+        games.add(SavedGame.fromJson(jsonDecode(line) as Map<String, Object?>));
+      } on Object {
+        // Skip a damaged line; keep the rest.
+      }
+    }
+    return games;
+  }
+
+  @override
+  Future<void> addFinished(SavedGame g) async {
+    await dir.create(recursive: true);
+    await _finished.writeAsString(
+      '${jsonEncode(g.toJson())}\n',
+      mode: FileMode.append,
+      flush: true,
+    );
+  }
+}
+
+/// The position after playing [ids] from [newGame]`(seed)`, dealing the next
+/// hand whenever a hand is over and ids remain. Null if an id is not legal at
+/// its step (the engine changed since the game was saved).
+GameState? replayActions(int seed, List<String> ids) {
+  var s = newGame(seed);
+  for (final id in ids) {
+    if (s.phase == Phase.handOver) s = nextHand(s);
+    final match = legalActions(s).where((a) => a.id == id);
+    if (match.isEmpty) return null;
+    s = apply(s, match.first);
+  }
+  return s;
+}
