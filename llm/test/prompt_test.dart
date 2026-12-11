@@ -74,6 +74,24 @@ void main() {
     expect(user, contains('\nLegal moves:\n'));
   });
 
+  test('empty discard pile', () {
+    final s = _discardPhase(5);
+    expect(
+      _prompt(s).user,
+      contains('The discard pile is empty. Stock: ${s.stock.length} cards.\n'),
+    );
+  });
+
+  test('no recent moves yet', () {
+    expect(
+      _prompt(newGame(5)).user,
+      contains(
+        'Recent moves: none yet.\n'
+        'Your turn: take or pass the face-up card.\n',
+      ),
+    );
+  });
+
   test('recent moves show the last 6, you and opponent, oldest first', () {
     var s = newGame(5);
     s = apply(s, const PassUpcard()); // seat 0
