@@ -8,7 +8,9 @@ import '../models/model_catalog.dart';
 import 'action_text.dart';
 import 'hand_result_screen.dart';
 import 'hand_view.dart';
-import 'playing_card.dart';
+import 'icon_control.dart';
+import 'piles.dart';
+import 'reason_bubble.dart';
 import 'seat_header.dart';
 import 'theme.dart';
 
@@ -155,7 +157,7 @@ class _SpectatorScreenState extends State<SpectatorScreen>
                         ),
                         const SizedBox(height: 12),
                       ],
-                      _Piles(
+                      Piles(
                         stock: s.stock.length,
                         discard: s.discardPile.isEmpty
                             ? null
@@ -350,15 +352,15 @@ class _SeatPanel extends StatelessWidget {
             title: 'Hand · ${secPerMove.toStringAsFixed(1)} s/move',
           ),
           const SizedBox(height: 8),
-          _ReasonBubble(name: name, decision: last),
+          _LastMove(name: name, decision: last),
         ],
       ),
     );
   }
 }
 
-class _ReasonBubble extends StatelessWidget {
-  const _ReasonBubble({required this.name, required this.decision});
+class _LastMove extends StatelessWidget {
+  const _LastMove({required this.name, required this.decision});
 
   final String name;
   final engine.Decision? decision;
@@ -381,126 +383,7 @@ class _ReasonBubble extends StatelessWidget {
         if (d.meta['fallback'] == true) 'fallback',
       ].join(' · ');
     }
-    return Semantics(
-      label: '$name: $text${move == null ? '' : ', $move'}',
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.ground,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.teal.withValues(alpha: 0.25)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 2),
-              child: Icon(
-                Icons.chat_bubble_outline_rounded,
-                size: 16,
-                color: AppColors.teal,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    text,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.45,
-                      color: AppColors.teal,
-                    ),
-                  ),
-                  if (move != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        move,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.muted,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Piles extends StatelessWidget {
-  const _Piles({required this.stock, required this.discard});
-
-  final int stock;
-  final engine.Card? discard;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        _Pile(
-          caption: 'Stock',
-          child: Semantics(
-            label: 'Stock, $stock cards',
-            excludeSemantics: true,
-            child: const PlayingCard(card: null, faceUp: false, width: 46),
-          ),
-        ),
-        const SizedBox(width: 22),
-        _Pile(
-          caption: 'Discard',
-          child: discard == null
-              ? Semantics(
-                  label: 'Discard pile, empty',
-                  excludeSemantics: true,
-                  child: Container(
-                    width: 46,
-                    height: 46 * 74 / 52,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(7),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                  ),
-                )
-              : PlayingCard(card: discard, width: 46),
-        ),
-      ],
-    );
-  }
-}
-
-class _Pile extends StatelessWidget {
-  const _Pile({required this.caption, required this.child});
-
-  final String caption;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        child,
-        const SizedBox(height: 4),
-        Text(
-          caption,
-          style: const TextStyle(fontSize: 11, color: AppColors.muted),
-        ),
-      ],
-    );
+    return ReasonBubble(name: name, text: text, move: move);
   }
 }
 
@@ -518,14 +401,14 @@ class _Controls extends StatelessWidget {
       height: 48,
       child: Row(
         children: [
-          _IconControl(
+          IconControl(
             label: paused ? 'Play' : 'Pause',
             icon: paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
             primary: true,
             onPressed: paused ? c.resume : c.pause,
           ),
           const SizedBox(width: 8),
-          _IconControl(
+          IconControl(
             label: 'Step one move',
             icon: Icons.skip_next_rounded,
             onPressed: paused ? () => unawaited(c.step()) : null,
@@ -558,48 +441,6 @@ class _Controls extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _IconControl extends StatelessWidget {
-  const _IconControl({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-    this.primary = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback? onPressed;
-  final bool primary;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: label,
-      button: true,
-      enabled: onPressed != null,
-      excludeSemantics: true,
-      child: SizedBox(
-        width: 52,
-        height: 48,
-        child: IconButton(
-          onPressed: onPressed,
-          icon: Icon(icon, size: 22),
-          style: IconButton.styleFrom(
-            backgroundColor: primary ? AppColors.amber : AppColors.surface,
-            foregroundColor: primary ? AppColors.onAmber : AppColors.text,
-            disabledBackgroundColor: AppColors.surface,
-            disabledForegroundColor: AppColors.muted,
-            side: primary ? null : const BorderSide(color: AppColors.border),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-        ),
       ),
     );
   }
