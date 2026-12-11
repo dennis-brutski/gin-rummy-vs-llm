@@ -2,7 +2,11 @@
 library;
 
 export 'src/actions.dart';
+export 'src/bots/random_player.dart';
 export 'src/card.dart';
 export 'src/game.dart';
+export 'src/match.dart';
 export 'src/melds.dart';
+export 'src/player.dart';
 export 'src/scoring.dart';
+export 'src/view.dart';
