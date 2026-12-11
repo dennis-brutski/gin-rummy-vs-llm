@@ -63,7 +63,9 @@ final class LlmPlayer implements Player {
       final LlmReply reply;
       try {
         reply = await client.complete(request);
-      } on Exception catch (e) {
+      } catch (e) {
+        // Any throw, Exception or Error (out of memory, a native adapter's
+        // StateError), is a reply that was not accepted.
         error = 'the model failed: $e';
         continue;
       }

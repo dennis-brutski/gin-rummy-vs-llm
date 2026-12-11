@@ -168,6 +168,28 @@ void main() {
     expect(d.meta['raw_output'], isNull);
   });
 
+  test('client error falls back to greedy', () async {
+    final s = _drawPhase();
+    final client = _ThrowingClient(() => StateError('native crash'));
+    final d = await LlmPlayer(
+      client: client,
+      mode: AnswerMode.jsonAction,
+      gameSeed: 5,
+    ).decide(viewFor(s, s.turn), legalActions(s));
+
+    final greedy = await GreedyPlayer().decide(
+      viewFor(s, s.turn),
+      legalActions(s),
+    );
+    expect(client.calls, 2);
+    expect(d.action, greedy.action);
+    expect(d.meta['fallback'], isTrue);
+    expect(d.meta['retry'], isTrue);
+    expect(d.meta['valid'], isFalse);
+    expect(d.meta['error'], contains('native crash'));
+    expect(d.meta['raw_output'], isNull);
+  });
+
   test('never returns an illegal action', () async {
     final random = Random(42);
     const junk = [
@@ -202,4 +224,24 @@ void main() {
       }
     }
   });
+}
+
+/// A client whose every call throws what [_error] makes, such as an [Error].
+final class _ThrowingClient implements LlmClient {
+  _ThrowingClient(this._error);
+
+  final Object Function() _error;
+  var calls = 0;
+
+  @override
+  String get model => 'throwing';
+
+  @override
+  String get provider => 'fake';
+
+  @override
+  Future<LlmReply> complete(LlmRequest request) async {
+    calls++;
+    throw _error();
+  }
 }
