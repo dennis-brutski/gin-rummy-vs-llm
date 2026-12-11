@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
+import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_engine/gin_engine.dart';
@@ -50,6 +51,48 @@ Future<void> _tapCard(WidgetTester tester, Card card) async {
   expect(f, findsOneWidget, reason: '$card is not shown');
   await tester.tapAt(tester.getTopLeft(f) + const Offset(4, 40));
   await tester.pump();
+}
+
+/// Starts a game against the Bot on [seed] and plays until the human knocks
+/// and the hand result is shown. Returns the table's controller.
+Future<GameController> _playToResult(WidgetTester tester, int seed) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(GinApp(bot: GreedyPlayer(), seed: seed));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('New game'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.bySemanticsLabel('Bot'));
+  await tester.pumpAndSettle();
+  final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
+  var knocked = false;
+  for (var i = 0; i < 200 && !knocked; i++) {
+    await tester.pump(const Duration(milliseconds: 700));
+    final legal = c.humanLegal;
+    if (legal.isEmpty) continue;
+    final a = await _humanMove(c.state, legal);
+    switch (a) {
+      case PassUpcard():
+        await tester.tap(find.text('Pass'));
+      case DrawStock():
+        await tester.tap(find.bySemanticsLabel(RegExp(r'^Stock, \d+')));
+      case Knock(:final discard):
+        await _tapCard(tester, discard);
+        await tester.tap(find.text('Knock with $discard'));
+        knocked = true;
+      case Discard(:final card):
+        await _tapCard(tester, card);
+        await tester.tap(find.text('Discard $card'));
+      default:
+        fail('unexpected move $a');
+    }
+    await tester.pump();
+  }
+  expect(knocked, isTrue);
+  await tester.pumpAndSettle();
+  expect(find.byType(HandResultScreen), findsOneWidget);
+  return c;
 }
 
 void main() {
@@ -108,6 +151,26 @@ void main() {
     expect(find.byType(TableScreen), findsOneWidget);
     expect(c.state.handNo, 2);
     expect(find.bySemanticsLabel(RegExp(r'^Stock, \d+')), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('system back on the hand result does not strand the game', (
+    tester,
+  ) async {
+    final seed = await _knockSeed();
+    final c = await _playToResult(tester, seed);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(HandResultScreen), findsOneWidget);
+
+    await tester.tap(find.text('Next hand'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HandResultScreen), findsNothing);
+    expect(find.byType(TableScreen), findsOneWidget);
+    expect(c.state.handNo, 2);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

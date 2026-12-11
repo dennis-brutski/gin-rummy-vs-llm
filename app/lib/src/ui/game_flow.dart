@@ -26,13 +26,18 @@ class _GameFlowState extends State<GameFlow> {
     unawaited(
       nav.push(
         MaterialPageRoute<void>(
-          builder: (_) => HandResultScreen(
-            controller: _c,
-            onNext: () {
-              nav.pop();
-              unawaited(_c.nextHand());
-            },
-            onHome: () => nav.popUntil((r) => r.isFirst),
+          // System back must not leave the table with no way to the next
+          // hand: the result is left only through its own buttons.
+          builder: (_) => PopScope(
+            canPop: false,
+            child: HandResultScreen(
+              controller: _c,
+              onNext: () {
+                nav.pop();
+                unawaited(_c.nextHand());
+              },
+              onHome: () => nav.popUntil((r) => r.isFirst),
+            ),
           ),
         ),
       ),
