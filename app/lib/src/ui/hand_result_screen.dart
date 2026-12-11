@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
 import '../models/model_catalog.dart';
+import 'action_text.dart';
 import 'playing_card.dart';
 import 'theme.dart';
 
@@ -388,7 +389,7 @@ class _AiMoves extends StatelessWidget {
                     TextSpan(
                       children: [
                         TextSpan(
-                          text: _describe(d.action),
+                          text: describeAction(d.action),
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             color: AppColors.teal,
@@ -411,17 +412,6 @@ class _AiMoves extends StatelessWidget {
       ],
     );
   }
-
-  static String _describe(engine.Action a) => switch (a) {
-    engine.DrawStock() => 'Drew from the stock.',
-    engine.TakeDiscard(:final card) => 'Took $card.',
-    engine.TakeUpcard(:final card) => 'Took the upcard $card.',
-    engine.PassUpcard() => 'Passed.',
-    engine.Discard(:final card) => 'Discarded $card.',
-    engine.Knock(:final discard) => 'Knocked, discarding $discard.',
-    engine.Gin(:final discard) => 'Went gin, discarding $discard.',
-    engine.BigGin() => 'Big gin.',
-  };
 }
 
 class _ScoreLine extends StatelessWidget {
