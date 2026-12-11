@@ -80,7 +80,7 @@ abstract class Player {
 
 **Engine bots** (pure Dart, in the engine package, fast enough for millions of decisions on the PC):
 
-- **Random:** a uniformly random legal action. Sanity baseline.
+- **Random:** a random legal action, except that it always ends the hand when it can (big gin, then gin, then knock). Sanity baseline.
 - **Greedy (the yardstick):** the rule-based expert from the 2026 gin rummy study (arXiv 2607.06854): exact meld decomposition (lowest-deadwood arrangement); take the face-up card only if it strictly lowers best deadwood; discard the card that minimises resulting deadwood, highest value on ties; knock as soon as legal; gin when it costs no delay; no opponent modelling. In that study this simple bot beat every trained agent 70–99% of the time. **It is used only to measure, never as a source of training labels.** It is also the LLM fallback, the test double and the default "Bot" opponent in the app.
 - **Teacher:** scores **every** legal action with a value, so training gets a ranking and not just one move. Starting point: Greedy's heuristics plus Tonic-style opponent-card estimation and a knock threshold that drops as the hand goes on (EAAI 2021), then determinized rollouts (deal the unseen cards consistently with what this player has seen, play each candidate out with Greedy, average the hand result). The study found plain fair IS-MCTS weak against Greedy (10–26% at 10–120 rollouts), so **the Teacher only counts as a teacher once it beats Greedy clearly in the evaluation runner**; until then it is tuned, not used.
 
