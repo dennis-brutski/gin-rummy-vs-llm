@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -11,6 +12,7 @@ import 'package:gin_app/src/ui/action_text.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/home_screen.dart';
 import 'package:gin_app/src/ui/match_setup.dart';
+import 'package:gin_app/src/ui/seat_header.dart';
 import 'package:gin_app/src/ui/spectator_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
@@ -22,6 +24,21 @@ import 'support/fake_model_store.dart';
 
 final _qwen = modelById('qwen3-0.6b')!;
 final _gemma = modelById('gemma-4-e2b')!;
+
+/// Holds every model load until [gate] completes; [opens] counts the loads.
+class _GatedModelStore extends ScriptedModelStore {
+  _GatedModelStore({super.installed});
+
+  final gate = Completer<void>();
+  int opens = 0;
+
+  @override
+  Future<LlmClient> open(ModelInfo m) async {
+    opens++;
+    await gate.future;
+    return super.open(m);
+  }
+}
 
 /// A JSON reply naming the first choice, with [reason].
 String _valid(LlmRequest r, String reason) =>
@@ -312,6 +329,69 @@ void main() {
     });
   });
 
+  testWidgets("a model against the Bot: the hand result shows the model's "
+      'reasons', (tester) async {
+    final store = ScriptedModelStore(
+      clients: {
+        _qwen.id: ScriptedAppLlmClient(
+          _qwen.id,
+          (r, n) => _valid(r, 'Qwen says $n'),
+        ),
+      },
+    );
+    final c = GameController(
+      seats: [
+        SeatInfo(
+          name: _qwen.id,
+          kind: 'llm',
+          player: LlmPlayer(
+            client: await store.open(_qwen),
+            mode: AnswerMode.jsonReason,
+            gameSeed: 1,
+          ),
+        ),
+        SeatInfo(name: 'bot', kind: 'bot', player: GreedyPlayer()),
+      ],
+      seed: 1,
+      store: MemoryGameStore(),
+    )..pause();
+    await _show(tester, c);
+    for (var i = 0; i < 300 && c.lastHandResult == null; i++) {
+      await _tapStep(tester);
+    }
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(HandResultScreen), findsOneWidget);
+    expect(find.text('How Qwen3 0.6B played the hand'), findsOneWidget);
+    expect(find.textContaining('“Qwen says 0”'), findsOneWidget);
+    expect(find.textContaining('played the hand'), findsOneWidget);
+    await _close(tester, c);
+  });
+
+  testWidgets('seat 1 has the amber accent, seat 2 the teal one', (
+    tester,
+  ) async {
+    final c = await _match(ScriptedModelStore());
+    c.pause();
+    await _show(tester, c);
+    final headers = tester
+        .widgetList<SeatHeader>(find.byType(SeatHeader))
+        .toList();
+    expect(headers, hasLength(2));
+    expect(headers[0].accent, AppColors.amber);
+    expect(headers[1].accent, AppColors.teal);
+    // The score takes the seat's colour, as in the mockup.
+    for (final (i, h) in headers.indexed) {
+      final score = tester.widget<Text>(
+        find.descendant(
+          of: find.byWidget(h),
+          matching: find.text('Score ${h.score}'),
+        ),
+      );
+      expect(score.style!.color, i == 0 ? AppColors.amber : AppColors.teal);
+    }
+    await _close(tester, c);
+  });
+
   group('MatchSetup', () {
     Future<(ModelInfo?, ModelInfo?)?> pick(
       WidgetTester tester,
@@ -380,6 +460,45 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Models'));
       expect(opened, isTrue);
     });
+  });
+
+  testWidgets('MatchSetup shows the loading model and disables Start', (
+    tester,
+  ) async {
+    final models = _GatedModelStore(installed: {_qwen.id});
+    final device = FakeDeviceServices();
+    addTearDown(device.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      GinApp(models: models, games: MemoryGameStore(), device: device, seed: 3),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Watch a match'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel('Start'));
+    await tester.pump();
+    expect(find.byType(MatchSetup), findsOneWidget);
+    expect(find.text('Loading Qwen3 0.6B…'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Start')),
+      isSemantics(isButton: true, isEnabled: false, hasEnabledState: true),
+    );
+    await tester.tap(find.bySemanticsLabel('Start'));
+    await tester.pump();
+    expect(models.opens, 1);
+
+    models.gate.complete();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(SpectatorScreen), findsOneWidget);
+    expect(find.text('Loading Qwen3 0.6B…'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('Watch a match plays it awake and keeps the saved game', (

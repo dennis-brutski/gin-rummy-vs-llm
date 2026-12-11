@@ -77,6 +77,10 @@ class _GinAppState extends State<GinApp> {
   String? _savedDetail;
   String? _busy;
 
+  /// [_busy] for the match setup, which is pushed once and so does not
+  /// rebuild with this state.
+  final _busyNote = ValueNotifier<String?>(null);
+
   /// True from a New game or Continue tap until its game is left; further
   /// taps meanwhile are ignored, so a model is never loaded twice.
   bool _starting = false;
@@ -141,7 +145,7 @@ class _GinAppState extends State<GinApp> {
     int seed, {
     Map<String, LlmClient>? opened,
   }) async {
-    setState(() => _busy = 'Loading ${m.label}…');
+    _setBusy('Loading ${m.label}…');
     try {
       final client = opened?[m.id] ?? await widget.models.open(m);
       opened?[m.id] = client;
@@ -156,8 +160,19 @@ class _GinAppState extends State<GinApp> {
       );
       return null;
     } finally {
-      if (mounted) setState(() => _busy = null);
+      if (mounted) _setBusy(null);
     }
+  }
+
+  void _setBusy(String? busy) {
+    setState(() => _busy = busy);
+    _busyNote.value = busy;
+  }
+
+  @override
+  void dispose() {
+    _busyNote.dispose();
+    super.dispose();
   }
 
   Future<void> _play(
@@ -241,10 +256,14 @@ class _GinAppState extends State<GinApp> {
     unawaited(
       _nav.currentState?.push(
         MaterialPageRoute<void>(
-          builder: (_) => MatchSetup(
-            downloads: _downloads,
-            onStart: _startMatch,
-            onModels: _openModels,
+          builder: (_) => ValueListenableBuilder(
+            valueListenable: _busyNote,
+            builder: (_, busy, _) => MatchSetup(
+              downloads: _downloads,
+              onStart: _startMatch,
+              onModels: _openModels,
+              busy: busy,
+            ),
           ),
         ),
       ),

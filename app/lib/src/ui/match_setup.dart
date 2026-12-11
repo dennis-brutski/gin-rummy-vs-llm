@@ -12,9 +12,14 @@ class MatchSetup extends StatefulWidget {
     required this.downloads,
     required this.onStart,
     required this.onModels,
+    this.busy,
   });
 
   final ModelDownloads downloads;
+
+  /// What the app is busy with (loading a model) after `Start`; shown above
+  /// `Start`, which is disabled meanwhile.
+  final String? busy;
 
   /// Called with seat 1's and seat 2's players.
   final void Function(ModelInfo? first, ModelInfo? second) onStart;
@@ -63,7 +68,8 @@ class _MatchSetupState extends State<MatchSetup> {
           builder: (context, _) {
             final installed = _installed;
             final players = [_player(0, installed), _player(1, installed)];
-            final canStart = players.any((p) => p != null);
+            final busy = widget.busy;
+            final canStart = busy == null && players.any((p) => p != null);
             return Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
               child: Column(
@@ -90,7 +96,31 @@ class _MatchSetupState extends State<MatchSetup> {
                         ],
                       ),
                     ),
-                    if (!canStart)
+                    if (busy != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.teal,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                busy,
+                                style: const TextStyle(color: AppColors.teal),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else if (!canStart)
                       const Padding(
                         padding: EdgeInsets.only(bottom: 8),
                         child: Text(
