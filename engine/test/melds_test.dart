@@ -51,4 +51,13 @@ void main() {
       expect(r.deadwoodPoints, greaterThanOrEqualTo(0));
     }
   });
+
+  test('isMeld rejects what is not a meld', () {
+    for (final bad in ['Q♥ K♥ A♥', '7♠ 8♥ 9♠', '7♠ 8♠ 10♠', '7♠ 7♠ 7♥', '7♠ 8♠', '7♠ 7♥ 7♦ 7♣ 7♠']) {
+      expect(isMeld(Card.parseAll(bad)), isFalse, reason: bad);
+    }
+    for (final good in ['A♣ 2♣ 3♣', 'J♦ Q♦ K♦', '9♥ 7♥ 8♥', '7♠ 7♥ 7♦ 7♣']) {
+      expect(isMeld(Card.parseAll(good)), isTrue, reason: good);
+    }
+  });
 }
