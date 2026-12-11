@@ -10,6 +10,7 @@ class ReasonBubble extends StatelessWidget {
     required this.text,
     this.move,
     this.maxLines = 3,
+    this.moveMaxLines = 1,
   });
 
   /// Who gave the reason; read out only.
@@ -19,6 +20,9 @@ class ReasonBubble extends StatelessWidget {
 
   /// Cuts [text] off after this many lines; null shows all of it.
   final int? maxLines;
+
+  /// Cuts [move] off after this many lines.
+  final int moveMaxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +67,7 @@ class ReasonBubble extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
                         move!,
-                        maxLines: 2,
+                        maxLines: moveMaxLines,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 12,

@@ -147,6 +147,18 @@ void main() {
     await _close(tester, c);
   });
 
+  testWidgets("a bubble's move stays on one line", (tester) async {
+    final c = await _match(ScriptedModelStore());
+    c.pause();
+    await _show(tester, c);
+    final mover = c.state.turn;
+    await _tapStep(tester);
+    final action = describeAction(c.lastDecision[mover]!.action);
+    final move = tester.widget<Text>(find.textContaining('$action · '));
+    expect(move.maxLines, 1);
+    await _close(tester, c);
+  });
+
   testWidgets('pause and step', (tester) async {
     final c = await _match(ScriptedModelStore());
     await _show(tester, c);

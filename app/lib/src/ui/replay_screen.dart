@@ -153,6 +153,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
           : 'No reason given',
       move: '$text${_ending(step.state)}',
       maxLines: null,
+      moveMaxLines: 2,
     );
   }
 
