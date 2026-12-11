@@ -54,7 +54,7 @@ class PlayingCard extends StatelessWidget {
       alignment: Alignment.center,
       child: face ? _Face(card: card!, width: width) : null,
     );
-    if (loose && !selected) {
+    if (loose) {
       body = CustomPaint(
         key: const ValueKey('playing-card-loose'),
         foregroundPainter: _DashedOutline(radius: width * 0.15),

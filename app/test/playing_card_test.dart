@@ -95,6 +95,19 @@ void main() {
     expect(find.byKey(outline), findsOneWidget);
   });
 
+  testWidgets('selected loose card keeps its dashed outline', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        PlayingCard(card: engine.Card.parse('9♣'), loose: true, selected: true),
+      ),
+    );
+    expect(find.byKey(const ValueKey('playing-card-loose')), findsOneWidget);
+    expect(
+      (_cardDecoration(tester).border! as Border).top.color,
+      AppColors.amber,
+    );
+  });
+
   testWidgets('selected card is lifted', (tester) async {
     final card = engine.Card.parse('5♥');
     await tester.pumpWidget(_wrap(PlayingCard(card: card)));
