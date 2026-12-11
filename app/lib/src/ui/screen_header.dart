@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'screen_back_button.dart';
 import 'theme.dart';
 
 /// A `Back` button and the screen's [title].
@@ -14,27 +15,7 @@ class ScreenHeader extends StatelessWidget {
       height: 44,
       child: Row(
         children: [
-          Semantics(
-            label: 'Back',
-            button: true,
-            excludeSemantics: true,
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: IconButton.outlined(
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(Icons.arrow_back_rounded, size: 20),
-                style: IconButton.styleFrom(
-                  backgroundColor: AppColors.surface,
-                  foregroundColor: AppColors.text,
-                  side: const BorderSide(color: AppColors.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          const ScreenBackButton(),
           const SizedBox(width: 12),
           Expanded(
             child: Text(

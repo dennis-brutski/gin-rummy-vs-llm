@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/model_catalog.dart';
 import '../models/model_downloads.dart';
+import 'screen_back_button.dart';
 import 'theme.dart';
 
 /// Picks who plays a watched match: two installed models, or a model and
@@ -157,26 +158,7 @@ class _Header extends StatelessWidget {
       height: 44,
       child: Row(
         children: [
-          Semantics(
-            label: 'Back',
-            button: true,
-            excludeSemantics: true,
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: IconButton.outlined(
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(Icons.arrow_back_rounded, size: 20),
-                style: IconButton.styleFrom(
-                  backgroundColor: AppColors.surface,
-                  side: const BorderSide(color: AppColors.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          const ScreenBackButton(),
           const SizedBox(width: 12),
           const Text(
             'Watch a match',

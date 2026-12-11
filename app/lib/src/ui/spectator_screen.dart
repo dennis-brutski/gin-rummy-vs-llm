@@ -11,6 +11,7 @@ import 'hand_view.dart';
 import 'icon_control.dart';
 import 'piles.dart';
 import 'reason_bubble.dart';
+import 'screen_back_button.dart';
 import 'seat_header.dart';
 import 'theme.dart';
 
@@ -237,27 +238,7 @@ class _TopBar extends StatelessWidget {
       height: 44,
       child: Row(
         children: [
-          Semantics(
-            label: 'Back',
-            button: true,
-            excludeSemantics: true,
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: IconButton.outlined(
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(Icons.arrow_back_rounded, size: 20),
-                style: IconButton.styleFrom(
-                  backgroundColor: AppColors.surface,
-                  foregroundColor: AppColors.text,
-                  side: const BorderSide(color: AppColors.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          const ScreenBackButton(),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
