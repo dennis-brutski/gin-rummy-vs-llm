@@ -329,6 +329,46 @@ void main() {
     c.dispose();
   });
 
+  testWidgets('every decision of the game is kept with its seat', (
+    tester,
+  ) async {
+    final c = GameController(
+      seats: [_bot(), _bot()],
+      seed: 1,
+      store: MemoryGameStore(),
+    );
+    await _drive(tester, c.start());
+    final firstHand = [for (final h in c.state.history) (h.seat, h.action)];
+    expect([
+      for (final d in c.decisions) (d.seat, d.decision.action),
+    ], firstHand);
+    if (c.state.phase == Phase.handOver) {
+      final run = c.nextHand();
+      await tester.pump();
+      expect(c.decisions, hasLength(firstHand.length + 1));
+      c.pause();
+      await _drive(tester, run);
+    }
+    await tester.pump(const Duration(seconds: 1));
+    c.dispose();
+  });
+
+  test('a match store keeps finished games but no game in progress', () async {
+    final inner = MemoryGameStore();
+    final saved = SavedGame(seed: 1, players: ['human', 'bot'], actions: []);
+    await inner.save(saved);
+    final store = FinishedOnlyGameStore(inner);
+    await store.save(SavedGame(seed: 2, players: ['a', 'b'], actions: []));
+    await store.clear();
+    expect(await store.load(), isNull);
+    expect((await inner.load())!.seed, 1);
+    await store.addFinished(
+      SavedGame(seed: 3, players: ['a', 'b'], actions: []),
+    );
+    expect([for (final g in await inner.finished()) g.seed], [3]);
+    expect([for (final g in await store.finished()) g.seed], [3]);
+  });
+
   group('replayActions', () {
     test('replays across hands', () {
       var s = newGame(4);
