@@ -65,6 +65,11 @@ class _TableScreenState extends State<TableScreen> {
       old.controller.removeListener(_changed);
       widget.controller.addListener(_changed);
       _selected = null;
+      _handOverFiredFor = null;
+      unawaited(widget.controller.start());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _checkHandOver();
+      });
     }
   }
 
@@ -206,22 +211,8 @@ class _TopBar extends StatelessWidget {
       height: 44,
       child: Row(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: IconButton(
-              tooltip: 'Menu',
-              padding: EdgeInsets.zero,
-              icon: const Icon(Icons.menu_rounded, size: 20),
-              color: AppColors.text,
-              onPressed: () => Navigator.maybePop(context),
-            ),
-          ),
+          // Menu and hand history come with later screens; disabled until then.
+          const _BarButton(tooltip: 'Menu', icon: Icons.menu_rounded),
           Expanded(
             child: Semantics(
               label: 'Game to 100, you $you, opponent $ai',
@@ -255,8 +246,40 @@ class _TopBar extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 44),
+          const _BarButton(
+            tooltip: 'Hand history',
+            icon: Icons.schedule_rounded,
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// A square, disabled top-bar button.
+class _BarButton extends StatelessWidget {
+  const _BarButton({required this.tooltip, required this.icon});
+
+  final String tooltip;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: IconButton(
+        tooltip: tooltip,
+        padding: EdgeInsets.zero,
+        icon: Icon(icon, size: 20),
+        color: AppColors.text,
+        disabledColor: AppColors.muted,
+        onPressed: null,
       ),
     );
   }
@@ -268,7 +291,7 @@ class _OpponentCards extends StatelessWidget {
 
   final int count;
 
-  static const double _w = 34;
+  static const double _w = 44;
 
   @override
   Widget build(BuildContext context) {

@@ -6,6 +6,7 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/ui/hand_view.dart';
 import 'package:gin_app/src/ui/playing_card.dart';
+import 'package:gin_app/src/ui/seat_header.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
@@ -259,6 +260,105 @@ void main() {
     await _close(tester, c);
   });
 
+  testWidgets('a new controller is started and its hand over reported', (
+    tester,
+  ) async {
+    final c1 = _controller(_ScriptedBot());
+    await _show(tester, c1);
+    final c2 = _controller(_ScriptedBot());
+    await _show(tester, c2);
+    await tester.pump();
+    expect(c2.humanLegal, isNotEmpty);
+    expect(find.text('Pass'), findsOneWidget);
+    await tester.tap(find.text('Pass'));
+    await tester.pump();
+    expect(c2.state.history.first.seat, 0);
+    expect(c2.state.history.first.action, const PassUpcard());
+    c1.dispose();
+    await _close(tester, c2);
+
+    final (seed, replay) = await _knockPosition();
+    final knock = legalActions(replayActions(seed, replay)!)
+        .whereType<Knock>()
+        .first;
+    final over = [...replay, knock.id];
+    final k1 = _controller(_ScriptedBot(), seed: seed, replay: over);
+    final k2 = _controller(_ScriptedBot(), seed: seed, replay: over);
+    expect(k1.state.handNo, k2.state.handNo);
+    var handOver = 0;
+    await _show(tester, k1, onHandOver: () => handOver++);
+    await tester.pump();
+    expect(handOver, 1);
+    await _show(tester, k2, onHandOver: () => handOver++);
+    await tester.pump();
+    expect(handOver, 2);
+    k1.dispose();
+    await _close(tester, k2);
+  });
+
+  testWidgets('top bar has menu and hand history and does not leave', (
+    tester,
+  ) async {
+    final c = _controller(_ScriptedBot());
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: nav,
+        theme: buildTheme(),
+        home: const Text('home'),
+      ),
+    );
+    unawaited(
+      nav.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => TableScreen(controller: c, onHandOver: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(TableScreen), findsOneWidget);
+    expect(find.byTooltip('Menu'), findsOneWidget);
+    expect(find.byTooltip('Hand history'), findsOneWidget);
+    await tester.tap(find.byTooltip('Menu'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(TableScreen), findsOneWidget);
+    await _close(tester, c);
+  });
+
+  testWidgets('opponent cards are 44 wide, 18 apart', (tester) async {
+    final c = _controller(_ScriptedBot());
+    await _show(tester, c);
+    final backs = find.bySemanticsLabel('Face-down card');
+    expect(backs, findsNWidgets(10));
+    final first = tester.getRect(backs.at(0));
+    final second = tester.getRect(backs.at(1));
+    expect(first.width, 44);
+    expect((second.left - first.left).abs(), 18);
+    await _close(tester, c);
+  });
+
+  testWidgets('thinking chip shows three dots', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: const Scaffold(
+          body: SeatHeader(
+            name: 'Bot',
+            score: 0,
+            thinking: Duration(milliseconds: 1200),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Thinking 1.2s'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      expect(find.byKey(ValueKey('thinking-dot-$i')), findsOneWidget);
+    }
+  });
+
   testWidgets('hand view shows melds above loose cards and the deadwood', (
     tester,
   ) async {
@@ -281,6 +381,15 @@ void main() {
     final meldTop = tester.getTopLeft(find.bySemanticsLabel('7♠')).dy;
     final looseTop = tester.getTopLeft(find.bySemanticsLabel('3♦')).dy;
     expect(meldTop, lessThan(looseTop));
+    expect(find.text('Run'), findsOneWidget);
+    expect(find.text('Set'), findsOneWidget);
+    final runCaption = tester.getTopLeft(find.text('Run'));
+    expect(runCaption.dy, greaterThan(meldTop));
+    expect(runCaption.dy, lessThan(looseTop));
+    expect(
+      (runCaption.dx - tester.getTopLeft(find.bySemanticsLabel('6♠')).dx).abs(),
+      lessThan(1),
+    );
 
     await tester.tapAt(
       tester.getTopLeft(find.bySemanticsLabel('J♥')) + const Offset(4, 40),

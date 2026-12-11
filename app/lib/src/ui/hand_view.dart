@@ -68,6 +68,7 @@ class HandView extends StatelessWidget {
           const SizedBox(height: 4),
           _CardRow(
             groups: melds,
+            captions: [for (final m in melds) _isRun(m) ? 'Run' : 'Set'],
             maxStep: 26,
             selected: selected,
             onTap: onTap,
@@ -88,17 +89,22 @@ class HandView extends StatelessWidget {
   }
 }
 
+/// A run is one suit in sequence; a set is one rank.
+bool _isRun(List<engine.Card> meld) =>
+    meld.every((c) => c.suit == meld.first.suit);
+
 int _byRank(engine.Card a, engine.Card b) =>
     a.rank != b.rank ? a.rank - b.rank : a.suit.index - b.suit.index;
 
 int _bySuitThenRank(engine.Card a, engine.Card b) =>
     a.suit != b.suit ? a.suit.index - b.suit.index : a.rank - b.rank;
 
-/// Groups of overlapping cards side by side; the overlap tightens to fit
-/// the width.
+/// Groups of overlapping cards side by side, each with its caption below
+/// when [captions] is given; the overlap tightens to fit the width.
 class _CardRow extends StatelessWidget {
   const _CardRow({
     required this.groups,
+    this.captions,
     required this.maxStep,
     this.loose = false,
     this.selected,
@@ -106,6 +112,7 @@ class _CardRow extends StatelessWidget {
   });
 
   final List<List<engine.Card>> groups;
+  final List<String>? captions;
   final double maxStep;
   final bool loose;
   final engine.Card? selected;
@@ -145,9 +152,40 @@ class _CardRow extends StatelessWidget {
             x += i == group.length - 1 ? _cardWidth + _groupGap : step;
           }
         }
-        return SizedBox(
+        final cards = SizedBox(
           height: _cardHeight,
           child: Stack(clipBehavior: Clip.none, children: children),
+        );
+        final captions = this.captions;
+        if (captions == null) return cards;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            cards,
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                for (var i = 0; i < groups.length; i++) ...[
+                  if (i > 0) const SizedBox(width: _groupGap),
+                  SizedBox(
+                    width: _cardWidth + step * (groups[i].length - 1),
+                    child: Text(
+                      captions[i],
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      softWrap: false,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        letterSpacing: 0.66,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
         );
       },
     );
