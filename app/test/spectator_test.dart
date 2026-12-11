@@ -1,0 +1,432 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gin_app/main.dart';
+import 'package:gin_app/src/game/game_controller.dart';
+import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/models/model_catalog.dart';
+import 'package:gin_app/src/models/model_downloads.dart';
+import 'package:gin_app/src/ui/action_text.dart';
+import 'package:gin_app/src/ui/hand_result_screen.dart';
+import 'package:gin_app/src/ui/home_screen.dart';
+import 'package:gin_app/src/ui/match_setup.dart';
+import 'package:gin_app/src/ui/spectator_screen.dart';
+import 'package:gin_app/src/ui/theme.dart';
+import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_llm/gin_llm.dart';
+import 'package:material_ui/material_ui.dart' hide Action, Card;
+
+import 'support/fake_device_services.dart';
+import 'support/fake_model_store.dart';
+
+final _qwen = modelById('qwen3-0.6b')!;
+final _gemma = modelById('gemma-4-e2b')!;
+
+/// A JSON reply naming the first choice, with [reason].
+String _valid(LlmRequest r, String reason) =>
+    jsonEncode({'reason': reason, 'action': r.choices.first});
+
+/// Qwen against Gemma, both LLM players over [store]'s clients.
+Future<GameController> _match(ScriptedModelStore store, {int seed = 1}) async {
+  final seats = <SeatInfo>[];
+  for (final m in [_qwen, _gemma]) {
+    final client = await store.open(m);
+    seats.add(
+      SeatInfo(
+        name: m.id,
+        kind: 'llm',
+        player: LlmPlayer(
+          client: client,
+          mode: AnswerMode.jsonReason,
+          gameSeed: seed,
+        ),
+      ),
+    );
+  }
+  return GameController(seats: seats, seed: seed, store: MemoryGameStore());
+}
+
+Future<void> _show(WidgetTester tester, GameController c) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: buildTheme(),
+      home: SpectatorScreen(controller: c),
+    ),
+  );
+  await tester.pump();
+}
+
+/// Unmounts the screen and stops the controller so no timer is left.
+Future<void> _close(WidgetTester tester, GameController c) async {
+  await tester.pumpWidget(const SizedBox());
+  c.dispose();
+  await tester.pump(const Duration(seconds: 4));
+}
+
+final _step = find.bySemanticsLabel('Step one move');
+
+Future<void> _tapStep(WidgetTester tester) async {
+  await tester.tap(_step);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 200));
+}
+
+void main() {
+  testWidgets('both hands are face up', (tester) async {
+    final c = await _match(ScriptedModelStore());
+    c.pause();
+    await _show(tester, c);
+    for (final seat in [0, 1]) {
+      expect(c.state.hands[seat], hasLength(10));
+      for (final card in c.state.hands[seat]) {
+        expect(
+          find.bySemanticsLabel(card.toString()),
+          findsWidgets,
+          reason: '$card of seat $seat is not face up',
+        );
+      }
+    }
+    expect(find.bySemanticsLabel('Face-down card'), findsNothing);
+    expect(find.text('Qwen3 0.6B'), findsOneWidget);
+    expect(find.text('Gemma 4 E2B'), findsOneWidget);
+    await _close(tester, c);
+  });
+
+  testWidgets("bubbles show each seat's last reason", (tester) async {
+    final store = ScriptedModelStore(
+      clients: {
+        _qwen.id: ScriptedAppLlmClient(
+          _qwen.id,
+          (r, n) => _valid(r, 'Qwen likes runs $n'),
+        ),
+        _gemma.id: ScriptedAppLlmClient(
+          _gemma.id,
+          (r, n) => _valid(r, 'Gemma keeps low cards $n'),
+        ),
+      },
+    );
+    final c = await _match(store);
+    c.pause();
+    await _show(tester, c);
+    for (var i = 0; i < 10 && c.lastDecision.length < 2; i++) {
+      await _tapStep(tester);
+    }
+    expect(c.lastDecision.keys, containsAll([0, 1]));
+    for (final seat in [0, 1]) {
+      final d = c.lastDecision[seat]!;
+      expect(find.textContaining(d.reason!), findsOneWidget);
+      expect(find.textContaining(describeAction(d.action)), findsWidgets);
+    }
+    // One more move replaces the mover's reason.
+    final mover = c.state.turn;
+    final old = c.lastDecision[mover]!.reason!;
+    await _tapStep(tester);
+    expect(find.textContaining(old), findsNothing);
+    expect(find.textContaining(c.lastDecision[mover]!.reason!), findsOneWidget);
+    await _close(tester, c);
+  });
+
+  testWidgets('pause and step', (tester) async {
+    final c = await _match(ScriptedModelStore());
+    await _show(tester, c);
+    await tester.pump(const Duration(seconds: 2));
+    expect(c.decisions, isNotEmpty);
+
+    await tester.tap(find.bySemanticsLabel('Pause'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(c.paused, isTrue);
+    expect(find.bySemanticsLabel('Play'), findsOneWidget);
+    final n = c.decisions.length;
+    await tester.pump(const Duration(seconds: 5));
+    expect(c.decisions, hasLength(n));
+
+    await _tapStep(tester);
+    expect(c.decisions, hasLength(n + 1));
+    expect(c.paused, isTrue);
+
+    await tester.tap(find.bySemanticsLabel('Play'));
+    await tester.pump(const Duration(seconds: 2));
+    expect(c.paused, isFalse);
+    expect(c.decisions.length, greaterThan(n + 1));
+    await _close(tester, c);
+  });
+
+  testWidgets('speed buttons change the delay', (tester) async {
+    final c = await _match(ScriptedModelStore());
+    await _show(tester, c);
+    await tester.pump(const Duration(milliseconds: 300));
+    final n1 = c.decisions.length;
+    await tester.pump(const Duration(milliseconds: 1200));
+    final at1 = c.decisions.length - n1;
+
+    await tester.tap(find.text('4×'));
+    await tester.pump();
+    expect(c.speed, 4);
+    final n4 = c.decisions.length;
+    await tester.pump(const Duration(milliseconds: 1200));
+    final at4 = c.decisions.length - n4;
+    expect(at4, greaterThan(at1 * 2), reason: '1×: $at1 moves, 4×: $at4');
+
+    await tester.tap(find.text('2×'));
+    await tester.pump();
+    expect(c.speed, 2);
+    await tester.tap(find.text('1×'));
+    await tester.pump();
+    expect(c.speed, 1);
+    await _close(tester, c);
+  });
+
+  testWidgets('counters count illegal and fallback decisions', (tester) async {
+    // Gemma: an unreadable reply then a good one (illegal, no fallback), then
+    // two unreadable replies (illegal, fallback), then good ones.
+    final gemma = ScriptedAppLlmClient(
+      _gemma.id,
+      (r, n) => switch (n) {
+        0 || 2 || 3 => 'no idea',
+        _ => _valid(r, 'Gemma $n'),
+      },
+    );
+    final store = ScriptedModelStore(
+      clients: {
+        _qwen.id: ScriptedAppLlmClient(_qwen.id, (r, n) => _valid(r, 'Q $n')),
+        _gemma.id: gemma,
+      },
+    );
+    final c = await _match(store);
+    c.pause();
+    await _show(tester, c);
+    expect(
+      find.text('Move 0 · 0.0s/move · illegal 0 / 0 fallback'),
+      findsOneWidget,
+    );
+    for (var i = 0; i < 20 && gemma.requests < 4; i++) {
+      await _tapStep(tester);
+    }
+    expect(gemma.requests, 4);
+    final moves = c.decisions.length;
+    expect(find.textContaining('Move $moves · '), findsOneWidget);
+    expect(find.textContaining('illegal 2 / 1 fallback'), findsOneWidget);
+    await _close(tester, c);
+  });
+
+  testWidgets('leaving the screen pauses', (tester) async {
+    final c = await _match(ScriptedModelStore());
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SpectatorScreen(controller: c),
+              ),
+            ),
+            child: const Text('Watch'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Watch'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(c.decisions, isNotEmpty);
+    expect(c.paused, isFalse);
+
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(SpectatorScreen), findsNothing);
+    expect(c.paused, isTrue);
+    final n = c.decisions.length;
+    await tester.pump(const Duration(seconds: 5));
+    expect(c.decisions, hasLength(n));
+    await _close(tester, c);
+  });
+
+  testWidgets('sending the app to the background pauses', (tester) async {
+    final c = await _match(ScriptedModelStore());
+    await _show(tester, c);
+    await tester.pump(const Duration(seconds: 1));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump(const Duration(seconds: 1));
+    expect(c.paused, isTrue);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(c.paused, isTrue, reason: 'the viewer resumes it by hand');
+    await _close(tester, c);
+  });
+
+  group('hand result', () {
+    GameController bots() => GameController(
+      seats: [
+        SeatInfo(name: 'bot', kind: 'bot', player: GreedyPlayer()),
+        SeatInfo(name: 'bot', kind: 'bot', player: GreedyPlayer()),
+      ],
+      seed: 1,
+      store: MemoryGameStore(),
+    );
+
+    testWidgets('continues after 3 s', (tester) async {
+      final c = bots()..setSpeed(4);
+      await _show(tester, c);
+      for (var i = 0; i < 1000 && c.lastHandResult == null; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(c.state.phase, Phase.handOver);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(HandResultScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byType(HandResultScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(HandResultScreen), findsNothing);
+      expect(c.state.handNo, 2);
+      await _close(tester, c);
+    });
+
+    testWidgets('waits for Next hand while paused', (tester) async {
+      final c = bots()..pause();
+      await _show(tester, c);
+      for (var i = 0; i < 300 && c.lastHandResult == null; i++) {
+        await _tapStep(tester);
+      }
+      expect(c.state.phase, Phase.handOver);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(HandResultScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.byType(HandResultScreen), findsOneWidget);
+      expect(c.state.handNo, 1);
+      await tester.tap(find.text('Next hand'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(HandResultScreen), findsNothing);
+      expect(c.state.handNo, 2);
+      await _close(tester, c);
+    });
+  });
+
+  group('MatchSetup', () {
+    Future<(ModelInfo?, ModelInfo?)?> pick(
+      WidgetTester tester,
+      Set<String> installed, {
+      List<String> taps = const [],
+      VoidCallback? onModels,
+    }) async {
+      final device = FakeDeviceServices();
+      addTearDown(device.dispose);
+      final downloads = ModelDownloads(
+        store: FakeModelStore(installed: installed),
+        device: device,
+      );
+      await tester.runAsync(downloads.refresh);
+      (ModelInfo?, ModelInfo?)? started;
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(),
+          home: MatchSetup(
+            downloads: downloads,
+            onStart: (a, b) => started = (a, b),
+            onModels: onModels ?? () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      for (final t in taps) {
+        await tester.tap(find.bySemanticsLabel(t));
+        await tester.pump();
+      }
+      if (find.bySemanticsLabel('Start').evaluate().isNotEmpty) {
+        await tester.tap(find.bySemanticsLabel('Start'));
+        await tester.pump();
+      }
+      return started;
+    }
+
+    testWidgets('starts the first installed model against the Bot', (
+      tester,
+    ) async {
+      expect(await pick(tester, {_qwen.id}), (_qwen, null));
+    });
+
+    testWidgets('starts two picked models', (tester) async {
+      expect(
+        await pick(
+          tester,
+          {_qwen.id, _gemma.id},
+          taps: ['Seat 2: Gemma 4 E2B'],
+        ),
+        (_qwen, _gemma),
+      );
+    });
+
+    testWidgets('Bot against Bot does not start', (tester) async {
+      expect(await pick(tester, {_qwen.id}, taps: ['Seat 1: Bot']), isNull);
+    });
+
+    testWidgets('without models it sends you to Models', (tester) async {
+      var opened = false;
+      expect(await pick(tester, {}, onModels: () => opened = true), isNull);
+      expect(find.text('Download a model first'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Models'));
+      expect(opened, isTrue);
+    });
+  });
+
+  testWidgets('Watch a match plays it awake and keeps the saved game', (
+    tester,
+  ) async {
+    final models = ScriptedModelStore(installed: {_qwen.id, _gemma.id});
+    final games = MemoryGameStore();
+    await games.save(
+      SavedGame(seed: 5, players: ['human', 'bot'], actions: const []),
+    );
+    final device = FakeDeviceServices();
+    addTearDown(device.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      GinApp(models: models, games: games, device: device, seed: 3),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Watch a match'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MatchSetup), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Seat 2: Gemma 4 E2B'));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Start'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(SpectatorScreen), findsOneWidget);
+    expect(models.opened, containsAll([_qwen.id, _gemma.id]));
+    expect(device.isAwake, isTrue);
+    await tester.pump(const Duration(seconds: 3));
+
+    final log = File('${device.dir.path}/decisions.jsonl');
+    expect(log.existsSync(), isTrue);
+    expect(log.readAsStringSync(), contains(_gemma.id));
+
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(MatchSetup), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(device.isAwake, isFalse);
+    expect((await games.load())!.seed, 5);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 4));
+  });
+}

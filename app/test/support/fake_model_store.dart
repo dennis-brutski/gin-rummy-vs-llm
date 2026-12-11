@@ -80,3 +80,37 @@ class FakeAppLlmClient implements LlmClient {
     action: request.mode == AnswerMode.score ? request.choices.first : null,
   );
 }
+
+/// A [FakeModelStore] whose [open] returns the client in [clients] for a
+/// model id, or a [FakeAppLlmClient] for any other model.
+class ScriptedModelStore extends FakeModelStore {
+  ScriptedModelStore({super.installed, this.clients = const {}});
+
+  final Map<String, LlmClient> clients;
+
+  @override
+  Future<LlmClient> open(ModelInfo m) async {
+    final fallback = await super.open(m);
+    return clients[m.id] ?? fallback;
+  }
+}
+
+/// Answers each request with `reply(request, n)`, n counting requests from
+/// 0; [requests] counts the requests received.
+class ScriptedAppLlmClient implements LlmClient {
+  ScriptedAppLlmClient(this.model, this.reply);
+
+  @override
+  final String model;
+
+  final String Function(LlmRequest request, int n) reply;
+
+  int requests = 0;
+
+  @override
+  String get provider => 'llama.cpp';
+
+  @override
+  Future<LlmReply> complete(LlmRequest request) async =>
+      LlmReply(raw: reply(request, requests++));
+}
