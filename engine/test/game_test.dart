@@ -1,0 +1,372 @@
+import 'package:gin_engine/gin_engine.dart';
+import 'package:test/test.dart';
+
+List<Card> h(String s) => Card.parseAll(s);
+
+/// A position with the given hands; [stockSize] cards of the rest form the
+/// stock, the others the discard pile, so all 52 cards are in play.
+GameState position({
+  required List<Card> hand0,
+  required List<Card> hand1,
+  required Phase phase,
+  int turn = 0,
+  int stockSize = 20,
+  List<int> scores = const [0, 0],
+  List<int> handsWon = const [0, 0],
+  Card? takenThisTurn,
+}) {
+  final rest = [
+    for (final c in fullDeck())
+      if (!hand0.contains(c) && !hand1.contains(c)) c,
+  ];
+  return GameState.debug(
+    seed: 1,
+    handNo: 3,
+    dealer: 1,
+    turn: turn,
+    phase: phase,
+    hands: [hand0, hand1],
+    stock: rest.sublist(0, stockSize),
+    discardPile: rest.sublist(stockSize),
+    scores: scores,
+    handsWon: handsWon,
+    history: const [],
+    takenThisTurn: takenThisTurn,
+    lastHand: null,
+    finalScores: null,
+  );
+}
+
+// Seat 0 after a draw: discarding K♦ leaves deadwood 2 (Task 2 spike position).
+final knockHand = h('A♠ 2♠ 3♠ 5♥ 5♦ 5♣ 9♣ 10♣ J♣ 2♥ K♦');
+// Sets of 7s and run 8♥-10♥; 6♠ 4♣ 4♥ 3♣ left (17), none lays off on knockHand.
+final defenderHand = h('7♥ 7♦ 7♣ 8♥ 9♥ 10♥ 6♠ 4♣ 4♥ 3♣');
+
+void main() {
+  test('new game deals 10 + 10, one upcard, 31 in stock', () {
+    final s = newGame(42);
+    expect(
+      [
+        s.hands[0].length,
+        s.hands[1].length,
+        s.discardPile.length,
+        s.stock.length,
+      ],
+      [10, 10, 1, 31],
+    );
+    expect((s.phase, s.turn, s.dealer), (Phase.upcard, 0, 1));
+    expect(s.handNo, 1);
+    expect(
+      [s.scores, s.handsWon],
+      [
+        [0, 0],
+        [0, 0],
+      ],
+    );
+  });
+
+  test(
+    'same seed, same deal',
+    () => expect(newGame(7).hands, newGame(7).hands),
+  );
+
+  test('different seeds, different deals', () {
+    expect(newGame(7).hands, isNot(newGame(8).hands));
+  });
+
+  test('upcard taken: discard phase, 11 cards', () {
+    final s = newGame(42);
+    final up = s.discardPile.last;
+    final t = apply(s, TakeUpcard(up));
+    expect((t.phase, t.turn, t.hands[0].length), (Phase.discard, 0, 11));
+    expect(t.takenThisTurn, up);
+    expect(t.discardPile, isEmpty);
+  });
+
+  test('upcard phase offers take and pass', () {
+    final s = newGame(42);
+    expect(legalActions(s), [TakeUpcard(s.discardPile.last), PassUpcard()]);
+  });
+
+  test('both pass: non-dealer draws from stock', () {
+    var s = apply(newGame(42), PassUpcard());
+    expect((s.phase, s.turn), (Phase.upcard, 1));
+    s = apply(s, PassUpcard());
+    expect((s.phase, s.turn), (Phase.draw, 0));
+    expect(legalActions(s), [DrawStock()]);
+  });
+
+  test('dealer takes the upcard after non-dealer passes', () {
+    final s0 = newGame(42);
+    final up = s0.discardPile.last;
+    var s = apply(apply(s0, PassUpcard()), TakeUpcard(up));
+    expect((s.phase, s.turn, s.hands[1].length), (Phase.discard, 1, 11));
+    final d = legalActions(s).whereType<Discard>().first;
+    s = apply(s, d);
+    expect((s.phase, s.turn), (Phase.draw, 0));
+    expect(legalActions(s), [DrawStock(), TakeDiscard(d.card)]);
+  });
+
+  test('draw stock takes the top card', () {
+    final s = apply(apply(newGame(42), PassUpcard()), PassUpcard());
+    final top = s.stock.last;
+    final t = apply(s, DrawStock());
+    expect(t.hands[0], contains(top));
+    expect(
+      (t.stock.length, t.phase, t.takenThisTurn),
+      (30, Phase.discard, null),
+    );
+  });
+
+  test('take discard moves the top discard into the hand', () {
+    final s = position(
+      hand0: knockHand.sublist(0, 10),
+      hand1: defenderHand,
+      phase: Phase.draw,
+    );
+    final top = s.discardPile.last;
+    final t = apply(s, TakeDiscard(top));
+    expect(t.hands[0], contains(top));
+    expect(
+      (t.discardPile.length, t.phase, t.takenThisTurn),
+      (s.discardPile.length - 1, Phase.discard, top),
+    );
+  });
+
+  test('cannot discard the card just taken', () {
+    final s = newGame(42);
+    final up = s.discardPile.last;
+    final t = apply(s, TakeUpcard(up));
+    expect(
+      legalActions(t).whereType<Discard>().map((d) => d.card),
+      isNot(contains(up)),
+    );
+  });
+
+  test('knock and gin offered only when deadwood allows', () {
+    final s = position(
+      hand0: knockHand,
+      hand1: defenderHand,
+      phase: Phase.discard,
+    );
+    final legal = legalActions(s);
+    expect(legal, contains(Knock(Card.parse('K♦'))));
+    expect(legal, contains(Knock(Card.parse('2♥'))));
+    expect(legal, isNot(contains(Knock(Card.parse('A♠')))));
+    expect(legal, contains(Discard(Card.parse('A♠'))));
+    expect(legal.whereType<Gin>(), isEmpty);
+    expect(legal.whereType<BigGin>(), isEmpty);
+  });
+
+  test('gin offered instead of knock at 0 deadwood', () {
+    final s = position(
+      hand0: h('A♥ 2♥ 3♥ 4♥ 6♠ 6♦ 6♣ 10♦ J♦ Q♦ 8♣'),
+      hand1: h('7♠ 8♠ 9♠ K♥ K♦ K♣ 2♦ 3♦ 5♣ 9♦'),
+      phase: Phase.discard,
+    );
+    final legal = legalActions(s);
+    expect(legal, contains(Gin(Card.parse('8♣'))));
+    expect(legal, isNot(contains(Knock(Card.parse('8♣')))));
+    expect(legal.whereType<BigGin>(), isEmpty);
+  });
+
+  test('big gin offered when all 11 cards meld', () {
+    final s = position(
+      hand0: h('2♠ 3♠ 4♠ K♥ K♦ K♣ 2♦ 3♦ 4♦ 5♦ 6♦'),
+      hand1: defenderHand,
+      phase: Phase.discard,
+    );
+    expect(legalActions(s).first, BigGin());
+    final t = apply(s, BigGin());
+    expect(
+      (t.phase, t.lastHand!.kind, t.lastHand!.points),
+      (Phase.handOver, EndKind.bigGin, 31 + 17),
+    );
+    expect(t.scores, [48, 0]);
+  });
+
+  test('hand is a draw when 2 cards remain after a discard', () {
+    var s = position(
+      hand0: knockHand.sublist(0, 10),
+      hand1: defenderHand,
+      phase: Phase.draw,
+      stockSize: 3,
+      scores: [30, 40],
+      handsWon: [1, 2],
+    );
+    s = apply(s, DrawStock());
+    expect((s.stock.length, s.phase), (2, Phase.discard));
+    s = apply(s, legalActions(s).whereType<Discard>().first);
+    expect(s.phase, Phase.handOver);
+    expect(s.lastHand!.kind, EndKind.draw);
+    expect(
+      [s.scores, s.handsWon],
+      [
+        [30, 40],
+        [1, 2],
+      ],
+    );
+    expect(legalActions(s), isEmpty);
+  });
+
+  test('discard with more than 2 in stock passes the turn', () {
+    var s = position(
+      hand0: knockHand.sublist(0, 10),
+      hand1: defenderHand,
+      phase: Phase.draw,
+      stockSize: 4,
+    );
+    s = apply(s, DrawStock());
+    s = apply(s, legalActions(s).whereType<Discard>().first);
+    expect((s.phase, s.turn, s.stock.length), (Phase.draw, 1, 3));
+  });
+
+  test('knock ends the hand and adds points', () {
+    final s = position(
+      hand0: knockHand,
+      hand1: defenderHand,
+      phase: Phase.discard,
+      scores: [10, 20],
+      handsWon: [1, 1],
+    );
+    final t = apply(s, Knock(Card.parse('K♦')));
+    expect(t.phase, Phase.handOver);
+    expect(
+      (t.lastHand!.kind, t.lastHand!.winner, t.lastHand!.points),
+      (EndKind.knock, 0, 15),
+    );
+    expect(
+      [t.scores, t.handsWon],
+      [
+        [25, 20],
+        [2, 1],
+      ],
+    );
+    expect(t.discardPile.last, Card.parse('K♦'));
+    expect(t.finalScores, isNull);
+  });
+
+  test('undercut scores for the defender', () {
+    // Discarding K♠ leaves 7♥ 7♦ 7♣ + 8♥-J♥, deadwood 4♦ 2♣ A♥ = 7.
+    // The defender's deadwood is 2: undercut, 7 - 2 + 25.
+    final s = position(
+      hand0: h('7♥ 7♦ 7♣ 8♥ 9♥ 10♥ J♥ 4♦ 2♣ A♥ K♠'),
+      hand1: h('A♠ 2♠ 3♠ 5♥ 5♦ 5♣ 9♣ 10♣ J♣ 2♥'),
+      phase: Phase.discard,
+    );
+    final t = apply(s, Knock(Card.parse('K♠')));
+    expect(
+      (t.lastHand!.winner, t.lastHand!.undercut, t.lastHand!.points),
+      (1, true, 30),
+    );
+    expect(
+      [t.scores, t.handsWon],
+      [
+        [0, 30],
+        [0, 1],
+      ],
+    );
+  });
+
+  test('reaching 100 ends the game with bonuses', () {
+    final s = position(
+      hand0: knockHand,
+      hand1: defenderHand,
+      phase: Phase.discard,
+      scores: [90, 20],
+      handsWon: [3, 1],
+    );
+    final t = apply(s, Knock(Card.parse('K♦')));
+    expect(t.lastHand!.points, 15);
+    expect(t.phase, Phase.gameOver);
+    expect(t.scores, [105, 20]);
+    expect(t.finalScores, [105 + 100 + 4 * 25, 20 + 1 * 25]);
+    expect(legalActions(t), isEmpty);
+  });
+
+  test('next hand: dealer switches, scores carry, fresh deal', () {
+    final s = apply(
+      position(
+        hand0: knockHand,
+        hand1: defenderHand,
+        phase: Phase.discard,
+        scores: [10, 20],
+        handsWon: [1, 1],
+      ),
+      Knock(Card.parse('K♦')),
+    );
+    final n = nextHand(s);
+    expect((n.handNo, n.dealer, n.turn, n.phase), (4, 0, 1, Phase.upcard));
+    expect(
+      [n.scores, n.handsWon],
+      [
+        [25, 20],
+        [2, 1],
+      ],
+    );
+    expect(
+      [
+        n.hands[0].length,
+        n.hands[1].length,
+        n.discardPile.length,
+        n.stock.length,
+      ],
+      [10, 10, 1, 31],
+    );
+    expect(n.history, isEmpty);
+    expect(n.takenThisTurn, isNull);
+    expect(cardsInPlay(n), 52);
+  });
+
+  test('next hand outside handOver throws', () {
+    expect(() => nextHand(newGame(1)), throwsStateError);
+  });
+
+  test('history records the hand\'s moves', () {
+    final s = apply(apply(newGame(42), PassUpcard()), PassUpcard());
+    expect(s.history, [
+      (seat: 0, action: PassUpcard()),
+      (seat: 1, action: PassUpcard()),
+    ]);
+  });
+
+  test('state lists are unmodifiable', () {
+    final s = newGame(1);
+    expect(() => s.hands[0].add(s.stock.first), throwsUnsupportedError);
+    expect(() => s.stock.removeLast(), throwsUnsupportedError);
+  });
+
+  test('52 cards in play through a game', () {
+    var s = newGame(3);
+    for (var i = 0; i < 200 && s.phase != Phase.gameOver; i++) {
+      if (s.phase == Phase.handOver) {
+        s = nextHand(s);
+        continue;
+      }
+      final legal = legalActions(s);
+      s = apply(s, legal[i % legal.length]);
+      expect(cardsInPlay(s), 52);
+    }
+  });
+
+  test(
+    'illegal action throws',
+    () => expect(() => apply(newGame(1), DrawStock()), throwsArgumentError),
+  );
+
+  test('action ids', () {
+    expect(Knock(Card.parse('K♦')).id, 'knock, discarding K♦');
+    expect(TakeDiscard(Card.parse('9♠')).id, 'take discard 9♠');
+    expect(DrawStock().id, 'draw stock');
+    expect(TakeUpcard(Card.parse('9♠')).id, 'take upcard 9♠');
+    expect(PassUpcard().id, 'pass');
+    expect(Discard(Card.parse('Q♠')).id, 'discard Q♠');
+    expect(Gin(Card.parse('8♣')).id, 'gin, discarding 8♣');
+    expect(BigGin().id, 'big gin');
+  });
+
+  test('actions compare by value', () {
+    expect(Discard(Card.parse('Q♠')), Discard(Card.parse('Q♠')));
+    expect(Discard(Card.parse('Q♠')), isNot(Knock(Card.parse('Q♠'))));
+  });
+}
