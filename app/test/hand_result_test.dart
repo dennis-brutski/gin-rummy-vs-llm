@@ -109,8 +109,10 @@ void main() {
       findsWidgets,
     );
     if (r.laidOff.isNotEmpty) {
-      expect(find.textContaining('Laid off: ${r.laidOff.join(' ')}'),
-          findsOneWidget);
+      expect(
+        find.textContaining('Laid off: ${r.laidOff.join(' ')}'),
+        findsOneWidget,
+      );
     }
     expect(
       find.bySemanticsLabel(
@@ -181,10 +183,7 @@ void main() {
     var home = 0;
     await _show(tester, c, onHome: () => home++);
     final who = w == 0 ? 'You win' : 'Bot wins';
-    expect(
-      find.text('Game over: $who ${f[w]}–${f[1 - w]}'),
-      findsOneWidget,
-    );
+    expect(find.text('Game over: $who ${f[w]}–${f[1 - w]}'), findsOneWidget);
     expect(find.text('Next hand'), findsNothing);
     await tester.tap(find.text('Home'));
     expect(home, 1);

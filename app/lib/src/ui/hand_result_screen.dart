@@ -54,10 +54,7 @@ class HandResultScreen extends StatelessWidget {
                         const SizedBox(height: 14),
                       ],
                       if (c.seats[ai].kind != 'bot')
-                        _AiMoves(
-                          name: names[ai],
-                          moves: _aiMoves(c, ai),
-                        ),
+                        _AiMoves(name: names[ai], moves: _aiMoves(c, ai)),
                     ],
                   ),
                 ),
@@ -66,10 +63,7 @@ class HandResultScreen extends StatelessWidget {
               _ScoreLine(names: names, scores: s.scores, you: you),
               const SizedBox(height: 10),
               if (s.phase == engine.Phase.gameOver)
-                _GameOver(
-                  text: _gameOverText(s, names, you),
-                  onHome: onHome,
-                )
+                _GameOver(text: _gameOverText(s, names, you), onHome: onHome)
               else
                 _BigButton(text: 'Next hand', onPressed: onNext),
             ],
@@ -142,11 +136,7 @@ class HandResultScreen extends StatelessWidget {
     ];
   }
 
-  static String _gameOverText(
-    engine.GameState s,
-    List<String> names,
-    int you,
-  ) {
+  static String _gameOverText(engine.GameState s, List<String> names, int you) {
     final w = s.lastHand?.winner ?? 0;
     final f = s.finalScores ?? s.scores;
     final who = w == you ? '${names[w]} win' : '${names[w]} wins';
