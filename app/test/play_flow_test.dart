@@ -1,10 +1,28 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
 import 'package:gin_app/src/game/game_controller.dart';
+import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
+
+import 'support/fake_device_services.dart';
+import 'support/fake_model_store.dart';
+
+/// The app with in-memory fakes, the Bot as [bot] and the deal fixed by
+/// [seed].
+GinApp _app({Player? bot, int? seed}) {
+  final device = FakeDeviceServices();
+  addTearDown(device.dispose);
+  return GinApp(
+    models: FakeModelStore(),
+    games: MemoryGameStore(),
+    device: device,
+    bot: bot,
+    seed: seed,
+  );
+}
 
 /// What the human does: pass the upcard, draw from the stock, knock as soon
 /// as a knock is legal, otherwise discard Greedy's choice.
@@ -59,7 +77,7 @@ Future<GameController> _playToResult(WidgetTester tester, int seed) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(GinApp(bot: GreedyPlayer(), seed: seed));
+  await tester.pumpWidget(_app(bot: GreedyPlayer(), seed: seed));
   await tester.pumpAndSettle();
   await tester.tap(find.text('New game'));
   await tester.pumpAndSettle();
@@ -103,7 +121,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(GinApp(bot: GreedyPlayer(), seed: seed));
+    await tester.pumpWidget(_app(bot: GreedyPlayer(), seed: seed));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('New game'));
@@ -176,8 +194,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('GinApp builds with no arguments', (tester) async {
-    await tester.pumpWidget(const GinApp());
+  testWidgets('GinApp builds with only its services', (tester) async {
+    await tester.pumpWidget(_app());
     expect(find.text('Gin vs LLM'), findsWidgets);
     expect(find.text('New game'), findsOneWidget);
   });

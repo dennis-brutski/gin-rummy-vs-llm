@@ -10,9 +10,16 @@ import 'table_screen.dart';
 /// over it when a hand ends, and back. Owns [controller] and disposes it when
 /// the game is left.
 class GameFlow extends StatefulWidget {
-  const GameFlow({super.key, required this.controller});
+  const GameFlow({
+    super.key,
+    required this.controller,
+    this.showReasoningLive = false,
+  });
 
   final GameController controller;
+
+  /// Show the AI's reason on the table during the hand.
+  final bool showReasoningLive;
 
   @override
   State<GameFlow> createState() => _GameFlowState();
@@ -51,6 +58,9 @@ class _GameFlowState extends State<GameFlow> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      TableScreen(controller: _c, onHandOver: _handOver);
+  Widget build(BuildContext context) => TableScreen(
+    controller: _c,
+    showReasoningLive: widget.showReasoningLive,
+    onHandOver: _handOver,
+  );
 }

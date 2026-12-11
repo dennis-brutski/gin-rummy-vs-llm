@@ -36,12 +36,15 @@ void main() {
   tearDown(() => device.dispose());
 
   test('catalog lists the four models with their hf URIs', () {
-    expect([for (final m in modelCatalog) m.uri], [
-      'hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf',
-      'hf://unsloth/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf',
-      'hf://unsloth/Qwen3-4B-GGUF/Qwen3-4B-Q4_K_M.gguf',
-      'hf://unsloth/gemma-4-E2B-it-GGUF/gemma-4-E2B-it-Q4_K_M.gguf',
-    ]);
+    expect(
+      [for (final m in modelCatalog) m.uri],
+      [
+        'hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf',
+        'hf://unsloth/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf',
+        'hf://unsloth/Qwen3-4B-GGUF/Qwen3-4B-Q4_K_M.gguf',
+        'hf://unsloth/gemma-4-E2B-it-GGUF/gemma-4-E2B-it-Q4_K_M.gguf',
+      ],
+    );
     expect([for (final m in modelCatalog) m.approxMb], [400, 1100, 2500, 3100]);
     expect(
       [for (final m in modelCatalog) m.label],
