@@ -56,10 +56,7 @@ class HandResultScreen extends StatelessWidget {
                       ],
                       for (final seat in [0, 1])
                         if (seat != you && c.seats[seat].kind != 'bot') ...[
-                          _AiMoves(
-                            name: names[seat],
-                            moves: _aiMoves(c, seat),
-                          ),
+                          _AiMoves(name: names[seat], moves: _aiMoves(c, seat)),
                           const SizedBox(height: 14),
                         ],
                     ],
@@ -88,7 +85,8 @@ class HandResultScreen extends StatelessWidget {
 
   /// Teal for the AI against a human; in a match, seat 1 is amber and seat
   /// 2 teal, as on the spectator screen.
-  static bool _isTeal(int seat, int? you) => you == null ? seat == 1 : seat != you;
+  static bool _isTeal(int seat, int? you) =>
+      you == null ? seat == 1 : seat != you;
 
   /// The knocker first, as in the mockup; on a draw, the AI (or, in a match,
   /// seat 1) first.

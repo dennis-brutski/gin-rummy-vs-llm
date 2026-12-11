@@ -338,7 +338,12 @@ class _SeatPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SeatHeader(name: name, score: score, thinking: thinking),
+          SeatHeader(
+            name: name,
+            score: score,
+            accent: seat == 0 ? AppColors.amber : AppColors.teal,
+            thinking: thinking,
+          ),
           const SizedBox(height: 8),
           HandView(
             cards: cards,
