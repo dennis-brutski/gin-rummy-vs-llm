@@ -51,24 +51,11 @@ final class HandResult {
 ) {
   ({MeldResult melds, List<Card> laidOff})? best;
   for (final arrangement in allArrangements(defenderHand)) {
-    final targets = [for (final m in knockerMelds) List.of(m)];
-    final deadwood = List.of(arrangement.deadwood);
-    final laidOff = <Card>[];
-    var changed = true;
-    while (changed) {
-      changed = false;
-      for (final card in List.of(deadwood)) {
-        for (final meld in targets) {
-          if (isMeld([...meld, card])) {
-            meld.add(card);
-            deadwood.remove(card);
-            laidOff.add(card);
-            changed = true;
-            break;
-          }
-        }
-      }
-    }
+    final laidOff = _bestLayOffs(arrangement.deadwood, knockerMelds);
+    final deadwood = [
+      for (final c in arrangement.deadwood)
+        if (!laidOff.contains(c)) c,
+    ];
     final result = MeldResult(arrangement.melds, List.unmodifiable(deadwood));
     if (best == null ||
         result.deadwoodPoints < best.melds.deadwoodPoints ||
@@ -78,6 +65,42 @@ final class HandResult {
     }
   }
   return best!;
+}
+
+/// The cards of [deadwood], in laying order, whose lay-off onto [targets]
+/// leaves the lowest deadwood points; ties go to more cards laid off.
+///
+/// Searches every sequence of lay-offs, since a card may fit several melds
+/// and only one choice may let further cards follow.
+List<Card> _bestLayOffs(List<Card> deadwood, List<List<Card>> targets) {
+  var best = <Card>[];
+  var bestPoints = 0;
+  final seen = <String>{};
+
+  void search(List<List<Card>> melds, List<Card> laid) {
+    final key = [
+      for (final m in melds)
+        (m.map((c) => c.toString()).toList()..sort()).join(),
+    ].join('|');
+    if (!seen.add(key)) return;
+    final points = laid.fold(0, (sum, c) => sum + c.points);
+    if (points > bestPoints ||
+        (points == bestPoints && laid.length > best.length)) {
+      best = List.of(laid);
+      bestPoints = points;
+    }
+    for (final card in deadwood) {
+      if (laid.contains(card)) continue;
+      for (var i = 0; i < melds.length; i++) {
+        final extended = [...melds[i], card];
+        if (!isMeld(extended)) continue;
+        search([...melds]..[i] = extended, [...laid, card]);
+      }
+    }
+  }
+
+  search([for (final m in targets) List.of(m)], const []);
+  return best;
 }
 
 /// Scores a hand ended by [kind] (not [EndKind.draw]; use

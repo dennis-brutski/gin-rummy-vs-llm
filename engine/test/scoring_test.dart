@@ -24,6 +24,23 @@ void main() {
     expect((r.winner, r.points, r.undercut), (1, 25, true));
   });
 
+  test('undercut on lower defender deadwood', () {
+    final r = scoreHand(
+      knocker: 0,
+      kind: EndKind.knock,
+      knockerHand: h('A♠ 2♠ 3♠ 5♥ 5♦ 5♣ 9♣ 10♣ J♣ 8♦'), // 8
+      // three melds, 3♠ left: 3
+      defenderHand: h('7♥ 7♦ 7♣ 2♦ 3♦ 4♦ J♥ Q♥ K♥ 3♠'),
+    );
+    expect((r.winner, r.points, r.undercut), (1, 30, true));
+  });
+
+  test('lay-offs pick the meld that lowers deadwood most', () {
+    final r = layOff(h('5♠ 4♠'), [h('5♥ 5♦ 5♣'), h('6♠ 7♠ 8♠')]);
+    expect(r.laidOff.toSet(), h('5♠ 4♠').toSet());
+    expect(r.melds.deadwoodPoints, 0);
+  });
+
   test('lay-offs chain on a run', () {
     final r = layOff(h('9♠ 10♠ K♦'), [h('6♠ 7♠ 8♠')]);
     expect(r.laidOff.toSet(), h('9♠ 10♠').toSet());
