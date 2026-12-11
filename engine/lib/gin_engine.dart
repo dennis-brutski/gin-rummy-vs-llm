@@ -3,3 +3,4 @@ library;
 
 export 'src/card.dart';
 export 'src/melds.dart';
+export 'src/scoring.dart';
