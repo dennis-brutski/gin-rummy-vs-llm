@@ -1,0 +1,82 @@
+import 'dart:async';
+
+import 'package:gin_app/src/models/model_catalog.dart';
+import 'package:gin_app/src/models/model_store.dart';
+import 'package:gin_llm/gin_llm.dart';
+
+/// A [ModelStore] in memory whose downloads the test drives with [progress],
+/// [finish] and [fail].
+class FakeModelStore implements ModelStore {
+  FakeModelStore({Set<String> installed = const {}})
+    : installedIds = {...installed};
+
+  /// Ids of the models that count as installed.
+  final Set<String> installedIds;
+
+  /// Ids passed to [download], in order.
+  final List<String> downloads = [];
+
+  /// Ids passed to [delete], in order.
+  final List<String> deleted = [];
+
+  /// Ids passed to [open], in order.
+  final List<String> opened = [];
+
+  final _running = <String, StreamController<double>>{};
+
+  @override
+  Future<Set<String>> installed() async => {...installedIds};
+
+  @override
+  Stream<double> download(ModelInfo m) {
+    downloads.add(m.id);
+    final c = StreamController<double>();
+    _running[m.id] = c;
+    return c.stream;
+  }
+
+  /// Reports [fraction] done for the running download of [m].
+  void progress(ModelInfo m, double fraction) => _running[m.id]!.add(fraction);
+
+  /// Completes the running download of [m]; [m] is installed.
+  Future<void> finish(ModelInfo m) {
+    installedIds.add(m.id);
+    final c = _running.remove(m.id)!..add(1);
+    return c.close();
+  }
+
+  /// Fails the running download of [m] with [message].
+  Future<void> fail(ModelInfo m, String message) {
+    final c = _running.remove(m.id)!..addError(message);
+    return c.close();
+  }
+
+  @override
+  Future<void> delete(ModelInfo m) async {
+    deleted.add(m.id);
+    installedIds.remove(m.id);
+  }
+
+  @override
+  Future<LlmClient> open(ModelInfo m) async {
+    opened.add(m.id);
+    return FakeAppLlmClient(m.id);
+  }
+}
+
+/// Always answers the first legal choice, with a reason.
+class FakeAppLlmClient implements LlmClient {
+  FakeAppLlmClient(this.model);
+
+  @override
+  final String model;
+
+  @override
+  String get provider => 'llama.cpp';
+
+  @override
+  Future<LlmReply> complete(LlmRequest request) async => LlmReply(
+    raw: '{"reason": "fake reason", "action": "${request.choices.first}"}',
+    action: request.mode == AnswerMode.score ? request.choices.first : null,
+  );
+}

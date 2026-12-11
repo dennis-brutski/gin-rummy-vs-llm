@@ -1,0 +1,18 @@
+import 'package:gin_llm/gin_llm.dart';
+
+import 'model_catalog.dart';
+
+/// Where model files live: which are installed, download, delete, load.
+abstract interface class ModelStore {
+  /// Ids of the catalog models whose download completed.
+  Future<Set<String>> installed();
+
+  /// Downloads [m]: the fraction done (0–1); an error if it fails. [m] is
+  /// installed only once the stream is done without error.
+  Stream<double> download(ModelInfo m);
+
+  Future<void> delete(ModelInfo m);
+
+  /// Loads [m] to play.
+  Future<LlmClient> open(ModelInfo m);
+}
