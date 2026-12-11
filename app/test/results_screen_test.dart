@@ -336,6 +336,67 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the last move of a hand says who won it and the points', (
+      tester,
+    ) async {
+      final (game, decisions) = await _played();
+      final steps = replaySteps(2, game.actions)!;
+      await show(tester, game, decisions);
+      final winners = <int>{};
+      for (var i = 1; i < steps.length; i++) {
+        await step(tester, 'Step forward');
+        final s = steps[i].state;
+        if (s.phase != Phase.handOver && s.phase != Phase.gameOver) {
+          expect(find.textContaining('Hand to'), findsNothing);
+          continue;
+        }
+        final result = s.lastHand!;
+        winners.add(result.winner!);
+        final name = ['You', 'Qwen3 0.6B'][result.winner!];
+        expect(
+          find.textContaining(' Hand to $name, ${result.points} points.'),
+          findsOneWidget,
+          reason: 'hand ${s.handNo}',
+        );
+      }
+      expect(winners, {0, 1});
+    });
+
+    testWidgets('the last move of a drawn hand says so', (tester) async {
+      // Nobody knocks, so the stock runs out.
+      final ids = <String>[];
+      var s = newGame(1);
+      while (s.phase != Phase.handOver) {
+        final action = legalActions(
+          s,
+        ).firstWhere((a) => a is PassUpcard || a is DrawStock || a is Discard);
+        ids.add(action.id);
+        s = apply(s, action);
+      }
+      expect(s.lastHand!.winner, isNull);
+      await show(
+        tester,
+        SavedGame(seed: 1, players: ['human', _qwen], actions: ids),
+        const [],
+      );
+      for (var i = 0; i < ids.length; i++) {
+        expect(find.textContaining('The hand is a draw.'), findsNothing);
+        await step(tester, 'Step forward');
+      }
+      expect(find.textContaining(' The hand is a draw.'), findsOneWidget);
+    });
+
+    testWidgets("a model's move may take two lines", (tester) async {
+      final (game, decisions) = await _played();
+      final steps = replaySteps(2, game.actions)!;
+      await show(tester, game, decisions);
+      for (var n = steps.indexWhere((s) => s.seat == 1); n > 0; n--) {
+        await step(tester, 'Step forward');
+      }
+      final move = tester.widget<Text>(find.textContaining('Qwen3 0.6B: '));
+      expect(move.maxLines, 2);
+    });
+
     testWidgets('a model move without a logged reason says so', (tester) async {
       final (game, _) = await _played();
       final steps = replaySteps(2, game.actions)!;
