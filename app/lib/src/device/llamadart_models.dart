@@ -29,8 +29,18 @@ class LlamadartModelStore implements ModelStore {
     await deleteModel(m.uri);
   }
 
+  /// Opens are run one after another, so two calls never load at once and
+  /// no loaded model is left without being disposed.
   @override
-  Future<LlmClient> open(ModelInfo m) async {
+  Future<LlmClient> open(ModelInfo m) {
+    final result = _opening.then((_) => _open(m));
+    _opening = result.then((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<void> _opening = Future.value();
+
+  Future<LlmClient> _open(ModelInfo m) async {
     final loaded = _loaded;
     if (loaded != null && _loadedId == m.id) return loaded;
     await _unload();
