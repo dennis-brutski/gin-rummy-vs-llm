@@ -32,13 +32,17 @@ class GameController extends ChangeNotifier {
     required GameStore store,
     List<String> replay = const [],
     this._onDecision,
+    this._onGameEnd,
   }) : seats = List.unmodifiable(seats),
        _seed = seed,
        _store = store {
-    final restored = replay.isEmpty ? null : replayActions(seed, replay);
+    final restored = replay.isEmpty ? null : replaySteps(seed, replay);
     if (restored != null) {
-      _state = restored;
+      _state = restored.last.state;
       _actions.addAll(replay);
+      for (final step in restored) {
+        _keepHandResult(step.state);
+      }
     } else {
       _state = newGame(seed);
       if (replay.isNotEmpty) {
@@ -59,8 +63,12 @@ class GameController extends ChangeNotifier {
   )?
   _onDecision;
 
+  /// Called once, when the game is over.
+  final void Function(GameRecord record)? _onGameEnd;
+
   late GameState _state;
   final _actions = <String>[];
+  final _handResults = <HandResult>[];
 
   /// True when the saved game handed in as `replay` no longer replays and a
   /// fresh game was started instead.
@@ -239,6 +247,8 @@ class GameController extends ChangeNotifier {
     _handDecisions.add(d);
     _decisions.add((seat: seat, decision: d));
     _onDecision?.call(before, seat, legal, d);
+    _keepHandResult(_state);
+    if (_state.phase == Phase.gameOver) _onGameEnd?.call(_gameRecord());
     _notify();
     final saved = SavedGame(
       seed: _seed,
@@ -252,6 +262,21 @@ class GameController extends ChangeNotifier {
       await _store.save(saved);
     }
   }
+
+  void _keepHandResult(GameState s) {
+    if (s.phase == Phase.handOver || s.phase == Phase.gameOver) {
+      _handResults.add(s.lastHand!);
+    }
+  }
+
+  GameRecord _gameRecord() => GameRecord(
+    seed: _seed,
+    players: [for (final s in seats) s.name],
+    winner: _state.lastHand!.winner,
+    finalScores: _state.finalScores ?? _state.scores,
+    hands: _state.handNo,
+    handResults: _handResults,
+  );
 
   /// A wait that [dispose] cuts short, so no timer outlives the controller.
   Future<void> _wait(Duration d) {

@@ -329,6 +329,60 @@ void main() {
     c.dispose();
   });
 
+  testWidgets('onGameEnd is called once with the record of the game', (
+    tester,
+  ) async {
+    final records = <GameRecord>[];
+    final c = GameController(
+      seats: [_bot(), _bot()],
+      seed: 2,
+      store: MemoryGameStore(),
+      onGameEnd: records.add,
+    );
+    final hands = <HandResult>[];
+    await _drive(tester, c.start());
+    hands.add(c.lastHandResult!);
+    while (c.state.phase != Phase.gameOver) {
+      expect(records, isEmpty);
+      await _drive(tester, c.nextHand());
+      hands.add(c.lastHandResult!);
+    }
+    final r = records.single;
+    expect(r.seed, 2);
+    expect(r.players, ['Bot', 'Bot']);
+    expect(r.winner, c.state.lastHand!.winner);
+    expect(r.finalScores, c.state.finalScores);
+    expect(r.hands, c.state.handNo);
+    expect(
+      [for (final h in r.handResults) (h.winner, h.points)],
+      [for (final h in hands) (h.winner, h.points)],
+    );
+    c.dispose();
+  });
+
+  testWidgets('a restored game reports every hand at its end', (tester) async {
+    final store = MemoryGameStore();
+    final c = GameController(seats: [_bot(), _bot()], seed: 2, store: store);
+    await _drive(tester, c.start());
+    while (c.state.phase != Phase.gameOver) {
+      await _drive(tester, c.nextHand());
+    }
+    c.dispose();
+    final ids = (await store.finished()).single.actions;
+    final records = <GameRecord>[];
+    final restored = GameController(
+      seats: [_bot(), _bot()],
+      seed: 2,
+      store: MemoryGameStore(),
+      replay: ids.sublist(0, ids.length - 1),
+      onGameEnd: records.add,
+    );
+    await _drive(tester, restored.start());
+    expect(restored.state.phase, Phase.gameOver);
+    expect(records.single.handResults, hasLength(restored.state.handNo));
+    restored.dispose();
+  });
+
   testWidgets('every decision of the game is kept with its seat', (
     tester,
   ) async {
@@ -367,6 +421,32 @@ void main() {
     );
     expect([for (final g in await inner.finished()) g.seed], [3]);
     expect([for (final g in await store.finished()) g.seed], [3]);
+  });
+
+  group('replaySteps', () {
+    test('has the deal of each hand and one step per action', () async {
+      final ids = <String>[];
+      final record = await playGame(
+        [GreedyPlayer(), GreedyPlayer()],
+        2,
+        onDecision: (_, _, _, d) => ids.add(d.action.id),
+      );
+      final steps = replaySteps(2, ids)!;
+      expect(steps, hasLength(ids.length + record.hands));
+      expect(steps.first.action, isNull);
+      expect(steps.first.state.hands, newGame(2).hands);
+      expect([for (final s in steps) ?s.action?.id], ids);
+      expect(steps.where((s) => s.action == null), hasLength(record.hands));
+      expect(steps.last.state.phase, Phase.gameOver);
+      // A step knows the position its move was made in.
+      final second = steps[2];
+      expect(second.before!.history, hasLength(1));
+      expect(second.seat, steps[1].state.turn);
+    });
+
+    test('is null when an id is not legal', () {
+      expect(replaySteps(5, ['pass', 'bogus']), isNull);
+    });
   });
 
   group('replayActions', () {
