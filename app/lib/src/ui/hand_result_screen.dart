@@ -2,6 +2,7 @@ import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
+import '../models/model_catalog.dart';
 import 'playing_card.dart';
 import 'theme.dart';
 
@@ -27,7 +28,7 @@ class HandResultScreen extends StatelessWidget {
     final r = c.lastHandResult ?? engine.HandResult.drawn;
     final you = _humanSeat(c);
     final ai = 1 - you;
-    final names = [for (final seat in c.seats) seat.name];
+    final names = [for (final seat in c.seats) playerLabel(seat.name)];
     return Scaffold(
       body: SafeArea(
         child: Padding(

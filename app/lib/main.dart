@@ -1,53 +1,262 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'src/device/device_services.dart';
+import 'src/device/llamadart_models.dart';
+import 'src/device/shared_wakelock.dart';
+import 'src/game/decision_log_file.dart';
 import 'src/game/game_controller.dart';
 import 'src/game/game_store.dart';
 import 'src/game/human_player.dart';
+import 'src/models/model_catalog.dart';
+import 'src/models/model_downloads.dart';
+import 'src/models/model_store.dart';
+import 'src/settings.dart';
 import 'src/ui/game_flow.dart';
 import 'src/ui/home_screen.dart';
+import 'src/ui/models_screen.dart';
 import 'src/ui/theme.dart';
 
-void main() {
-  runApp(const GinApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final device = PlatformDeviceServices();
+  final docs = await device.documents();
+  runApp(
+    GinApp(
+      models: LlamadartModelStore(),
+      games: FileGameStore(docs),
+      device: device,
+    ),
+  );
 }
 
-/// The app: a minimal Home whose `New game` plays the Bot.
+/// The app: Home, games against the Bot or an on-device model, Models.
 ///
+/// [settings] defaults to `settings.json` in [device]'s documents folder.
 /// [bot] plays the Bot seat (default [GreedyPlayer]); [seed] fixes the deal
 /// of every new game (default random). Both are for tests.
-class GinApp extends StatelessWidget {
-  const GinApp({super.key, this.bot, this.seed});
+class GinApp extends StatefulWidget {
+  const GinApp({
+    super.key,
+    required this.models,
+    required this.games,
+    required this.device,
+    this.settings,
+    this.bot,
+    this.seed,
+  });
 
+  final ModelStore models;
+  final GameStore games;
+  final DeviceServices device;
+  final Settings? settings;
   final Player? bot;
   final int? seed;
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Gin vs LLM',
-      theme: buildTheme(),
-      themeMode: ThemeMode.dark,
-      home: Builder(
-        builder: (context) => HomeScreen(
-          onPlayBot: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => GameFlow(controller: _newBotGame()),
-            ),
-          ),
+  State<GinApp> createState() => _GinAppState();
+}
+
+class _GinAppState extends State<GinApp> {
+  final _nav = GlobalKey<NavigatorState>();
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  late Settings _settings = widget.settings ?? Settings();
+
+  /// Shared by the open game and the downloads: the screen sleeps only when
+  /// neither needs it.
+  late final _device = SharedWakelock(widget.device);
+  late final _downloads = ModelDownloads(store: widget.models, device: _device);
+  SavedGame? _saved;
+  String? _savedDetail;
+  String? _busy;
+
+  /// True from a New game or Continue tap until its game is left; further
+  /// taps meanwhile are ignored, so a model is never loaded twice.
+  bool _starting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_downloads.refresh());
+    unawaited(_loadSaved());
+    if (widget.settings == null) unawaited(_loadSettings());
+  }
+
+  Future<void> _loadSettings() async {
+    final docs = await widget.device.documents();
+    if (!mounted) return;
+    setState(
+      () => _settings = Settings.load(File('${docs.path}/settings.json')),
+    );
+  }
+
+  Future<void> _loadSaved() async {
+    final saved = await widget.games.load();
+    if (!mounted) return;
+    final state = saved == null
+        ? null
+        : replayActions(saved.seed, saved.actions);
+    if (saved != null && state == null) {
+      await widget.games.clear();
+      _messenger.currentState?.showSnackBar(
+        const SnackBar(
+          content: Text('The saved game no longer replays and was dropped'),
+        ),
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      _saved = state == null ? null : saved;
+      _savedDetail = state == null ? null : _describe(saved!, state);
+    });
+  }
+
+  String _describe(SavedGame g, GameState s) {
+    final ai = g.players.indexWhere((p) => p != 'human');
+    final name = ai < 0 ? 'You' : playerLabel(g.players[ai]);
+    final you = g.players.indexOf('human');
+    final yours = you < 0 ? '' : ' · you ${s.scores[you]}';
+    final theirs = ai < 0 ? '' : ', $name ${s.scores[ai]}';
+    return 'Hand ${s.handNo} vs $name$yours$theirs';
+  }
+
+  int _newSeed() => widget.seed ?? Random().nextInt(1 << 31);
+
+  SeatInfo _humanSeat() =>
+      SeatInfo(name: 'You', kind: 'human', player: HumanPlayer());
+
+  SeatInfo _botSeat() =>
+      SeatInfo(name: 'Bot', kind: 'bot', player: widget.bot ?? GreedyPlayer());
+
+  Future<SeatInfo?> _llmSeat(ModelInfo m, int seed) async {
+    setState(() => _busy = 'Loading ${m.label}…');
+    try {
+      final client = await widget.models.open(m);
+      return SeatInfo(
+        name: m.id,
+        kind: 'llm',
+        player: LlmPlayer(client: client, mode: _settings.mode, gameSeed: seed),
+      );
+    } on Object catch (e) {
+      _messenger.currentState?.showSnackBar(
+        SnackBar(content: Text('Could not load ${m.label}: $e')),
+      );
+      return null;
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  Future<void> _play(
+    List<SeatInfo> seats,
+    int seed, {
+    List<String> replay = const [],
+  }) async {
+    final docs = await widget.device.documents();
+    // From the seed, which is saved, so a continued game keeps its id.
+    final log = decisionLogFile(docs, gameId: '$seed');
+    final controller = GameController(
+      seats: seats,
+      seed: seed,
+      store: widget.games,
+      replay: replay,
+      onDecision: log.onDecision,
+    );
+    final nav = _nav.currentState;
+    if (nav == null || !mounted) {
+      controller.dispose();
+      return;
+    }
+    unawaited(_device.keepAwake(true));
+    await nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => GameFlow(
+          controller: controller,
+          showReasoningLive: _settings.showReasoningLive,
+        ),
+      ),
+    );
+    unawaited(_device.keepAwake(false));
+    await _loadSaved();
+  }
+
+  /// Runs [start] unless another start is still under way.
+  Future<void> _once(Future<void> Function() start) async {
+    if (_starting) return;
+    _starting = true;
+    try {
+      await start();
+    } finally {
+      _starting = false;
+    }
+  }
+
+  void _playBot() => _once(() => _play([_humanSeat(), _botSeat()], _newSeed()));
+
+  void _playModel(ModelInfo m) => _once(() async {
+    final seed = _newSeed();
+    final seat = await _llmSeat(m, seed);
+    if (seat != null) await _play([_humanSeat(), seat], seed);
+  });
+
+  void _continue() => _once(_continueSaved);
+
+  Future<void> _continueSaved() async {
+    final saved = _saved;
+    if (saved == null) return;
+    final seats = <SeatInfo>[];
+    for (final p in saved.players) {
+      if (p == 'human') {
+        seats.add(_humanSeat());
+      } else if (p == 'bot') {
+        seats.add(_botSeat());
+      } else {
+        final m = modelById(p);
+        if (m == null || !_downloads.installed.contains(m.id)) {
+          _openModels();
+          return;
+        }
+        final seat = await _llmSeat(m, saved.seed);
+        if (seat == null) return;
+        seats.add(seat);
+      }
+    }
+    await _play(seats, saved.seed, replay: saved.actions);
+  }
+
+  void _openModels() {
+    unawaited(
+      _nav.currentState?.push(
+        MaterialPageRoute<void>(
+          builder: (_) => ModelsScreen(downloads: _downloads),
         ),
       ),
     );
   }
 
-  GameController _newBotGame() => GameController(
-    seats: [
-      SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
-      SeatInfo(name: 'Bot', kind: 'bot', player: bot ?? GreedyPlayer()),
-    ],
-    seed: seed ?? Random().nextInt(1 << 31),
-    store: MemoryGameStore(),
-  );
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Gin vs LLM',
+      navigatorKey: _nav,
+      scaffoldMessengerKey: _messenger,
+      theme: buildTheme(),
+      themeMode: ThemeMode.dark,
+      home: HomeScreen(
+        downloads: _downloads,
+        settings: _settings,
+        onPlayBot: _playBot,
+        onPlayModel: _playModel,
+        onModels: _openModels,
+        continueDetail: _savedDetail,
+        onContinue: _continue,
+        busy: _busy,
+      ),
+    );
+  }
 }

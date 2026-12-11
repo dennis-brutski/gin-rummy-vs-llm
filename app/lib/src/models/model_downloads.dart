@@ -1,0 +1,98 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../device/device_services.dart';
+import 'model_catalog.dart';
+import 'model_store.dart';
+
+/// Where a catalog model stands on this phone.
+sealed class ModelState {
+  const ModelState();
+}
+
+class NotDownloaded extends ModelState {
+  const NotDownloaded();
+}
+
+class Installed extends ModelState {
+  const Installed();
+}
+
+class Downloading extends ModelState {
+  const Downloading(this.fraction);
+
+  /// 0–1.
+  final double fraction;
+}
+
+class Failed extends ModelState {
+  const Failed(this.message);
+
+  final String message;
+}
+
+/// The models' states, shared by Home and the Models screen, and the
+/// downloads in progress. Downloads outlive the screen that started them;
+/// the screen stays awake while any runs.
+class ModelDownloads extends ChangeNotifier {
+  ModelDownloads({required this.store, required this.device});
+
+  final ModelStore store;
+  final DeviceServices device;
+
+  Set<String> _installed = {};
+  final _downloading = <String, double>{};
+  final _failed = <String, String>{};
+
+  /// Ids of the installed models.
+  Set<String> get installed => Set.unmodifiable(_installed);
+
+  ModelState stateOf(ModelInfo m) {
+    final fraction = _downloading[m.id];
+    if (fraction != null) return Downloading(fraction);
+    final failed = _failed[m.id];
+    if (failed != null) return Failed(failed);
+    return _installed.contains(m.id)
+        ? const Installed()
+        : const NotDownloaded();
+  }
+
+  /// Reads which models are installed from the store.
+  Future<void> refresh() async {
+    _installed = await store.installed();
+    notifyListeners();
+  }
+
+  /// Starts downloading [m]; ignored while it already downloads.
+  void download(ModelInfo m) {
+    if (_downloading.containsKey(m.id)) return;
+    _failed.remove(m.id);
+    _downloading[m.id] = 0;
+    if (_downloading.length == 1) unawaited(device.keepAwake(true));
+    notifyListeners();
+    store
+        .download(m)
+        .listen(
+          (f) {
+            _downloading[m.id] = f.clamp(0, 1).toDouble();
+            notifyListeners();
+          },
+          onError: (Object e) {
+            _failed[m.id] = '$e';
+          },
+          onDone: () async {
+            _downloading.remove(m.id);
+            if (_downloading.isEmpty) unawaited(device.keepAwake(false));
+            await refresh();
+          },
+          cancelOnError: false,
+        );
+  }
+
+  Future<void> delete(ModelInfo m) async {
+    await store.delete(m);
+    _failed.remove(m.id);
+    await refresh();
+  }
+}

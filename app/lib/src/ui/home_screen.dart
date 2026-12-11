@@ -1,25 +1,53 @@
 import 'package:gin_engine/gin_engine.dart' as engine;
+import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/model_catalog.dart';
+import '../models/model_downloads.dart';
+import '../settings.dart';
 import 'playing_card.dart';
 import 'theme.dart';
 
-/// Home, as far as it goes for now: the title and `New game`, which asks
-/// for the opponent (only the Bot so far) and calls [onPlayBot].
+/// Home: `New game` (asks for the opponent), `Watch a match`, `Results`,
+/// `Models`, the saved game to continue, and the settings sheet.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.onPlayBot});
+  const HomeScreen({
+    super.key,
+    required this.downloads,
+    required this.settings,
+    required this.onPlayBot,
+    required this.onPlayModel,
+    required this.onModels,
+    this.continueDetail,
+    this.onContinue,
+    this.busy,
+  });
 
+  final ModelDownloads downloads;
+  final Settings settings;
   final VoidCallback onPlayBot;
 
+  /// Called with an installed model picked as the opponent.
+  final ValueChanged<ModelInfo> onPlayModel;
+  final VoidCallback onModels;
+
+  /// What the saved game is (`Hand 4 vs …`); null when there is none.
+  final String? continueDetail;
+  final VoidCallback? onContinue;
+
+  /// What the app is busy with (loading a model), shown under `New game`.
+  final String? busy;
+
   Future<void> _pickOpponent(BuildContext context) async {
-    final picked = await showModalBottomSheet<bool>(
+    final picked = await showModalBottomSheet<_Pick>(
       context: context,
       backgroundColor: AppColors.surface,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheet) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -37,27 +65,67 @@ class HomeScreen extends StatelessWidget {
               _OpponentTile(
                 name: 'Bot',
                 detail: 'Greedy rules, plays instantly',
-                onTap: () => Navigator.of(sheet).pop(true),
+                onTap: () => Navigator.of(sheet).pop(const _Pick(null)),
               ),
+              for (final m in modelCatalog) ...[
+                const SizedBox(height: 10),
+                _OpponentTile(
+                  name: m.label,
+                  detail: '~${m.approxMb} MB',
+                  badge: downloads.installed.contains(m.id)
+                      ? 'Installed'
+                      : 'Not downloaded',
+                  onTap: () => Navigator.of(sheet).pop(_Pick(m)),
+                ),
+              ],
             ],
           ),
         ),
       ),
     );
-    if (picked == true) onPlayBot();
+    if (picked == null) return;
+    final m = picked.model;
+    if (m == null) {
+      onPlayBot();
+    } else if (downloads.installed.contains(m.id)) {
+      onPlayModel(m);
+    } else {
+      onModels();
+    }
+  }
+
+  void _comingLater(BuildContext context, String what) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('$what comes in a later version')));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 12),
-              const _CardFan(),
+              Row(
+                children: [
+                  const Expanded(child: _CardFan()),
+                  Semantics(
+                    label: 'Settings',
+                    button: true,
+                    excludeSemantics: true,
+                    child: IconButton(
+                      onPressed: () => _openSettings(context, settings),
+                      icon: const Icon(
+                        Icons.settings_outlined,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
               Text(
                 'Gin vs LLM',
@@ -79,7 +147,225 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               _NewGameCard(onTap: () => _pickOpponent(context)),
+              if (busy != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.teal,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(busy!, style: const TextStyle(color: AppColors.teal)),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 16),
+              _WideTile(
+                icon: Icons.visibility_outlined,
+                title: 'Watch a match',
+                detail: 'Two models, reasons shown',
+                onTap: () => _comingLater(context, 'Watching a match'),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _SmallTile(
+                      icon: Icons.bar_chart_rounded,
+                      iconColour: AppColors.amber,
+                      title: 'Results',
+                      detail: 'Win rates, speed, legal moves',
+                      onTap: () => _comingLater(context, 'Results'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ListenableBuilder(
+                      listenable: downloads,
+                      builder: (context, _) => _SmallTile(
+                        icon: Icons.memory_outlined,
+                        iconColour: AppColors.teal,
+                        title: 'Models',
+                        detail: _onDevice(downloads.installed),
+                        onTap: onModels,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (continueDetail != null) ...[
+                const SizedBox(height: 16),
+                _ContinueCard(detail: continueDetail!, onTap: onContinue),
+              ],
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _onDevice(Set<String> installed) {
+  final models = modelCatalog.where((m) => installed.contains(m.id));
+  if (models.isEmpty) return 'None on device';
+  final mb = models.fold(0, (sum, m) => sum + m.approxMb);
+  final size = mb >= 1000 ? '${(mb / 1000).toStringAsFixed(1)} GB' : '$mb MB';
+  return '${models.length} on device · $size';
+}
+
+/// The opponent picked in the sheet: a model, or the Bot when null.
+class _Pick {
+  const _Pick(this.model);
+
+  final ModelInfo? model;
+}
+
+Future<void> _openSettings(BuildContext context, Settings settings) {
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: AppColors.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheet) => SafeArea(
+      child: ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Settings',
+                style: TextStyle(
+                  fontFamily: 'Space Grotesk',
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Semantics(
+                label: 'Show reasoning live',
+                toggled: settings.showReasoningLive,
+                button: true,
+                excludeSemantics: true,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () =>
+                      settings.showReasoningLive = !settings.showReasoningLive,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Show reasoning live',
+                                style: TextStyle(fontSize: 15),
+                              ),
+                              Text(
+                                "The model's reason on the table, during the "
+                                'hand',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          value: settings.showReasoningLive,
+                          activeThumbColor: AppColors.amber,
+                          onChanged: (v) => settings.showReasoningLive = v,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Model answers',
+                style: TextStyle(fontSize: 13, color: AppColors.muted),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  for (final (mode, label) in const [
+                    (AnswerMode.jsonReason, 'With reason'),
+                    (AnswerMode.jsonAction, 'Action only'),
+                  ]) ...[
+                    Expanded(
+                      child: _Choice(
+                        label: label,
+                        selected: settings.mode == mode,
+                        onTap: () => settings.mode = mode,
+                      ),
+                    ),
+                    if (mode == AnswerMode.jsonReason)
+                      const SizedBox(width: 10),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Choice extends StatelessWidget {
+  const _Choice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(14);
+    return Semantics(
+      label: label,
+      button: true,
+      selected: selected,
+      excludeSemantics: true,
+      child: Material(
+        color: selected ? AppColors.amber : AppColors.surfaceAlt,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: selected ? AppColors.amber : AppColors.border,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: SizedBox(
+            height: 44,
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: selected ? AppColors.onAmber : AppColors.text,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -160,22 +446,207 @@ class _NewGameCard extends StatelessWidget {
   }
 }
 
+class _WideTile extends StatelessWidget {
+  const _WideTile({
+    required this.icon,
+    required this.title,
+    required this.detail,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String detail;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(22);
+    return Semantics(
+      label: title,
+      button: true,
+      excludeSemantics: true,
+      child: Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: const BorderSide(color: AppColors.border),
+        ),
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppColors.teal.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(icon, size: 22, color: AppColors.teal),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontFamily: 'Space Grotesk',
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        detail,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SmallTile extends StatelessWidget {
+  const _SmallTile({
+    required this.icon,
+    required this.iconColour,
+    required this.title,
+    required this.detail,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColour;
+  final String title;
+  final String detail;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(20);
+    return Semantics(
+      label: '$title, $detail',
+      button: true,
+      excludeSemantics: true,
+      child: Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: const BorderSide(color: AppColors.border),
+        ),
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, size: 22, color: iconColour),
+                const SizedBox(height: 10),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontFamily: 'Space Grotesk',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  detail,
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ContinueCard extends StatelessWidget {
+  const _ContinueCard({required this.detail, required this.onTap});
+
+  final String detail;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(18);
+    return Semantics(
+      label: 'Continue game, $detail',
+      button: true,
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: const BorderSide(color: AppColors.border),
+        ),
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'CONTINUE GAME',
+                  style: TextStyle(
+                    fontSize: 12,
+                    letterSpacing: 1,
+                    color: AppColors.muted,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(detail, style: const TextStyle(fontSize: 15)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _OpponentTile extends StatelessWidget {
   const _OpponentTile({
     required this.name,
     required this.detail,
     required this.onTap,
+    this.badge,
   });
 
   final String name;
   final String detail;
   final VoidCallback onTap;
 
+  /// `Installed` / `Not downloaded` for a model; null for the Bot.
+  final String? badge;
+
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(18);
+    final installed = badge == 'Installed';
     return Semantics(
-      label: name,
+      label: badge == null ? name : '$name, $badge',
       button: true,
       excludeSemantics: true,
       child: Material(
@@ -198,8 +669,10 @@ class _OpponentTile extends StatelessWidget {
                     color: AppColors.teal.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(
-                    Icons.smart_toy_outlined,
+                  child: Icon(
+                    badge == null
+                        ? Icons.smart_toy_outlined
+                        : Icons.memory_outlined,
                     size: 22,
                     color: AppColors.teal,
                   ),
@@ -227,6 +700,29 @@ class _OpponentTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (badge != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      color: installed
+                          ? AppColors.teal.withValues(alpha: 0.15)
+                          : Colors.transparent,
+                      border: Border.all(
+                        color: installed ? AppColors.teal : AppColors.border,
+                      ),
+                    ),
+                    child: Text(
+                      badge!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: installed ? AppColors.teal : AppColors.muted,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

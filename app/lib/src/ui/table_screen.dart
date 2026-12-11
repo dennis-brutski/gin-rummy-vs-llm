@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
 import '../game/human_player.dart';
+import '../models/model_catalog.dart';
 import 'hand_view.dart';
 import 'playing_card.dart';
 import 'seat_header.dart';
@@ -129,7 +130,7 @@ class _TableScreenState extends State<TableScreen> {
               _TopBar(you: s.scores[_you], ai: s.scores[_ai]),
               const SizedBox(height: 10),
               SeatHeader(
-                name: ai.name,
+                name: playerLabel(ai.name),
                 score: s.scores[_ai],
                 isAi: true,
                 thinking: _c.thinkingSeat == _ai ? _c.thinkingFor : null,
@@ -172,7 +173,7 @@ class _TableScreenState extends State<TableScreen> {
   }
 
   String _status(engine.GameState s, List<engine.Action> legal) {
-    final ai = _c.seats[_ai].name;
+    final ai = playerLabel(_c.seats[_ai].name);
     if (s.phase == engine.Phase.handOver || s.phase == engine.Phase.gameOver) {
       return 'Hand over.';
     }

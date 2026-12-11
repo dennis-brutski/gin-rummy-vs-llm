@@ -1,0 +1,149 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gin_app/src/models/model_catalog.dart';
+import 'package:gin_app/src/models/model_downloads.dart';
+import 'package:gin_app/src/ui/models_screen.dart';
+import 'package:gin_app/src/ui/theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/fake_device_services.dart';
+import 'support/fake_model_store.dart';
+
+ModelInfo _model(String id) => modelCatalog.firstWhere((m) => m.id == id);
+
+Future<ModelDownloads> _pump(
+  WidgetTester tester,
+  FakeModelStore store,
+  FakeDeviceServices device,
+) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final downloads = ModelDownloads(store: store, device: device);
+  await downloads.refresh();
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: buildTheme(),
+      home: ModelsScreen(downloads: downloads),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return downloads;
+}
+
+void main() {
+  late FakeDeviceServices device;
+  setUp(() => device = FakeDeviceServices());
+  tearDown(() => device.dispose());
+
+  test('catalog lists the four models with their hf URIs', () {
+    expect(
+      [for (final m in modelCatalog) m.uri],
+      [
+        'hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf',
+        'hf://unsloth/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf',
+        'hf://unsloth/Qwen3-4B-GGUF/Qwen3-4B-Q4_K_M.gguf',
+        'hf://unsloth/gemma-4-E2B-it-GGUF/gemma-4-E2B-it-Q4_K_M.gguf',
+      ],
+    );
+    expect([for (final m in modelCatalog) m.approxMb], [400, 1100, 2500, 3100]);
+    expect(
+      [for (final m in modelCatalog) m.label],
+      ['Qwen3 0.6B', 'Qwen3 1.7B', 'Qwen3 4B', 'Gemma 4 E2B'],
+    );
+    expect({for (final m in modelCatalog) m.id}.length, 4);
+  });
+
+  testWidgets('one row per model with size and state', (tester) async {
+    final store = FakeModelStore(installed: {modelCatalog[1].id});
+    await _pump(tester, store, device);
+
+    for (final m in modelCatalog) {
+      expect(find.text(m.label), findsOneWidget);
+      expect(find.text('~${m.approxMb} MB'), findsOneWidget);
+    }
+    expect(find.text('Installed'), findsOneWidget);
+    expect(find.text('Not downloaded'), findsNWidgets(3));
+    expect(
+      find.bySemanticsLabel('Delete ${modelCatalog[1].label}'),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Download ${modelCatalog[0].label}'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('download shows progress then Installed', (tester) async {
+    final store = FakeModelStore();
+    final m = _model(modelCatalog[0].id);
+    final downloads = await _pump(tester, store, device);
+
+    await tester.tap(find.bySemanticsLabel('Download ${m.label}'));
+    await tester.pump();
+    expect(store.downloads, [m.id]);
+    expect(find.text('Downloading 0%'), findsOneWidget);
+    expect(device.isAwake, isTrue);
+
+    store.progress(m, 0.42);
+    await tester.pump();
+    expect(find.text('Downloading 42%'), findsOneWidget);
+
+    await store.finish(m);
+    await tester.pumpAndSettle();
+    expect(find.text('Installed'), findsOneWidget);
+    expect(downloads.installed, contains(m.id));
+    expect(find.bySemanticsLabel('Delete ${m.label}'), findsOneWidget);
+    expect(device.isAwake, isFalse);
+  });
+
+  testWidgets('failed download offers retry', (tester) async {
+    final store = FakeModelStore();
+    final m = _model(modelCatalog[2].id);
+    final downloads = await _pump(tester, store, device);
+
+    await tester.tap(find.bySemanticsLabel('Download ${m.label}'));
+    await tester.pump();
+    store.progress(m, 0.5);
+    await tester.pump();
+    await store.fail(m, 'Network lost');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Failed: Network lost'), findsOneWidget);
+    expect(downloads.installed, isNot(contains(m.id)));
+    expect(find.text('Installed'), findsNothing);
+    expect(device.isAwake, isFalse);
+
+    await tester.tap(find.bySemanticsLabel('Retry ${m.label}'));
+    await tester.pump();
+    expect(store.downloads, [m.id, m.id]);
+    expect(find.text('Downloading 0%'), findsOneWidget);
+
+    await store.finish(m);
+    await tester.pumpAndSettle();
+    expect(find.text('Installed'), findsOneWidget);
+  });
+
+  testWidgets('delete asks first', (tester) async {
+    final m = _model(modelCatalog[3].id);
+    final store = FakeModelStore(installed: {m.id});
+    await _pump(tester, store, device);
+
+    await tester.tap(find.bySemanticsLabel('Delete ${m.label}'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete ${m.label}?'), findsOneWidget);
+    expect(store.deleted, isEmpty);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(store.deleted, isEmpty);
+    expect(find.text('Installed'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Delete ${m.label}'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Confirm delete'));
+    await tester.pumpAndSettle();
+    expect(store.deleted, [m.id]);
+    expect(find.text('Installed'), findsNothing);
+    expect(find.text('Not downloaded'), findsNWidgets(4));
+  });
+}

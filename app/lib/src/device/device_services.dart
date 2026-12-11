@@ -1,0 +1,31 @@
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+/// What the app needs from the phone besides models.
+abstract interface class DeviceServices {
+  /// The app documents folder (settings, saved games, decision log).
+  Future<Directory> documents();
+
+  /// Keeps the screen on while [on].
+  Future<void> keepAwake(bool on);
+
+  /// Opens the share sheet for [f].
+  Future<void> share(File f);
+}
+
+/// The real phone: `path_provider`, `wakelock_plus`, `share_plus`.
+class PlatformDeviceServices implements DeviceServices {
+  @override
+  Future<Directory> documents() => getApplicationDocumentsDirectory();
+
+  @override
+  Future<void> keepAwake(bool on) => WakelockPlus.toggle(enable: on);
+
+  @override
+  Future<void> share(File f) async {
+    await SharePlus.instance.share(ShareParams(files: [XFile(f.path)]));
+  }
+}
