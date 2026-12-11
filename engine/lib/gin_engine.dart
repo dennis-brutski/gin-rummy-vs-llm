@@ -2,3 +2,4 @@
 library;
 
 export 'src/card.dart';
+export 'src/melds.dart';
