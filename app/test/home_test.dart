@@ -8,6 +8,7 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/models_screen.dart';
+import 'package:gin_app/src/ui/results_screen.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
@@ -453,6 +454,64 @@ void main() {
 
     expect(models.opened, [m.id]);
     expect(find.byType(TableScreen), findsOneWidget);
+    await _teardown(tester);
+  });
+
+  testWidgets('the end of a game is logged with its players and winner', (
+    tester,
+  ) async {
+    final m = modelCatalog[0];
+    final ids = <String>[];
+    final record = await playGame(
+      [GreedyPlayer(), GreedyPlayer()],
+      2,
+      onDecision: (_, _, _, d) => ids.add(d.action.id),
+    );
+    // Saved one move before the end, with the human to make it.
+    final human = replaySteps(2, ids)!.last.seat!;
+    final games = MemoryGameStore();
+    await games.save(
+      SavedGame(
+        seed: 2,
+        players: human == 0 ? ['human', m.id] : [m.id, 'human'],
+        actions: ids.sublist(0, ids.length - 1),
+      ),
+    );
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(installed: {m.id}),
+      games: games,
+      device: device,
+    );
+    await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
+    await tester.pumpAndSettle();
+    final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
+    c.act(c.humanLegal.firstWhere((a) => a.id == ids.last));
+    await tester.pump(const Duration(seconds: 1));
+
+    final line = _logLines(device).singleWhere((l) => l['type'] == 'game');
+    expect(line['game_id'], '2');
+    expect(line['players'], human == 0 ? ['You', m.id] : [m.id, 'You']);
+    expect(
+      line['player_types'],
+      human == 0 ? ['human', 'local_llm'] : ['local_llm', 'human'],
+    );
+    expect(line['winner'], record.winner);
+    expect(line['final_scores'], record.finalScores);
+    await _teardown(tester);
+  });
+
+  testWidgets('Results opens from Home', (tester) async {
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(),
+      games: MemoryGameStore(),
+      device: device,
+    );
+    await tester.tap(find.bySemanticsLabel(RegExp('^Results')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(ResultsScreen), findsOneWidget);
     await _teardown(tester);
   });
 

@@ -21,6 +21,7 @@ import 'src/ui/game_flow.dart';
 import 'src/ui/home_screen.dart';
 import 'src/ui/match_setup.dart';
 import 'src/ui/models_screen.dart';
+import 'src/ui/results_screen.dart';
 import 'src/ui/spectator_screen.dart';
 import 'src/ui/theme.dart';
 
@@ -175,20 +176,38 @@ class _GinAppState extends State<GinApp> {
     super.dispose();
   }
 
-  Future<void> _play(
+  /// A game whose decisions and end go to the decision log.
+  Future<GameController> _controller(
     List<SeatInfo> seats,
-    int seed, {
+    int seed,
+    GameStore store, {
     List<String> replay = const [],
   }) async {
     final docs = await widget.device.documents();
     // From the seed, which is saved, so a continued game keeps its id.
     final log = decisionLogFile(docs, gameId: '$seed');
-    final controller = GameController(
+    return GameController(
       seats: seats,
       seed: seed,
-      store: widget.games,
+      store: store,
       replay: replay,
       onDecision: log.onDecision,
+      onGameEnd: (record) => log.onGameEnd(record, [
+        for (final s in seats) s.kind == 'llm' ? 'local_llm' : s.kind,
+      ]),
+    );
+  }
+
+  Future<void> _play(
+    List<SeatInfo> seats,
+    int seed, {
+    List<String> replay = const [],
+  }) async {
+    final controller = await _controller(
+      seats,
+      seed,
+      widget.games,
+      replay: replay,
     );
     final nav = _nav.currentState;
     if (nav == null || !mounted) {
@@ -285,15 +304,12 @@ class _GinAppState extends State<GinApp> {
       if (seat == null) return;
       seats.add(seat);
     }
-    final docs = await widget.device.documents();
-    final log = decisionLogFile(docs, gameId: '$seed');
-    final controller = GameController(
-      seats: seats,
-      seed: seed,
+    final controller = await _controller(
+      seats,
+      seed,
       // A match is kept for Results once finished, but never replaces the
       // game you can continue.
-      store: FinishedOnlyGameStore(widget.games),
-      onDecision: log.onDecision,
+      FinishedOnlyGameStore(widget.games),
     );
     final nav = _nav.currentState;
     if (nav == null || !mounted) {
@@ -320,6 +336,16 @@ class _GinAppState extends State<GinApp> {
     );
   }
 
+  void _openResults() {
+    unawaited(
+      _nav.currentState?.push(
+        MaterialPageRoute<void>(
+          builder: (_) => ResultsScreen(games: widget.games, device: _device),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -334,6 +360,7 @@ class _GinAppState extends State<GinApp> {
         onPlayBot: _playBot,
         onPlayModel: _playModel,
         onModels: _openModels,
+        onResults: _openResults,
         onWatch: _watch,
         continueDetail: _savedDetail,
         onContinue: _continue,

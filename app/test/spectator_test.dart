@@ -147,6 +147,18 @@ void main() {
     await _close(tester, c);
   });
 
+  testWidgets("a bubble's move stays on one line", (tester) async {
+    final c = await _match(ScriptedModelStore());
+    c.pause();
+    await _show(tester, c);
+    final mover = c.state.turn;
+    await _tapStep(tester);
+    final action = describeAction(c.lastDecision[mover]!.action);
+    final move = tester.widget<Text>(find.textContaining('$action · '));
+    expect(move.maxLines, 1);
+    await _close(tester, c);
+  });
+
   testWidgets('pause and step', (tester) async {
     final c = await _match(ScriptedModelStore());
     await _show(tester, c);
@@ -544,6 +556,50 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(device.isAwake, isFalse);
     expect((await games.load())!.seed, 5);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('a watched match logs its end', (tester) async {
+    final device = FakeDeviceServices();
+    addTearDown(device.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      GinApp(
+        models: ScriptedModelStore(installed: {_qwen.id}),
+        games: MemoryGameStore(),
+        device: device,
+        seed: 3,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Watch a match'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Start'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final c = tester
+        .widget<SpectatorScreen>(find.byType(SpectatorScreen))
+        .controller;
+    c.setSpeed(4);
+    for (var i = 0; i < 20000 && c.state.phase != Phase.gameOver; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(c.state.phase, Phase.gameOver);
+
+    final log = File('${device.dir.path}/decisions.jsonl');
+    final line = [
+      for (final l in log.readAsLinesSync())
+        jsonDecode(l) as Map<String, Object?>,
+    ].singleWhere((l) => l['type'] == 'game');
+    expect(line['game_id'], '3');
+    expect(line['players'], [_qwen.id, 'Bot']);
+    expect(line['player_types'], ['local_llm', 'bot']);
+    expect(line['winner'], c.state.lastHand!.winner);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 4));

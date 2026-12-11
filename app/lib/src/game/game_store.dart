@@ -144,16 +144,44 @@ class FileGameStore implements GameStore {
   }
 }
 
-/// The position after playing [ids] from [newGame]`(seed)`, dealing the next
-/// hand whenever a hand is over and ids remain. Null if an id is not legal at
-/// its step (the engine changed since the game was saved).
-GameState? replayActions(int seed, List<String> ids) {
-  var s = newGame(seed);
-  for (final id in ids) {
-    if (s.phase == Phase.handOver) s = nextHand(s);
-    final match = legalActions(s).where((a) => a.id == id);
-    if (match.isEmpty) return null;
-    s = apply(s, match.first);
-  }
-  return s;
+/// One step of a replayed game: the deal of a hand ([action] null) or a move.
+class ReplayStep {
+  const ReplayStep({required this.state, this.before, this.action});
+
+  /// The position after this step.
+  final GameState state;
+
+  /// The position the move was made in; null for a deal.
+  final GameState? before;
+  final Action? action;
+
+  /// Who moved; null for a deal.
+  int? get seat => before?.turn;
 }
+
+/// Every step of playing [ids] from [newGame]`(seed)`, dealing the next hand
+/// whenever a hand is over and ids remain. Null if an id is not legal at its
+/// step (the engine changed since the game was saved).
+List<ReplayStep>? replaySteps(int seed, List<String> ids) {
+  final steps = [ReplayStep(state: newGame(seed))];
+  for (final id in ids) {
+    if (steps.last.state.phase == Phase.handOver) {
+      steps.add(ReplayStep(state: nextHand(steps.last.state)));
+    }
+    final before = steps.last.state;
+    final match = legalActions(before).where((a) => a.id == id);
+    if (match.isEmpty) return null;
+    steps.add(
+      ReplayStep(
+        state: apply(before, match.first),
+        before: before,
+        action: match.first,
+      ),
+    );
+  }
+  return steps;
+}
+
+/// The position after [replaySteps]; null if an id is not legal at its step.
+GameState? replayActions(int seed, List<String> ids) =>
+    replaySteps(seed, ids)?.last.state;
