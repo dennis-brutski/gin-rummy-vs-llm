@@ -1,0 +1,160 @@
+import 'dart:convert';
+
+import 'package:gin_llm/gin_llm.dart';
+import 'package:llamadart/llamadart.dart';
+
+/// An [LlmClient] that runs a local GGUF model through llamadart on the CPU.
+///
+/// `json_action` and `json_reason` constrain the reply to a JSON object whose
+/// `action` is one of [LlmRequest.choices]; `score` reads the next-token
+/// probabilities of the answer letters `A…` and picks the most probable.
+final class LlamadartClient implements LlmClient {
+  LlamadartClient._(this._engine, this.model);
+
+  final LlamaEngine _engine;
+
+  @override
+  final String model;
+
+  @override
+  String get provider => 'llama.cpp';
+
+  /// Loads the model at [modelUri] (a path, URL or `hf://owner/repo/file`);
+  /// a remote model is downloaded on the first run and cached.
+  static Future<LlamadartClient> load(String modelUri) async {
+    final source = ModelSource.parse(modelUri);
+    final engine = await LlamaEngine.load(
+      LlamaModel(source),
+      params: const ModelParams(contextSize: 4096, device: ComputeDevice.cpu),
+    );
+    return LlamadartClient._(engine, _modelName(source.fileName));
+  }
+
+  Future<void> dispose() => _engine.dispose();
+
+  @override
+  Future<LlmReply> complete(LlmRequest request) async {
+    final watch = Stopwatch()..start();
+    final messages = [
+      LlamaChatMessage.fromText(
+        role: LlamaChatRole.system,
+        text: request.prompt.system,
+      ),
+      LlamaChatMessage.fromText(
+        role: LlamaChatRole.user,
+        text: request.prompt.user,
+      ),
+    ];
+    final reply = request.mode == AnswerMode.score
+        ? await _score(messages, request.choices)
+        : await _json(messages, request);
+    watch.stop();
+    return LlmReply(
+      raw: reply.raw,
+      action: reply.action,
+      probabilities: reply.probabilities,
+      tokensIn: reply.tokensIn,
+      tokensOut: reply.tokensOut,
+      modelMs: watch.elapsedMilliseconds,
+    );
+  }
+
+  Future<_Reply> _json(
+    List<LlamaChatMessage> messages,
+    LlmRequest request,
+  ) async {
+    final output = LlamaStructuredOutput<Map<String, dynamic>>.jsonSchema(
+      schema: _schema(request),
+      decoder: (object) => object,
+    );
+    final object = await _engine.createStructuredJson(
+      messages,
+      output: output,
+      params: GenerationParams(
+        maxTokens: request.maxTokens,
+        temp: request.temperature,
+        seed: request.seed,
+      ),
+      enableThinking: false,
+    );
+    final raw = jsonEncode(object);
+    final tokensOut = (await _engine.tokenize(raw, addSpecial: false)).length;
+    return _Reply(raw: raw, tokensOut: tokensOut);
+  }
+
+  Future<_Reply> _score(
+    List<LlamaChatMessage> messages,
+    List<String> choices,
+  ) async {
+    final template = await _engine.chatTemplate(
+      messages,
+      enableThinking: false,
+      includeTokenCount: false,
+    );
+    final letters = [for (var i = 0; i < choices.length; i++) _letter(i)];
+    final candidates = <int>[];
+    for (final letter in letters) {
+      final tokens = await _engine.tokenize(letter, addSpecial: false);
+      candidates.add(tokens.first);
+    }
+    final scores = await _engine.scoreNextToken(
+      template.prompt,
+      candidates: candidates,
+    );
+    final weights = [for (final c in scores.candidates) c.probability];
+    final total = weights.fold(0.0, (a, b) => a + b);
+    final probabilities = <String, double>{};
+    var best = 0;
+    for (var i = 0; i < choices.length; i++) {
+      probabilities[choices[i]] = total > 0
+          ? weights[i] / total
+          : 1 / choices.length;
+      if (weights[i] > weights[best]) best = i;
+    }
+    return _Reply(
+      raw: letters[best],
+      action: choices[best],
+      probabilities: probabilities,
+      tokensIn: scores.promptTokens,
+      tokensOut: 1,
+    );
+  }
+}
+
+/// The JSON schema of a reply: `action` is one of the legal ids; in
+/// `json_reason` a `reason` comes first, so the model reasons before it picks.
+Map<String, dynamic> _schema(LlmRequest request) {
+  final action = {'type': 'string', 'enum': request.choices};
+  final withReason = request.mode == AnswerMode.jsonReason;
+  return {
+    'type': 'object',
+    'properties': {
+      if (withReason) 'reason': {'type': 'string'},
+      'action': action,
+    },
+    'required': [if (withReason) 'reason', 'action'],
+    'additionalProperties': false,
+  };
+}
+
+String _letter(int i) => String.fromCharCode(0x41 + i);
+
+String _modelName(String fileName) => fileName.toLowerCase().endsWith('.gguf')
+    ? fileName.substring(0, fileName.length - 5)
+    : fileName;
+
+final class _Reply {
+  _Reply({
+    required this.raw,
+    this.action,
+    this.probabilities,
+    this.tokensIn,
+    this.tokensOut,
+  });
+
+  final String raw;
+  final String? action;
+  final Map<String, double>? probabilities;
+  final int? tokensIn;
+  final int? tokensOut;
+}
