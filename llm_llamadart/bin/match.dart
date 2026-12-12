@@ -45,9 +45,8 @@ Future<void> main(List<String> args) async {
   stdout.writeln('loading $modelUri (the first run downloads it)');
   final client = await LlamadartClient.load(modelUri);
   final out = File(outPath).openWrite();
-  final latencies = <double>[];
+  final outcomes = <DecisionOutcome>[];
   var wins = 0;
-  var fallbacks = 0;
   try {
     for (var g = 0; g < games; g++) {
       final gameSeed = seed + g;
@@ -69,12 +68,7 @@ Future<void> main(List<String> args) async {
         gameSeed,
         onDecision: (before, seat, legal, d) {
           log.onDecision(before, seat, legal, d);
-          if (seat != llmSeat) return;
-          final latency = d.meta['latency_ms'];
-          if (latency is Map && latency['total'] is int) {
-            latencies.add((latency['total'] as int) / 1000);
-          }
-          if (d.meta['fallback'] == true) fallbacks++;
+          if (seat == llmSeat) outcomes.add(DecisionOutcome.of(d));
         },
       );
       log.onGameEnd(record, types);
@@ -97,15 +91,16 @@ Future<void> main(List<String> args) async {
   }
 
   final w = wilson(wins, games);
+  final stats = MoveStats(outcomes);
   stdout
     ..writeln(
       '${client.model} (${mode.wire}) vs $vs: wins $wins/$games  '
       '${_pct(wins / games)}% [${_pct(w.lo)}–${_pct(w.hi)}]',
     )
     ..writeln(
-      'decisions ${latencies.length}  fallbacks $fallbacks  '
-      'seconds per decision: mean ${_secs(_mean(latencies))}  '
-      'p95 ${_secs(_p95(latencies))}',
+      'decisions ${stats.moves}  fallbacks ${stats.fallbacks}  '
+      'seconds per decision: mean ${_secs(stats.meanSeconds)}  '
+      'p95 ${_secs(stats.p95Seconds)}',
     )
     ..writeln('log: $outPath');
 }
@@ -115,17 +110,6 @@ final _modes = {for (final m in AnswerMode.values) m.wire: m};
 String _pct(double x) => (x * 100).toStringAsFixed(1);
 
 String _secs(double x) => x.toStringAsFixed(2);
-
-double _mean(List<double> xs) =>
-    xs.isEmpty ? 0 : xs.reduce((a, b) => a + b) / xs.length;
-
-/// The nearest-rank 95th percentile.
-double _p95(List<double> xs) {
-  if (xs.isEmpty) return 0;
-  final sorted = [...xs]..sort();
-  final rank = (0.95 * sorted.length).ceil();
-  return sorted[rank - 1];
-}
 
 Map<String, String> _parse(List<String> args) {
   const known = {'model', 'vs', 'mode', 'games', 'seed', 'out'};
