@@ -124,12 +124,12 @@ class HandResultScreen extends StatelessWidget {
       );
     }
     if (seat == r.winner) {
-      final dead = r.points;
+      final rest = r.points - r.bonus;
       parts.add(switch (r.kind) {
-        engine.EndKind.gin => 'Gin: 25 bonus + ${dead - 25} deadwood.',
-        engine.EndKind.bigGin => 'Big gin: 31 bonus + ${dead - 31} deadwood.',
-        _ when r.undercut => 'Undercut: 25 bonus + ${dead - 25} difference.',
-        _ => 'Knock: $dead difference.',
+        engine.EndKind.gin => 'Gin: ${r.bonus} bonus + $rest deadwood.',
+        engine.EndKind.bigGin => 'Big gin: ${r.bonus} bonus + $rest deadwood.',
+        _ when r.undercut => 'Undercut: ${r.bonus} bonus + $rest difference.',
+        _ => 'Knock: $rest difference.',
       });
     }
     return parts.join(' ');
