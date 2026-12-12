@@ -26,18 +26,14 @@ class ResultsScreen extends StatefulWidget {
 }
 
 class _ResultsScreenState extends State<ResultsScreen> {
-  late final Future<(_Tab, _Tab)> _loaded = _load();
+  late final _loaded = _load();
   bool _vsYou = true;
 
-  /// The `vs you` and the `Round robin` tab.
-  Future<(_Tab, _Tab)> _load() async {
-    final log = await readDecisionLog(await widget.device.documents());
-    final finished = await widget.games.finished();
-    return (
-      _Tab(log, finished, vsYou: true),
-      _Tab(log, finished, vsYou: false),
-    );
-  }
+  Future<({ResultsTab vsYou, ResultsTab roundRobin})> _load() async =>
+      resultTabs(
+        await readDecisionLog(await widget.device.documents()),
+        await widget.games.finished(),
+      );
 
   Future<void> _export() async {
     final docs = await widget.device.documents();
@@ -51,7 +47,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
     }
   }
 
-  void _replay(_Finished f) {
+  void _replay(FinishedGame f) {
     unawaited(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -90,13 +86,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
                     if (tabs == null) {
                       return const Center(child: CircularProgressIndicator());
                     }
-                    final tab = _vsYou ? tabs.$1 : tabs.$2;
+                    final tab = _vsYou ? tabs.vsYou : tabs.roundRobin;
                     if (tab.isEmpty) {
                       return const _Note('No finished games yet');
                     }
                     return _TabBody(
                       key: ValueKey(_vsYou),
                       tab: tab,
+                      vsYou: _vsYou,
                       onReplay: _replay,
                     );
                   },
@@ -129,100 +126,6 @@ class _ResultsScreenState extends State<ResultsScreen> {
       ),
     );
   }
-}
-
-/// A finished game with its record in the log (null for one played before
-/// games were logged) and its logged decisions.
-class _Finished {
-  _Finished(this.game, this.logged, this.decisions);
-
-  final SavedGame game;
-  final LoggedGame? logged;
-  final List<LoggedDecision> decisions;
-
-  String get title => game.players.map(playerLabel).join(' vs ');
-
-  String get detail {
-    if (logged case LoggedGame(
-      :final winner?,
-      finalScores: [_, _] && final scores,
-      :final hands?,
-    )) {
-      return '${playerLabel(game.players[winner])} won '
-          '${scores[winner]}–${scores[1 - winner]} · '
-          '$hands ${hands == 1 ? 'hand' : 'hands'}';
-    }
-    return '${game.actions.length} moves';
-  }
-}
-
-/// What one tab shows: the games you played, or those you watched.
-class _Tab {
-  factory _Tab(
-    List<LogRecord> log,
-    List<SavedGame> finished, {
-    required bool vsYou,
-  }) {
-    final games = {
-      for (final g in log.whereType<LoggedGame>())
-        if (g.playerTypes.contains('human') == vsYou) g.gameId: g,
-    };
-    final decisions = <String, List<LoggedDecision>>{};
-    for (final d in log.whereType<LoggedDecision>()) {
-      decisions.putIfAbsent(d.gameId, () => []).add(d);
-    }
-    final counted = [for (final id in games.keys) ...?decisions[id]];
-    return _Tab._(
-      vsYou: vsYou,
-      pairs: summarize([...games.values, ...counted]),
-      models: {
-        for (final g in games.values)
-          for (final (seat, type) in g.playerTypes.indexed)
-            if (type != 'human' && type != 'bot') g.players[seat],
-      },
-      humans: {
-        for (final g in games.values)
-          for (final (seat, type) in g.playerTypes.indexed)
-            if (type == 'human') g.players[seat],
-      },
-      games: games.length,
-      moves: MoveStats(counted.map((d) => d.outcome)),
-      finished: [
-        // The latest first.
-        for (final g in finished.reversed)
-          if (g.players.contains('human') == vsYou)
-            _Finished(
-              g,
-              games['${g.seed}'],
-              decisions['${g.seed}'] ?? const [],
-            ),
-      ],
-    );
-  }
-
-  _Tab._({
-    required this.vsYou,
-    required this.pairs,
-    required this.models,
-    required this.humans,
-    required this.games,
-    required this.moves,
-    required this.finished,
-  });
-
-  final bool vsYou;
-  final List<PairResult> pairs;
-
-  /// The players whose moves are logged.
-  final Set<String> models;
-  final Set<String> humans;
-  final int games;
-
-  /// All logged moves of [games].
-  final MoveStats moves;
-  final List<_Finished> finished;
-
-  bool get isEmpty => pairs.isEmpty && finished.isEmpty;
 }
 
 /// `vs you` and `Round robin`.
@@ -298,10 +201,16 @@ class _Note extends StatelessWidget {
 }
 
 class _TabBody extends StatelessWidget {
-  const _TabBody({super.key, required this.tab, required this.onReplay});
+  const _TabBody({
+    super.key,
+    required this.tab,
+    required this.vsYou,
+    required this.onReplay,
+  });
 
-  final _Tab tab;
-  final ValueChanged<_Finished> onReplay;
+  final ResultsTab tab;
+  final bool vsYou;
+  final ValueChanged<FinishedGame> onReplay;
 
   @override
   Widget build(BuildContext context) {
@@ -311,14 +220,14 @@ class _TabBody extends StatelessWidget {
           SliverList.list(
             children: [
               Text(
-                tab.vsYou
+                vsYou
                     ? 'Win rate against you, 95% interval'
                     : 'Win rate of the first player, 95% interval',
                 style: const TextStyle(fontSize: 13, color: AppColors.muted),
               ),
               const SizedBox(height: 12),
               for (final p in tab.pairs) ...[
-                _PairCard(pair: p, tab: tab),
+                _PairCard(pair: p, vsYou: vsYou),
                 const SizedBox(height: 12),
               ],
               _Totals(tab),
@@ -365,30 +274,18 @@ String _percent(double x) {
 /// A pair's win rate with its bar and interval, and how its models moved. On
 /// `vs you` the rate is your opponent's, otherwise the first player's.
 class _PairCard extends StatelessWidget {
-  const _PairCard({required this.pair, required this.tab});
+  const _PairCard({required this.pair, required this.vsYou});
 
   final PairResult pair;
-  final _Tab tab;
+  final bool vsYou;
 
   @override
   Widget build(BuildContext context) {
-    final p = pair;
-    final ofB = tab.vsYou && tab.humans.contains(p.a);
-    final rated = ofB ? p.b : p.a;
-    final wins = ofB ? p.winsB : p.winsA;
-    final (lo, hi) = ofB ? winInterval(p.winsB, p.games) : p.ciA;
-    final rate = wins / p.games;
-    final colour = tab.models.contains(rated)
-        ? AppColors.teal
-        : AppColors.amber;
-    final a = playerLabel(p.a);
-    final b = playerLabel(p.b);
-    final moves = [
-      if (tab.models.contains(p.a))
-        (a, _moves(p.meanSecA, p.p95SecA, p.illegalRateA, p.fallbackRateA)),
-      if (tab.models.contains(p.b))
-        (b, _moves(p.meanSecB, p.p95SecB, p.illegalRateB, p.fallbackRateB)),
-    ];
+    final PairResult(:a, :b, :games) = pair;
+    final rated = vsYou && a.isHuman ? b : a;
+    final (:lo, :hi) = rated.ci;
+    final rate = rated.wins / games;
+    final colour = rated.isModel ? AppColors.teal : AppColors.amber;
     const small = TextStyle(fontSize: 12, color: AppColors.muted);
     return Container(
       padding: const EdgeInsets.all(14),
@@ -404,7 +301,9 @@ class _PairCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  tab.vsYou ? playerLabel(rated) : '$a vs $b',
+                  vsYou
+                      ? playerLabel(rated.name)
+                      : '${playerLabel(a.name)} vs ${playerLabel(b.name)}',
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -433,17 +332,23 @@ class _PairCard extends StatelessWidget {
             child: _WinBar(rate: rate, lo: lo, hi: hi, colour: colour),
           ),
           const SizedBox(height: 8),
-          for (final (name, text) in moves)
-            Text(tab.vsYou ? text : '$name: $text', style: small),
-          Text('${p.games} ${p.games == 1 ? 'game' : 'games'}', style: small),
+          for (final side in [a, b])
+            if (side.isModel)
+              Text('${_prefix(side)}${_moves(side.moves)}', style: small),
+          Text('$games ${games == 1 ? 'game' : 'games'}', style: small),
         ],
       ),
     );
   }
 
-  static String _moves(double mean, double p95, double bad, double fallback) =>
-      '${mean.toStringAsFixed(1)} s/move · p95 ${p95.toStringAsFixed(1)} s · '
-      '${_percent(1 - bad)} legal · ${_percent(fallback)} fallback';
+  /// Says whose line it is where both sides may have some.
+  String _prefix(PairSide side) => vsYou ? '' : '${playerLabel(side.name)}: ';
+
+  static String _moves(MoveStats m) =>
+      '${m.meanSeconds.toStringAsFixed(1)} s/move · '
+      'p95 ${m.p95Seconds.toStringAsFixed(1)} s · '
+      '${_percent(1 - m.illegalRate)} legal · '
+      '${_percent(m.fallbackRate)} fallback';
 }
 
 /// The win rate as a bar, with the interval's ends marked across it.
@@ -517,7 +422,7 @@ class _WinBar extends StatelessWidget {
 class _Totals extends StatelessWidget {
   const _Totals(this.tab);
 
-  final _Tab tab;
+  final ResultsTab tab;
 
   @override
   Widget build(BuildContext context) {
@@ -576,7 +481,7 @@ class _Totals extends StatelessWidget {
 class _GameRow extends StatelessWidget {
   const _GameRow({required this.finished, required this.onTap});
 
-  final _Finished finished;
+  final FinishedGame finished;
   final VoidCallback onTap;
 
   @override
