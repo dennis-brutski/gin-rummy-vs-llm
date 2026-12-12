@@ -7,6 +7,7 @@ import 'package:gin_app/main.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/settings.dart';
+import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/models_screen.dart';
 import 'package:gin_app/src/ui/results_screen.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
@@ -359,6 +360,83 @@ void main() {
 
     final ids = {for (final l in _logLines(device)) l['game_id']};
     expect(ids, hasLength(1));
+    await _teardown(tester);
+  });
+
+  testWidgets("a continued hand's result lists the reasons from before it was "
+      'left', (tester) async {
+    final m = modelCatalog[1];
+    // Neither side takes a discard or knocks, so the hand is long.
+    final client = ScriptedAppLlmClient(m.id, (r, n) {
+      final action = r.choices.firstWhere(
+        (c) => c == 'pass' || c == 'draw stock' || c.startsWith('discard '),
+      );
+      return jsonEncode({'reason': 'why $n', 'action': action});
+    });
+    await _pumpApp(
+      tester,
+      models: ScriptedModelStore(installed: {m.id}, clients: {m.id: client}),
+      games: MemoryGameStore(),
+      device: device,
+      seed: 5,
+    );
+    // Plays until [done], the human with the first such action.
+    Future<void> play(bool Function(GameState s) done) async {
+      final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
+      for (var i = 0; i < 200 && !done(c.state); i++) {
+        for (final a in c.humanLegal) {
+          if (a is PassUpcard || a is DrawStock || a is Discard) {
+            c.act(a);
+            break;
+          }
+        }
+        await tester.pump(const Duration(milliseconds: 700));
+      }
+      expect(done(c.state), isTrue);
+    }
+
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('${m.label}, Installed'));
+    await tester.pumpAndSettle();
+    await play((s) => client.requests >= 5);
+    await _back(tester);
+    await tester.pump(const Duration(seconds: 2));
+    final before = client.requests;
+
+    await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
+    await tester.pumpAndSettle();
+    final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
+    expect(c.state.history, isNotEmpty);
+    expect(c.state.phase, isNot(Phase.handOver));
+    await play((s) => s.phase == Phase.handOver);
+    await tester.pumpAndSettle();
+    expect(client.requests, greaterThan(before));
+
+    // The move number and the reason of each listed move, from top to bottom.
+    final texts = tester.widgetList<Text>(
+      find.descendant(
+        of: find.byType(HandResultScreen),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(
+      [
+        for (final t in texts)
+          if (t.data case final text? when text.startsWith('Move ')) text,
+      ],
+      [
+        for (final (i, h) in c.state.history.indexed)
+          if (h.seat == 1) 'Move ${i + 1}',
+      ],
+    );
+    expect(
+      [
+        for (final t in texts)
+          ?RegExp('“(.*)”').firstMatch(t.textSpan?.toPlainText() ?? '')?[1],
+      ],
+      [for (var n = 0; n < client.requests; n++) 'why $n'],
+    );
     await _teardown(tester);
   });
 
