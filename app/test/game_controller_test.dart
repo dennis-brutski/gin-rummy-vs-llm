@@ -213,6 +213,49 @@ void main() {
     c.dispose();
   });
 
+  testWidgets('resume during a step plays on when the step ends', (
+    tester,
+  ) async {
+    final first = Completer<void>();
+    final second = Completer<void>();
+    final gated = _GatedPlayer()..gate = first;
+    final c = GameController(
+      seats: [_bot(gated), _bot(gated)],
+      seed: 1,
+      store: MemoryGameStore(),
+    );
+    c.pause();
+    unawaited(c.step());
+    await tester.pump();
+    expect(gated.calls, 1);
+
+    c.resume();
+    await tester.pump(const Duration(seconds: 5));
+    expect(gated.calls, 1);
+    expect(c.state.history, isEmpty);
+
+    // The next move comes after the usual wait, again one decision at a time.
+    gated.gate = second;
+    first.complete();
+    await tester.pump();
+    expect(c.state.history.length, 1);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(gated.calls, 1);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(gated.calls, 2);
+    await tester.pump(const Duration(seconds: 5));
+    expect(gated.calls, 2);
+    expect(c.state.history.length, 1);
+
+    gated.gate = null;
+    second.complete();
+    await tester.pump();
+    expect(c.state.history.length, 2);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(c.state.history.length, 3);
+    c.dispose();
+  });
+
   testWidgets('decisions are reported and kept for the hand', (tester) async {
     final seen = <(int, String)>[];
     final c = GameController(

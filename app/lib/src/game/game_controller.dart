@@ -166,7 +166,8 @@ class GameController extends ChangeNotifier {
     unawaited(start());
   }
 
-  /// One bot decision while paused.
+  /// One bot decision while paused; play goes on after it when [resume] was
+  /// called meanwhile.
   Future<void> step() async {
     if (!_paused || _running || _disposed || _handOver) return;
     if (_isHuman(_state.turn)) return;
@@ -176,6 +177,7 @@ class GameController extends ChangeNotifier {
     } finally {
       _running = false;
     }
+    if (!_paused) unawaited(start());
   }
 
   /// 1, 2 or 4: how fast bot moves follow each other.
