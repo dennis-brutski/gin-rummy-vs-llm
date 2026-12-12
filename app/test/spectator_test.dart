@@ -33,10 +33,13 @@ class _GatedModelStore extends ScriptedModelStore {
   int opens = 0;
 
   @override
-  Future<LlmClient> open(ModelInfo m) async {
+  Future<LlmClient> open(
+    ModelInfo m, {
+    Set<String> alongside = const {},
+  }) async {
     opens++;
     await gate.future;
-    return super.open(m);
+    return super.open(m, alongside: alongside);
   }
 }
 
@@ -73,7 +76,10 @@ String _valid(LlmRequest r, String reason) =>
 Future<GameController> _match(ScriptedModelStore store, {int seed = 1}) async {
   final seats = <SeatInfo>[];
   for (final m in [_qwen, _gemma]) {
-    final client = await store.open(m);
+    final client = await store.open(
+      m,
+      alongside: {for (final s in seats) s.name},
+    );
     seats.add(
       SeatInfo(
         name: m.id,
@@ -638,6 +644,12 @@ void main() {
     final log = File('${device.dir.path}/decisions.jsonl');
     expect(log.existsSync(), isTrue);
     expect(log.readAsStringSync(), contains(_gemma.id));
+    final decisions = [
+      for (final l in log.readAsLinesSync())
+        jsonDecode(l) as Map<String, Object?>,
+    ].where((l) => l['type'] == 'decision').toList();
+    expect({for (final d in decisions) d['model']}, {_qwen.id, _gemma.id});
+    expect([for (final d in decisions) d['fallback']], everyElement(isFalse));
 
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pump(const Duration(seconds: 1));

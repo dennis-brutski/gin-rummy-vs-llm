@@ -4,12 +4,28 @@ import 'package:gin_llm_llamadart/gin_llm_llamadart.dart';
 import '../models/model_catalog.dart';
 import '../models/model_store.dart';
 
+/// A loaded model's client, and what unloads it.
+typedef LoadedModel = ({LlmClient client, Future<void> Function() dispose});
+
+/// Loads the model at a [ModelInfo.uri].
+typedef ModelLoader = Future<LoadedModel> Function(String uri);
+
+Future<LoadedModel> _loadLlamadart(String uri) async {
+  final client = await LlamadartClient.load(uri);
+  return (client: client, dispose: client.dispose);
+}
+
 /// Models in llamadart's `hf://` cache; loaded on the CPU.
 ///
-/// Keeps one model loaded at a time: opening another disposes the last.
+/// Keeps loaded only the model opened last and those it was opened alongside.
 class LlamadartModelStore implements ModelStore {
-  LlamadartClient? _loaded;
-  String? _loadedId;
+  /// `load` is for tests, which have no native runtime.
+  LlamadartModelStore({this._load = _loadLlamadart});
+
+  final ModelLoader _load;
+
+  /// The loaded models by model id.
+  final _loaded = <String, LoadedModel>{};
 
   @override
   Future<Set<String>> installed() async {
@@ -25,35 +41,30 @@ class LlamadartModelStore implements ModelStore {
 
   @override
   Future<void> delete(ModelInfo m) async {
-    if (_loadedId == m.id) await _unload();
+    await _unload(m.id);
     await deleteModel(m.uri);
   }
 
   /// Opens are run one after another, so two calls never load at once and
   /// no loaded model is left without being disposed.
   @override
-  Future<LlmClient> open(ModelInfo m) {
-    final result = _opening.then((_) => _open(m));
+  Future<LlmClient> open(ModelInfo m, {Set<String> alongside = const {}}) {
+    final result = _opening.then((_) => _open(m, alongside));
     _opening = result.then((_) {}, onError: (Object _) {});
     return result;
   }
 
   Future<void> _opening = Future.value();
 
-  Future<LlmClient> _open(ModelInfo m) async {
-    final loaded = _loaded;
-    if (loaded != null && _loadedId == m.id) return loaded;
-    await _unload();
-    final client = await LlamadartClient.load(m.uri);
-    _loaded = client;
-    _loadedId = m.id;
-    return client;
+  Future<LlmClient> _open(ModelInfo m, Set<String> alongside) async {
+    for (final id in [..._loaded.keys]) {
+      if (id != m.id && !alongside.contains(id)) await _unload(id);
+    }
+    final loaded = _loaded[m.id] ??= await _load(m.uri);
+    return loaded.client;
   }
 
-  Future<void> _unload() async {
-    final loaded = _loaded;
-    _loaded = null;
-    _loadedId = null;
-    await loaded?.dispose();
+  Future<void> _unload(String id) async {
+    await _loaded.remove(id)?.dispose();
   }
 }

@@ -24,6 +24,9 @@ class FakeModelStore implements ModelStore {
 
   final _running = <String, StreamController<double>>{};
 
+  /// The loaded models' clients by model id.
+  final _loaded = <String, FakeAppLlmClient>{};
+
   @override
   Future<Set<String>> installed() async => {...installedIds};
 
@@ -55,16 +58,26 @@ class FakeModelStore implements ModelStore {
   Future<void> delete(ModelInfo m) async {
     deleted.add(m.id);
     installedIds.remove(m.id);
+    _unload(m.id);
   }
 
+  void _unload(String id) => _loaded.remove(id)?.unloaded = true;
+
   @override
-  Future<LlmClient> open(ModelInfo m) async {
+  Future<LlmClient> open(
+    ModelInfo m, {
+    Set<String> alongside = const {},
+  }) async {
     opened.add(m.id);
-    return FakeAppLlmClient(m.id);
+    for (final id in [..._loaded.keys]) {
+      if (id != m.id && !alongside.contains(id)) _unload(id);
+    }
+    return _loaded[m.id] ??= FakeAppLlmClient(m.id);
   }
 }
 
-/// Always answers the first legal choice, with a reason.
+/// Always answers the first legal choice, with a reason; throws once its
+/// model is [unloaded].
 class FakeAppLlmClient implements LlmClient {
   FakeAppLlmClient(this.model);
 
@@ -74,11 +87,16 @@ class FakeAppLlmClient implements LlmClient {
   @override
   String get provider => 'llama.cpp';
 
+  bool unloaded = false;
+
   @override
-  Future<LlmReply> complete(LlmRequest request) async => LlmReply(
-    raw: '{"reason": "fake reason", "action": "${request.choices.first}"}',
-    action: request.mode == AnswerMode.score ? request.choices.first : null,
-  );
+  Future<LlmReply> complete(LlmRequest request) async {
+    if (unloaded) throw StateError('$model is not loaded');
+    return LlmReply(
+      raw: '{"reason": "fake reason", "action": "${request.choices.first}"}',
+      action: request.mode == AnswerMode.score ? request.choices.first : null,
+    );
+  }
 }
 
 /// A [FakeModelStore] whose [open] returns the client in [clients] for a
@@ -89,8 +107,11 @@ class ScriptedModelStore extends FakeModelStore {
   final Map<String, LlmClient> clients;
 
   @override
-  Future<LlmClient> open(ModelInfo m) async {
-    final fallback = await super.open(m);
+  Future<LlmClient> open(
+    ModelInfo m, {
+    Set<String> alongside = const {},
+  }) async {
+    final fallback = await super.open(m, alongside: alongside);
     return clients[m.id] ?? fallback;
   }
 }

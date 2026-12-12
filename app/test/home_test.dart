@@ -52,9 +52,12 @@ class _SlowModelStore extends FakeModelStore {
   final gate = Completer<void>();
 
   @override
-  Future<LlmClient> open(ModelInfo m) async {
+  Future<LlmClient> open(
+    ModelInfo m, {
+    Set<String> alongside = const {},
+  }) async {
     await gate.future;
-    return super.open(m);
+    return super.open(m, alongside: alongside);
   }
 }
 

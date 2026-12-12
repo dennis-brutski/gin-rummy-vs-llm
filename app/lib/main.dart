@@ -140,7 +140,8 @@ class _GinAppState extends State<GinApp> {
   SeatInfo _botSeat() =>
       SeatInfo(name: 'Bot', kind: 'bot', player: widget.bot ?? GreedyPlayer());
 
-  /// An LLM seat for [m]; a model already in [opened] is not loaded again.
+  /// An LLM seat for [m]. [opened] holds the models opened for the same match,
+  /// by id: they stay loaded, and one of them is not loaded again.
   Future<SeatInfo?> _llmSeat(
     ModelInfo m,
     int seed, {
@@ -148,7 +149,9 @@ class _GinAppState extends State<GinApp> {
   }) async {
     _setBusy('Loading ${m.label}…');
     try {
-      final client = opened?[m.id] ?? await widget.models.open(m);
+      final client =
+          opened?[m.id] ??
+          await widget.models.open(m, alongside: {...?opened?.keys});
       opened?[m.id] = client;
       return SeatInfo(
         name: m.id,
