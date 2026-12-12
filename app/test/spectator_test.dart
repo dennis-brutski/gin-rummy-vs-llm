@@ -40,6 +40,31 @@ class _GatedModelStore extends ScriptedModelStore {
   }
 }
 
+/// Passes the upcard, then [takes] the discard or draws from the stock, and
+/// discards its first legal card.
+class _DrawingBot implements Player {
+  _DrawingBot({required this.takes});
+
+  final bool takes;
+
+  @override
+  String get name => 'bot';
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+    return Decision(
+      legal.firstWhere(
+        (a) =>
+            a is PassUpcard ||
+            (takes ? a is TakeDiscard : a is DrawStock) ||
+            a is Discard,
+        // The stock is the only draw after two passes.
+        orElse: () => const DrawStock(),
+      ),
+    );
+  }
+}
+
 /// A JSON reply naming the first choice, with [reason].
 String _valid(LlmRequest r, String reason) =>
     jsonEncode({'reason': reason, 'action': r.choices.first});
@@ -156,6 +181,40 @@ void main() {
     final action = describeAction(c.lastDecision[mover]!.action);
     final move = tester.widget<Text>(find.textContaining('$action · '));
     expect(move.maxLines, 1);
+    await _close(tester, c);
+  });
+
+  testWidgets("each seat's draw source stays with its discard", (tester) async {
+    // Seat 0 takes every discard, seat 1 draws from the stock.
+    final c = GameController(
+      seats: [
+        SeatInfo(name: 'bot', kind: 'bot', player: _DrawingBot(takes: true)),
+        SeatInfo(name: 'bot', kind: 'bot', player: _DrawingBot(takes: false)),
+      ],
+      seed: 1,
+      store: MemoryGameStore(),
+    )..pause();
+    await _show(tester, c);
+    while (c.state.history.where((e) => e.action is Discard).length < 4) {
+      await _tapStep(tester);
+    }
+    final h = c.state.history;
+    final took = h.lastWhere((e) => e.action is TakeDiscard);
+    expect(took.seat, 0);
+    Action discardOf(int seat) =>
+        h.lastWhere((e) => e.seat == seat && e.action is Discard).action;
+    final card = (took.action as TakeDiscard).card;
+    final first = (discardOf(0) as Discard).card;
+    final second = (discardOf(1) as Discard).card;
+    final moves = [
+      find.textContaining('Took $card from the discard. Discarded $first.'),
+      find.textContaining('Drew from the stock. Discarded $second.'),
+    ];
+    for (final move in moves) {
+      expect(move, findsOneWidget);
+      // Room for both parts and the time on a phone.
+      expect(tester.widget<Text>(move).maxLines, 2);
+    }
     await _close(tester, c);
   });
 

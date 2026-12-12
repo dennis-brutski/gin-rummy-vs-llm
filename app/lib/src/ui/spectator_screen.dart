@@ -16,8 +16,9 @@ import 'seat_header.dart';
 import 'theme.dart';
 
 /// Watching two players (LLMs, or an LLM and the Bot) play: both hands face
-/// up, each seat's last reason and move, `Pause`/`Play`, `Step`, speed, and
-/// the match's speed and illegal / fallback counts.
+/// up, each seat's last reason and move (with the turn's draw),
+/// `Pause`/`Play`, `Step`, speed, and the match's speed and illegal /
+/// fallback counts.
 ///
 /// The game runs only while it is watched: leaving the screen or sending the
 /// app to the background pauses it. A finished hand shows the hand result,
@@ -155,6 +156,7 @@ class _SpectatorScreenState extends State<SpectatorScreen>
                               : null,
                           secPerMove: stats.secPerMove(seat),
                           last: _c.lastDecision[seat],
+                          draw: drawBeforeLastMove(s.history, seat),
                         ),
                         const SizedBox(height: 12),
                       ],
@@ -295,6 +297,7 @@ class _SeatPanel extends StatelessWidget {
     required this.thinking,
     required this.secPerMove,
     required this.last,
+    required this.draw,
   });
 
   final int seat;
@@ -304,6 +307,9 @@ class _SeatPanel extends StatelessWidget {
   final Duration? thinking;
   final double secPerMove;
   final engine.Decision? last;
+
+  /// The draw of the turn that [last] ended.
+  final engine.Action? draw;
 
   @override
   Widget build(BuildContext context) {
@@ -333,7 +339,7 @@ class _SeatPanel extends StatelessWidget {
             title: 'Hand · ${secPerMove.toStringAsFixed(1)} s/move',
           ),
           const SizedBox(height: 8),
-          _LastMove(name: name, decision: last),
+          _LastMove(name: name, decision: last, draw: draw),
         ],
       ),
     );
@@ -341,14 +347,20 @@ class _SeatPanel extends StatelessWidget {
 }
 
 class _LastMove extends StatelessWidget {
-  const _LastMove({required this.name, required this.decision});
+  const _LastMove({
+    required this.name,
+    required this.decision,
+    required this.draw,
+  });
 
   final String name;
   final engine.Decision? decision;
+  final engine.Action? draw;
 
   @override
   Widget build(BuildContext context) {
     final d = decision;
+    final draw = this.draw;
     final reason = d?.reason;
     final String text;
     final String? move;
@@ -359,12 +371,20 @@ class _LastMove extends StatelessWidget {
       text = reason == null || reason.isEmpty ? 'No reason given' : '“$reason”';
       final ms = _latencyMs(d);
       move = [
-        describeAction(d.action),
+        [
+          if (draw != null) describeAction(draw),
+          describeAction(d.action),
+        ].join(' '),
         if (ms != null) '${(ms / 1000).toStringAsFixed(1)} s',
         if (d.meta['fallback'] == true) 'fallback',
       ].join(' · ');
     }
-    return ReasonBubble(name: name, text: text, move: move);
+    return ReasonBubble(
+      name: name,
+      text: text,
+      move: move,
+      moveMaxLines: draw == null ? 1 : 2,
+    );
   }
 }
 
