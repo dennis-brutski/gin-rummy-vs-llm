@@ -150,9 +150,7 @@ HandResult scoreHand({
     kind: kind,
     winner: undercut ? defender : knocker,
     points: undercut
-        ? knockerDeadwood -
-              defenderDeadwood +
-              _bonus(kind, undercut: undercut)
+        ? knockerDeadwood - defenderDeadwood + _bonus(kind, undercut: undercut)
         : defenderDeadwood - knockerDeadwood,
     undercut: undercut,
     knocker: knocker,
