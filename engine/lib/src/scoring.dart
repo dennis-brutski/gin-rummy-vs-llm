@@ -41,7 +41,17 @@ final class HandResult {
   /// The defender's arrangement after lay-offs.
   final MeldResult? defenderMelds;
   final List<Card> laidOff;
+
+  /// The part of [points] given for how the hand ended; the rest is deadwood.
+  int get bonus => _bonus(kind, undercut: undercut);
 }
+
+int _bonus(EndKind kind, {required bool undercut}) => switch (kind) {
+  EndKind.gin => 25,
+  EndKind.bigGin => 31,
+  EndKind.knock => undercut ? 25 : 0,
+  EndKind.draw => 0,
+};
 
 /// The defender arrangement plus lay-offs onto [knockerMelds] with the lowest
 /// final deadwood.
@@ -120,11 +130,10 @@ HandResult scoreHand({
 
   if (kind == EndKind.gin || kind == EndKind.bigGin) {
     final defenderMelds = bestMelds(defenderHand);
-    final bonus = kind == EndKind.gin ? 25 : 31;
     return HandResult(
       kind: kind,
       winner: knocker,
-      points: bonus + defenderMelds.deadwoodPoints,
+      points: _bonus(kind, undercut: false) + defenderMelds.deadwoodPoints,
       undercut: false,
       knocker: knocker,
       knockerMelds: knockerMelds,
@@ -141,7 +150,9 @@ HandResult scoreHand({
     kind: kind,
     winner: undercut ? defender : knocker,
     points: undercut
-        ? knockerDeadwood - defenderDeadwood + 25
+        ? knockerDeadwood -
+              defenderDeadwood +
+              _bonus(kind, undercut: undercut)
         : defenderDeadwood - knockerDeadwood,
     undercut: undercut,
     knocker: knocker,

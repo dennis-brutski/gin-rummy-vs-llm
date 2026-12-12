@@ -72,4 +72,54 @@ void main() {
     );
     expect((r.winner, r.points), (0, 31 + 55));
   });
+
+  group('bonus', () {
+    HandResult score(EndKind kind, String knocker, String defender) =>
+        scoreHand(
+          knocker: 0,
+          kind: kind,
+          knockerHand: h(knocker),
+          defenderHand: h(defender),
+        );
+
+    test('a knock has none', () {
+      final r = score(
+        EndKind.knock,
+        'A♠ 2♠ 3♠ 5♥ 5♦ 5♣ 9♣ 10♣ J♣ 2♥',
+        'K♥ K♦ Q♥ Q♦ 4♦ 7♦ 8♥ 3♥ 6♠ J♠',
+      );
+      expect((r.undercut, r.bonus), (false, 0));
+    });
+
+    test('an undercut has 25', () {
+      final r = score(
+        EndKind.knock,
+        'A♠ 2♠ 3♠ 5♥ 5♦ 5♣ 9♣ 10♣ J♣ 8♦',
+        '7♥ 7♦ 7♣ 2♦ 3♦ 4♦ J♥ Q♥ K♥ 3♠',
+      );
+      expect((r.undercut, r.bonus, r.points - r.bonus), (true, 25, 5));
+    });
+
+    test('gin has 25', () {
+      final r = score(
+        EndKind.gin,
+        '6♠ 7♠ 8♠ K♥ K♦ K♣ 2♦ 3♦ 4♦ 5♦',
+        '9♠ 10♠ 2♣ 3♣ 4♣ 7♥ 8♥ Q♣ J♦ A♥',
+      );
+      expect((r.bonus, r.points - r.bonus), (25, 55));
+    });
+
+    test('big gin has 31', () {
+      final r = score(
+        EndKind.bigGin,
+        '6♠ 7♠ 8♠ K♥ K♦ K♣ 2♦ 3♦ 4♦ 5♦ 6♦',
+        '9♠ 10♠ 2♣ 3♣ 4♣ 7♥ 8♥ Q♣ J♦ A♥',
+      );
+      expect((r.bonus, r.points - r.bonus), (31, 55));
+    });
+
+    test('a drawn hand has none', () {
+      expect(HandResult.drawn.bonus, 0);
+    });
+  });
 }
