@@ -398,6 +398,37 @@ void main() {
       expect(c.state.handNo, 2);
       await _close(tester, c);
     });
+
+    testWidgets("the last hand's moves keep their draw in the next hand", (
+      tester,
+    ) async {
+      final c = bots()..pause();
+      await _show(tester, c);
+      for (var i = 0; i < 300 && c.lastHandResult == null; i++) {
+        await _tapStep(tester);
+      }
+      expect(c.state.phase, Phase.handOver);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Next hand'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(HandResultScreen), findsNothing);
+      expect(c.state.handNo, 2);
+      expect(c.state.history, isEmpty);
+      for (final move in [
+        'Drew from the stock. Discarded 9♣.',
+        'Drew from the stock. Knocked, discarding 5♦.',
+      ]) {
+        expect(find.textContaining(move), findsOneWidget);
+      }
+
+      // The new hand's first move, a pass or the upcard, has no draw before it.
+      final mover = c.state.turn;
+      await _tapStep(tester);
+      final first = describeAction(c.lastDecision[mover]!.action);
+      expect(find.text(first), findsOneWidget);
+      await _close(tester, c);
+    });
   });
 
   testWidgets("a model against the Bot: the hand result shows the model's "
