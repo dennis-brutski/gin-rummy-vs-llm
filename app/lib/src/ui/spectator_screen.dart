@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../game/game_controller.dart';
 import '../models/model_catalog.dart';
 import 'action_text.dart';
-import 'hand_result_screen.dart';
 import 'hand_view.dart';
 import 'icon_control.dart';
 import 'piles.dart';
@@ -22,9 +21,8 @@ import 'theme.dart';
 /// fallback counts.
 ///
 /// The game runs only while it is watched: leaving the screen or sending the
-/// app to the background pauses it. A finished hand shows the hand result,
-/// which continues by itself after 3 s unless the game is paused. The
-/// caller owns [controller] and keeps the screen awake.
+/// app to the background pauses it. The caller owns [controller], handles the
+/// end of a hand and keeps the screen awake.
 class SpectatorScreen extends StatefulWidget {
   const SpectatorScreen({super.key, required this.controller});
 
@@ -36,12 +34,7 @@ class SpectatorScreen extends StatefulWidget {
 
 class _SpectatorScreenState extends State<SpectatorScreen>
     with WidgetsBindingObserver {
-  static const _autoNext = Duration(seconds: 3);
-
   GameController get _c => widget.controller;
-  int? _handOverShownFor;
-  bool _resultOpen = false;
-  Timer? _autoNextTimer;
 
   @override
   void initState() {
@@ -49,15 +42,11 @@ class _SpectatorScreenState extends State<SpectatorScreen>
     WidgetsBinding.instance.addObserver(this);
     _c.addListener(_changed);
     unawaited(_c.start());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _checkHandOver();
-    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _autoNextTimer?.cancel();
     _c.removeListener(_changed);
     _c.pause();
     super.dispose();
@@ -75,53 +64,6 @@ class _SpectatorScreenState extends State<SpectatorScreen>
   void _changed() {
     if (!mounted) return;
     setState(() {});
-    _checkHandOver();
-  }
-
-  void _checkHandOver() {
-    final s = _c.state;
-    final over =
-        s.phase == engine.Phase.handOver || s.phase == engine.Phase.gameOver;
-    if (!over || _handOverShownFor == s.handNo) return;
-    _handOverShownFor = s.handNo;
-    _showResult(gameOver: s.phase == engine.Phase.gameOver);
-  }
-
-  void _showResult({required bool gameOver}) {
-    final nav = Navigator.of(context);
-    _resultOpen = true;
-    unawaited(
-      nav.push(
-        MaterialPageRoute<void>(
-          builder: (_) => PopScope(
-            canPop: false,
-            child: HandResultScreen(
-              controller: _c,
-              onNext: () => _next(nav),
-              onHome: () {
-                _resultOpen = false;
-                _autoNextTimer?.cancel();
-                nav.popUntil((r) => r.isFirst);
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-    if (!gameOver && !_c.paused) {
-      _autoNextTimer = Timer(_autoNext, () {
-        if (mounted && !_c.paused) _next(nav);
-      });
-    }
-  }
-
-  /// Leaves the hand result for the next hand, once.
-  void _next(NavigatorState nav) {
-    if (!_resultOpen) return;
-    _resultOpen = false;
-    _autoNextTimer?.cancel();
-    nav.pop();
-    unawaited(_c.nextHand());
   }
 
   @override

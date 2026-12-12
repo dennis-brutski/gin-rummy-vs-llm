@@ -17,21 +17,18 @@ import 'theme.dart';
 /// seat, stock and discard pile, your hand and the actions you may take.
 ///
 /// Only [GameController.humanLegal] actions are offered, so taps while the
-/// opponent decides do nothing. [onHandOver] fires once per hand when the
-/// phase becomes handOver or gameOver.
+/// opponent decides do nothing. The end of a hand is the caller's to handle.
 class TableScreen extends StatefulWidget {
   const TableScreen({
     super.key,
     required this.controller,
     this.showReasoningLive = false,
-    required this.onHandOver,
   });
 
   final GameController controller;
 
   /// Shows the opponent's last reason during the hand.
   final bool showReasoningLive;
-  final VoidCallback onHandOver;
 
   @override
   State<TableScreen> createState() => _TableScreenState();
@@ -39,7 +36,6 @@ class TableScreen extends StatefulWidget {
 
 class _TableScreenState extends State<TableScreen> {
   engine.Card? _selected;
-  int? _handOverFiredFor;
 
   GameController get _c => widget.controller;
 
@@ -55,9 +51,6 @@ class _TableScreenState extends State<TableScreen> {
     super.initState();
     _c.addListener(_changed);
     unawaited(_c.start());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _checkHandOver();
-    });
   }
 
   @override
@@ -67,11 +60,7 @@ class _TableScreenState extends State<TableScreen> {
       old.controller.removeListener(_changed);
       widget.controller.addListener(_changed);
       _selected = null;
-      _handOverFiredFor = null;
       unawaited(widget.controller.start());
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _checkHandOver();
-      });
     }
   }
 
@@ -89,17 +78,6 @@ class _TableScreenState extends State<TableScreen> {
         _selected = null;
       }
     });
-    _checkHandOver();
-  }
-
-  void _checkHandOver() {
-    final s = _c.state;
-    final over =
-        s.phase == engine.Phase.handOver || s.phase == engine.Phase.gameOver;
-    if (over && _handOverFiredFor != s.handNo) {
-      _handOverFiredFor = s.handNo;
-      widget.onHandOver();
-    }
   }
 
   void _act(engine.Action a) {

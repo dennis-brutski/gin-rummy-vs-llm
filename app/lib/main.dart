@@ -23,6 +23,7 @@ import 'src/ui/match_setup.dart';
 import 'src/ui/models_screen.dart';
 import 'src/ui/results_screen.dart';
 import 'src/ui/spectator_screen.dart';
+import 'src/ui/table_screen.dart';
 import 'src/ui/theme.dart';
 
 Future<void> main() async {
@@ -229,7 +230,10 @@ class _GinAppState extends State<GinApp> {
       MaterialPageRoute<void>(
         builder: (_) => GameFlow(
           controller: controller,
-          showReasoningLive: _settings.showReasoningLive,
+          screen: TableScreen(
+            controller: controller,
+            showReasoningLive: _settings.showReasoningLive,
+          ),
         ),
       ),
     );
@@ -337,11 +341,14 @@ class _GinAppState extends State<GinApp> {
     unawaited(_device.keepAwake(true));
     await nav.pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => SpectatorScreen(controller: controller),
+        builder: (_) => GameFlow(
+          controller: controller,
+          autoContinue: const Duration(seconds: 3),
+          screen: SpectatorScreen(controller: controller),
+        ),
       ),
     );
     unawaited(_device.keepAwake(false));
-    controller.dispose();
   });
 
   void _openModels() {

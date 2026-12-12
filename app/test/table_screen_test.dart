@@ -77,7 +77,6 @@ Future<void> _show(
   WidgetTester tester,
   GameController c, {
   bool showReasoningLive = false,
-  VoidCallback? onHandOver,
   Size size = const Size(390, 844),
   double textScale = 1,
 }) async {
@@ -92,11 +91,7 @@ Future<void> _show(
             .copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
-      home: TableScreen(
-        controller: c,
-        showReasoningLive: showReasoningLive,
-        onHandOver: onHandOver ?? () {},
-      ),
+      home: TableScreen(controller: c, showReasoningLive: showReasoningLive),
     ),
   );
   await tester.pump();
@@ -290,8 +285,7 @@ void main() {
   testWidgets('knock button appears only when legal', (tester) async {
     final (seed, replay) = await _knockPosition();
     final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
-    var handOver = 0;
-    await _show(tester, k, onHandOver: () => handOver++);
+    await _show(tester, k);
     final legal = legalActions(k.state);
     final knockCard = legal.whereType<Knock>().first.discard;
     final plain = legal
@@ -312,7 +306,6 @@ void main() {
     await tester.tap(find.text('Knock with $knockCard'));
     await tester.pump();
     expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
-    expect(handOver, 1);
     await _close(tester, k);
   });
 
@@ -383,9 +376,7 @@ void main() {
     await _close(tester, c);
   });
 
-  testWidgets('a new controller is started and its hand over reported', (
-    tester,
-  ) async {
+  testWidgets('a new controller is started', (tester) async {
     final c1 = _controller(_ScriptedBot());
     await _show(tester, c1);
     final c2 = _controller(_ScriptedBot());
@@ -399,24 +390,6 @@ void main() {
     expect(c2.state.history.first.action, const PassUpcard());
     c1.dispose();
     await _close(tester, c2);
-
-    final (seed, replay) = await _knockPosition();
-    final knock = legalActions(replayActions(seed, replay)!)
-        .whereType<Knock>()
-        .first;
-    final over = [...replay, knock.id];
-    final k1 = _controller(_ScriptedBot(), seed: seed, replay: over);
-    final k2 = _controller(_ScriptedBot(), seed: seed, replay: over);
-    expect(k1.state.handNo, k2.state.handNo);
-    var handOver = 0;
-    await _show(tester, k1, onHandOver: () => handOver++);
-    await tester.pump();
-    expect(handOver, 1);
-    await _show(tester, k2, onHandOver: () => handOver++);
-    await tester.pump();
-    expect(handOver, 2);
-    k1.dispose();
-    await _close(tester, k2);
   });
 
   testWidgets('top bar has menu and hand history and does not leave', (
@@ -436,9 +409,7 @@ void main() {
     );
     unawaited(
       nav.currentState!.push(
-        MaterialPageRoute<void>(
-          builder: (_) => TableScreen(controller: c, onHandOver: () {}),
-        ),
+        MaterialPageRoute<void>(builder: (_) => TableScreen(controller: c)),
       ),
     );
     await tester.pumpAndSettle();
