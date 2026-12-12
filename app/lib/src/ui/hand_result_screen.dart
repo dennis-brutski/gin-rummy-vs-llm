@@ -2,6 +2,7 @@ import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
+import '../game/game_store.dart';
 import '../models/model_catalog.dart';
 import 'action_text.dart';
 import 'playing_card.dart';
@@ -134,18 +135,15 @@ class HandResultScreen extends StatelessWidget {
     return parts.join(' ');
   }
 
-  /// [ai]'s decisions this hand, with their move numbers. Decisions line up
-  /// with the end of the hand's history (a restored game has fewer).
-  static List<(int, engine.Decision)> _aiMoves(GameController c, int ai) {
-    final history = c.state.history;
-    final decisions = c.handDecisions;
-    final offset = history.length - decisions.length;
-    if (offset < 0) return const [];
-    return [
-      for (var i = 0; i < decisions.length; i++)
-        if (history[offset + i].seat == ai) (offset + i + 1, decisions[i]),
-    ];
-  }
+  /// [ai]'s known decisions this hand, with their move numbers.
+  static List<(int, engine.Decision)> _aiMoves(GameController c, int ai) => [
+    for (final ReplayStep(:before, :seat, :decision) in c.steps)
+      if (before != null &&
+          decision != null &&
+          seat == ai &&
+          before.handNo == c.state.handNo)
+        (before.history.length + 1, decision),
+  ];
 
   static String _gameOverText(
     engine.GameState s,

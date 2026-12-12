@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:gin_engine/gin_engine.dart';
@@ -26,30 +27,26 @@ class SeatInfo {
 /// Runs one game: asks each seat's [Player] in turn, applies its action,
 /// saves after every action and tells listeners what changed.
 class GameController extends ChangeNotifier {
+  /// [replay] are the actions of a saved game to continue, [reasons] what is
+  /// known of why they were made, as [replaySteps] takes them.
   GameController({
     required List<SeatInfo> seats,
     required int seed,
     required GameStore store,
     List<String> replay = const [],
+    Map<(int, int), String?> reasons = const {},
     this._onDecision,
     this._onGameEnd,
   }) : seats = List.unmodifiable(seats),
        _seed = seed,
        _store = store {
-    final restored = replay.isEmpty ? null : replaySteps(seed, replay);
-    if (restored != null) {
-      _state = restored.last.state;
-      _actions.addAll(replay);
-      for (final step in restored) {
-        _keepHandResult(step.state);
-      }
-    } else {
-      _state = newGame(seed);
-      if (replay.isNotEmpty) {
-        restoreFailed = true;
-        unawaited(store.clear());
-      }
+    final restored = replaySteps(seed, replay, reasons: reasons);
+    if (restored == null) {
+      restoreFailed = true;
+      unawaited(store.clear());
     }
+    _steps = restored ?? [ReplayStep(state: newGame(seed))];
+    _restored = _steps.length;
   }
 
   final List<SeatInfo> seats;
@@ -66,9 +63,10 @@ class GameController extends ChangeNotifier {
   /// Called once, when the game is over.
   final void Function(GameRecord record)? _onGameEnd;
 
-  late GameState _state;
-  final _actions = <String>[];
-  final _handResults = <HandResult>[];
+  late final List<ReplayStep> _steps;
+
+  /// How many of [_steps] were there when this controller started.
+  late final int _restored;
 
   /// True when the saved game handed in as `replay` no longer replays and a
   /// fresh game was started instead.
@@ -81,38 +79,44 @@ class GameController extends ChangeNotifier {
   Completer<void>? _waitDone;
   List<Action> _humanLegal = const [];
   Future<Decision>? _humanAsk;
-  final _lastDecision = <int, Decision>{};
-  final _handDecisions = <Decision>[];
-  final _decisions = <({int seat, Decision decision})>[];
   bool _paused = false;
   double _speed = 1;
   bool _running = false;
   bool _lastWasBot = false;
   bool _disposed = false;
 
+  /// Every deal and move of the game, in order, also those of a restored game;
+  /// a read-only view.
+  late final List<ReplayStep> steps = UnmodifiableListView(_steps);
+
   GameState get state => _state;
+  GameState get _state => _steps.last.state;
   int? get thinkingSeat => _thinkingSeat;
   Duration get thinkingFor => _thinkingFor;
 
   /// The actions the human may tap now; empty unless they are to move.
   List<Action> get humanLegal => _humanLegal;
-  Map<int, Decision> get lastDecision => Map.unmodifiable(_lastDecision);
 
-  /// This hand's decisions, in order.
-  List<Decision> get handDecisions => List.unmodifiable(_handDecisions);
+  /// Each seat's latest decision among [decisions].
+  Map<int, Decision> get lastDecision =>
+      Map.unmodifiable({for (final d in decisions) d.seat: d.decision});
 
   /// Every decision since this controller started, with its seat, in order
   /// (a restored game's earlier moves are not among them).
-  List<({int seat, Decision decision})> get decisions =>
-      List.unmodifiable(_decisions);
+  List<({int seat, Decision decision})> get decisions => List.unmodifiable([
+    for (final ReplayStep(:seat, :decision) in _steps.skip(_restored))
+      if (seat != null && decision != null) (seat: seat, decision: decision),
+  ]);
 
   /// The result of the hand just finished; null while a hand is in play.
   HandResult? get lastHandResult => _handOver ? _state.lastHand : null;
   bool get paused => _paused;
   double get speed => _speed;
 
-  bool get _handOver =>
-      _state.phase == Phase.handOver || _state.phase == Phase.gameOver;
+  bool get _handOver => _isOver(_state);
+
+  static bool _isOver(GameState s) =>
+      s.phase == Phase.handOver || s.phase == Phase.gameOver;
 
   bool _isHuman(int seat) => seats[seat].player is HumanPlayer;
 
@@ -147,8 +151,7 @@ class GameController extends ChangeNotifier {
   /// Deals the next hand after a hand over and plays on.
   Future<void> nextHand() async {
     if (_state.phase != Phase.handOver || _disposed) return;
-    _state = engine.nextHand(_state);
-    _handDecisions.clear();
+    _steps.add(ReplayStep(state: engine.nextHand(_state)));
     _lastWasBot = false;
     _notify();
     await start();
@@ -243,19 +246,21 @@ class GameController extends ChangeNotifier {
         '${seats[seat].name} (seat $seat) played illegal "${d.action.id}"',
       );
     }
-    _state = apply(before, d.action);
-    _actions.add(d.action.id);
-    _lastDecision[seat] = d;
-    _handDecisions.add(d);
-    _decisions.add((seat: seat, decision: d));
+    _steps.add(
+      ReplayStep(
+        state: apply(before, d.action),
+        before: before,
+        action: d.action,
+        decision: d,
+      ),
+    );
     _onDecision?.call(before, seat, legal, d);
-    _keepHandResult(_state);
     if (_state.phase == Phase.gameOver) _onGameEnd?.call(_gameRecord());
     _notify();
     final saved = SavedGame(
       seed: _seed,
       players: [for (final s in seats) s.kind == 'llm' ? s.name : s.kind],
-      actions: _actions,
+      actions: [for (final step in _steps) ?step.action?.id],
     );
     if (_state.phase == Phase.gameOver) {
       await _store.addFinished(saved);
@@ -265,19 +270,16 @@ class GameController extends ChangeNotifier {
     }
   }
 
-  void _keepHandResult(GameState s) {
-    if (s.phase == Phase.handOver || s.phase == Phase.gameOver) {
-      _handResults.add(s.lastHand!);
-    }
-  }
-
   GameRecord _gameRecord() => GameRecord(
     seed: _seed,
     players: [for (final s in seats) s.name],
     winner: _state.lastHand!.winner,
     finalScores: _state.finalScores ?? _state.scores,
     hands: _state.handNo,
-    handResults: _handResults,
+    handResults: [
+      for (final ReplayStep(:state) in _steps)
+        if (_isOver(state)) state.lastHand!,
+    ],
   );
 
   /// A wait that [dispose] cuts short, so no timer outlives the controller.

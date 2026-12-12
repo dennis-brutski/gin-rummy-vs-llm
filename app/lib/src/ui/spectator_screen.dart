@@ -127,16 +127,12 @@ class _SpectatorScreenState extends State<SpectatorScreen>
   @override
   Widget build(BuildContext context) {
     final s = _c.state;
-    final decisions = _c.decisions;
+    final lastDecision = _c.lastDecision;
     final outcomes = [
-      for (final d in decisions)
+      for (final d in _c.decisions)
         (seat: d.seat, outcome: DecisionOutcome.of(d.decision)),
     ];
     final stats = MoveStats(outcomes.map((o) => o.outcome));
-    // Like `lastDecision`, these outlive the hand; `s.history` does not.
-    final moves = [
-      for (final d in decisions) (seat: d.seat, action: d.decision.action),
-    ];
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -168,8 +164,8 @@ class _SpectatorScreenState extends State<SpectatorScreen>
                             for (final o in outcomes)
                               if (o.seat == seat) o.outcome,
                           ]).meanSeconds,
-                          last: _c.lastDecision[seat],
-                          draw: drawBeforeLastMove(moves, seat),
+                          last: lastDecision[seat],
+                          draw: drawBeforeLastMove(_c.steps, seat),
                         ),
                         const SizedBox(height: 12),
                       ],

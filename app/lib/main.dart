@@ -179,21 +179,26 @@ class _GinAppState extends State<GinApp> {
     super.dispose();
   }
 
+  /// The game's id in the decision log. From the seed, which is saved, so a
+  /// continued game keeps its id.
+  static String _gameId(int seed) => '$seed';
+
   /// A game whose decisions and end go to the decision log.
   Future<GameController> _controller(
     List<SeatInfo> seats,
     int seed,
     GameStore store, {
     List<String> replay = const [],
+    Map<(int, int), String?> reasons = const {},
   }) async {
     final docs = await widget.device.documents();
-    // From the seed, which is saved, so a continued game keeps its id.
-    final log = decisionLogFile(docs, gameId: '$seed');
+    final log = decisionLogFile(docs, gameId: _gameId(seed));
     return GameController(
       seats: seats,
       seed: seed,
       store: store,
       replay: replay,
+      reasons: reasons,
       onDecision: log.onDecision,
       onGameEnd: (record) => log.onGameEnd(record, [
         for (final s in seats) s.kind == 'llm' ? 'local_llm' : s.kind,
@@ -205,12 +210,14 @@ class _GinAppState extends State<GinApp> {
     List<SeatInfo> seats,
     int seed, {
     List<String> replay = const [],
+    Map<(int, int), String?> reasons = const {},
   }) async {
     final controller = await _controller(
       seats,
       seed,
       widget.games,
       replay: replay,
+      reasons: reasons,
     );
     final nav = _nav.currentState;
     if (nav == null || !mounted) {
@@ -271,7 +278,15 @@ class _GinAppState extends State<GinApp> {
         seats.add(seat);
       }
     }
-    await _play(seats, saved.seed, replay: saved.actions);
+    await _play(
+      seats,
+      saved.seed,
+      replay: saved.actions,
+      reasons: await readReasons(
+        await widget.device.documents(),
+        gameId: _gameId(saved.seed),
+      ),
+    );
   }
 
   void _watch() {
