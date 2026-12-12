@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gin_app/src/game/decision_log_file.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/human_player.dart';
@@ -54,7 +55,10 @@ void main() {
     await _drive(tester, c.start());
     expect(_over(c.state), isTrue);
     expect(c.lastHandResult, isNotNull);
-    expect(c.handDecisions.length, c.state.history.length);
+    expect(
+      c.steps.where((s) => s.decision != null),
+      hasLength(c.state.history.length),
+    );
     c.dispose();
   });
 
@@ -271,15 +275,16 @@ void main() {
     await _drive(tester, c.start());
     expect(seen, [for (final h in c.state.history) (h.seat, h.action.id)]);
     expect(
-      [for (final d in c.handDecisions) d.action],
+      [for (final s in c.steps) ?s.decision?.action],
       [for (final h in c.state.history) h.action],
     );
     if (c.state.phase == Phase.handOver) {
       final run = c.nextHand();
       await tester.pump();
       expect(c.state.handNo, 2);
-      expect(c.handDecisions, hasLength(1));
-      expect(c.handDecisions.single.action, c.state.history.single.action);
+      final hand = c.steps.where((s) => s.before?.handNo == 2);
+      expect(hand, hasLength(1));
+      expect(hand.single.decision!.action, c.state.history.single.action);
       c.pause();
       await _drive(tester, run);
     }
@@ -450,6 +455,71 @@ void main() {
     c.dispose();
   });
 
+  testWidgets('steps are those of the saved actions, with the decisions', (
+    tester,
+  ) async {
+    final store = MemoryGameStore();
+    final decided = <Decision>[];
+    final c = GameController(
+      seats: [_bot(), _bot()],
+      seed: 2,
+      store: store,
+      onDecision: (_, _, _, d) => decided.add(d),
+    );
+    await _drive(tester, c.start());
+    expect(c.state.phase, Phase.handOver);
+    final run = c.nextHand();
+    await tester.pump();
+    c.pause();
+    await _drive(tester, run);
+
+    final saved = (await store.load())!;
+    final expected = replaySteps(2, saved.actions)!;
+    expect(expected.last.state.handNo, 2);
+    expect(expected.last.state.history, hasLength(1));
+    expect(c.steps, hasLength(expected.length));
+    for (final (i, step) in c.steps.indexed) {
+      final want = expected[i];
+      expect(step.action, want.action);
+      expect(step.seat, want.seat);
+      expect(step.before?.history, want.before?.history);
+      expect(step.state.handNo, want.state.handNo);
+      expect(step.state.phase, want.state.phase);
+      expect(step.state.hands, want.state.hands);
+      expect(step.state.stock, want.state.stock);
+      expect(step.state.discardPile, want.state.discardPile);
+      expect(step.state.history, want.state.history);
+      expect(step.decision == null, step.action == null);
+    }
+    expect([for (final s in c.steps) ?s.decision], decided);
+    expect(c.steps.clear, throwsUnsupportedError);
+    c.dispose();
+  });
+
+  testWidgets('known reasons are on the steps but not among the decisions', (
+    tester,
+  ) async {
+    final c = GameController(
+      seats: [_bot(), _bot()],
+      seed: 7,
+      store: MemoryGameStore(),
+      replay: const ['pass', 'pass', 'draw stock'],
+      reasons: const {(1, 1): 'too high'},
+    );
+    expect(
+      [for (final s in c.steps) s.decision?.reason],
+      [null, null, 'too high', null],
+    );
+    expect(c.decisions, isEmpty);
+    expect(c.lastDecision, isEmpty);
+
+    c.pause();
+    await c.step();
+    expect(c.decisions, hasLength(1));
+    expect(c.lastDecision.keys, [c.steps.last.seat]);
+    c.dispose();
+  });
+
   test('a match store keeps finished games but no game in progress', () async {
     final inner = MemoryGameStore();
     final saved = SavedGame(seed: 1, players: ['human', 'bot'], actions: []);
@@ -487,6 +557,21 @@ void main() {
       expect(second.seat, steps[1].state.turn);
     });
 
+    test('puts known reasons on their steps, by hand number and turn', () {
+      final ids = ['pass', 'pass', 'draw stock'];
+      final steps = replaySteps(
+        7,
+        ids,
+        reasons: {(1, 0): 'no use', (1, 2): null, (2, 1): 'another hand'},
+      )!;
+      expect(
+        [for (final s in steps) s.decision?.action.id],
+        [null, 'pass', null, 'draw stock'],
+      );
+      expect(steps[1].decision!.reason, 'no use');
+      expect(steps[3].decision!.reason, isNull);
+    });
+
     test('is null when an id is not legal', () {
       expect(replaySteps(5, ['pass', 'bogus']), isNull);
     });
@@ -517,6 +602,33 @@ void main() {
 
     test('empty list is a new game', () {
       expect(replayActions(9, const [])!.hands, newGame(9).hands);
+    });
+  });
+
+  group('readReasons', () {
+    late Directory dir;
+    setUp(() async => dir = await Directory.systemTemp.createTemp('log'));
+    tearDown(() async => dir.delete(recursive: true));
+
+    test('has only the reasons of its game', () async {
+      for (final id in ['5', '55']) {
+        decisionLogFile(dir, gameId: id).onDecision(
+          newGame(5),
+          newGame(5).turn,
+          const [PassUpcard()],
+          Decision(
+            const PassUpcard(),
+            reason: 'game $id',
+            meta: const {'model': 'm'},
+          ),
+        );
+      }
+      expect(await readReasons(dir, gameId: '5'), {(1, 0): 'game 5'});
+      expect(await readReasons(dir, gameId: '1'), isEmpty);
+    });
+
+    test('is empty without a log', () async {
+      expect(await readReasons(dir, gameId: '5'), isEmpty);
     });
   });
 

@@ -2,6 +2,7 @@ import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../game/decision_log_file.dart';
 import '../game/game_store.dart';
 import '../models/model_catalog.dart';
 import 'action_text.dart';
@@ -28,12 +29,11 @@ class ReplayScreen extends StatefulWidget {
 }
 
 class _ReplayScreenState extends State<ReplayScreen> {
-  late final _steps = replaySteps(widget.game.seed, widget.game.actions);
-
-  /// The reason by hand number and turn.
-  late final _reasons = {
-    for (final d in widget.decisions) (d.handNo, d.turn): d.reason,
-  };
+  late final _steps = replaySteps(
+    widget.game.seed,
+    widget.game.actions,
+    reasons: reasonsByMove(widget.decisions),
+  );
   int _at = 0;
 
   @override
@@ -135,8 +135,8 @@ class _ReplayScreenState extends State<ReplayScreen> {
 
   /// What happened in [step], with the reason when a model moved.
   Widget _move(ReplayStep step) {
-    final ReplayStep(:before, :action, :seat) = step;
-    if (before == null || action == null || seat == null) {
+    final ReplayStep(:action, :seat, :decision) = step;
+    if (action == null || seat == null) {
       return _MoveText('Hand ${step.state.handNo} is dealt.');
     }
     final player = widget.game.players[seat];
@@ -145,7 +145,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
     if (player == 'human' || player == 'bot') {
       return _MoveText('$text${_ending(step.state)}');
     }
-    final reason = _reasons[(before.handNo, before.history.length)];
+    final reason = decision?.reason;
     return ReasonBubble(
       name: name,
       text: reason != null && reason.isNotEmpty
