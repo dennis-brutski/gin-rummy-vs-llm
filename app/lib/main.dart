@@ -3,16 +3,14 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:gin_engine/gin_engine.dart';
-import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/device/device_services.dart';
 import 'src/device/llamadart_models.dart';
 import 'src/device/shared_wakelock.dart';
-import 'src/game/decision_log_file.dart';
 import 'src/game/game_controller.dart';
+import 'src/game/game_starter.dart';
 import 'src/game/game_store.dart';
-import 'src/game/human_player.dart';
 import 'src/models/model_catalog.dart';
 import 'src/models/model_downloads.dart';
 import 'src/models/model_store.dart';
@@ -75,8 +73,18 @@ class _GinAppState extends State<GinApp> {
   /// neither needs it.
   late final _device = SharedWakelock(widget.device);
   late final _downloads = ModelDownloads(store: widget.models, device: _device);
-  SavedGame? _saved;
-  String? _savedDetail;
+  late final _starter = GameStarter(
+    models: widget.models,
+    games: widget.games,
+    device: _device,
+    settings: () => _settings,
+    bot: widget.bot ?? GreedyPlayer(),
+    newSeed: () => widget.seed ?? Random().nextInt(1 << 31),
+    onLoading: (m) => _setBusy(m == null ? null : 'Loading ${m.label}…'),
+  );
+
+  /// The game Home offers to continue.
+  ContinuableGame? _saved;
   String? _busy;
 
   /// [_busy] for the match setup, which is pushed once and so does not
@@ -104,72 +112,19 @@ class _GinAppState extends State<GinApp> {
   }
 
   Future<void> _loadSaved() async {
-    final saved = await widget.games.load();
+    final status = await _starter.loadSaved();
     if (!mounted) return;
-    final state = saved == null
-        ? null
-        : replayActions(saved.seed, saved.actions);
-    if (saved != null && state == null) {
-      await widget.games.clear();
-      _messenger.currentState?.showSnackBar(
-        const SnackBar(
-          content: Text('The saved game no longer replays and was dropped'),
-        ),
-      );
+    if (status is BrokenSavedGame) {
+      _showMessage('The saved game no longer replays and was dropped');
     }
-    if (!mounted) return;
-    setState(() {
-      _saved = state == null ? null : saved;
-      _savedDetail = state == null ? null : _describe(saved!, state);
-    });
+    setState(() => _saved = status is ContinuableGame ? status : null);
   }
 
-  String _describe(SavedGame g, GameState s) {
-    final ai = g.players.indexWhere((p) => p != 'human');
-    final name = ai < 0 ? 'You' : playerLabel(g.players[ai]);
-    final you = g.players.indexOf('human');
-    final yours = you < 0 ? '' : ' · you ${s.scores[you]}';
-    final theirs = ai < 0 ? '' : ', $name ${s.scores[ai]}';
-    return 'Hand ${s.handNo} vs $name$yours$theirs';
-  }
-
-  int _newSeed() => widget.seed ?? Random().nextInt(1 << 31);
-
-  SeatInfo _humanSeat() =>
-      SeatInfo(name: 'You', kind: 'human', player: HumanPlayer());
-
-  SeatInfo _botSeat() =>
-      SeatInfo(name: 'Bot', kind: 'bot', player: widget.bot ?? GreedyPlayer());
-
-  /// An LLM seat for [m]. [opened] holds the models opened for the same match,
-  /// by id: they stay loaded, and one of them is not loaded again.
-  Future<SeatInfo?> _llmSeat(
-    ModelInfo m,
-    int seed, {
-    Map<String, LlmClient>? opened,
-  }) async {
-    _setBusy('Loading ${m.label}…');
-    try {
-      final client =
-          opened?[m.id] ??
-          await widget.models.open(m, alongside: {...?opened?.keys});
-      opened?[m.id] = client;
-      return SeatInfo(
-        name: m.id,
-        kind: 'llm',
-        player: LlmPlayer(client: client, mode: _settings.mode, gameSeed: seed),
-      );
-    } on Object catch (e) {
-      _messenger.currentState?.showSnackBar(
-        SnackBar(content: Text('Could not load ${m.label}: $e')),
-      );
-      return null;
-    } finally {
-      if (mounted) _setBusy(null);
-    }
-  }
+  void _showMessage(String text) =>
+      _messenger.currentState?.showSnackBar(SnackBar(content: Text(text)));
 
   void _setBusy(String? busy) {
+    if (!mounted) return;
     setState(() => _busy = busy);
     _busyNote.value = busy;
   }
@@ -180,65 +135,50 @@ class _GinAppState extends State<GinApp> {
     super.dispose();
   }
 
-  /// The game's id in the decision log. From the seed, which is saved, so a
-  /// continued game keeps its id.
-  static String _gameId(int seed) => '$seed';
-
-  /// A game whose decisions and end go to the decision log.
-  Future<GameController> _controller(
-    List<SeatInfo> seats,
-    int seed,
-    GameStore store, {
-    List<String> replay = const [],
-    Map<(int, int), String?> reasons = const {},
+  /// Opens the game [result] holds on the screen [build] makes and waits until
+  /// it is left; [replace] puts it in place of the screen on top. Without a
+  /// game, tells the player why. Returns whether a game was opened.
+  Future<bool> _openGame(
+    StartResult result,
+    Widget Function(GameController controller) build, {
+    bool replace = false,
   }) async {
-    final docs = await widget.device.documents();
-    final log = decisionLogFile(docs, gameId: _gameId(seed));
-    return GameController(
-      seats: seats,
-      seed: seed,
-      store: store,
-      replay: replay,
-      reasons: reasons,
-      onDecision: log.onDecision,
-      onGameEnd: (record) => log.onGameEnd(record, [
-        for (final s in seats) s.kind == 'llm' ? 'local_llm' : s.kind,
-      ]),
-    );
-  }
-
-  Future<void> _play(
-    List<SeatInfo> seats,
-    int seed, {
-    List<String> replay = const [],
-    Map<(int, int), String?> reasons = const {},
-  }) async {
-    final controller = await _controller(
-      seats,
-      seed,
-      widget.games,
-      replay: replay,
-      reasons: reasons,
-    );
+    final GameController controller;
+    switch (result) {
+      case GameReady():
+        controller = result.controller;
+      case ModelNotInstalled():
+        _openModels();
+        return false;
+      case ModelLoadFailed(:final model, :final error):
+        _showMessage('Could not load ${model.label}: $error');
+        return false;
+    }
     final nav = _nav.currentState;
     if (nav == null || !mounted) {
       controller.dispose();
-      return;
+      return false;
     }
+    final route = MaterialPageRoute<void>(builder: (_) => build(controller));
     unawaited(_device.keepAwake(true));
-    await nav.push(
-      MaterialPageRoute<void>(
-        builder: (_) => GameFlow(
+    await (replace ? nav.pushReplacement(route) : nav.push(route));
+    unawaited(_device.keepAwake(false));
+    return true;
+  }
+
+  /// Plays the game of [result] on the table.
+  Future<void> _play(StartResult result) async {
+    final opened = await _openGame(
+      result,
+      (controller) => GameFlow(
+        controller: controller,
+        screen: TableScreen(
           controller: controller,
-          screen: TableScreen(
-            controller: controller,
-            showReasoningLive: _settings.showReasoningLive,
-          ),
+          showReasoningLive: _settings.showReasoningLive,
         ),
       ),
     );
-    unawaited(_device.keepAwake(false));
-    await _loadSaved();
+    if (opened) await _loadSaved();
   }
 
   /// Runs [start] unless another start is still under way.
@@ -252,46 +192,14 @@ class _GinAppState extends State<GinApp> {
     }
   }
 
-  void _playBot() => _once(() => _play([_humanSeat(), _botSeat()], _newSeed()));
+  /// Starts a game against [opponent]; null is the Bot.
+  void _playNew(ModelInfo? opponent) =>
+      _once(() async => _play(await _starter.startGame(opponent)));
 
-  void _playModel(ModelInfo m) => _once(() async {
-    final seed = _newSeed();
-    final seat = await _llmSeat(m, seed);
-    if (seat != null) await _play([_humanSeat(), seat], seed);
-  });
-
-  void _continue() => _once(_continueSaved);
-
-  Future<void> _continueSaved() async {
+  void _continue() => _once(() async {
     final saved = _saved;
-    if (saved == null) return;
-    final seats = <SeatInfo>[];
-    for (final p in saved.players) {
-      if (p == 'human') {
-        seats.add(_humanSeat());
-      } else if (p == 'bot') {
-        seats.add(_botSeat());
-      } else {
-        final m = modelById(p);
-        if (m == null || !_downloads.installed.contains(m.id)) {
-          _openModels();
-          return;
-        }
-        final seat = await _llmSeat(m, saved.seed);
-        if (seat == null) return;
-        seats.add(seat);
-      }
-    }
-    await _play(
-      seats,
-      saved.seed,
-      replay: saved.actions,
-      reasons: await readReasons(
-        await widget.device.documents(),
-        gameId: _gameId(saved.seed),
-      ),
-    );
-  }
+    if (saved != null) await _play(await _starter.continueGame(saved.game));
+  });
 
   void _watch() {
     unawaited(
@@ -313,43 +221,17 @@ class _GinAppState extends State<GinApp> {
 
   /// Plays [first] against [second] (null is the Bot) on the spectator
   /// screen, in place of the match setup.
-  void _startMatch(ModelInfo? first, ModelInfo? second) => _once(() async {
-    final seed = _newSeed();
-    final opened = <String, LlmClient>{};
-    final seats = <SeatInfo>[];
-    for (final m in [first, second]) {
-      if (m == null) {
-        seats.add(_botSeat());
-        continue;
-      }
-      final seat = await _llmSeat(m, seed, opened: opened);
-      if (seat == null) return;
-      seats.add(seat);
-    }
-    final controller = await _controller(
-      seats,
-      seed,
-      // A match is kept for Results once finished, but never replaces the
-      // game you can continue.
-      FinishedOnlyGameStore(widget.games),
-    );
-    final nav = _nav.currentState;
-    if (nav == null || !mounted) {
-      controller.dispose();
-      return;
-    }
-    unawaited(_device.keepAwake(true));
-    await nav.pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => GameFlow(
-          controller: controller,
-          autoContinue: const Duration(seconds: 3),
-          screen: SpectatorScreen(controller: controller),
-        ),
+  void _startMatch(ModelInfo? first, ModelInfo? second) => _once(
+    () async => _openGame(
+      await _starter.startMatch(first, second),
+      (controller) => GameFlow(
+        controller: controller,
+        autoContinue: const Duration(seconds: 3),
+        screen: SpectatorScreen(controller: controller),
       ),
-    );
-    unawaited(_device.keepAwake(false));
-  });
+      replace: true,
+    ),
+  );
 
   void _openModels() {
     unawaited(
@@ -382,12 +264,12 @@ class _GinAppState extends State<GinApp> {
       home: HomeScreen(
         downloads: _downloads,
         settings: _settings,
-        onPlayBot: _playBot,
-        onPlayModel: _playModel,
+        onPlayBot: () => _playNew(null),
+        onPlayModel: _playNew,
         onModels: _openModels,
         onResults: _openResults,
         onWatch: _watch,
-        continueDetail: _savedDetail,
+        continueDetail: _saved?.detail,
         onContinue: _continue,
         busy: _busy,
       ),
