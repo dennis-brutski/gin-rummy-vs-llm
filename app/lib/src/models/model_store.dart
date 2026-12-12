@@ -13,6 +13,7 @@ abstract interface class ModelStore {
 
   Future<void> delete(ModelInfo m);
 
-  /// Loads [m] to play.
-  Future<LlmClient> open(ModelInfo m);
+  /// Loads [m] to play. Every other loaded model is disposed first, except
+  /// those whose ids are in [alongside].
+  Future<LlmClient> open(ModelInfo m, {Set<String> alongside = const {}});
 }
