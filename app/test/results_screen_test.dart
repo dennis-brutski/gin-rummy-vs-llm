@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/ui/action_text.dart';
 import 'package:gin_app/src/ui/replay_screen.dart';
 import 'package:gin_app/src/ui/results_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
@@ -315,6 +316,27 @@ void main() {
       await step(tester, 'Step back');
       expect(find.text('Hand 1 · Move 3 of $total'), findsOneWidget);
       expectHands(steps[3].state);
+    });
+
+    testWidgets('replay says when a card is taken from the discard', (
+      tester,
+    ) async {
+      final (game, decisions) = await _played();
+      final steps = replaySteps(2, game.actions)!;
+      final at = steps.indexWhere((s) => s.action is TakeDiscard);
+      final card = (steps[at].action! as TakeDiscard).card;
+      await show(tester, game, decisions);
+      for (var i = 0; i < at; i++) {
+        await step(tester, 'Step forward');
+      }
+      expect(
+        find.textContaining('Took $card from the discard.'),
+        findsOneWidget,
+      );
+      expect(
+        describeAction(TakeUpcard(card)),
+        'Took the upcard $card from the discard.',
+      );
     });
 
     testWidgets('replay runs through every hand to the end', (tester) async {
