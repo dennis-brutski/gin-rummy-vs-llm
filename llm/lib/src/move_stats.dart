@@ -54,9 +54,8 @@ final class MoveStats {
   double get fallbackRate => _rate(fallbacks);
 
   /// Over the timed moves only.
-  double get meanSeconds => _seconds.isEmpty
-      ? 0
-      : _seconds.reduce((a, b) => a + b) / _seconds.length;
+  double get meanSeconds =>
+      _seconds.isEmpty ? 0 : _seconds.reduce((a, b) => a + b) / _seconds.length;
 
   /// The nearest-rank 95th percentile, over the timed moves only.
   double get p95Seconds =>

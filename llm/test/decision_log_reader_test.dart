@@ -29,9 +29,7 @@ final class _UnsteadyClient implements LlmClient {
 }
 
 Future<List<LogRecord>> _parse(List<Object> lines) => parseDecisionLog(
-  Stream.fromIterable([
-    for (final l in lines) l is String ? l : jsonEncode(l),
-  ]),
+  Stream.fromIterable([for (final l in lines) l is String ? l : jsonEncode(l)]),
 );
 
 Map<String, Object?> _decision({
