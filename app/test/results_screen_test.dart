@@ -8,6 +8,7 @@ import 'package:gin_app/src/ui/replay_screen.dart';
 import 'package:gin_app/src/ui/results_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 import 'support/fake_device_services.dart';
@@ -242,6 +243,24 @@ void main() {
     expect(find.text('Bot vs Gemma 4 E2B'), findsOneWidget);
   });
 
+  testWidgets('a move logged twice counts once in the totals', (tester) async {
+    _size(tester, const Size(390, 844));
+    final move = {'hand_no': 1, 'turn': 1};
+    writeLog([
+      {..._decision('1', 1, 9000, valid: false, fallback: true), ...move},
+      {..._decision('1', 1, 1000), ...move},
+      _game('1', ['You', _qwen], 1),
+    ]);
+    await open(tester);
+    expect(
+      find.text('1.0 s/move · p95 1.0 s · 100% legal · 0% fallback'),
+      findsOneWidget,
+    );
+    // The win rate and the totals' legal moves; then their fallbacks.
+    expect(find.text('100%'), findsNWidgets(2));
+    expect(find.text('0'), findsOneWidget);
+  });
+
   testWidgets('results fit 360x640 at text scale 1.3', (tester) async {
     _size(tester, const Size(360, 640));
     await games.addFinished((await _played()).$1);
@@ -268,6 +287,9 @@ void main() {
       double textScale = 1,
     }) async {
       _size(tester, size);
+      final log = await parseDecisionLog(
+        Stream.fromIterable(decisions.map(jsonEncode)),
+      );
       await tester.pumpWidget(
         MaterialApp(
           theme: buildTheme(),
@@ -276,7 +298,10 @@ void main() {
                 .copyWith(textScaler: TextScaler.linear(textScale)),
             child: child!,
           ),
-          home: ReplayScreen(game: game, decisions: decisions),
+          home: ReplayScreen(
+            game: game,
+            decisions: log.whereType<LoggedDecision>().toList(),
+          ),
         ),
       );
     }

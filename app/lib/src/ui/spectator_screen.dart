@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:gin_engine/gin_engine.dart' as engine;
+import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
@@ -127,7 +128,11 @@ class _SpectatorScreenState extends State<SpectatorScreen>
   Widget build(BuildContext context) {
     final s = _c.state;
     final decisions = _c.decisions;
-    final stats = _MatchStats(decisions);
+    final outcomes = [
+      for (final d in decisions)
+        (seat: d.seat, outcome: DecisionOutcome.of(d.decision)),
+    ];
+    final stats = MoveStats(outcomes.map((o) => o.outcome));
     // Like `lastDecision`, these outlive the hand; `s.history` does not.
     final moves = [
       for (final d in decisions) (seat: d.seat, action: d.decision.action),
@@ -159,7 +164,10 @@ class _SpectatorScreenState extends State<SpectatorScreen>
                           thinking: _c.thinkingSeat == seat
                               ? _c.thinkingFor
                               : null,
-                          secPerMove: stats.secPerMove(seat),
+                          secPerMove: MoveStats([
+                            for (final o in outcomes)
+                              if (o.seat == seat) o.outcome,
+                          ]).meanSeconds,
                           last: _c.lastDecision[seat],
                           draw: drawBeforeLastMove(moves, seat),
                         ),
@@ -180,8 +188,8 @@ class _SpectatorScreenState extends State<SpectatorScreen>
               const SizedBox(height: 10),
               Text(
                 'Move ${stats.moves} · '
-                '${stats.secPerMove().toStringAsFixed(1)}s/move · '
-                'illegal ${stats.illegal} / ${stats.fallback} fallback',
+                '${stats.meanSeconds.toStringAsFixed(1)}s/move · '
+                'illegal ${stats.illegal} / ${stats.fallbacks} fallback',
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -193,39 +201,6 @@ class _SpectatorScreenState extends State<SpectatorScreen>
       ),
     );
   }
-}
-
-/// Counts from the decisions' meta (`valid`, `fallback`, `latency_ms`).
-class _MatchStats {
-  _MatchStats(this.decisions);
-
-  final List<({int seat, engine.Decision decision})> decisions;
-
-  int get moves => decisions.length;
-
-  int get illegal =>
-      decisions.where((d) => d.decision.meta['valid'] == false).length;
-
-  int get fallback =>
-      decisions.where((d) => d.decision.meta['fallback'] == true).length;
-
-  /// Mean seconds per timed decision, of [seat] or of both seats.
-  double secPerMove([int? seat]) {
-    final ms = [
-      for (final d in decisions)
-        if (seat == null || d.seat == seat) ?_latencyMs(d.decision),
-    ];
-    if (ms.isEmpty) return 0;
-    return ms.reduce((a, b) => a + b) / ms.length / 1000;
-  }
-}
-
-/// The decision's `latency_ms.total`; null for an untimed one (the Bot).
-int? _latencyMs(engine.Decision d) {
-  final latency = d.meta['latency_ms'];
-  if (latency is! Map) return null;
-  final total = latency['total'];
-  return total is int ? total : null;
 }
 
 class _TopBar extends StatelessWidget {
@@ -374,14 +349,14 @@ class _LastMove extends StatelessWidget {
       move = null;
     } else {
       text = reason == null || reason.isEmpty ? 'No reason given' : '“$reason”';
-      final ms = _latencyMs(d);
+      final DecisionOutcome(:seconds, :fallback) = DecisionOutcome.of(d);
       move = [
         [
           if (draw != null) describeAction(draw),
           describeAction(d.action),
         ].join(' '),
-        if (ms != null) '${(ms / 1000).toStringAsFixed(1)} s',
-        if (d.meta['fallback'] == true) 'fallback',
+        if (seconds != null) '${seconds.toStringAsFixed(1)} s',
+        if (fallback) 'fallback',
       ].join(' · ');
     }
     return ReasonBubble(

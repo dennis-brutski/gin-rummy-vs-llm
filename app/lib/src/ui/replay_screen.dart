@@ -1,4 +1,5 @@
 import 'package:gin_engine/gin_engine.dart' as engine;
+import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_store.dart';
@@ -15,12 +16,12 @@ import 'theme.dart';
 /// A finished game, move by move: both hands face up, the move just made and,
 /// for a model's move, its reason.
 ///
-/// [decisions] are this game's `decision` lines of the decision log.
+/// [decisions] are this game's decisions in the decision log.
 class ReplayScreen extends StatefulWidget {
   const ReplayScreen({super.key, required this.game, required this.decisions});
 
   final SavedGame game;
-  final List<Map<String, Object?>> decisions;
+  final List<LoggedDecision> decisions;
 
   @override
   State<ReplayScreen> createState() => _ReplayScreenState();
@@ -29,10 +30,9 @@ class ReplayScreen extends StatefulWidget {
 class _ReplayScreenState extends State<ReplayScreen> {
   late final _steps = replaySteps(widget.game.seed, widget.game.actions);
 
-  /// The reason by hand number and turn; of a move logged twice (the app was
-  /// closed before it was saved) the later one, which was played.
+  /// The reason by hand number and turn.
   late final _reasons = {
-    for (final d in widget.decisions) (d['hand_no'], d['turn']): d['reason'],
+    for (final d in widget.decisions) (d.handNo, d.turn): d.reason,
   };
   int _at = 0;
 
@@ -148,7 +148,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
     final reason = _reasons[(before.handNo, before.history.length)];
     return ReasonBubble(
       name: name,
-      text: reason is String && reason.isNotEmpty
+      text: reason != null && reason.isNotEmpty
           ? '“$reason”'
           : 'No reason given',
       move: '$text${_ending(step.state)}',

@@ -19,31 +19,15 @@ DecisionLog decisionLogFile(Directory documents, {required String gameId}) {
   );
 }
 
-/// Every line of `decisions.jsonl` in [documents], without the bulky fields
-/// no screen shows (positions, legal moves, raw output). Damaged lines are
-/// skipped; empty when there is no log yet.
-Future<List<Map<String, Object?>>> readDecisionLog(Directory documents) async {
+/// The games and decisions of `decisions.jsonl` in [documents], as
+/// [parseDecisionLog] gives them; empty when there is no log yet.
+Future<List<LogRecord>> readDecisionLog(Directory documents) async {
   final file = File('${documents.path}/$decisionLogName');
   if (!file.existsSync()) return [];
-  final lines = <Map<String, Object?>>[];
-  final text = file
-      .openRead()
-      .transform(const Utf8Decoder(allowMalformed: true))
-      .transform(const LineSplitter());
-  await for (final line in text) {
-    try {
-      final json = jsonDecode(line) as Map<String, Object?>;
-      const [
-        'view',
-        'legal',
-        'legal_order',
-        'position',
-        'raw_output',
-      ].forEach(json.remove);
-      lines.add(json);
-    } on Object {
-      // A line cut off by a crash, or empty.
-    }
-  }
-  return lines;
+  return parseDecisionLog(
+    file
+        .openRead()
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter()),
+  );
 }
