@@ -22,6 +22,7 @@ Map<String, Object?> _decision(
   int ms, {
   bool valid = true,
   bool fallback = false,
+  String? mode,
 }) => {
   'type': 'decision',
   'game_id': game,
@@ -29,6 +30,7 @@ Map<String, Object?> _decision(
   'valid': valid,
   'fallback': fallback,
   'latency_ms': {'model': ms, 'total': ms},
+  if (mode != null) ...{'mode': mode, 'prompt_version': 'v1'},
 };
 
 Map<String, Object?> _game(
@@ -261,21 +263,58 @@ void main() {
     expect(find.text('0'), findsOneWidget);
   });
 
+  testWidgets('each model shows its settings above its speed', (tester) async {
+    _size(tester, const Size(390, 844));
+    writeLog([
+      _decision('1', 1, 1000, mode: 'json_reason'),
+      _game('1', ['You', _qwen], 1),
+      _game('2', ['You', 'Bot'], 1),
+      _decision('3', 0, 2000, mode: 'json_reason'),
+      _decision('3', 1, 3000, mode: 'json_reason'),
+      _decision('3', 1, 3000, mode: 'json_action'),
+      _game('3', [_qwen, _gemma], 0),
+      _decision('4', 0, 4000, mode: 'score'),
+      _game('4', [_gemma, 'Bot'], 0),
+    ]);
+    await open(tester);
+
+    /// The texts of the cards that are settings or speed, from the top.
+    List<String> lines() => [
+      for (final t in tester.widgetList<Text>(find.byType(Text)))
+        if (t.data!.contains(RegExp('prompt|settings|s/move')))
+          t.data!.split(' · p95').first,
+    ];
+    // The Bot has no line on either tab.
+    expect(lines(), ['With reason · prompt v1', '1.0 s/move']);
+    await tester.tap(find.bySemanticsLabel('Round robin'));
+    await tester.pump();
+    expect(lines(), [
+      'Gemma 4 E2B: Mixed settings',
+      'Gemma 4 E2B: 3.0 s/move',
+      'Qwen3 0.6B: With reason · prompt v1',
+      'Qwen3 0.6B: 2.0 s/move',
+      'Gemma 4 E2B: Score · prompt v1',
+      'Gemma 4 E2B: 4.0 s/move',
+    ]);
+  });
+
   testWidgets('results fit 360x640 at text scale 1.3', (tester) async {
     _size(tester, const Size(360, 640));
     await games.addFinished((await _played()).$1);
     writeLog([
-      _decision('1', 0, 1000),
-      _decision('1', 1, 4000, valid: false),
+      _decision('1', 0, 1000, mode: 'json_reason'),
+      _decision('1', 1, 4000, valid: false, mode: 'json_action'),
       _game('1', [_qwen, _gemma], 0),
-      _decision('2', 1, 1000),
+      _decision('2', 1, 1000, mode: 'json_reason'),
       _game('2', ['You', _qwen], 1),
     ]);
     await open(tester, textScale: 1.3);
     expect(tester.takeException(), isNull);
+    expect(find.text('With reason · prompt v1'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Round robin'));
     await tester.pump();
     expect(tester.takeException(), isNull);
+    expect(find.text('Gemma 4 E2B: Action only · prompt v1'), findsOneWidget);
   });
 
   group('replay', () {

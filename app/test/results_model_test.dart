@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/decision_log_file.dart';
+import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/results/results_model.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
@@ -23,19 +24,25 @@ const _threeGames = '''
 void main() {
   test('summarize counts games, wins and rates', () async {
     final r = summarize(await _records(_threeGames)).single;
-    expect((r.a, r.b), ('You', 'qwen'));
+    expect((r.a.name, r.b.name), ('You', 'qwen'));
     expect(r.games, 3);
-    expect(r.winsA, 1);
-    expect(r.winsB, 2);
-    final ci = wilson(1, 3);
-    expect(r.ciA, (ci.lo, ci.hi));
-    expect(r.meanSecB, closeTo(2.0, 1e-9));
-    expect(r.p95SecB, closeTo(3.0, 1e-9));
-    expect(r.illegalRateB, closeTo(1 / 3, 1e-9));
-    expect(r.fallbackRateB, closeTo(1 / 3, 1e-9));
+    expect(r.a.wins, 1);
+    expect(r.b.wins, 2);
+    expect(r.a.ci, wilson(1, 3));
+    expect(r.b.ci, wilson(2, 3));
+    expect(r.b.moves.meanSeconds, closeTo(2.0, 1e-9));
+    expect(r.b.moves.p95Seconds, closeTo(3.0, 1e-9));
+    expect(r.b.moves.illegalRate, closeTo(1 / 3, 1e-9));
+    expect(r.b.moves.fallbackRate, closeTo(1 / 3, 1e-9));
     // The human's moves are not logged.
+    final human = r.a.moves;
     expect(
-      (r.meanSecA, r.p95SecA, r.illegalRateA, r.fallbackRateA),
+      (
+        human.meanSeconds,
+        human.p95Seconds,
+        human.illegalRate,
+        human.fallbackRate,
+      ),
       (0.0, 0.0, 0.0, 0.0),
     );
   });
@@ -50,7 +57,7 @@ void main() {
         ),
       const LoggedGame(gameId: '1', players: ['a', 'b'], winner: 0),
     ]).single;
-    expect(r.p95SecA, 19.0);
+    expect(r.a.moves.p95Seconds, 19.0);
   });
 
   test('pairs are kept apart and an unfinished game counts nowhere', () async {
@@ -62,10 +69,10 @@ $_threeGames
 '''),
     );
     expect(
-      [for (final r in rs) (r.a, r.b, r.games, r.winsA, r.winsB)],
+      [for (final r in rs) (r.a.name, r.b.name, r.games, r.a.wins, r.b.wins)],
       [('You', 'qwen', 3, 1, 2), ('Bot', 'qwen', 1, 1, 0)],
     );
-    expect(rs.first.meanSecB, closeTo(2.0, 1e-9));
+    expect(rs.first.b.moves.meanSeconds, closeTo(2.0, 1e-9));
   });
 
   test('a model against itself keeps its seats apart', () async {
@@ -76,8 +83,8 @@ $_threeGames
 {"type":"game","game_id":"1","players":["qwen","qwen"],"player_types":["local_llm","local_llm"],"winner":1,"final_scores":[0,200],"hands":5}
 '''),
     ).single;
-    expect((r.winsA, r.winsB), (0, 1));
-    expect((r.meanSecA, r.meanSecB), (1.0, 4.0));
+    expect((r.a.wins, r.b.wins), (0, 1));
+    expect((r.a.moves.meanSeconds, r.b.moves.meanSeconds), (1.0, 4.0));
   });
 
   test('a move logged twice counts once', () async {
@@ -90,11 +97,223 @@ $_threeGames
 {"type":"game","game_id":"1","players":["You","qwen"],"player_types":["human","local_llm"],"winner":1,"final_scores":[0,200],"hands":5}
 '''),
     ).single;
-    expect((r.illegalRateB, r.fallbackRateB), (0.5, 0.0));
-    expect((r.meanSecB, r.p95SecB), (2.0, 3.0));
+    expect((r.b.moves.illegalRate, r.b.moves.fallbackRate), (0.5, 0.0));
+    expect((r.b.moves.meanSeconds, r.b.moves.p95Seconds), (2.0, 3.0));
   });
 
   test('no lines, no pairs', () => expect(summarize(const []), isEmpty));
+
+  group('settings', () {
+    /// A decision of [seat] in [game], asked in [mode] with [prompt].
+    LoggedDecision move(
+      String game,
+      int seat,
+      String? mode, {
+      String? prompt = 'v1',
+      double seconds = 1,
+    }) => LoggedDecision(
+      gameId: game,
+      seat: seat,
+      mode: mode,
+      promptVersion: prompt,
+      outcome: DecisionOutcome(seconds: seconds),
+    );
+
+    /// You against qwen.
+    LoggedGame game(String id, {required int winner}) => LoggedGame(
+      gameId: id,
+      players: const ['You', 'qwen'],
+      playerTypes: const ['human', 'local_llm'],
+      winner: winner,
+    );
+
+    /// Settings, games, wins and speed of qwen in each pair with you.
+    List<(String?, int, int, double)> qwen(List<LogRecord> log) => [
+      for (final p in summarize(log))
+        (p.b.settings, p.games, p.b.wins, p.b.moves.meanSeconds),
+    ];
+
+    test('one model in two modes gives two pairs', () {
+      final log = [
+        move('1', 1, 'json_reason', seconds: 4),
+        game('1', winner: 1),
+        move('2', 1, 'json_action'),
+        game('2', winner: 0),
+        move('3', 1, 'json_reason', seconds: 2),
+        game('3', winner: 1),
+      ];
+      expect(qwen(log), [
+        ('With reason · prompt v1', 2, 2, 3.0),
+        ('Action only · prompt v1', 1, 0, 1.0),
+      ]);
+      final pairs = summarize(log);
+      expect(pairs.first.b.ci, wilson(2, 2));
+      expect(pairs.last.b.ci, wilson(0, 1));
+      // The totals still cover both.
+      final tab = resultTabs(log, const []).vsYou;
+      expect((tab.pairs.length, tab.games, tab.moves.moves), (2, 3, 3));
+    });
+
+    test('two prompt versions give two pairs', () {
+      expect(
+        qwen([
+          move('1', 1, 'score'),
+          game('1', winner: 1),
+          move('2', 1, 'score', prompt: 'v2', seconds: 2),
+          game('2', winner: 0),
+        ]),
+        [('Score · prompt v1', 1, 1, 1.0), ('Score · prompt v2', 1, 0, 2.0)],
+      );
+    });
+
+    test('a game with different settings counts as mixed', () {
+      expect(
+        qwen([
+          move('1', 1, 'json_reason'),
+          game('1', winner: 1),
+          move('2', 1, 'json_reason'),
+          move('2', 1, 'json_action'),
+          game('2', winner: 0),
+          move('3', 1, 'json_reason'),
+          move('3', 1, 'json_reason', prompt: 'v2'),
+          game('3', winner: 1),
+        ]),
+        [('With reason · prompt v1', 1, 1, 1.0), ('Mixed settings', 2, 1, 1.0)],
+      );
+    });
+
+    test('a side without decisions or mode has none', () {
+      final log = [
+        game('1', winner: 1),
+        move('2', 1, null),
+        game('2', winner: 0),
+      ];
+      expect(qwen(log), [(null, 2, 1, 1.0)]);
+      expect(summarize(log).single.a.settings, isNull);
+    });
+
+    test('a mode without prompt version shows the mode alone', () {
+      expect(
+        qwen([move('1', 1, 'json_action', prompt: null), game('1', winner: 1)]),
+        [('Action only', 1, 1, 1.0)],
+      );
+    });
+
+    test('each seat has its own settings', () {
+      final pair = summarize([
+        move('1', 0, 'json_reason'),
+        move('1', 1, 'json_action'),
+        const LoggedGame(gameId: '1', players: ['qwen', 'gemma'], winner: 0),
+      ]).single;
+      expect(
+        (pair.a.name, pair.a.settings),
+        ('gemma', 'Action only · prompt v1'),
+      );
+      expect(
+        (pair.b.name, pair.b.settings),
+        ('qwen', 'With reason · prompt v1'),
+      );
+    });
+
+    test('a model against itself in two modes is one pair from any seat', () {
+      const players = ['qwen', 'qwen'];
+      final pair = summarize([
+        move('1', 0, 'json_reason'),
+        move('1', 1, 'json_action'),
+        const LoggedGame(gameId: '1', players: players, winner: 0),
+        move('2', 0, 'json_action'),
+        move('2', 1, 'json_reason'),
+        const LoggedGame(gameId: '2', players: players, winner: 1),
+      ]).single;
+      expect(pair.games, 2);
+      expect((pair.a.settings, pair.a.wins), ('Action only · prompt v1', 0));
+      expect((pair.b.settings, pair.b.wins), ('With reason · prompt v1', 2));
+    });
+  });
+
+  group('resultTabs', () {
+    /// [_threeGames], a watched game 4 and an unfinished game 5.
+    Future<List<LogRecord>> log() => _records('''
+$_threeGames
+{"type":"decision","game_id":"4","seat":0,"valid":false,"fallback":false,"latency_ms":{"total":1000}}
+{"type":"decision","game_id":"4","seat":1,"valid":true,"fallback":false,"latency_ms":{"total":1000}}
+{"type":"game","game_id":"4","players":["qwen","gemma"],"player_types":["local_llm","local_llm"],"winner":0,"final_scores":[200,0],"hands":1}
+{"type":"decision","game_id":"5","seat":1,"valid":false,"fallback":true,"latency_ms":{"total":9000}}
+''');
+
+    test('splits the games you played from those you watched', () async {
+      final tabs = resultTabs(await log(), [
+        SavedGame(seed: 3, players: ['human', 'qwen'], actions: const []),
+        SavedGame(seed: 4, players: ['qwen', 'gemma'], actions: const []),
+        SavedGame(seed: 6, players: ['bot', 'human'], actions: const []),
+      ]);
+      List<(String, String, int)> pairs(ResultsTab tab) => [
+        for (final p in tab.pairs) (p.a.name, p.b.name, p.games),
+      ];
+      expect(pairs(tabs.vsYou), [('You', 'qwen', 3)]);
+      expect(pairs(tabs.roundRobin), [('gemma', 'qwen', 1)]);
+      // The latest first.
+      expect([for (final f in tabs.vsYou.finished) f.game.seed], [6, 3]);
+      expect([for (final f in tabs.roundRobin.finished) f.game.seed], [4]);
+    });
+
+    test('a side knows whether a human or a model played it', () async {
+      final tabs = resultTabs(
+        await _records('''
+$_threeGames
+{"type":"game","game_id":"4","players":["qwen","Bot"],"player_types":["local_llm","bot"],"winner":1}
+'''),
+        const [],
+      );
+      final you = tabs.vsYou.pairs.single;
+      expect((you.a.isHuman, you.a.isModel), (true, false));
+      expect((you.b.isHuman, you.b.isModel), (false, true));
+      final bot = tabs.roundRobin.pairs.single.a;
+      expect((bot.name, bot.isHuman, bot.isModel), ('Bot', false, false));
+    });
+
+    test('totals cover the finished games of the tab', () async {
+      final tabs = resultTabs(await log(), const []);
+      (int, int, int, int) totals(ResultsTab t) =>
+          (t.games, t.moves.moves, t.moves.illegal, t.moves.fallbacks);
+      expect(totals(tabs.vsYou), (3, 3, 1, 1));
+      expect(totals(tabs.roundRobin), (1, 2, 1, 0));
+    });
+
+    test('joins a finished game to its log lines', () async {
+      final tabs = resultTabs(await log(), [
+        SavedGame(seed: 1, players: ['human', 'qwen'], actions: const []),
+        SavedGame(seed: 4, players: ['qwen', 'gemma'], actions: const []),
+      ]);
+      final played = tabs.vsYou.finished.single;
+      expect(played.logged!.gameId, '1');
+      expect(played.decisions.single.outcome.seconds, 1.0);
+      expect(played.title, 'You vs qwen');
+      expect(played.detail, 'qwen won 220–20 · 5 hands');
+      final watched = tabs.roundRobin.finished.single;
+      expect([for (final d in watched.decisions) d.seat], [0, 1]);
+      expect(watched.detail, 'qwen won 200–0 · 1 hand');
+    });
+
+    test('a finished game without log lines counts its moves', () async {
+      final tab = resultTabs(await log(), [
+        SavedGame(seed: 9, players: ['human', 'bot'], actions: ['pass', 'x']),
+      ]).vsYou;
+      final f = tab.finished.single;
+      expect(f.logged, isNull);
+      expect(f.decisions, isEmpty);
+      expect((f.title, f.detail), ('You vs Bot', '2 moves'));
+    });
+
+    test('a tab is empty without pairs and finished games', () {
+      final none = resultTabs(const [], const []);
+      expect((none.vsYou.isEmpty, none.roundRobin.isEmpty), (true, true));
+      final one = resultTabs(const [], [
+        SavedGame(seed: 9, players: ['human', 'bot'], actions: const []),
+      ]);
+      expect((one.vsYou.isEmpty, one.roundRobin.isEmpty), (false, true));
+    });
+  });
 
   group('readDecisionLog', () {
     late Directory dir;
