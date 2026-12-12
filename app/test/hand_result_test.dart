@@ -159,6 +159,37 @@ void main() {
     c.dispose();
   });
 
+  testWidgets('an undercut is explained by its bonus and the difference', (
+    tester,
+  ) async {
+    final (seed, ids) = await _play(
+      // Not a tie, so that there is a difference to show.
+      want: (r) => r.undercut && r.points > 25,
+    );
+    final c = _restored(seed, ids);
+    final r = c.lastHandResult!;
+    await _show(tester, c);
+    final difference =
+        r.knockerMelds!.deadwoodPoints - r.defenderMelds!.deadwoodPoints;
+    expect(
+      find.textContaining('Undercut: 25 bonus + $difference difference.'),
+      findsOneWidget,
+    );
+    c.dispose();
+  });
+
+  testWidgets('gin is explained by its bonus and the deadwood', (tester) async {
+    final (seed, ids) = await _play(want: (r) => r.kind == EndKind.gin);
+    final c = _restored(seed, ids);
+    final deadwood = c.lastHandResult!.defenderMelds!.deadwoodPoints;
+    await _show(tester, c);
+    expect(
+      find.textContaining('Gin: 25 bonus + $deadwood deadwood.'),
+      findsOneWidget,
+    );
+    c.dispose();
+  });
+
   testWidgets('AI reasons listed after the hand', (tester) async {
     final c = GameController(
       seats: [

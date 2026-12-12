@@ -9,6 +9,7 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/ui/action_text.dart';
+import 'package:gin_app/src/ui/game_flow.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/home_screen.dart';
 import 'package:gin_app/src/ui/match_setup.dart';
@@ -95,16 +96,25 @@ Future<GameController> _match(ScriptedModelStore store, {int seed = 1}) async {
   return GameController(seats: seats, seed: seed, store: MemoryGameStore());
 }
 
-Future<void> _show(WidgetTester tester, GameController c) async {
+Future<void> _show(WidgetTester tester, GameController c) =>
+    _showHome(tester, SpectatorScreen(controller: c));
+
+/// The screen inside its [GameFlow], as the app shows it: hand results come
+/// up, and unmounting disposes [c].
+Future<void> _showFlow(WidgetTester tester, GameController c) => _showHome(
+  tester,
+  GameFlow(
+    controller: c,
+    autoContinue: const Duration(seconds: 3),
+    screen: SpectatorScreen(controller: c),
+  ),
+);
+
+Future<void> _showHome(WidgetTester tester, Widget home) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: buildTheme(),
-      home: SpectatorScreen(controller: c),
-    ),
-  );
+  await tester.pumpWidget(MaterialApp(theme: buildTheme(), home: home));
   await tester.pump();
 }
 
@@ -112,6 +122,12 @@ Future<void> _show(WidgetTester tester, GameController c) async {
 Future<void> _close(WidgetTester tester, GameController c) async {
   await tester.pumpWidget(const SizedBox());
   c.dispose();
+  await tester.pump(const Duration(seconds: 4));
+}
+
+/// Unmounts a [_showFlow], which disposes its controller.
+Future<void> _closeFlow(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 4));
 }
 
@@ -369,7 +385,7 @@ void main() {
 
     testWidgets('continues after 3 s', (tester) async {
       final c = bots()..setSpeed(4);
-      await _show(tester, c);
+      await _showFlow(tester, c);
       for (var i = 0; i < 1000 && c.lastHandResult == null; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
@@ -382,12 +398,12 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(HandResultScreen), findsNothing);
       expect(c.state.handNo, 2);
-      await _close(tester, c);
+      await _closeFlow(tester);
     });
 
     testWidgets('waits for Next hand while paused', (tester) async {
       final c = bots()..pause();
-      await _show(tester, c);
+      await _showFlow(tester, c);
       for (var i = 0; i < 300 && c.lastHandResult == null; i++) {
         await _tapStep(tester);
       }
@@ -402,14 +418,14 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(HandResultScreen), findsNothing);
       expect(c.state.handNo, 2);
-      await _close(tester, c);
+      await _closeFlow(tester);
     });
 
     testWidgets("the last hand's moves keep their draw in the next hand", (
       tester,
     ) async {
       final c = bots()..pause();
-      await _show(tester, c);
+      await _showFlow(tester, c);
       for (var i = 0; i < 300 && c.lastHandResult == null; i++) {
         await _tapStep(tester);
       }
@@ -433,7 +449,7 @@ void main() {
       await _tapStep(tester);
       final first = describeAction(c.lastDecision[mover]!.action);
       expect(find.text(first), findsOneWidget);
-      await _close(tester, c);
+      await _closeFlow(tester);
     });
   });
 
@@ -463,7 +479,7 @@ void main() {
       seed: 1,
       store: MemoryGameStore(),
     )..pause();
-    await _show(tester, c);
+    await _showFlow(tester, c);
     for (var i = 0; i < 300 && c.lastHandResult == null; i++) {
       await _tapStep(tester);
     }
@@ -472,7 +488,7 @@ void main() {
     expect(find.text('How Qwen3 0.6B played the hand'), findsOneWidget);
     expect(find.textContaining('“Qwen says 0”'), findsOneWidget);
     expect(find.textContaining('played the hand'), findsOneWidget);
-    await _close(tester, c);
+    await _closeFlow(tester);
   });
 
   testWidgets('seat 1 has the amber accent, seat 2 the teal one', (

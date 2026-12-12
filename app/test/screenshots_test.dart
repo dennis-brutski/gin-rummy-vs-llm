@@ -393,10 +393,7 @@ void main() {
       store: MemoryGameStore(),
       replay: ids.sublist(0, at),
     );
-    await _show(
-      tester,
-      TableScreen(controller: c, showReasoningLive: true, onHandOver: () {}),
-    );
+    await _show(tester, TableScreen(controller: c, showReasoningLive: true));
     await tester.pump(const Duration(seconds: 1));
     // Draw, then pick the card to discard.
     c.act(steps[at + 1].action!);
