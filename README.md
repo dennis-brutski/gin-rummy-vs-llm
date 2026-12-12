@@ -1,0 +1,53 @@
+# Gin vs LLM
+
+A gin rummy game for Android, built with Flutter, where your opponent is a small language model
+running on the phone itself. Play against it, or watch two models play each other and read the
+reason they give for each move. The app logs every AI decision, so it is also a test bed for how
+well small LLMs play cards: win rates, seconds per move and illegal moves, per model.
+
+The models (Qwen3 0.6B, 1.7B and 4B, Gemma 4 E2B) are downloaded in the app and run on the CPU
+through llama.cpp. A rule-based Bot needs no download.
+
+| Home | Settings | Models |
+|---|---|---|
+| <img src="screenshots/home.png" width="240" alt="Home"> | <img src="screenshots/settings.png" width="240" alt="Settings"> | <img src="screenshots/models.png" width="240" alt="Models"> |
+| **Play** | **Hand result** | **Game over** |
+| <img src="screenshots/play.png" width="240" alt="Play"> | <img src="screenshots/hand-result.png" width="240" alt="Hand result"> | <img src="screenshots/game-over.png" width="240" alt="Game over"> |
+| **Watch a match** | **Results** | **Replay** |
+| <img src="screenshots/spectator.png" width="240" alt="Watch a match"> | <img src="screenshots/results.png" width="240" alt="Results"> | <img src="screenshots/replay.png" width="240" alt="Replay"> |
+
+The screenshots are rendered by a test, with made-up games and results. After a UI change,
+regenerate them with:
+
+```sh
+SCREENSHOTS=1 bash tool/check.sh test app/test/screenshots_test.dart
+```
+
+## Build and run
+
+You need Flutter with Dart 3.14.2 or later, the Android SDK and an Android phone.
+
+```sh
+bash tool/check.sh get            # fetch packages and native runtimes
+cd app && flutter run --release   # build, install and start on the connected phone
+```
+
+Run the checks (analysis and tests of every package) from the repo root:
+
+```sh
+bash tool/check.sh
+```
+
+## Structure
+
+| Folder | What it is |
+|---|---|
+| `app/` | The Flutter app: screens, game controller, model downloads, results |
+| `engine/` | `gin_engine`, pure Dart: rules, scoring, bots and a simulator for the PC |
+| `llm/` | `gin_llm`: prompts, reply parsing, the LLM player and the decision log |
+| `llm_llamadart/` | Runs the models through llama.cpp; also [plays matches on a PC](llm_llamadart/README.md) |
+| `tool/check.sh` | The repo's checks |
+| `docs/` | [Design](docs/superpowers/specs/2026-12-10-gin-rummy-vs-llm-design.md), plans and mockups |
+
+The engine decides what is legal. A model only picks from the legal moves; if its answer is
+unusable twice in a row, the Bot plays that move and the log says so.
