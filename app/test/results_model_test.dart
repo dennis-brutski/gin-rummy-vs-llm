@@ -103,6 +103,134 @@ $_threeGames
 
   test('no lines, no pairs', () => expect(summarize(const []), isEmpty));
 
+  group('settings', () {
+    /// A decision of [seat] in [game], asked in [mode] with [prompt].
+    LoggedDecision move(
+      String game,
+      int seat,
+      String? mode, {
+      String? prompt = 'v1',
+      double seconds = 1,
+    }) => LoggedDecision(
+      gameId: game,
+      seat: seat,
+      mode: mode,
+      promptVersion: prompt,
+      outcome: DecisionOutcome(seconds: seconds),
+    );
+
+    /// You against qwen.
+    LoggedGame game(String id, {required int winner}) => LoggedGame(
+      gameId: id,
+      players: const ['You', 'qwen'],
+      playerTypes: const ['human', 'local_llm'],
+      winner: winner,
+    );
+
+    /// Settings, games, wins and speed of qwen in each pair with you.
+    List<(String?, int, int, double)> qwen(List<LogRecord> log) => [
+      for (final p in summarize(log))
+        (p.b.settings, p.games, p.b.wins, p.b.moves.meanSeconds),
+    ];
+
+    test('one model in two modes gives two pairs', () {
+      final log = [
+        move('1', 1, 'json_reason', seconds: 4),
+        game('1', winner: 1),
+        move('2', 1, 'json_action'),
+        game('2', winner: 0),
+        move('3', 1, 'json_reason', seconds: 2),
+        game('3', winner: 1),
+      ];
+      expect(qwen(log), [
+        ('With reason · prompt v1', 2, 2, 3.0),
+        ('Action only · prompt v1', 1, 0, 1.0),
+      ]);
+      final pairs = summarize(log);
+      expect(pairs.first.b.ci, wilson(2, 2));
+      expect(pairs.last.b.ci, wilson(0, 1));
+      // The totals still cover both.
+      final tab = resultTabs(log, const []).vsYou;
+      expect((tab.pairs.length, tab.games, tab.moves.moves), (2, 3, 3));
+    });
+
+    test('two prompt versions give two pairs', () {
+      expect(
+        qwen([
+          move('1', 1, 'score'),
+          game('1', winner: 1),
+          move('2', 1, 'score', prompt: 'v2', seconds: 2),
+          game('2', winner: 0),
+        ]),
+        [('Score · prompt v1', 1, 1, 1.0), ('Score · prompt v2', 1, 0, 2.0)],
+      );
+    });
+
+    test('a game with different settings counts as mixed', () {
+      expect(
+        qwen([
+          move('1', 1, 'json_reason'),
+          game('1', winner: 1),
+          move('2', 1, 'json_reason'),
+          move('2', 1, 'json_action'),
+          game('2', winner: 0),
+          move('3', 1, 'json_reason'),
+          move('3', 1, 'json_reason', prompt: 'v2'),
+          game('3', winner: 1),
+        ]),
+        [('With reason · prompt v1', 1, 1, 1.0), ('Mixed settings', 2, 1, 1.0)],
+      );
+    });
+
+    test('a side without decisions or mode has none', () {
+      final log = [
+        game('1', winner: 1),
+        move('2', 1, null),
+        game('2', winner: 0),
+      ];
+      expect(qwen(log), [(null, 2, 1, 1.0)]);
+      expect(summarize(log).single.a.settings, isNull);
+    });
+
+    test('a mode without prompt version shows the mode alone', () {
+      expect(
+        qwen([move('1', 1, 'json_action', prompt: null), game('1', winner: 1)]),
+        [('Action only', 1, 1, 1.0)],
+      );
+    });
+
+    test('each seat has its own settings', () {
+      final pair = summarize([
+        move('1', 0, 'json_reason'),
+        move('1', 1, 'json_action'),
+        const LoggedGame(gameId: '1', players: ['qwen', 'gemma'], winner: 0),
+      ]).single;
+      expect(
+        (pair.a.name, pair.a.settings),
+        ('gemma', 'Action only · prompt v1'),
+      );
+      expect(
+        (pair.b.name, pair.b.settings),
+        ('qwen', 'With reason · prompt v1'),
+      );
+    });
+
+    test('a model against itself in two modes is one pair from any seat', () {
+      const players = ['qwen', 'qwen'];
+      final pair = summarize([
+        move('1', 0, 'json_reason'),
+        move('1', 1, 'json_action'),
+        const LoggedGame(gameId: '1', players: players, winner: 0),
+        move('2', 0, 'json_action'),
+        move('2', 1, 'json_reason'),
+        const LoggedGame(gameId: '2', players: players, winner: 1),
+      ]).single;
+      expect(pair.games, 2);
+      expect((pair.a.settings, pair.a.wins), ('Action only · prompt v1', 0));
+      expect((pair.b.settings, pair.b.wins), ('With reason · prompt v1', 2));
+    });
+  });
+
   group('resultTabs', () {
     /// [_threeGames], a watched game 4 and an unfinished game 5.
     Future<List<LogRecord>> log() => _records('''

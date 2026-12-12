@@ -333,8 +333,11 @@ class _PairCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           for (final side in [a, b])
-            if (side.isModel)
+            if (side.isModel) ...[
+              if (side.settings case final settings?)
+                Text('${_prefix(side)}$settings', style: small),
               Text('${_prefix(side)}${_moves(side.moves)}', style: small),
+            ],
           Text('$games ${games == 1 ? 'game' : 'games'}', style: small),
         ],
       ),
