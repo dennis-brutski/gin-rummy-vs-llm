@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../device/device_services.dart';
@@ -24,19 +25,17 @@ class ResultsScreen extends StatefulWidget {
   State<ResultsScreen> createState() => _ResultsScreenState();
 }
 
-typedef _Line = Map<String, Object?>;
-
 class _ResultsScreenState extends State<ResultsScreen> {
   late final Future<(_Tab, _Tab)> _loaded = _load();
   bool _vsYou = true;
 
   /// The `vs you` and the `Round robin` tab.
   Future<(_Tab, _Tab)> _load() async {
-    final lines = await readDecisionLog(await widget.device.documents());
+    final log = await readDecisionLog(await widget.device.documents());
     final finished = await widget.games.finished();
     return (
-      _Tab(lines, finished, vsYou: true),
-      _Tab(lines, finished, vsYou: false),
+      _Tab(log, finished, vsYou: true),
+      _Tab(log, finished, vsYou: false),
     );
   }
 
@@ -132,23 +131,23 @@ class _ResultsScreenState extends State<ResultsScreen> {
   }
 }
 
-/// A finished game with its `game` line (null for one played before games
-/// were logged) and its `decision` lines.
+/// A finished game with its record in the log (null for one played before
+/// games were logged) and its logged decisions.
 class _Finished {
-  _Finished(this.game, this.line, this.decisions);
+  _Finished(this.game, this.logged, this.decisions);
 
   final SavedGame game;
-  final _Line? line;
-  final List<_Line> decisions;
+  final LoggedGame? logged;
+  final List<LoggedDecision> decisions;
 
   String get title => game.players.map(playerLabel).join(' vs ');
 
   String get detail {
-    if (line case {
-      'winner': final int winner,
-      'final_scores': final List<Object?> scores,
-      'hands': final int hands,
-    }) {
+    if (logged case LoggedGame(
+      :final winner?,
+      finalScores: [_, _] && final scores,
+      :final hands?,
+    )) {
       return '${playerLabel(game.players[winner])} won '
           '${scores[winner]}–${scores[1 - winner]} · '
           '$hands ${hands == 1 ? 'hand' : 'hands'}';
@@ -160,20 +159,17 @@ class _Finished {
 /// What one tab shows: the games you played, or those you watched.
 class _Tab {
   factory _Tab(
-    List<_Line> lines,
+    List<LogRecord> log,
     List<SavedGame> finished, {
     required bool vsYou,
   }) {
-    final games = <Object?, _Line>{
-      for (final l in lines)
-        if (l['type'] == 'game' && _types(l).contains('human') == vsYou)
-          l['game_id']: l,
+    final games = {
+      for (final g in log.whereType<LoggedGame>())
+        if (g.playerTypes.contains('human') == vsYou) g.gameId: g,
     };
-    final decisions = <Object?, List<_Line>>{};
-    for (final l in lines) {
-      if (l['type'] == 'decision') {
-        decisions.putIfAbsent(l['game_id'], () => []).add(l);
-      }
+    final decisions = <String, List<LoggedDecision>>{};
+    for (final d in log.whereType<LoggedDecision>()) {
+      decisions.putIfAbsent(d.gameId, () => []).add(d);
     }
     final counted = [for (final id in games.keys) ...?decisions[id]];
     return _Tab._(
@@ -181,18 +177,16 @@ class _Tab {
       pairs: summarize([...games.values, ...counted]),
       models: {
         for (final g in games.values)
-          for (final (seat, type) in _types(g).indexed)
-            if (type != 'human' && type != 'bot') (g['players'] as List)[seat],
+          for (final (seat, type) in g.playerTypes.indexed)
+            if (type != 'human' && type != 'bot') g.players[seat],
       },
       humans: {
         for (final g in games.values)
-          for (final (seat, type) in _types(g).indexed)
-            if (type == 'human') (g['players'] as List)[seat],
+          for (final (seat, type) in g.playerTypes.indexed)
+            if (type == 'human') g.players[seat],
       },
       games: games.length,
-      moves: counted.length,
-      illegal: counted.where((d) => d['valid'] == false).length,
-      fallbacks: counted.where((d) => d['fallback'] == true).length,
+      moves: MoveStats(counted.map((d) => d.outcome)),
       finished: [
         // The latest first.
         for (final g in finished.reversed)
@@ -213,24 +207,19 @@ class _Tab {
     required this.humans,
     required this.games,
     required this.moves,
-    required this.illegal,
-    required this.fallbacks,
     required this.finished,
   });
-
-  static List<Object?> _types(_Line game) =>
-      game['player_types'] as List<Object?>? ?? const [];
 
   final bool vsYou;
   final List<PairResult> pairs;
 
   /// The players whose moves are logged.
-  final Set<Object?> models;
-  final Set<Object?> humans;
+  final Set<String> models;
+  final Set<String> humans;
   final int games;
-  final int moves;
-  final int illegal;
-  final int fallbacks;
+
+  /// All logged moves of [games].
+  final MoveStats moves;
   final List<_Finished> finished;
 
   bool get isEmpty => pairs.isEmpty && finished.isEmpty;
@@ -537,10 +526,10 @@ class _Totals extends StatelessWidget {
         for (final (i, (value, caption)) in [
           ('${tab.games}', 'games played'),
           (
-            tab.moves == 0 ? '–' : _percent(1 - tab.illegal / tab.moves),
+            tab.moves.moves == 0 ? '–' : _percent(1 - tab.moves.illegalRate),
             'legal moves',
           ),
-          ('${tab.fallbacks}', 'fallbacks'),
+          ('${tab.moves.fallbacks}', 'fallbacks'),
         ].indexed) ...[
           if (i > 0) const SizedBox(width: 10),
           Expanded(

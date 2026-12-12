@@ -1,4 +1,5 @@
 import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_llm/gin_llm.dart';
 
 /// Every finished game between two players; [a] and [b] are sorted by name.
 ///
@@ -41,27 +42,23 @@ class PairResult {
   final double fallbackRateB;
 }
 
-/// One [PairResult] per pair of players in the decision log's [lines], in
-/// order of first appearance. Only finished games (those with a `game` line)
+/// One [PairResult] per pair of players in the decision log's [records], in
+/// order of first appearance. Only finished games (those with a [LoggedGame])
 /// count, with their decisions.
-List<PairResult> summarize(Iterable<Map<String, Object?>> lines) {
-  final games = <String, ({List<String> players, int? winner})>{};
-  final decisions = <String, List<Map<String, Object?>>>{};
-  for (final line in lines) {
-    switch (line) {
-      case {
-        'type': 'game',
-        'game_id': final String id,
-        'players': [final String p0, final String p1],
-      }:
-        games[id] = (players: [p0, p1], winner: line['winner'] as int?);
-      case {'type': 'decision', 'game_id': final String id}:
-        decisions.putIfAbsent(id, () => []).add(line);
+List<PairResult> summarize(Iterable<LogRecord> records) {
+  final games = <LoggedGame>[];
+  final decisions = <String, List<LoggedDecision>>{};
+  for (final record in records) {
+    switch (record) {
+      case LoggedGame():
+        games.add(record);
+      case LoggedDecision():
+        decisions.putIfAbsent(record.gameId, () => []).add(record);
     }
   }
 
   final pairs = <(String, String), (_Side, _Side)>{};
-  for (final MapEntry(key: id, value: game) in games.entries) {
+  for (final game in games) {
     final [p0, p1] = game.players;
     // The seat of the side whose name sorts first.
     final seatA = p0.compareTo(p1) <= 0 ? 0 : 1;
@@ -72,66 +69,48 @@ List<PairResult> summarize(Iterable<Map<String, Object?>> lines) {
     for (final (side, seat) in [(a, seatA), (b, 1 - seatA)]) {
       side.games++;
       if (game.winner == seat) side.wins++;
-      for (final d in decisions[id] ?? const <Map<String, Object?>>[]) {
-        if (d['seat'] == seat) side.add(d);
+      for (final d in decisions[game.gameId] ?? const <LoggedDecision>[]) {
+        if (d.seat == seat) side.outcomes.add(d.outcome);
       }
     }
   }
 
   return [
     for (final MapEntry(key: (nameA, nameB), value: (a, b)) in pairs.entries)
-      PairResult(
-        a: nameA,
-        b: nameB,
-        games: a.games,
-        winsA: a.wins,
-        winsB: b.wins,
-        ciA: winInterval(a.wins, a.games),
-        meanSecA: _mean(a.seconds),
-        p95SecA: _p95(a.seconds),
-        meanSecB: _mean(b.seconds),
-        p95SecB: _p95(b.seconds),
-        illegalRateA: a.rate(a.illegal),
-        fallbackRateA: a.rate(a.fallbacks),
-        illegalRateB: b.rate(b.illegal),
-        fallbackRateB: b.rate(b.fallbacks),
-      ),
+      _result(nameA, a, nameB, b),
   ];
+}
+
+PairResult _result(String nameA, _Side a, String nameB, _Side b) {
+  final movesA = MoveStats(a.outcomes);
+  final movesB = MoveStats(b.outcomes);
+  return PairResult(
+    a: nameA,
+    b: nameB,
+    games: a.games,
+    winsA: a.wins,
+    winsB: b.wins,
+    ciA: winInterval(a.wins, a.games),
+    meanSecA: movesA.meanSeconds,
+    p95SecA: movesA.p95Seconds,
+    meanSecB: movesB.meanSeconds,
+    p95SecB: movesB.p95Seconds,
+    illegalRateA: movesA.illegalRate,
+    fallbackRateA: movesA.fallbackRate,
+    illegalRateB: movesB.illegalRate,
+    fallbackRateB: movesB.fallbackRate,
+  );
 }
 
 /// What one side of a pair did over all its games.
 class _Side {
   int games = 0;
   int wins = 0;
-  int moves = 0;
-  int illegal = 0;
-  int fallbacks = 0;
-  final seconds = <double>[];
-
-  void add(Map<String, Object?> decision) {
-    moves++;
-    if (decision['valid'] == false) illegal++;
-    if (decision['fallback'] == true) fallbacks++;
-    if (decision['latency_ms'] case {'total': final num ms}) {
-      seconds.add(ms / 1000);
-    }
-  }
-
-  double rate(int n) => moves == 0 ? 0 : n / moves;
+  final outcomes = <DecisionOutcome>[];
 }
 
 /// The 95% Wilson interval `(lo, hi)` of [wins] out of [games].
 (double, double) winInterval(int wins, int games) {
   final ci = wilson(wins, games);
   return (ci.lo, ci.hi);
-}
-
-double _mean(List<double> xs) =>
-    xs.isEmpty ? 0 : xs.reduce((a, b) => a + b) / xs.length;
-
-/// The nearest-rank 95th percentile.
-double _p95(List<double> xs) {
-  if (xs.isEmpty) return 0;
-  final sorted = [...xs]..sort();
-  return sorted[(0.95 * sorted.length).ceil() - 1];
 }

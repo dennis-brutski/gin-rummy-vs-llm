@@ -21,6 +21,7 @@ import 'package:gin_app/src/ui/spectator_screen.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 import 'support/fake_device_services.dart';
@@ -226,21 +227,18 @@ Future<List<String>> _ids(int seed) async {
   return ids;
 }
 
-/// The model's `decision` log lines of the game [ids] on [seed].
-List<Map<String, Object?>> _decisions(int seed, List<String> ids) => [
+/// The model's logged decisions of the game [ids] on [seed].
+List<LoggedDecision> _decisions(int seed, List<String> ids) => [
   for (final s in replaySteps(seed, ids)!)
     if (s.seat == 1)
-      {
-        'type': 'decision',
-        'game_id': '$seed',
-        'seat': 1,
-        'hand_no': s.before!.handNo,
-        'turn': s.before!.history.length,
-        'reason': _reason(s.action!),
-        'valid': true,
-        'fallback': false,
-        'latency_ms': {'model': 2100, 'total': 2100},
-      },
+      LoggedDecision(
+        gameId: '$seed',
+        seat: 1,
+        handNo: s.before!.handNo,
+        turn: s.before!.history.length,
+        reason: _reason(s.action!),
+        outcome: const DecisionOutcome(seconds: 2.1),
+      ),
 ];
 
 /// How many of [ids] are played before hand [handNo] (null: the last hand).
