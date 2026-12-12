@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
@@ -33,6 +35,28 @@ class _ScriptedBot implements Player {
     );
     return Decision(a, reason: reason);
   }
+}
+
+/// A bot that takes every discard, and the upcard too when [upcard] is set,
+/// and discards its first legal card.
+class _TakingBot implements Player {
+  _TakingBot({this.upcard = false});
+
+  final bool upcard;
+
+  @override
+  String get name => 'Bot';
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) async =>
+      Decision(
+        legal.firstWhere(
+          (a) =>
+              a is TakeDiscard ||
+              (upcard ? a is TakeUpcard : a is PassUpcard) ||
+              a is Discard,
+        ),
+      );
 }
 
 GameController _controller(
@@ -76,6 +100,23 @@ Future<void> _show(
     ),
   );
   await tester.pump();
+}
+
+/// Passes the upcard, draws from the stock and discards the first card in
+/// hand, then waits for the opponent's whole turn. Returns the discard.
+Future<Card> _playTurn(WidgetTester tester, GameController c) async {
+  await tester.tap(find.text('Pass'));
+  await tester.pump();
+  await tester.tap(_stock);
+  await tester.pump();
+  final card = c.state.hands[0].first;
+  await _tapCard(tester, card);
+  await tester.tap(find.text('Discard $card'));
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  expect(c.state.turn, 0);
+  expect(c.state.phase, Phase.draw);
+  return card;
 }
 
 /// Unmounts the screen and stops the controller so no timer is left.
@@ -161,6 +202,88 @@ void main() {
     expect(c.state.hands[0], contains(upcard));
     expect(c.state.phase, Phase.discard);
     expect(find.text('Pass'), findsNothing);
+    await _close(tester, c);
+  });
+
+  testWidgets('status names the card the opponent took from the discard', (
+    tester,
+  ) async {
+    final c = _controller(_TakingBot());
+    await _show(tester, c);
+    final taken = await _playTurn(tester, c);
+    final discarded = c.state.discardPile.last;
+    expect(
+      find.text(
+        'Bot took $taken from the discard and discarded $discarded. '
+        'Your turn: draw a card.',
+      ),
+      findsOneWidget,
+    );
+    await _close(tester, c);
+  });
+
+  testWidgets('status says the opponent took the upcard', (tester) async {
+    final c = _controller(_TakingBot(upcard: true));
+    await _show(tester, c);
+    final upcard = c.state.discardPile.last;
+    await tester.tap(find.text('Pass'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final discarded = c.state.discardPile.last;
+    expect(
+      find.textContaining(
+        'Bot took $upcard from the discard and discarded $discarded. ',
+      ),
+      findsOneWidget,
+    );
+    await _close(tester, c);
+  });
+
+  testWidgets('status says the opponent drew from the stock, not which card', (
+    tester,
+  ) async {
+    final c = _controller(_ScriptedBot());
+    await _show(tester, c);
+    await _playTurn(tester, c);
+    final discarded = c.state.discardPile.last;
+    expect(
+      find.text(
+        'Bot drew from the stock and discarded $discarded. '
+        'Your turn: draw a card.',
+      ),
+      findsOneWidget,
+    );
+    await _close(tester, c);
+  });
+
+  testWidgets('status is not cut off at 360x640 and text scale 1.3', (
+    tester,
+  ) async {
+    // Outside the fake clock, so the engine's "fonts changed" message arrives
+    // before the screen is built.
+    await tester.runAsync(() async {
+      final font = FontLoader('Inter')
+        ..addFont(rootBundle.load('assets/fonts/Inter.ttf'));
+      await font.load();
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pump();
+    final c = GameController(
+      seats: [
+        SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
+        SeatInfo(name: 'gemma-4-e2b', kind: 'llm', player: _TakingBot()),
+      ],
+      seed: 1,
+      store: MemoryGameStore(),
+    );
+    await _show(tester, c, size: const Size(360, 640), textScale: 1.3);
+    await _playTurn(tester, c);
+    final status = find.textContaining('Your turn: draw a card.');
+    expect(
+      tester.renderObject<RenderParagraph>(status).didExceedMaxLines,
+      isFalse,
+    );
+    expect(tester.takeException(), isNull);
     await _close(tester, c);
   });
 

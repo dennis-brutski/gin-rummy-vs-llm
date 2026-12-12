@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../game/game_controller.dart';
 import '../game/human_player.dart';
 import '../models/model_catalog.dart';
+import 'action_text.dart';
 import 'hand_view.dart';
 import 'playing_card.dart';
 import 'seat_header.dart';
@@ -180,7 +181,8 @@ class _TableScreenState extends State<TableScreen> {
     var last = '';
     if (s.history.isNotEmpty && s.history.last.seat == _ai) {
       last = switch (s.history.last.action) {
-        engine.Discard(:final card) => '$ai discarded $card. ',
+        engine.Discard(:final card) =>
+          '$ai ${_drew(s.history)}discarded $card. ',
         engine.PassUpcard() => '$ai passed. ',
         _ => '',
       };
@@ -193,6 +195,16 @@ class _TableScreenState extends State<TableScreen> {
     };
     return '$last$prompt';
   }
+
+  /// Where the opponent's last turn got its card, up to `and `. Only a card
+  /// from the discard is named: the stock's is secret.
+  String _drew(List<({int seat, engine.Action action})> history) =>
+      switch (drawBeforeLastMove(history, _ai)) {
+        engine.TakeDiscard(:final card) ||
+        engine.TakeUpcard(:final card) => 'took $card from the discard and ',
+        engine.DrawStock() => 'drew from the stock and ',
+        _ => '',
+      };
 }
 
 class _TopBar extends StatelessWidget {
@@ -406,7 +418,7 @@ class _Centre extends StatelessWidget {
           Text(
             status,
             textAlign: TextAlign.center,
-            maxLines: 2,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 13, color: AppColors.text),
           ),
