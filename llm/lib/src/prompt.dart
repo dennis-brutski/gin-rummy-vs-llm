@@ -5,7 +5,11 @@ import 'package:gin_engine/gin_engine.dart';
 import 'primer.dart';
 
 /// Bumped on any change to the primer, view text or answer instructions.
-const String promptVersion = 'v1';
+const String promptVersion = 'v2';
+
+/// The version logged with a decision: the short form leaves out the rules.
+String promptVersionFor({required bool withRules}) =>
+    withRules ? promptVersion : '$promptVersion-short';
 
 /// How the model is asked to answer. [wire] is the name used in logs and
 /// settings.
@@ -41,21 +45,19 @@ const _recentMoves = 6;
 
 /// The prompt for [view] with the [legal] moves shown in a shuffle seeded by
 /// [shuffleSeed]. It gives no engine hints: only what a person at the table
-/// sees, the hand sorted by suit then rank.
+/// sees and remembers, the hand sorted by suit then rank. Without [withRules]
+/// the system message is empty and the user message is the same.
 Prompt buildPrompt(
   PlayerView view,
   List<Action> legal, {
   required AnswerMode mode,
   required int shuffleSeed,
   String? retryError,
+  bool withRules = true,
 }) {
   final order = List.of(legal)..shuffle(Random(shuffleSeed));
-  final hand = List.of(view.hand)
-    ..sort(
-      (a, b) => a.suit.index != b.suit.index
-          ? a.suit.index - b.suit.index
-          : a.rank - b.rank,
-    );
+  final hand = _sorted(view.hand);
+  final taken = _sorted(knownOpponentCards(view));
   final pile = view.discardPile;
   final recent = view.history.length > _recentMoves
       ? view.history.sublist(view.history.length - _recentMoves)
@@ -66,8 +68,9 @@ Prompt buildPrompt(
   final lines = [
     'Hand ${view.handNo}. Score: you $me, opponent $them. Game to 100.',
     'Your hand (${hand.length}): ${hand.join(' ')}',
-    '${pile.isEmpty ? 'The discard pile is empty.' : 'Top of the discard pile: ${pile.last} (${_count(pile.length, 'card')} in the pile).'}'
+    '${pile.isEmpty ? 'The discard pile is empty.' : 'Discard pile (${_count(pile.length, 'card')}, top card last): ${pile.join(' ')}.'}'
         ' Stock: ${_count(view.stockCount, 'card')}.',
+    'Opponent took and still holds: ${taken.isEmpty ? 'nothing' : taken.join(' ')}.',
     if (recent.isEmpty)
       'Recent moves: none yet.'
     else ...[
@@ -87,8 +90,20 @@ Prompt buildPrompt(
       'Your last answer was not accepted: $retryError. Answer again.',
     ],
   ];
-  return Prompt(system: rulesPrimer, user: lines.join('\n'), order: order);
+  return Prompt(
+    system: withRules ? rulesPrimer : '',
+    user: lines.join('\n'),
+    order: order,
+  );
 }
+
+/// [cards] by suit, then rank.
+List<Card> _sorted(Iterable<Card> cards) => List.of(cards)
+  ..sort(
+    (a, b) => a.suit.index != b.suit.index
+        ? a.suit.index - b.suit.index
+        : a.rank - b.rank,
+  );
 
 String _count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
 
