@@ -22,6 +22,8 @@ A mobile gin rummy game where you play against small LLMs running on the phone, 
 bash tool/check.sh                                   # analyze and test every package
 bash tool/check.sh test engine/test/melds_test.dart  # one test file, path from the repo root
 cd engine && dart run bin/simulate.dart --p0 greedy --p1 random --games 1000 --seed 1
+cd engine && dart run bin/evaluate.dart --players greedy,careful,patient,random --games 1000 --seed 1
+cd engine && dart run bin/positions.dart --count 2000 --seed 9000000 --out positions.jsonl
 ```
 
 Run analysis and tests only through `tool/check.sh`, never with bare `dart` or `flutter`: in the factory's sandbox the Flutter SDK is read-only, and those wrappers stop before running anything.
