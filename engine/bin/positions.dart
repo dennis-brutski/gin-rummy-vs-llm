@@ -14,11 +14,11 @@
 //   dart run bin/positions.dart --count 2000 --seed 9000000
 //       --out positions.jsonl [--set eval|train] [--teacher 160] [--jobs N]
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:gin_engine/gin_engine.dart';
 
 import 'src/options.dart';
+import 'src/spread.dart';
 
 const _usage =
     'usage: dart run bin/positions.dart --out file.jsonl [--set eval|train] '
@@ -87,7 +87,7 @@ Future<void> main(List<String> args) async {
       exitCode = 1;
       return;
     }
-    lines = await _spread(
+    lines = await spread(
       jobs,
       kept.length,
       (i) async => positionJson(kept[i].$1, kept[i].$2, teacherDeals: deals),
@@ -98,7 +98,7 @@ Future<void> main(List<String> args) async {
       '${kept.where((p) => offersKnockOrGin(p.$2)).length} offer a knock or gin',
     );
   } else {
-    lines = await _spread(
+    lines = await spread(
       jobs,
       count,
       (i) => positionLine(seed + i, teacherDeals: deals),
@@ -123,7 +123,7 @@ Future<List<(GameState, List<Action>)>?> _selectTraining(
   while (next < _evalStart) {
     final end = (next + jobs * _gamesPerJob).clamp(next, _evalStart);
     final first = next;
-    final batch = await _spread(
+    final batch = await spread(
       jobs,
       end - first,
       (i) => trainingCandidates(first + i),
@@ -136,19 +136,4 @@ Future<List<(GameState, List<Action>)>?> _selectTraining(
     if (kept.length == count) return kept;
   }
   return null;
-}
-
-/// `item(0)` to `item(n - 1)` in order, worked out across [jobs] isolates.
-Future<List<T>> _spread<T>(
-  int jobs,
-  int n,
-  Future<T> Function(int i) item,
-) async {
-  final parts = await Future.wait([
-    for (var job = 0; job < jobs; job++)
-      Isolate.run(
-        () async => [for (var i = job; i < n; i += jobs) await item(i)],
-      ),
-  ]);
-  return [for (var i = 0; i < n; i++) parts[i % jobs][i ~/ jobs]];
 }
