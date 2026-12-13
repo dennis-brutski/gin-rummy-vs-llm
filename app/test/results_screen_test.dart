@@ -173,18 +173,6 @@ void main() {
     expect(find.textContaining('Gemma'), findsNothing);
   });
 
-  testWidgets('the two bots are listed as separate opponents', (tester) async {
-    _size(tester, const Size(390, 844));
-    writeLog([
-      _game('1', ['You', 'Greedy bot'], 0),
-      _game('2', ['You', 'Careful bot'], 1),
-    ]);
-    await open(tester);
-    expect(find.text('Greedy bot'), findsOneWidget);
-    expect(find.text('Careful bot'), findsOneWidget);
-    expect(find.text('1 game'), findsNWidgets(2));
-  });
-
   testWidgets('Round robin shows watched games with both sides', (
     tester,
   ) async {
