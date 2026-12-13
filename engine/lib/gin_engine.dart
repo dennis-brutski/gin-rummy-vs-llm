@@ -15,6 +15,7 @@ export 'src/known_cards.dart';
 export 'src/match.dart';
 export 'src/melds.dart';
 export 'src/player.dart';
+export 'src/positions.dart';
 export 'src/scoring.dart';
 export 'src/stats.dart';
 export 'src/view.dart';

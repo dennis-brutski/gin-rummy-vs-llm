@@ -90,3 +90,32 @@ final class BigGin extends Action {
   @override
   String get id => 'big gin';
 }
+
+/// The action whose [Action.id] is [id].
+///
+/// Throws a [FormatException] for an unknown id.
+Action actionFromId(String id) {
+  const plain = {
+    'draw stock': DrawStock(),
+    'pass': PassUpcard(),
+    'big gin': BigGin(),
+  };
+  if (plain[id] case final action?) return action;
+  for (final (prefix, make) in <(String, Action Function(Card))>[
+    ('take discard ', TakeDiscard.new),
+    ('take upcard ', TakeUpcard.new),
+    ('discard ', Discard.new),
+    ('knock, discarding ', Knock.new),
+    ('gin, discarding ', Gin.new),
+  ]) {
+    if (!id.startsWith(prefix)) continue;
+    try {
+      final action = make(Card.parse(id.substring(prefix.length)));
+      if (action.id == id) return action;
+    } on FormatException {
+      // Not a card: not an id.
+    }
+    break;
+  }
+  throw FormatException('Not an action id', id);
+}
