@@ -19,6 +19,8 @@ Trains a small model (Qwen3.5 0.8B) on the Teacher's values, in Python. See
   positions (see Training below).
 - `probs.py` (torch): the model's letter probabilities for the first positions
   of a file. `compare_probs.py` (standard library): compares two such files.
+- `export.py` (torch): merges an adapter into the base model and saves it for
+  the conversion to GGUF.
 - `tests/`: `unittest` tests of the plain-Python code and of the scripts'
   arguments.
 
@@ -47,9 +49,9 @@ fails. So, before any training, the untrained model's letter probabilities for
 100 choosing positions must agree within 0.01:
 
 ```sh
-# 1. The base model as an unquantized (F16) GGUF: export.py --base Qwen/Qwen3.5-0.8B
-#    --out base (it comes with the export task), then llama.cpp's
-#    convert_hf_to_gguf.py base --outtype f16 --outfile base-F16.gguf.
+# 1. The base model as an unquantized (F16) GGUF (see "Export" for llama.cpp):
+uv run export.py --base Qwen/Qwen3.5-0.8B --out base
+python <llama.cpp>/convert_hf_to_gguf.py base --outtype f16 --outfile base-F16.gguf
 # 2. Python:
 uv run probs.py --base Qwen/Qwen3.5-0.8B --positions choose.prompted.jsonl \
   --use choose --rules no --count 100 --out python.jsonl
@@ -149,6 +151,73 @@ The LoRA adapter (`save_pretrained`: `adapter_config.json`,
   share of training positions whose top letter is the target's.
 
 The same numbers are printed at the end of the run.
+
+## Export
+
+The app and `match.dart` load a GGUF file. `export.py` writes the model that
+llama.cpp converts:
+
+```sh
+uv run export.py --base Qwen/Qwen3.5-0.8B --adapter <adapter dir> --out merged
+```
+
+`--base` (Hugging Face id or directory) is loaded in float32, the adapter in
+`--adapter` is merged into it (merging in bf16 would add rounding error), and
+the model and tokenizer are saved in bf16 to `--out`. Without `--adapter` the
+base model is saved as it is.
+
+### llama.cpp
+
+Use llama.cpp at tag **`v1.1.1`** (commit
+`1579b02545274244eb159d204218d8dfab37baf0`), so the converter and the runtime
+agree. It is the one llamadart's native runtime is built from:
+`llm_llamadart/pubspec.lock` has llamadart 0.27.1, which downloads
+`leehack/llamadart-native` `v1.1.1-2` (`llamaCppTag` in its
+`lib/src/hook/native_release_pins.dart`) and accepts only a runtime built from
+that commit (`admittedLlamaCppRelease` and `admittedLlamaCppCommit` in its
+`lib/src/backends/llama_cpp/runtime_admission.dart`). When llamadart is
+upgraded, look these up again.
+
+Once, outside this repository (the converter gets its own environment, with
+llama.cpp's requirements, not `train/.venv`; building needs CMake and a C++
+compiler):
+
+```sh
+git clone --depth 1 --branch v1.1.1 https://github.com/ggml-org/llama.cpp
+cd llama.cpp
+uv venv --seed --python 3.12
+.venv/bin/pip install -r requirements/requirements-convert_hf_to_gguf.txt
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target llama-quantize -j
+```
+
+### Converting and quantizing
+
+From `train/`, with `LLAMA` set to the llama.cpp directory:
+
+```sh
+$LLAMA/.venv/bin/python $LLAMA/convert_hf_to_gguf.py merged --outtype f16 \
+  --outfile merged-F16.gguf
+$LLAMA/build/bin/llama-quantize merged-F16.gguf merged-Q4_K_M.gguf Q4_K_M
+$LLAMA/build/bin/llama-quantize merged-F16.gguf merged-Q8_0.gguf Q8_0
+```
+
+### Choosing the quantization
+
+The app's other models are Q4_K_M. Measure the value lost of the F16 and the
+Q4_K_M file on the choosing positions, with the prompt the model was trained
+with (`--rules no` unless it was trained with `--rules yes`):
+
+```sh
+cd ../llm_llamadart
+dart run bin/value_lost.dart --model ../train/merged-F16.gguf \
+  --positions ../train/choose.prompted.jsonl --rules no
+dart run bin/value_lost.dart --model ../train/merged-Q4_K_M.gguf \
+  --positions ../train/choose.prompted.jsonl --rules no
+```
+
+If Q4_K_M loses more than 5% more value than F16 (its value lost is above 1.05
+times F16's), use Q8_0; otherwise Q4_K_M.
 
 ## Tests
 
