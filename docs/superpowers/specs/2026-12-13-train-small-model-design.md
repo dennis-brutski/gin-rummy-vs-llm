@@ -1,18 +1,18 @@
 # Training a small model to play gin rummy: Design
 
-Date: 2026-12-13 · Status: draft, waiting for the owner's approval
+Date: 2026-12-13 · Status: approved by the owner, with Qwen3.5 0.8B as the first model
 
 Replaces the section "Training (next project, after v1)" of `2026-12-10-gin-rummy-vs-llm-design.md`. The rules, the app and the engine bots stay as described there and in issues #64 and #65.
 
 ## Intent
 
-The app's opponent is a language model on the phone. Untrained, small models play badly at every size we tried, and bigger was not clearly better. This project trains Qwen3 0.6B on the Teacher bot's judgement, so that the smallest and fastest model becomes an opponent worth playing. It is also the project's main experiment: how much gin can a very small LLM learn?
+The app's opponent is a language model on the phone. Untrained, small models play badly at every size we tried, and bigger was not clearly better. This project trains Qwen3.5 0.8B on the Teacher bot's judgement, so that a small and fast model becomes an opponent worth playing. It is also the project's main experiment: how much gin can a very small LLM learn?
 
 ## Goals
 
-1. A trained small model, Qwen3 0.6B unless the test in step 3 finds a better one, that **beats Greedy** over whole games: the lower end of the 95% interval of its win rate is above 50%.
+1. A trained Qwen3.5 0.8B that **beats Greedy** over whole games: the lower end of the 95% interval of its win rate is above 50%.
 2. Stretch goal: the same against Careful.
-3. Quick turns: on the S24 Ultra, about 0.5 s per move in letter mode, as untrained Qwen3 0.6B in the spike (median 0.47 s). A slower model is the owner's decision.
+3. Quick turns: on the S24 Ultra, at most about 1 s per move in letter mode. In the spike, Qwen3 0.6B took 0.47 s (median) and Qwen3 1.7B 1.1 s; Qwen3.5 0.8B has not been measured. Slower than that is the owner's decision.
 4. It can be chosen in the app like any other model.
 5. Every result can be repeated: seeds, data files, settings and prompt version are recorded with it.
 
@@ -20,6 +20,7 @@ The app's opponent is a language model on the phone. Untrained, small models pla
 
 - **Explaining moves.** The first version is silent. Step two, later, is "move, then reason": the model picks its move as it does here, then explains it. Nothing here may block that.
 - Online reinforcement learning, general chat ability, iPhone.
+- Other base models in the first run. Qwen3 0.6B and Qwen3 1.7B can follow later with the same labelled positions.
 
 ## Anti-goals (a failure even if the numbers look good)
 
@@ -50,7 +51,7 @@ The prompt (step 1) does not depend on the Teacher and can be built earlier.
 
 ```
 engine (Dart)            gin_llm (Dart)          train/ (Python)            llama.cpp
-positions + Teacher  →   prompt v2, letters  →   Qwen3 0.6B + LoRA      →   GGUF  →  match.dart, app
+positions + Teacher  →   prompt v2, letters  →   Qwen3.5 0.8B + LoRA    →   GGUF  →  match.dart, app
 values                   one line each           loss on the letters
       ↑                                                                        │
       └────────────── positions the model reached in its own games ────────────┘
@@ -67,7 +68,9 @@ values                   one line each           loss on the letters
 
 Both are things an attentive player at the table knows. There are still **no hints** about melds, deadwood or whether a knock is wise. `promptVersion` becomes `v2` and v1 is removed: nobody plays yet, so there is no need to keep it.
 
-Then untrained Qwen3 0.6B in letter mode is measured with v2. That baseline is the first result.
+Then untrained Qwen3.5 0.8B in letter mode is measured with v2. That baseline is the first result.
+
+**Checked first, before any training:** the model loads and answers through `LlamadartClient` in letter mode, and its seconds per move on the phone. llama.cpp often can't reuse the start of a prompt with this model's design, so it may read the whole prompt again for every move. If it doesn't run, or is clearly slower than goal 3, the owner decides whether to switch to Qwen3 0.6B.
 
 ### 2. Labelled positions
 
@@ -104,13 +107,7 @@ A small Python project in `train/`: PyTorch, Transformers and PEFT, with pinned 
 2. values of all moves against best move only;
 3. the winner with and without the rules text. If leaving it out costs at most 2% more value lost, the trained model uses the short prompt, which makes training cheaper.
 
-**Which base model.** Once these settings are found with Qwen3 0.6B, Qwen3.5 0.8B and Qwen3 1.7B are each trained once on the same 20,000 positions with the same settings. A second run with another learning rate is allowed only if a model clearly failed to learn. All three are compared on value lost and on seconds per move on the phone.
-
-- Qwen3 0.6B stays unless another model loses at least 10% less value.
-- If only Qwen3 1.7B manages that, the owner decides: it took about 1.1 s per move in the spike, and its full run takes roughly three times as long.
-- Qwen3.5 0.8B may be slower than its size suggests: llama.cpp often can't reuse the start of a prompt with its design. If it can't run through `LlamadartClient` in letter mode, it is out.
-
-**Same numbers on both sides.** Before any full run, each untrained candidate's letter probabilities for 100 prompts are computed in Python and through `LlamadartClient` with an unquantized GGUF. They must agree within 0.01. This catches the likeliest silent bug, a different chat template: Qwen3 with thinking turned off still puts an empty thinking block in front of the answer.
+**Same numbers on both sides.** Before any full run, the untrained model's letter probabilities for 100 prompts are computed in Python and through `LlamadartClient` with an unquantized GGUF. They must agree within 0.01. This catches the likeliest silent bug, a different chat template: Qwen models can put an empty thinking block in front of the answer even with thinking turned off.
 
 ### 4. Learning from its own games
 
@@ -136,7 +133,7 @@ At most three rounds.
 ### 6. Export and app
 
 - The LoRA is merged into the model and exported as GGUF, as Q4_K_M like the app's other models. The published quantization numbers are for an 8B model, so ours is measured: if Q4_K_M loses more than 5% more value than the unquantized file, use Q8_0.
-- The catalog gets an entry named after the chosen model, such as "Qwen3 0.6B Gin". The entry fixes its answer mode to letters, and its prompt to the short form if step 3 chose that, whatever the app's setting says. The trained model can't be expected to answer in JSON.
+- The catalog gets an entry "Qwen3.5 0.8B Gin". The entry fixes its answer mode to letters, and its prompt to the short form if step 3 chose that, whatever the app's setting says. The trained model can't be expected to answer in JSON.
 - Wherever the app shows reasons, this model has none. The spectator screen must look right with that, not empty or stuck.
 - **Hosting:** the app downloads models from Hugging Face, so the file needs a public repository there. The owner creates it and uploads the file.
 
@@ -152,7 +149,7 @@ None of this runs in the repo's checks or in the factory. The factory can build 
 
 - **More data:** stop when doubling it lowers value lost by less than 5%.
 - **More rounds:** stop after three, or when a round lowers value lost by less than 5%.
-- **Goal 1 missed after that:** stop and report. The next options, in this order, are full fine-tuning instead of LoRA, then a larger model. Each is the owner's decision.
+- **Goal 1 missed after that:** stop and report. The next options, in this order, are full fine-tuning instead of LoRA, then another base model (Qwen3 0.6B or 1.7B). Each is the owner's decision.
 
 ## Testing
 
@@ -173,9 +170,9 @@ Generated data, adapters and model files are not checked in. For each reported r
 
 ## Order of work
 
-1. Prompt v2, `match.dart` against every bot, untrained baseline.
+1. Prompt v2, `match.dart` against every bot, Qwen3.5 0.8B checked and measured untrained.
 2. Position command with labels; value lost for bots and models. *(needs #65)*
-3. `train/`, the probability check, the comparisons on 20,000 positions, then the choice of base model. *(needs the Teacher to pass)*
+3. `train/`, the probability check, the comparison on 20,000 positions. *(needs the Teacher to pass)*
 4. Full run, then up to three rounds on the model's own games.
 5. Final measurement, export, app entry.
 
@@ -186,11 +183,10 @@ Each step ends with a result the owner sees before the next one starts.
 - The first version is silent; "move, then reason" comes later.
 - Approach A, with the early comparison against best move only.
 - No hints in the prompt (from the first spec).
-- Three base models are tested on a small data set before the full run.
+- Qwen3.5 0.8B is the only model in the first run; others may follow.
 
 ## My calls (correct if wrong)
 
-- Qwen3 0.6B is the default, and another model must lose at least 10% less value to replace it.
 - Goal: beat Greedy; Careful is the stretch goal.
 - The prompt shows all discards and the opponent's known cards, for every model.
 - The seed split, the amounts, the limits (2%, 5%, 20%, 10%) and the number of games.
@@ -208,8 +204,8 @@ Each step ends with a result the owner sees before the next one starts.
 
 Background comes from the three NotebookLM notebooks on gin strategy, training small LLMs, and game-playing models. Numbers here were compared with the passages the notebooks quote, not with the full papers.
 
-- **No source shows a 0.6B model playing gin well.** "Can LLMs Master Complex Card Games?" (arXiv 2509.01328) reports gin only for 7–9B models. Its teacher was a simple rule bot playing a random opponent, and its three models went from between −0.53 and −0.36 to about 0.2 in the RLCard framework's own points, not win rates. The first spec wrongly suggested that its 0.5B–14B size comparison covered gin.
-- **Base model:** a vendor's comparison of 15 models on 9 tasks (Distil Labs, March 2026) ranked Qwen3 0.6B best below 1B after fine-tuning, close behind Qwen3 1.7B. None of the tasks was a game, and Qwen3.5 was not tested.
+- **No source shows a model this small playing gin well.** "Can LLMs Master Complex Card Games?" (arXiv 2509.01328) reports gin only for 7–9B models. Its teacher was a simple rule bot playing a random opponent, and its three models went from between −0.53 and −0.36 to about 0.2 in the RLCard framework's own points, not win rates. The first spec wrongly suggested that its 0.5B–14B size comparison covered gin.
+- **Base model:** a vendor's comparison of 15 models on 9 tasks (Distil Labs, March 2026) ranked Qwen3 0.6B best below 1B after fine-tuning, close behind Qwen3 1.7B. None of the tasks was a game, and Qwen3.5 was not tested, so choosing it rests on it being newer, its free licence (Apache 2.0) and its maker naming task-specific fine-tuning as a use.
 - **Settings:** the card-games paper used rank 8, alpha 16, learning rate 1e-4, one pass. "Post-Training Science for SFT" (arXiv 2609.01244) found rank 64 best, rank 32 a cheaper alternative, and 1e-3 the best learning rate for Qwen3 from 0.6B up. NVIDIA's study (arXiv 2611.17072, 8B) favoured 5e-5 for short label answers. Hence the small sweep.
 - **Evaluation:** in the gin study (arXiv 2607.06854), a small network learned to copy its guide, an imperfect LLM, almost perfectly and still won almost no games. The authors can't say whether the guide or the network's size was the reason, so this could happen to us too. In Alpha-Kitten (arXiv 2611.40291), 15% of trios of top agents beat each other in a circle. Hence whole games against several opponents.
 - **Not covered anywhere:** training time on our machine, quantization loss for this task, and learning from move values at this model size.
