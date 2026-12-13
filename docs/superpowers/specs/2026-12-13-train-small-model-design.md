@@ -30,10 +30,8 @@ The app's opponent is a language model on the phone. Untrained, small models pla
 
 ## Before this can start
 
-- **#64 and #65 are merged and the Teacher passes its mark** (above 50% against Greedy, Careful and Patient at the lower end of the interval, 2,000 games each).
-- **The Teacher's raw values pass too.** The Teacher plays its base move unless another is clearly better, but the model learns from the values of all moves. A player that simply takes the highest value could be much weaker than the Teacher: in an early trial, 10 deals per decision and playing the best average won only 15% against Greedy. So `teacher:160:0` (margin 0, always the highest value) runs through `evaluate.dart` too.
-  - It passes the same mark: train on the values as they are.
-  - It fails while the Teacher passes: train on **cautious values**, where each move's value is lowered by 2 × its standard error from `std_errors`. The base move has no such error, so it keeps its value. This copies the Teacher's own caution.
+- **#64 and #65 are merged and the Teacher passes its mark** (above 50% against Greedy, Careful and Patient at the lower end of the interval). 500 games each are enough when the interval leaves out 50%; otherwise up to 2,000. Passed: see `docs/training/2026-12-teacher-check.md`.
+- **Train on cautious values.** The Teacher plays its base move unless another is clearly better, but the model learns from the values of all moves. A player that simply takes the highest value could be much weaker than the Teacher: in an early trial, 10 deals per decision and playing the best average won only 15% against Greedy. So the model learns **cautious values**: each move's value is lowered by 2 × its standard error from `std_errors`. The base move has no such error, so it keeps its value. This copies the caution of the Teacher that passed the check. Raw values are tried only if the trained model falls short; `teacher:160:0` (margin 0) is not run beforehand, because the difference to the Teacher is likely smaller than 2,000 games can show.
 
 The prompt (step 1) does not depend on the Teacher and can be built earlier.
 
