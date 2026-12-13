@@ -11,12 +11,12 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from gin_train.data import Position
 
 
-def load(base: str, adapter: str | None = None):
-    """The model `base` (a Hugging Face id or a directory) in bf16, on the GPU when there is
+def load(base: str, adapter: str | None = None, dtype: torch.dtype = torch.bfloat16):
+    """The model `base` (a Hugging Face id or a directory) in `dtype`, on the GPU when there is
     one, with the LoRA adapter in the directory `adapter` if given; and its tokenizer."""
     tokenizer = _tokenizer(base)
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
-    model = AutoModelForCausalLM.from_pretrained(base, dtype=torch.bfloat16).to(device)
+    model = AutoModelForCausalLM.from_pretrained(base, dtype=dtype).to(device)
     if adapter:
         from peft import PeftModel
 
