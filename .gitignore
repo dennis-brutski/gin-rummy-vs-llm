@@ -4,3 +4,9 @@
 .claude/settings.local.json
 train/.venv/
 __pycache__/
+# Training data and outputs (train/README.md)
+/train/*.jsonl
+/train/*.gguf
+/train/runs/
+/train/base/
+/train/merged/
