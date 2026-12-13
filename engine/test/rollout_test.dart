@@ -1,0 +1,122 @@
+import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_engine/src/fast_hand.dart';
+import 'package:gin_engine/src/rollout.dart';
+import 'package:test/test.dart';
+
+int bits(String cards) => cardsToBits(Card.parseAll(cards));
+
+TurnPoint pointOf(GameState s) => switch (s.phase) {
+  Phase.upcard when s.history.isEmpty => TurnPoint.upcard,
+  Phase.upcard => TurnPoint.dealerUpcard,
+  Phase.draw when s.history.last.action is PassUpcard => TurnPoint.stockDraw,
+  Phase.draw => TurnPoint.draw,
+  _ => TurnPoint.discard,
+};
+
+HandInPlay inPlay(GameState s) => HandInPlay(
+  turn: s.turn,
+  point: pointOf(s),
+  hands: [for (final h in s.hands) cardsToBits(h)],
+  stock: [
+    for (final c in s.stock) cardsToBits([c]),
+  ],
+  pile: cardsToBits(s.discardPile),
+  top: s.discardPile.isEmpty ? 0 : cardsToBits([s.discardPile.last]),
+  thrown: s.history.where((m) => m.action is Discard).length,
+  taken: s.takenThisTurn == null ? 0 : cardsToBits([s.takenThisTurn!]),
+);
+
+/// The points of [seat] once two Carefuls that do not read have ended the hand
+/// of [s] through the real engine.
+Future<int> playedWithEngine(GameState s, int seat) async {
+  final careful = CarefulPlayer(readsOpponent: false);
+  while (s.phase != Phase.handOver && s.phase != Phase.gameOver) {
+    final d = await careful.decide(viewFor(s, s.turn), legalActions(s));
+    s = apply(s, d.action);
+  }
+  final hand = s.lastHand!;
+  if (hand.winner == null) return 0;
+  return hand.winner == seat ? hand.points : -hand.points;
+}
+
+void main() {
+  test('plays a hand out as two Carefuls do through the engine', () async {
+    const perPoint = 80;
+    final positions = {
+      for (final p in TurnPoint.values) p: <(GameState, List<Action>)>[],
+    };
+    for (
+      var seed = 0;
+      positions.values.any((list) => list.length < perPoint);
+      seed++
+    ) {
+      var count = 0;
+      await playGame(
+        // Random leaves hands that Careful would never hold, late ones too.
+        [CarefulPlayer(), seed.isEven ? RandomPlayer(seed) : PatientPlayer()],
+        seed,
+        onDecision: (s, _, legal, _) {
+          final list = positions[pointOf(s)]!;
+          // Every third one, so that all stages of a hand occur.
+          if (count++ % 3 == 0 && list.length < perPoint) list.add((s, legal));
+        },
+      );
+    }
+
+    final results = <int>[];
+    for (final MapEntry(key: point, value: list) in positions.entries) {
+      for (final (i, (s, legal)) in list.indexed) {
+        final expected = await playedWithEngine(s, 0);
+        results.add(expected);
+        final reason = '${point.name}, seed ${s.seed}, hand ${s.handNo}';
+        expect(inPlay(s).playOut(0), expected, reason: reason);
+        expect(inPlay(s).playOut(1), -expected, reason: reason);
+
+        // And after one given action, whichever it is.
+        final action = legal[i % legal.length];
+        expect(
+          (inPlay(s)..play(action)).playOut(0),
+          await playedWithEngine(apply(s, action), 0),
+          reason: '$reason, $action',
+        );
+      }
+    }
+    expect(results, hasLength(400));
+    // The positions cover wins of both seats and drawn hands.
+    expect(results, contains(isPositive));
+    expect(results, contains(isNegative));
+    expect(results, contains(0));
+  });
+
+  test('a copy is played on its own', () {
+    final hand = inPlay(newGame(1));
+    final points = hand.copy().playOut(0);
+    hand.copy().play(const PassUpcard());
+    expect(hand.playOut(0), points);
+  });
+
+  group('a discard', () {
+    // Seat 0 gets nowhere with its hand; seat 1 waits for the 3♥.
+    HandInPlay withStock(List<String> stock) => HandInPlay(
+      turn: 0,
+      point: TurnPoint.discard,
+      hands: [
+        bits('K♥ K♦ J♠ 8♣ 7♦ 6♦ 5♣ 4♥ 2♠ A♦ Q♠'),
+        bits('A♥ 2♥ 9♣ 10♣ J♣ 5♠ 6♠ 7♠ 8♠ 10♦'),
+      ],
+      stock: [for (final c in stock) bits(c)],
+      pile: bits('K♣'),
+      top: bits('K♣'),
+      thrown: 0,
+    )..play(Discard(Card.parse('Q♠')));
+
+    test('that leaves 2 cards in the stock ends the hand as a draw', () {
+      expect(withStock(['9♦', '3♥']).playOut(0), 0);
+    });
+
+    test('that leaves 3 lets the other seat play', () {
+      // Gin: 25 and the deadwood of seat 0, which holds no meld.
+      expect(withStock(['9♦', '9♥', '3♥']).playOut(1), 25 + 63);
+    });
+  });
+}

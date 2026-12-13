@@ -41,6 +41,17 @@ int completingCards(int hand) {
   return (lowEnd | middle | highEnd | sets) & ~hand;
 }
 
+/// Whether [hand] has less deadwood once [card] is added and another card
+/// thrown, which may not be one of [keep].
+bool lowersDeadwood(int hand, int card, {int keep = 0}) {
+  final current = deadwoodOf(hand);
+  final added = hand | card;
+  for (var rest = hand & ~keep; rest != 0; rest &= rest - 1) {
+    if (deadwoodOf(added & ~(rest & -rest)) < current) return true;
+  }
+  return false;
+}
+
 typedef _Meld = ({int bits, int points});
 
 const _oneSuit = (1 << 13) - 1;
