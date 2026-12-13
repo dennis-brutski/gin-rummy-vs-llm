@@ -71,6 +71,21 @@ class _DrawingBot implements Player {
   }
 }
 
+/// Plays its first legal move without a reason, timed as a model's would be.
+class _Unreasoned implements Player {
+  @override
+  String get name => 'unreasoned';
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) async =>
+      Decision(
+        legal.first,
+        meta: const {
+          'latency_ms': {'total': 600},
+        },
+      );
+}
+
 /// A JSON reply naming the first choice, with [reason].
 String _valid(LlmRequest r, String reason) =>
     jsonEncode({'reason': reason, 'action': r.choices.first});
@@ -205,6 +220,30 @@ void main() {
     final action = describeAction(c.lastDecision[mover]!.action);
     final move = tester.widget<Text>(find.textContaining('$action · '));
     expect(move.maxLines, 1);
+    await _close(tester, c);
+  });
+
+  testWidgets('a model that gives no reasons shows its move and time', (
+    tester,
+  ) async {
+    final c = GameController(
+      seats: [
+        SeatInfo(name: _qwen.id, kind: 'llm', player: _Unreasoned()),
+        SeatInfo(name: _gemma.id, kind: 'llm', player: _Unreasoned()),
+      ],
+      seed: 1,
+      store: MemoryGameStore(),
+    )..pause();
+    await _show(tester, c);
+    final mover = c.state.turn;
+    await _tapStep(tester);
+    final d = c.lastDecision[mover]!;
+    expect(d.reason, isNull);
+    expect(find.text('No reason given'), findsOneWidget);
+    expect(
+      find.textContaining('${describeAction(d.action)} · 0.6 s'),
+      findsOneWidget,
+    );
     await _close(tester, c);
   });
 
