@@ -4,12 +4,13 @@
 
 Pairs the lines by seed. Prints the largest difference of any probability and
 the positions above the tolerance, with their seeds. Exits 0 if there are none,
-1 if there are some, 2 if a seed is in one file only, its letters differ, or a
-file cannot be read.
+1 if there are some, 2 if a seed is in one file only, its letters differ, a
+probability is not finite (NaN or infinite), or a file cannot be read.
 """
 
 import argparse
 import json
+import math
 import sys
 
 
@@ -32,6 +33,8 @@ def read(path: str) -> dict[int, dict]:
                 probabilities = [float(x) for x in line['probabilities']]
             except (json.JSONDecodeError, KeyError, TypeError, ValueError):
                 raise Mismatch(f'{where}: not a line with seed, letters and probabilities') from None
+            if not all(math.isfinite(x) for x in probabilities):
+                raise Mismatch(f'{where}: seed {seed} has a probability that is not a finite number')
             if len(letters) != len(probabilities):
                 raise Mismatch(f'{where}: {len(letters)} letters but {len(probabilities)} probabilities')
             if seed in lines:

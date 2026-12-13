@@ -66,6 +66,20 @@ class CompareProbsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn('9000002', result.stdout + result.stderr)
 
+    def test_a_nan_probability_exits_2_and_names_its_line(self):
+        a = self.write([entry(9000001, [0.5, 0.5]), entry(9000002, [float('nan'), 0.3])])
+        b = self.write([entry(9000001, [0.5, 0.5]), entry(9000002, [0.7, 0.3])])
+        result = self.run_script(a, b)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('line 2', result.stdout + result.stderr)
+
+    def test_an_infinite_probability_exits_2(self):
+        a = self.write([entry(9000001, [0.5, 0.5])])
+        b = self.write([entry(9000001, [float('inf'), 0.5])])
+        result = self.run_script(a, b)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('line 1', result.stdout + result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()
