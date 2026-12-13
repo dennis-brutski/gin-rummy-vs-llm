@@ -7,7 +7,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
-import 'package:gin_engine/src/bots/bot_by_name.dart';
 
 import 'src/options.dart';
 
