@@ -22,8 +22,12 @@ final class CarefulPlayer implements Player {
   String get name => 'careful';
 
   @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) async {
-    if (!legal.any((a) => a is Discard)) return _greedy.decide(view, legal);
+  Future<Decision> decide(PlayerView view, List<Action> legal) async =>
+      decideNow(view, legal);
+
+  /// [decide], without waiting.
+  Decision decideNow(PlayerView view, List<Action> legal) {
+    if (!legal.any((a) => a is Discard)) return _greedy.decideNow(view, legal);
 
     final taken = view.takenThisTurn;
     final choice = carefulThrow(

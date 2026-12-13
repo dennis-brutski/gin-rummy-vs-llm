@@ -35,10 +35,14 @@ final class TeacherPlayer implements Player {
   String get name => 'teacher';
 
   @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+  Future<Decision> decide(PlayerView view, List<Action> legal) async =>
+      decideNow(view, legal);
+
+  /// [decide], without waiting.
+  Decision decideNow(PlayerView view, List<Action> legal) {
     if (legal.length == 1) return Decision(legal.single);
 
-    final base = (await _base.decide(view, legal)).action;
+    final base = _base.decideNow(view, legal).action;
     final points = _pointsPerDeal(view, legal);
     final basePoints = points[legal.indexOf(base)];
     final values = <String, double>{};
