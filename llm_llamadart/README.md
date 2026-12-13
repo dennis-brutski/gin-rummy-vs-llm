@@ -1,8 +1,9 @@
 # gin_llm_llamadart
 
 The llamadart adapter for `gin_llm` (`LlamadartClient`) and a PC command that
-plays a local GGUF model against a bot, and one that measures its value lost on
-labelled positions.
+plays a local GGUF model against a bot, one that measures its value lost on
+labelled positions, and one that writes its letter probabilities for the
+training check.
 
 The model runs on the CPU (`ComputeDevice.cpu`) with a 4096-token context and
 thinking turned off. Not covered by the repo's checks: llamadart needs native
@@ -118,6 +119,32 @@ The engine's `bin/value_lost.dart --players greedy,careful` prints the same
 line for bots, for comparison.
 
 (The numbers above show the format, not a real result.)
+
+## Letter probabilities for the training check
+
+```sh
+cd llm_llamadart
+dart run bin/probs.dart --model base-F16.gguf --positions choose.prompted.jsonl \
+  --rules no --count 100 --out llamadart.jsonl
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--model` | GGUF model: a local path, a URL or `hf://owner/repo/file.gguf` | required |
+| `--positions` | a prompted position file (the llm package's `bin/prompts.dart`) | required |
+| `--rules` | `yes`: the line's `system` text is the system message; `no`: there is none | required |
+| `--count` | the first N positions of the file | `100` |
+| `--out` | the output file, overwritten | required |
+
+Each position is scored in `score` mode with the line's own prompt and letter
+order (`letters`, letter `A` first), and written as one line
+`{"seed": …, "letters": [...], "probabilities": [...]}`, the probabilities in
+letter order. `train/probs.py` writes the same lines from Python, and
+`train/compare_probs.py` compares the two (see `train/README.md`, "Same
+numbers on both sides"). A missing option, a wrong `--rules` or `--count`, a
+missing file or a line without `seed`, `system`, `user` or `letters` (the
+message names the line) stops the command (exit code 64) before the model is
+loaded.
 
 ## The log file
 
