@@ -9,8 +9,6 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:gin_engine/gin_engine.dart';
-import 'package:gin_engine/src/bots/bot_by_name.dart';
-import 'package:gin_engine/src/evaluation.dart';
 
 import 'src/options.dart';
 

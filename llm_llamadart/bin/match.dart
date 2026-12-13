@@ -1,8 +1,11 @@
 // Plays a local GGUF model against a bot, logs every decision, and prints the
-// model's wins with a 95% Wilson interval and its seconds per decision.
+// model's wins with a 95% Wilson interval (a game with a fallback move never
+// counts as a win), points per game, gin and undercut shares, and its seconds
+// per decision.
 //
 //   dart run bin/match.dart --model hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf
-//       --vs greedy --mode json_action --games 20 --seed 1 --out decisions.jsonl
+//       --vs careful --mode json_action --rules yes --games 20 --seed 1
+//       --out decisions.jsonl
 import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
@@ -11,7 +14,7 @@ import 'package:gin_llm_llamadart/gin_llm_llamadart.dart';
 
 const _usage =
     'usage: dart run bin/match.dart --model <path|url|hf://owner/repo/file.gguf> '
-    '[--vs greedy|random] [--mode json_action|json_reason|score] '
+    '[--vs <bot>] [--mode json_action|json_reason|score] [--rules yes|no] '
     '[--games N] [--seed S] [--out decisions.jsonl]';
 
 Future<void> main(List<String> args) async {
@@ -28,16 +31,27 @@ Future<void> main(List<String> args) async {
   final modelUri = opts['model'];
   final vs = opts['vs'] ?? 'greedy';
   final mode = _modes[opts['mode'] ?? AnswerMode.jsonAction.wire];
+  final withRules = _rules[opts['rules'] ?? 'yes'];
   final games = int.tryParse(opts['games'] ?? '20');
   final seed = int.tryParse(opts['seed'] ?? '1');
   final outPath = opts['out'] ?? 'decisions.jsonl';
   if (modelUri == null ||
-      !const {'greedy', 'random'}.contains(vs) ||
       mode == null ||
+      withRules == null ||
       games == null ||
       games < 1 ||
       seed == null) {
     stderr.writeln(_usage);
+    exitCode = 64;
+    return;
+  }
+  // A wrong bot name stops here, before the model is loaded.
+  try {
+    botByName(vs, 0);
+  } on ArgumentError catch (e) {
+    stderr
+      ..writeln('--vs "$vs": ${e.message}')
+      ..writeln(_usage);
     exitCode = 64;
     return;
   }
@@ -46,14 +60,21 @@ Future<void> main(List<String> args) async {
   final client = await LlamadartClient.load(modelUri);
   final out = File(outPath).openWrite();
   final outcomes = <DecisionOutcome>[];
+  final records = <GameRecord>[];
   var wins = 0;
+  var gamesWithFallback = 0;
   try {
     for (var g = 0; g < games; g++) {
       final gameSeed = seed + g;
       // Seats alternate: on odd games the model sits in seat 1.
       final llmSeat = g.isOdd ? 1 : 0;
-      final llm = LlmPlayer(client: client, mode: mode, gameSeed: gameSeed);
-      final bot = vs == 'greedy' ? GreedyPlayer() : RandomPlayer(gameSeed * 2);
+      final llm = LlmPlayer(
+        client: client,
+        mode: mode,
+        gameSeed: gameSeed,
+        withRules: withRules,
+      );
+      final bot = botByName(vs, gameSeed * 2);
       final players = llmSeat == 0 ? [llm, bot] : [bot, llm];
       final types = [
         for (var s = 0; s < 2; s++) s == llmSeat ? 'local_llm' : 'bot',
@@ -63,22 +84,29 @@ Future<void> main(List<String> args) async {
         now: DateTime.now,
         gameId: '${client.model}-$vs-${mode.wire}-s$gameSeed',
       );
+      final gameOutcomes = <DecisionOutcome>[];
       final record = await playGame(
         players,
         gameSeed,
         onDecision: (before, seat, legal, d) {
           log.onDecision(before, seat, legal, d);
-          if (seat == llmSeat) outcomes.add(DecisionOutcome.of(d));
+          if (seat == llmSeat) gameOutcomes.add(DecisionOutcome.of(d));
         },
       );
       log.onGameEnd(record, types);
       await out.flush();
-      final won = record.winner == llmSeat;
+      records.add(record);
+      outcomes.addAll(gameOutcomes);
+      final hadFallback = gameOutcomes.any((o) => o.fallback);
+      if (hadFallback) gamesWithFallback++;
+      final won = countsAsWin(record, llmSeat, gameOutcomes);
       if (won) wins++;
       stdout.writeln(
         'game ${g + 1}/$games seed $gameSeed: '
         '${won
             ? 'model won'
+            : record.winner == llmSeat
+            ? 'model won with a fallback, not counted'
             : record.winner == null
             ? 'no winner'
             : '$vs won'} '
@@ -92,13 +120,38 @@ Future<void> main(List<String> args) async {
 
   final w = wilson(wins, games);
   final stats = MoveStats(outcomes);
+  // evaluate tells the sides apart by name; fixed labels keep them apart even
+  // if the model shares a name with the bot.
+  final (a: model, b: bot) = evaluate(
+    const ['model', 'bot'],
+    [
+      for (final (g, r) in records.indexed)
+        GameRecord(
+          seed: r.seed,
+          players: g.isOdd ? const ['bot', 'model'] : const ['model', 'bot'],
+          winner: r.winner,
+          finalScores: r.finalScores,
+          hands: r.hands,
+          handResults: r.handResults,
+        ),
+    ],
+  ).pairs.single;
   stdout
     ..writeln(
-      '${client.model} (${mode.wire}) vs $vs: wins $wins/$games  '
+      '${client.model} (${mode.wire}, prompt '
+      '${promptVersionFor(withRules: withRules)}) vs $vs: wins $wins/$games  '
       '${_pct(wins / games)}% [${_pct(w.lo)}–${_pct(w.hi)}]',
     )
     ..writeln(
+      'points per game: model ${model.averagePoints.round()}, '
+      '$vs ${bot.averagePoints.round()}  '
+      'gin ${_pct(model.ginShare)}%  undercut ${_pct(model.undercutShare)}%',
+    )
+    ..writeln(
       'decisions ${stats.moves}  fallbacks ${stats.fallbacks}  '
+      'games with a fallback, never counted as wins: $gamesWithFallback',
+    )
+    ..writeln(
       'seconds per decision: mean ${_secs(stats.meanSeconds)}  '
       'p95 ${_secs(stats.p95Seconds)}',
     )
@@ -107,12 +160,14 @@ Future<void> main(List<String> args) async {
 
 final _modes = {for (final m in AnswerMode.values) m.wire: m};
 
+const _rules = {'yes': true, 'no': false};
+
 String _pct(double x) => (x * 100).toStringAsFixed(1);
 
 String _secs(double x) => x.toStringAsFixed(2);
 
 Map<String, String> _parse(List<String> args) {
-  const known = {'model', 'vs', 'mode', 'games', 'seed', 'out'};
+  const known = {'model', 'vs', 'mode', 'rules', 'games', 'seed', 'out'};
   final opts = <String, String>{};
   for (var i = 0; i < args.length; i++) {
     final a = args[i];

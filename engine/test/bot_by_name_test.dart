@@ -1,5 +1,4 @@
 import 'package:gin_engine/gin_engine.dart';
-import 'package:gin_engine/src/bots/bot_by_name.dart';
 import 'package:test/test.dart';
 
 void main() {

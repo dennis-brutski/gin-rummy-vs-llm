@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
-import 'package:gin_engine/src/evaluation.dart';
 import 'package:gin_engine/src/positions.dart';
 import 'package:test/test.dart';
 

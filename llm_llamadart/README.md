@@ -13,21 +13,24 @@ by hand.
 ```sh
 cd llm_llamadart
 dart run bin/match.dart --model hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf \
-  --vs greedy --mode json_action --games 20 --seed 1 --out decisions.jsonl
+  --vs careful --mode json_action --rules yes --games 20 --seed 1 --out decisions.jsonl
 ```
 
 | Option | Meaning | Default |
 |---|---|---|
 | `--model` | GGUF model: a local path, a URL or `hf://owner/repo/file.gguf` | required |
-| `--vs` | the opponent bot: `greedy` or `random` | `greedy` |
+| `--vs` | the opponent bot: any name the engine's `botByName` accepts (`greedy`, `random`, `careful`, `patient`) | `greedy` |
 | `--mode` | how the model answers: `json_action`, `json_reason` or `score` | `json_action` |
+| `--rules` | `yes`: the prompt includes the rules text; `no`: it leaves it out (prompt version `-short`) | `yes` |
 | `--games` | number of games (to 100 points each) | `20` |
 | `--seed` | seed of the first game; game `g` uses `seed + g` | `1` |
 | `--out` | the decision log, overwritten | `decisions.jsonl` |
 
 **The first run downloads the model** (about 0.5 GB for Qwen3-0.6B Q4_K_M)
 and llamadart's native runtime; both are cached for later runs. Seats
-alternate: the model sits in seat 0 in even games, seat 1 in odd games.
+alternate: the model sits in seat 0 in even games, seat 1 in odd games. A
+wrong `--vs` or `--rules` stops the command (exit code 64) before the model
+is loaded.
 
 Answer modes:
 
@@ -46,18 +49,29 @@ fallback. A game never stalls.
 One line per game while it runs, then a summary:
 
 ```
-game 1/20 seed 1: greedy won 23–112
+game 1/20 seed 1: careful won 23–240
 ...
-Qwen3-0.6B-Q4_K_M (json_action) vs greedy: wins 3/20  15.0% [5.2–36.0]
-decisions 1834  fallbacks 12  seconds per decision: mean 0.84  p95 1.73
+Qwen3.5-0.8B-Q4_K_M (score, prompt v2-short) vs careful: wins 3/20  15.0% [5.2–36.0]
+points per game: model 41, careful 240  gin 0.0%  undercut 1.2%
+decisions 580  fallbacks 0  games with a fallback, never counted as wins: 0
+seconds per decision: mean 0.57  p95 0.70
 log: decisions.jsonl
 ```
 
-- `wins 3/20 15.0% [5.2–36.0]`: games the model won, as a share, with its 95%
-  Wilson interval. With few games the interval is wide; play more games to
-  narrow it.
+A game line says `model won with a fallback, not counted` when the model won
+a game in which the Greedy bot made at least one of its moves.
+
+- First line: the model, its answer mode and prompt version (`-short` with
+  `--rules no`), the bot, and `wins 3/20 15.0% [5.2–36.0]`: games the model
+  won by its own moves, as a share, with its 95% Wilson interval. With few
+  games the interval is wide; play more games to narrow it.
+- `points per game`: average points per game of each side, bonuses at game
+  over included. `gin` and `undercut`: the shares of all hands played that
+  the model won by gin (or big gin) and by undercutting.
 - `decisions`: decisions the model made; `fallbacks`: those the Greedy bot
-  made for it after two unusable replies.
+  made for it after two unusable replies; `games with a fallback`: games with
+  at least one fallback. Such a game never counts as a win, even when the
+  model won it.
 - `seconds per decision`: mean and 95th percentile of the total time per
   model decision, retries included.
 
