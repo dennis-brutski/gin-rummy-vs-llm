@@ -36,6 +36,9 @@ from gin_train.data import (
     value_lost_line,
 )
 
+# Keeps Triton's FP fusion on, as the runs so far used; a value the user set stays.
+os.environ.setdefault('TRITON_DEFAULT_FP_FUSION', '1')
+
 EVAL_BATCH = 8
 CHECKPOINT = 'checkpoint'
 # Arguments that may differ between a run and its resumption.
@@ -229,7 +232,7 @@ def main(argv: list[str]) -> int:
 
     model, tokenizer = load(args.base, None)
     # Recomputes activations in the backward pass instead of keeping them: fits a 10 GB card.
-    model.gradient_checkpointing_enable()
+    model.activation_checkpointing_enable()
     model.enable_input_require_grads()
     from peft import LoraConfig, get_peft_model
     from transformers import get_cosine_schedule_with_warmup
