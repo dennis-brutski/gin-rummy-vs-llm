@@ -56,14 +56,14 @@ class PairSide {
   final String? settings;
   final bool isHuman;
 
-  /// Whether its moves are logged: neither the human nor the Bot.
+  /// Whether its moves are logged: neither the human nor a bot.
   final bool isModel;
   final int wins;
 
   /// The 95% Wilson interval of its win rate.
   final ({double lo, double hi}) ci;
 
-  /// Its logged decisions; none for the human and the Bot.
+  /// Its logged decisions; none for the human and the bots.
   final MoveStats moves;
 }
 

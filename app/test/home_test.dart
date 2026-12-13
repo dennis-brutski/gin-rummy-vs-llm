@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
 import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
@@ -106,7 +107,7 @@ Future<void> _startDownload(WidgetTester tester, ModelInfo m) async {
 Future<void> _playBot(WidgetTester tester) async {
   await tester.tap(find.text('New game'));
   await tester.pumpAndSettle();
-  await tester.tap(find.bySemanticsLabel('Bot'));
+  await tester.tap(find.bySemanticsLabel('Greedy bot'));
   await tester.pumpAndSettle();
   expect(find.byType(TableScreen), findsOneWidget);
 }
@@ -128,7 +129,7 @@ void main() {
 
     final first = legalActions(newGame(7)).first.id;
     await games.save(
-      SavedGame(seed: 7, players: ['human', 'bot'], actions: [first]),
+      SavedGame(seed: 7, players: ['human', 'greedy'], actions: [first]),
     );
     await tester.pumpWidget(const SizedBox());
     await _pumpApp(
@@ -148,26 +149,36 @@ void main() {
     await _teardown(tester);
   });
 
-  testWidgets('new game against the Bot opens the table', (tester) async {
-    await _pumpApp(
+  for (final (bot, engine) in [
+    (builtInBots[0], isA<GreedyPlayer>()),
+    (builtInBots[1], isA<CarefulPlayer>()),
+  ]) {
+    testWidgets('new game against the ${bot.label} opens the table', (
       tester,
-      models: FakeModelStore(),
-      games: MemoryGameStore(),
-      device: device,
-      seed: 3,
-    );
-    await tester.tap(find.text('New game'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Bot'));
-    await tester.pumpAndSettle();
+    ) async {
+      await _pumpApp(
+        tester,
+        models: FakeModelStore(),
+        games: MemoryGameStore(),
+        device: device,
+        seed: 3,
+      );
+      await tester.tap(find.text('New game'));
+      await tester.pumpAndSettle();
+      expect(find.text(bot.detail), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel(bot.label));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(TableScreen), findsOneWidget);
-    final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
-    expect(c.state.seed, 3);
-    expect(c.seats[1].kind, 'bot');
-    expect(device.isAwake, isTrue);
-    await _teardown(tester);
-  });
+      expect(find.byType(TableScreen), findsOneWidget);
+      final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
+      expect(c.state.seed, 3);
+      expect(c.seats[1].kind, 'bot');
+      expect(c.seats[1].player, engine);
+      expect(find.text(bot.label), findsOneWidget);
+      expect(device.isAwake, isTrue);
+      await _teardown(tester);
+    });
+  }
 
   testWidgets('opponent picker shows each model with its badge', (
     tester,
@@ -185,6 +196,17 @@ void main() {
       final badge = m == modelCatalog[1] ? 'Installed' : 'Not downloaded';
       expect(find.bySemanticsLabel('${m.label}, $badge'), findsOneWidget);
     }
+    // Both bots come first.
+    final tops = [
+      for (final label in [
+        'Greedy bot',
+        'Careful bot',
+        '${modelCatalog[0].label}, Not downloaded',
+      ])
+        tester.getTopLeft(find.bySemanticsLabel(label)).dy,
+    ];
+    expect(tops[0], lessThan(tops[1]));
+    expect(tops[1], lessThan(tops[2]));
   });
 
   testWidgets('picking a missing model opens Models', (tester) async {

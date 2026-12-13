@@ -13,7 +13,7 @@ import 'playing_card.dart';
 import 'seat_header.dart';
 import 'theme.dart';
 
-/// The table for a game against the Bot or an LLM: scores, the opponent's
+/// The table for a game against a bot or an LLM: scores, the opponent's
 /// seat, stock and discard pile, your hand and the actions you may take.
 ///
 /// Only [GameController.humanLegal] actions are offered, so taps while the

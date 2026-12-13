@@ -15,7 +15,7 @@ import 'screen_back_button.dart';
 import 'seat_header.dart';
 import 'theme.dart';
 
-/// Watching two players (LLMs, or an LLM and the Bot) play: both hands face
+/// Watching two players (LLMs, or an LLM and a bot) play: both hands face
 /// up, each seat's last reason and move (with the turn's draw),
 /// `Pause`/`Play`, `Step`, speed, and the match's speed and illegal /
 /// fallback counts.

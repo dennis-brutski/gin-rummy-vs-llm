@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
+import 'package:gin_app/src/models/opponent.dart';
 import 'package:gin_app/src/ui/action_text.dart';
 import 'package:gin_app/src/ui/game_flow.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
@@ -52,7 +54,7 @@ class _DrawingBot implements Player {
   final bool takes;
 
   @override
-  String get name => 'bot';
+  String get name => 'drawing';
 
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async {
@@ -210,8 +212,16 @@ void main() {
     // Seat 0 takes every discard, seat 1 draws from the stock.
     final c = GameController(
       seats: [
-        SeatInfo(name: 'bot', kind: 'bot', player: _DrawingBot(takes: true)),
-        SeatInfo(name: 'bot', kind: 'bot', player: _DrawingBot(takes: false)),
+        SeatInfo(
+          name: 'Greedy bot',
+          kind: 'bot',
+          player: _DrawingBot(takes: true),
+        ),
+        SeatInfo(
+          name: 'Greedy bot',
+          kind: 'bot',
+          player: _DrawingBot(takes: false),
+        ),
       ],
       seed: 1,
       store: MemoryGameStore(),
@@ -376,8 +386,8 @@ void main() {
   group('hand result', () {
     GameController bots() => GameController(
       seats: [
-        SeatInfo(name: 'bot', kind: 'bot', player: GreedyPlayer()),
-        SeatInfo(name: 'bot', kind: 'bot', player: GreedyPlayer()),
+        SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
+        SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
       ],
       seed: 1,
       store: MemoryGameStore(),
@@ -453,7 +463,7 @@ void main() {
     });
   });
 
-  testWidgets("a model against the Bot: the hand result shows the model's "
+  testWidgets("a model against a bot: the hand result shows the model's "
       'reasons', (tester) async {
     final store = ScriptedModelStore(
       clients: {
@@ -474,7 +484,7 @@ void main() {
             gameSeed: 1,
           ),
         ),
-        SeatInfo(name: 'bot', kind: 'bot', player: GreedyPlayer()),
+        SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
       ],
       seed: 1,
       store: MemoryGameStore(),
@@ -517,7 +527,7 @@ void main() {
   });
 
   group('MatchSetup', () {
-    Future<(ModelInfo?, ModelInfo?)?> pick(
+    Future<(Opponent, Opponent)?> pick(
       WidgetTester tester,
       Set<String> installed, {
       List<String> taps = const [],
@@ -530,7 +540,7 @@ void main() {
         device: device,
       );
       await tester.runAsync(downloads.refresh);
-      (ModelInfo?, ModelInfo?)? started;
+      (Opponent, Opponent)? started;
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -556,10 +566,10 @@ void main() {
       return started;
     }
 
-    testWidgets('starts the first installed model against the Bot', (
+    testWidgets('starts the first installed model against the Greedy bot', (
       tester,
     ) async {
-      expect(await pick(tester, {_qwen.id}), (_qwen, null));
+      expect(await pick(tester, {_qwen.id}), (_qwen, greedyBot));
     });
 
     testWidgets('starts two picked models', (tester) async {
@@ -573,8 +583,46 @@ void main() {
       );
     });
 
-    testWidgets('Bot against Bot does not start', (tester) async {
-      expect(await pick(tester, {_qwen.id}, taps: ['Seat 1: Bot']), isNull);
+    testWidgets('each bot can be picked for either seat against a model', (
+      tester,
+    ) async {
+      for (final bot in builtInBots) {
+        expect(await pick(tester, {_qwen.id}, taps: ['Seat 2: ${bot.label}']), (
+          _qwen,
+          bot,
+        ));
+        await tester.pumpWidget(const SizedBox());
+        expect(
+          await pick(
+            tester,
+            {_qwen.id},
+            taps: ['Seat 1: ${bot.label}', 'Seat 2: Qwen3 0.6B'],
+          ),
+          (bot, _qwen),
+        );
+        expect(find.text(bot.detail), findsNWidgets(2));
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('bot against bot does not start', (tester) async {
+      for (final first in builtInBots) {
+        for (final second in builtInBots) {
+          expect(
+            await pick(
+              tester,
+              {_qwen.id},
+              taps: ['Seat 1: ${first.label}', 'Seat 2: ${second.label}'],
+            ),
+            isNull,
+          );
+          expect(
+            find.text('Pick a model for at least one seat'),
+            findsOneWidget,
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
     });
 
     testWidgets('without models it sends you to Models', (tester) async {
@@ -631,7 +679,7 @@ void main() {
     final models = ScriptedModelStore(installed: {_qwen.id, _gemma.id});
     final games = MemoryGameStore();
     await games.save(
-      SavedGame(seed: 5, players: ['human', 'bot'], actions: const []),
+      SavedGame(seed: 5, players: ['human', 'greedy'], actions: const []),
     );
     final device = FakeDeviceServices();
     addTearDown(device.dispose);
@@ -715,7 +763,7 @@ void main() {
         jsonDecode(l) as Map<String, Object?>,
     ].singleWhere((l) => l['type'] == 'game');
     expect(line['game_id'], '3');
-    expect(line['players'], [_qwen.id, 'Bot']);
+    expect(line['players'], [_qwen.id, 'Greedy bot']);
     expect(line['player_types'], ['local_llm', 'bot']);
     expect(line['winner'], c.state.lastHand!.winner);
 
