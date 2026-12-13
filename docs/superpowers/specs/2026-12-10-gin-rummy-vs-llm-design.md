@@ -157,6 +157,8 @@ Background: NotebookLM notebook "Training small LLMs to play gin rummy" (https:/
 
 ### Training (next project, after v1)
 
+> Replaced by `2026-12-13-train-small-model-design.md`. Kept for background. Two corrections: the card-games paper compared model sizes (0.5B–14B) on other games, and its gin results are for 7–9B models only; in the gin study, the agent imitating an LLM won almost no games, the ~8% below belongs to the agent trained without imitation.
+
 The recipe the sources support, closest to "Can LLMs Master Complex Card Games?" (gin rummy was one of its eight games; Qwen2.5 0.5B–14B; 400k gin decisions from a rule-based teacher; action-only JSON output):
 
 1. **Data:** Teacher-labelled positions in **exactly the app's prompt format** (rules primer, raw view, shuffled legal moves), target = Teacher's best action as `{"action": …}`. Order of 400k decisions; positions from engine self-play plus positions the LLMs reached in logged games. Chess (searchless chess) shows small datasets overfit and value-ranked targets beat copying the move: keep the Teacher's values for later steps.
