@@ -51,6 +51,33 @@ void main() {
     );
   });
 
+  test('labelled lines', () {
+    final lines = labelledPositionsFrom('f.jsonl', [
+      '{"legal": ["pass", "take upcard 5♣"], '
+          '"values": {"pass": 1, "take upcard 5♣": -0.5}}',
+      '  ',
+    ]);
+    expect(lines, hasLength(1));
+    expect(legalOf(lines.single), [PassUpcard(), TakeUpcard(Card.parse('5♣'))]);
+    expect(valuesOf(lines.single), {'pass': 1, 'take upcard 5♣': -0.5});
+    for (final (texts, message) in [
+      (['{"values": {}}', 'nope'], 'f.jsonl line 2: not JSON'),
+      (['[1]'], 'f.jsonl line 1: not a JSON object'),
+      (['{"legal": []}'], 'f.jsonl line 1: no Teacher values'),
+    ]) {
+      expect(
+        () => labelledPositionsFrom('f.jsonl', texts),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            startsWith(message),
+          ),
+        ),
+      );
+    }
+  });
+
   test('the Teacher loses nothing against itself', () async {
     final file = '${dir.path}/teacher.jsonl';
     final made = await run('positions', [

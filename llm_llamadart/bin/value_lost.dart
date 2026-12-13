@@ -6,7 +6,6 @@
 //
 //   dart run bin/value_lost.dart --model hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf
 //       --positions positions.jsonl --rules yes
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
@@ -39,7 +38,9 @@ Future<void> main(List<String> args) async {
   // A wrong file stops here, before the model is loaded.
   final List<Map<String, Object?>> lines;
   try {
-    lines = _read(path);
+    final file = File(path);
+    if (!file.existsSync()) throw FormatException('no file $path');
+    lines = labelledPositionsFrom(path, file.readAsLinesSync());
   } on FormatException catch (e) {
     stderr.writeln(e.message);
     exitCode = 64;
@@ -53,13 +54,8 @@ Future<void> main(List<String> args) async {
   try {
     for (final line in lines) {
       final s = stateFromPositionLine(line);
-      final legal = [
-        for (final id in line['legal']! as List) actionFromId(id as String),
-      ];
-      final values = {
-        for (final MapEntry(:key, :value) in (line['values']! as Map).entries)
-          key as String: value as num,
-      };
+      final legal = legalOf(line);
+      final values = valuesOf(line);
       final llm = LlmPlayer(
         client: client,
         mode: AnswerMode.score,
@@ -95,36 +91,6 @@ Future<void> main(List<String> args) async {
 const _rules = {'yes': true, 'no': false};
 
 String _secs(double x) => x.toStringAsFixed(2);
-
-/// The decoded lines of the position file at [path], blank lines skipped.
-///
-/// Throws a [FormatException] with a message for a missing file, or one naming
-/// the line for a line that is not a JSON object or has no Teacher `values`.
-List<Map<String, Object?>> _read(String path) {
-  final file = File(path);
-  if (!file.existsSync()) throw FormatException('no file $path');
-  final lines = <Map<String, Object?>>[];
-  for (final (i, text) in file.readAsLinesSync().indexed) {
-    if (text.trim().isEmpty) continue;
-    final Object? line;
-    try {
-      line = jsonDecode(text);
-    } on FormatException {
-      throw FormatException('$path line ${i + 1}: not JSON');
-    }
-    if (line is! Map<String, Object?>) {
-      throw FormatException('$path line ${i + 1}: not a JSON object');
-    }
-    if (line['values'] is! Map) {
-      throw FormatException(
-        '$path line ${i + 1}: no Teacher values; '
-        'write the file with positions.dart --teacher',
-      );
-    }
-    lines.add(line);
-  }
-  return lines;
-}
 
 Map<String, String> _parse(List<String> args) {
   const known = {'model', 'positions', 'rules'};

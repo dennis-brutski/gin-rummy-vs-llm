@@ -11,7 +11,6 @@ import 'dart:isolate';
 
 import 'package:gin_engine/gin_engine.dart';
 
-import 'src/labelled_positions.dart';
 import 'src/options.dart';
 
 final _usage =
@@ -44,7 +43,9 @@ Future<void> main(List<String> args) async {
   }
   final List<Map<String, Object?>> lines;
   try {
-    lines = readLabelledPositions(path);
+    final file = File(path);
+    if (!file.existsSync()) throw FormatException('no file $path');
+    lines = labelledPositionsFrom(path, file.readAsLinesSync());
   } on FormatException catch (e) {
     stderr.writeln(e.message);
     exitCode = 64;
