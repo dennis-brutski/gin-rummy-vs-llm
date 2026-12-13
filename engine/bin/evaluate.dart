@@ -17,7 +17,7 @@ import 'src/options.dart';
 final _usage =
     'usage: dart run bin/evaluate.dart --players <name,name,...> '
     '[--games N] [--seed S] [--jobs N]\n'
-    'players: two or more different ones of ${botNames.join(', ')}';
+    'players: two or more different ones of $botNamesHelp';
 
 Future<void> main(List<String> args) async {
   final Map<String, String> opts;
@@ -36,7 +36,7 @@ Future<void> main(List<String> args) async {
   final jobs = int.tryParse(opts['jobs'] ?? '${Platform.numberOfProcessors}');
   if (players.length < 2 ||
       players.toSet().length != players.length ||
-      players.any((p) => !botNames.contains(p)) ||
+      players.any((p) => !isBotName(p)) ||
       games == null ||
       games < 1 ||
       seed == null ||
@@ -70,12 +70,25 @@ Future<List<GameRecord>> _play(
     final gameSeed = seed + g;
     final pair = [botByName(a, gameSeed * 2), botByName(b, gameSeed * 2 + 1)];
     // Seats alternate: on odd games b sits in seat 0.
-    records.add(
-      await playGame(g.isOdd ? pair.reversed.toList() : pair, gameSeed),
+    final record = await playGame(
+      g.isOdd ? pair.reversed.toList() : pair,
+      gameSeed,
     );
+    records.add(_named(record, g.isOdd ? [b, a] : [a, b]));
   }
   return records;
 }
+
+/// [record] with the names given on the command line: a Teacher's own name
+/// does not tell its settings.
+GameRecord _named(GameRecord record, List<String> players) => GameRecord(
+  seed: record.seed,
+  players: players,
+  winner: record.winner,
+  finalScores: record.finalScores,
+  hands: record.hands,
+  handResults: record.handResults,
+);
 
 void _report(Evaluation result) {
   final width = result.opponentsBeaten.keys
