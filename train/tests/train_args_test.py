@@ -1,6 +1,8 @@
+import hashlib
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,6 +13,7 @@ SCRIPT = pathlib.Path(__file__).resolve().parent.parent / 'train.py'
 OPTIONS = (
     '--train', '--choose', '--out', '--base', '--lr', '--temperature', '--target', '--values',
     '--rules', '--batch', '--micro-batch', '--rank', '--alpha', '--epochs', '--warmup', '--limit', '--seed',
+    '--save-every', '--resume',
 )
 
 
@@ -95,6 +98,63 @@ class TrainArgsTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn('--micro-batch must be at least 1', result.stderr)
+
+    def out_with_checkpoint(self):
+        path = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, path)
+        os.makedirs(os.path.join(path, 'checkpoint'))
+        return path
+
+    def test_a_save_every_of_0_exits_2(self):
+        train = self.positions(1)
+        choose = self.positions(9_000_001)
+        result = self.run_script(
+            '--train', train, '--choose', choose, '--out', self.out_dir(), '--save-every', '0'
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('--save-every must be at least 1', result.stderr)
+
+    def test_resume_without_a_checkpoint_exits_2_naming_it(self):
+        train = self.positions(1)
+        choose = self.positions(9_000_001)
+        out = self.out_dir()
+        result = self.run_script('--train', train, '--choose', choose, '--out', out, '--resume')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(os.path.join(out, 'checkpoint', 'state.json'), result.stderr)
+
+    def test_resume_with_a_different_lr_exits_2_naming_it(self):
+        train = self.positions(1)
+        choose = self.positions(9_000_001)
+        out = self.out_with_checkpoint()
+        arguments = {
+            'train': train, 'choose': choose, 'out': out, 'base': 'Qwen/Qwen3.5-0.8B',
+            'lr': 1e-3, 'temperature': 2.0, 'target': 'values', 'values': 'cautious',
+            'rules': 'no', 'batch': 32, 'micro_batch': 16, 'rank': 32, 'alpha': 32,
+            'epochs': 1, 'warmup': 0.03, 'limit': None, 'seed': 1,
+            'save_every': 200, 'resume': False,
+        }
+        digests = {}
+        for name, path in (('train', train), ('choose', choose)):
+            with open(path, 'rb') as f:
+                digests[name] = hashlib.sha256(f.read()).hexdigest()
+        with open(os.path.join(out, 'checkpoint', 'state.json'), 'w', encoding='utf-8') as f:
+            json.dump({'arguments': arguments, 'sha256': digests}, f)
+        result = self.run_script(
+            '--train', train, '--choose', choose, '--out', out, '--resume', '--save-every', '50'
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('--lr', result.stderr)
+        self.assertNotIn('--save-every', result.stderr)
+        self.assertNotIn('sha256', result.stderr.lower())
+
+    def test_an_out_holding_a_checkpoint_without_resume_exits_2_naming_resume(self):
+        train = self.positions(1)
+        choose = self.positions(9_000_001)
+        result = self.run_script(
+            '--train', train, '--choose', choose, '--out', self.out_with_checkpoint()
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('--resume', result.stderr)
 
 
 if __name__ == '__main__':

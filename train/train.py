@@ -2,11 +2,17 @@
 
     uv run train.py --train train-20k.prompted.jsonl --choose choose.prompted.jsonl --out runs/lr3e-4-t2
 
-Writes to --out the adapter (`save_pretrained`) and run.json: every argument, the SHA-256 of
-both files, the commit, positions per second, the training loss at each tenth of the run and
-the results on the choosing positions. Prints the same at the end.
+Writes to --out the adapter (`save_pretrained`, right after training, before judging) and
+run.json: every argument, the SHA-256 of both files, the commit, positions per second, the
+training loss at each tenth of the run and the results on the choosing positions. Prints the
+same at the end.
 
-Arguments and both files are checked before torch is imported; wrong ones exit 2.
+Every --save-every optimizer steps it writes a checkpoint to <--out>/checkpoint/ (adapter/,
+trainer.pt, state.json); the same command plus --resume goes on from there. The checkpoint is
+removed once run.json is written.
+
+Arguments, both files and the checkpoint's state.json are checked before torch is imported;
+wrong ones exit 2.
 """
 
 import argparse
@@ -16,6 +22,7 @@ import math
 import os
 import pathlib
 import random
+import shutil
 import subprocess
 import sys
 import time
@@ -30,6 +37,9 @@ from gin_train.data import (
 )
 
 EVAL_BATCH = 8
+CHECKPOINT = 'checkpoint'
+# Arguments that may differ between a run and its resumption.
+RESUME_FREE = ('resume', 'save_every')
 
 
 def parse(argv: list[str]) -> argparse.Namespace:
@@ -53,11 +63,13 @@ def parse(argv: list[str]) -> argparse.Namespace:
     parser.add_argument('--warmup', type=float, default=0.03, help='warm-up as a share of the steps (0.03)')
     parser.add_argument('--limit', type=int, help='keep the first N training positions after the shuffle')
     parser.add_argument('--seed', type=int, default=1, help='seed of the shuffle and the LoRA weights (1)')
+    parser.add_argument('--save-every', type=int, default=200, help='optimizer steps between checkpoints in <--out>/checkpoint/ (200)')
+    parser.add_argument('--resume', action='store_true', help='go on from <--out>/checkpoint/; the other arguments must be those of the run')
     args = parser.parse_args(argv)
     for name in ('lr', 'temperature', 'alpha'):
         if not getattr(args, name) > 0:
             parser.error(f'--{name} must be above 0')
-    for name in ('batch', 'micro_batch', 'rank', 'epochs'):
+    for name in ('batch', 'micro_batch', 'rank', 'epochs', 'save_every'):
         if getattr(args, name) < 1:
             parser.error(f'--{name.replace("_", "-")} must be at least 1')
     if args.batch % args.micro_batch != 0:
@@ -102,6 +114,55 @@ def tenths(losses: list[float]) -> list[dict]:
     return out
 
 
+def option(name: str) -> str:
+    return '--' + name.replace('_', '-')
+
+
+def resume_mismatch(state: dict, arguments: dict, digests: dict) -> list[str]:
+    """What keeps a checkpoint's state.json from going on with this call, one line each."""
+    out = []
+    saved = state.get('arguments', {})
+    for name in sorted(set(saved) | set(arguments)):
+        if name in RESUME_FREE or saved.get(name) == arguments.get(name):
+            continue
+        out.append(f'{option(name)}: the checkpoint has {saved.get(name)!r}, this call {arguments.get(name)!r}')
+    for name, digest in digests.items():
+        if state.get('sha256', {}).get(name) != digest:
+            out.append(f'{option(name)}: the file differs from the one the checkpoint was trained on (SHA-256)')
+    return out
+
+
+def read_checkpoint_state(out: str, arguments: dict, digests: dict) -> dict | None:
+    """The checkpoint's state.json when it fits this call; prints why and returns None otherwise."""
+    path = os.path.join(out, CHECKPOINT, 'state.json')
+    try:
+        with open(path, encoding='utf-8') as f:
+            state = json.load(f)
+    except FileNotFoundError:
+        print(f'{path}: no checkpoint to resume from', file=sys.stderr)
+        return None
+    except (OSError, ValueError) as e:
+        print(f'{path}: cannot read the checkpoint: {e}', file=sys.stderr)
+        return None
+    mismatch = resume_mismatch(state, arguments, digests)
+    if mismatch:
+        print(f'{path}: the checkpoint was saved by another run:', file=sys.stderr)
+        for line in mismatch:
+            print(f'  {line}', file=sys.stderr)
+        return None
+    return state
+
+
+def replace_dir(tmp: str, final: str) -> None:
+    """Puts the complete `tmp` in place of `final`; `final` stays until `tmp` is complete."""
+    old = final + '.old'
+    shutil.rmtree(old, ignore_errors=True)
+    if os.path.exists(final):
+        os.rename(final, old)
+    os.rename(tmp, final)
+    shutil.rmtree(old, ignore_errors=True)
+
+
 def main(argv: list[str]) -> int:
     args = parse(argv)
     try:
@@ -114,6 +175,20 @@ def main(argv: list[str]) -> int:
         if not positions:
             print(f'{path}: no positions', file=sys.stderr)
             return 2
+    digests = {'train': sha256(args.train), 'choose': sha256(args.choose)}
+    checkpoint_dir = os.path.join(args.out, CHECKPOINT)
+    state = None
+    if args.resume:
+        state = read_checkpoint_state(args.out, vars(args), digests)
+        if state is None:
+            return 2
+    elif os.path.exists(checkpoint_dir):
+        print(
+            f'{checkpoint_dir}: a checkpoint of an unfinished run is here; '
+            'pass --resume to go on with it, or pick another --out',
+            file=sys.stderr,
+        )
+        return 2
     # A game's positions sit next to each other in the files.
     rng = random.Random(args.seed)
     rng.shuffle(train)
@@ -122,7 +197,7 @@ def main(argv: list[str]) -> int:
     os.makedirs(args.out, exist_ok=True)
     record = {
         'arguments': vars(args),
-        'sha256': {'train': sha256(args.train), 'choose': sha256(args.choose)},
+        'sha256': digests,
         'commit': commit(),
         'train_positions': len(train),
         'choose_positions': len(choose),
@@ -168,6 +243,10 @@ def main(argv: list[str]) -> int:
             task_type='CAUSAL_LM',
         ),
     )
+    if state is not None:
+        from peft.utils import load_peft_weights, set_peft_model_state_dict
+
+        set_peft_model_state_dict(model, load_peft_weights(os.path.join(checkpoint_dir, 'adapter')))
     model.train()
     steps_per_epoch = math.ceil(len(train) / args.batch)
     steps = steps_per_epoch * args.epochs
@@ -175,13 +254,63 @@ def main(argv: list[str]) -> int:
     scheduler = get_cosine_schedule_with_warmup(optimizer, round(args.warmup * steps), steps)
 
     step_losses: list[float] = []
+    seconds_before = 0.0
+    first_epoch, order = 0, None
+    if state is not None:
+        trainer = torch.load(os.path.join(checkpoint_dir, 'trainer.pt'), weights_only=False)
+        optimizer.load_state_dict(trainer['optimizer'])
+        scheduler.load_state_dict(trainer['scheduler'])
+        torch.set_rng_state(trainer['cpu_rng'])
+        if trainer.get('cuda_rng') is not None and torch.cuda.is_available():
+            torch.cuda.set_rng_state_all(trainer['cuda_rng'])
+        version, internal, gauss = state['random']
+        rng.setstate((version, tuple(internal), gauss))
+        first_epoch, order = state['epoch'], state['order']
+        step_losses = state['step_losses']
+        seconds_before = state['seconds']
+        print(f'resuming at step {len(step_losses)}/{steps} of {checkpoint_dir}', flush=True)
+
+    def save_checkpoint(epoch: int, order: list[int], seconds: float) -> None:
+        """Writes checkpoint.tmp/ completely, then puts it in place of checkpoint/."""
+        tmp = checkpoint_dir + '.tmp'
+        shutil.rmtree(tmp, ignore_errors=True)
+        os.makedirs(tmp)
+        model.save_pretrained(os.path.join(tmp, 'adapter'))
+        torch.save(
+            {
+                'optimizer': optimizer.state_dict(),
+                'scheduler': scheduler.state_dict(),
+                'cpu_rng': torch.get_rng_state(),
+                'cuda_rng': torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+            },
+            os.path.join(tmp, 'trainer.pt'),
+        )
+        with open(os.path.join(tmp, 'state.json'), 'w', encoding='utf-8') as f:
+            json.dump(
+                {
+                    'arguments': vars(args),
+                    'sha256': digests,
+                    'epoch': epoch,
+                    'steps_done': len(step_losses),
+                    'order': order,
+                    'random': rng.getstate(),
+                    'step_losses': step_losses,
+                    'seconds': seconds,
+                },
+                f,
+            )
+        replace_dir(tmp, checkpoint_dir)
+
     started = time.monotonic()
-    for epoch in range(args.epochs):
-        order = list(train)
-        if epoch > 0:
-            rng.shuffle(order)
-        for start in range(0, len(order), args.batch):
-            chunk = order[start : start + args.batch]
+    for epoch in range(first_epoch, args.epochs):
+        # Indices into the shuffled `train`; shuffling them draws as shuffling the positions would.
+        if order is None:
+            order = list(range(len(train)))
+            if epoch > 0:
+                rng.shuffle(order)
+        done_in_epoch = len(step_losses) - epoch * steps_per_epoch
+        for start in range(done_in_epoch * args.batch, len(order), args.batch):
+            chunk = [train[i] for i in order[start : start + args.batch]]
             optimizer.zero_grad()
             step_loss = 0.0
             # Each pass's loss is its sum over the step's positions, so the gradients
@@ -196,10 +325,14 @@ def main(argv: list[str]) -> int:
             step_losses.append(step_loss)
             if len(step_losses) % max(1, steps // 10) == 0:
                 print(f'step {len(step_losses)}/{steps}  loss {step_loss:.4f}', flush=True)
-    seconds = time.monotonic() - started
+            if len(step_losses) % args.save_every == 0:
+                save_checkpoint(epoch, order, seconds_before + time.monotonic() - started)
+        order = None
+    seconds = seconds_before + time.monotonic() - started
     record['steps'] = steps
     record['positions_per_second'] = len(train) * args.epochs / seconds
     record['training_loss'] = tenths(step_losses)
+    model.save_pretrained(args.out)
 
     model.eval()
 
@@ -233,10 +366,10 @@ def main(argv: list[str]) -> int:
         learned = judge(train)
         record['train_top_letter_match'] = sum(m == t for _, m, t in learned) / len(learned)
 
-    model.save_pretrained(args.out)
     with open(os.path.join(args.out, 'run.json'), 'w', encoding='utf-8') as f:
         json.dump(record, f, ensure_ascii=False, indent=2)
         f.write('\n')
+    shutil.rmtree(checkpoint_dir, ignore_errors=True)
 
     print(f'{len(train)} positions × {args.epochs} epochs, {record["positions_per_second"]:.1f} positions/s')
     print('training loss by tenth: ' + ' '.join(f'{t["loss"]:.4f}' for t in record['training_loss']))

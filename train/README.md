@@ -96,6 +96,7 @@ uv run train.py --train train.jsonl --choose choose.jsonl --out dir
     [--base Qwen/Qwen3.5-0.8B] [--lr 3e-4] [--temperature 2] [--target values|best]
     [--values cautious|raw] [--rules no|yes] [--batch 32] [--micro-batch 16]
     [--rank 32] [--alpha 32] [--epochs 1] [--warmup 0.03] [--limit N] [--seed 1]
+    [--save-every 200] [--resume]
 ```
 
 `--micro-batch` (16) positions go through the model per pass, with gradient
@@ -121,9 +122,14 @@ step's positions.
 uv run train.py --train train-20k.prompted.jsonl --choose choose.prompted.jsonl \
   --limit 100 --epochs 20 --out runs/learn-100
 # The comparison on 20,000 positions: learning rate × temperature (9 runs) ...
+# Runs that wrote run.json are skipped, an interrupted one is resumed: after a
+# crash, start the same loop again.
 for lr in 1e-4 3e-4 1e-3; do for t in 1 2 4; do
+  out=runs/lr$lr-t$t
+  [ -f $out/run.json ] && continue
+  resume=; [ -d $out/checkpoint ] && resume=--resume
   uv run train.py --train train-20k.prompted.jsonl --choose choose.prompted.jsonl \
-    --lr $lr --temperature $t --out runs/lr$lr-t$t
+    --lr $lr --temperature $t --out $out $resume
 done; done
 # ... the winner against all weight on the best move ...
 uv run train.py --train train-20k.prompted.jsonl --choose choose.prompted.jsonl \
@@ -136,6 +142,33 @@ uv run train.py --train train-20k.prompted.jsonl --choose choose.prompted.jsonl 
 Each run is judged by value lost on the choosing positions. If leaving the
 rules out costs more than 2% more value lost, the owner decides between
 strength, speed and another base model.
+
+### Checkpoints and `--resume`
+
+Every `--save-every` optimizer steps (200, about 15 minutes at 7.4 positions
+per second) the run writes `<--out>/checkpoint/`:
+
+- `adapter/`: the LoRA adapter so far (`save_pretrained`);
+- `trainer.pt`: the optimizer's and the scheduler's `state_dict` and torch's
+  random states (CPU, and CUDA when there is a GPU);
+- `state.json`: the arguments (as in `run.json`), the SHA-256 of both files,
+  the epoch, the steps done, the order of the epoch's positions (indices into
+  the shuffled list), the state of the shuffle's `random.Random`, the step
+  losses so far and the training seconds so far.
+
+It is written to `checkpoint.tmp/` first and put in place of the previous one
+only when complete, so a crash while saving keeps the previous checkpoint.
+
+After a crash, run the same command plus `--resume`. It goes on with the step
+after the checkpoint; `run.json` covers the whole run (all step losses,
+positions per second over the training time of all parts). The arguments
+(except `--resume` and `--save-every`) and both files must be those of the
+checkpoint, or the run stops (exit 2) before the model loads, naming what
+differs. Without `--resume`, an `--out` that holds `checkpoint/` stops the run
+(exit 2): pass `--resume` or pick another `--out`. Steps after the last
+checkpoint are trained again. The adapter is saved to `--out` right after
+training, before the choosing positions are judged; judging is not resumed.
+`checkpoint/` is removed once `run.json` is written.
 
 ### What `--out` holds
 
