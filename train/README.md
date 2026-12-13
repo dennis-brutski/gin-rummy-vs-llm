@@ -92,7 +92,7 @@ the letter probabilities of the Teacher's values, then judges it on the
 positions for choosing:
 
 ```sh
-uv run train.py --train train.jsonl --choose choose.jsonl --out dir
+uv run train.py --train train.jsonl [more.jsonl ...] --choose choose.jsonl --out dir
     [--base Qwen/Qwen3.5-0.8B] [--lr 3e-4] [--temperature 2] [--target values|best]
     [--values cautious|raw] [--rules no|yes] [--batch 32] [--micro-batch 16]
     [--rank 32] [--alpha 32] [--epochs 1] [--warmup 0.03] [--limit N] [--seed 1]
@@ -104,8 +104,18 @@ checkpointing; a step adds up the gradients of `--batch / --micro-batch` passes
 (`--batch` must be a multiple). 16 fits 10 GB: 7.4 positions per second on the
 RTX 3080, about 45 minutes per 20,000 positions.
 
-`--train` must hold training seeds (below 9,000,000), `--choose` choosing seeds
-(9,000,000–9,499,999); a wrong file stops the run before the model loads. The
+`--train` takes one or more files; their positions are joined in the given order
+before the shuffle. For example, the bot games together with the positions from
+the model's own games:
+
+```sh
+uv run train.py --train bots.prompted.jsonl own-games.prompted.jsonl \
+  --choose choose.prompted.jsonl --out runs/round-2
+```
+
+Every `--train` file must hold training seeds (below 9,000,000), `--choose`
+choosing seeds (9,000,000–9,499,999); a wrong file stops the run before the
+model loads. The
 target is a softmax of the move values over `--temperature` points
 (`--target values`) or all on the best move (`--target best`); the values are
 `cautious` (value − 2 × std error, as the Teacher that passed its check plays)
@@ -151,7 +161,7 @@ per second) the run writes `<--out>/checkpoint/`:
 - `adapter/`: the LoRA adapter so far (`save_pretrained`);
 - `trainer.pt`: the optimizer's and the scheduler's `state_dict` and torch's
   random states (CPU, and CUDA when there is a GPU);
-- `state.json`: the arguments (as in `run.json`), the SHA-256 of both files,
+- `state.json`: the arguments (as in `run.json`), the SHA-256 of every file,
   the epoch, the steps done, the order of the epoch's positions (indices into
   the shuffled list), the state of the shuffle's `random.Random`, the step
   losses so far and the training seconds so far.
@@ -162,7 +172,7 @@ only when complete, so a crash while saving keeps the previous checkpoint.
 After a crash, run the same command plus `--resume`. It goes on with the step
 after the checkpoint; `run.json` covers the whole run (all step losses,
 positions per second over the training time of all parts). The arguments
-(except `--resume` and `--save-every`) and both files must be those of the
+(except `--resume` and `--save-every`) and all files must be those of the
 checkpoint, or the run stops (exit 2) before the model loads, naming what
 differs. Without `--resume`, an `--out` that holds `checkpoint/` stops the run
 (exit 2): pass `--resume` or pick another `--out`. Steps after the last
@@ -177,9 +187,10 @@ The LoRA adapter (`save_pretrained`: `adapter_config.json`,
 `run.json`:
 
 - `arguments`: every argument, defaults included;
-- `sha256`: of the `train` and the `choose` file;
+- `sha256`: `train`, a list with one entry per `--train` file in order, and
+  `choose`;
 - `commit`: `git rev-parse HEAD`, `null` outside a checkout;
-- `train_positions`, `choose_positions`, `steps`, `positions_per_second`
+- `train_positions` (the total over all `--train` files), `choose_positions`, `steps`, `positions_per_second`
   (training only);
 - `training_loss`: `{"step", "loss"}` for each tenth of the steps, the mean
   loss over that tenth;

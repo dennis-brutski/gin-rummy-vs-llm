@@ -3,7 +3,7 @@
     uv run train.py --train train-20k.prompted.jsonl --choose choose.prompted.jsonl --out runs/lr3e-4-t2
 
 Writes to --out the adapter (`save_pretrained`, right after training, before judging) and
-run.json: every argument, the SHA-256 of both files, the commit, positions per second, the
+run.json: every argument, the SHA-256 of every file, the commit, positions per second, the
 training loss at each tenth of the run and the results on the choosing positions. Prints the
 same at the end.
 
@@ -11,7 +11,7 @@ Every --save-every optimizer steps it writes a checkpoint to <--out>/checkpoint/
 trainer.pt, state.json); the same command plus --resume goes on from there. The checkpoint is
 removed once run.json is written.
 
-Arguments, both files and the checkpoint's state.json are checked before torch is imported;
+Arguments, all files and the checkpoint's state.json are checked before torch is imported;
 wrong ones exit 2.
 """
 
@@ -46,7 +46,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Trains the model with LoRA on the Teacher's values (letter probabilities)."
     )
-    parser.add_argument('--train', required=True, help='prompted training positions (.jsonl), seeds below 9,000,000')
+    parser.add_argument('--train', required=True, nargs='+', help='one or more files of prompted training positions (.jsonl), seeds below 9,000,000')
     parser.add_argument('--choose', required=True, help='prompted positions for choosing (.jsonl), seeds 9,000,000–9,499,999')
     parser.add_argument('--out', required=True, help='directory for the adapter and run.json')
     parser.add_argument('--base', default='Qwen/Qwen3.5-0.8B', help='Hugging Face id or directory of the base model (Qwen/Qwen3.5-0.8B)')
@@ -166,16 +166,17 @@ def replace_dir(tmp: str, final: str) -> None:
 def main(argv: list[str]) -> int:
     args = parse(argv)
     try:
-        train = read_positions(args.train, 'train')
+        train_files = [(path, read_positions(path, 'train')) for path in args.train]
         choose = read_positions(args.choose, 'choose')
     except (OSError, ValueError) as e:
         print(e, file=sys.stderr)
         return 2
-    for path, positions in ((args.train, train), (args.choose, choose)):
+    for path, positions in (*train_files, (args.choose, choose)):
         if not positions:
             print(f'{path}: no positions', file=sys.stderr)
             return 2
-    digests = {'train': sha256(args.train), 'choose': sha256(args.choose)}
+    train = [p for _, positions in train_files for p in positions]
+    digests = {'train': [sha256(path) for path in args.train], 'choose': sha256(args.choose)}
     checkpoint_dir = os.path.join(args.out, CHECKPOINT)
     state = None
     if args.resume:
