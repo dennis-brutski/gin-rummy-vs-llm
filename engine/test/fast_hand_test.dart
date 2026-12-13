@@ -74,4 +74,34 @@ void main() {
     expect(completing('9♥ 9♠ 9♣'), cards('9♦'));
     expect(completing('9♥ 9♠ 9♣ 9♦'), isEmpty);
   });
+
+  test('lowersDeadwood equals trying every throw, for 1,000 hands', () {
+    final random = Random(1);
+    final found = {true: 0, false: 0};
+    for (var i = 0; i < 1000; i++) {
+      final deck = fullDeck()..shuffle(random);
+      final hand = deck.sublist(0, 10);
+      final card = deck[10];
+      final keep = deck[random.nextInt(20)];
+      final lowers = [
+        for (final c in hand)
+          if (c != keep)
+            bestMelds([
+              for (final x in [...hand, card])
+                if (x != c) x,
+            ]).deadwoodPoints,
+      ].any((points) => points < bestMelds(hand).deadwoodPoints);
+      expect(
+        lowersDeadwood(
+          cardsToBits(hand),
+          cardsToBits([card]),
+          keep: cardsToBits([keep]),
+        ),
+        lowers,
+        reason: '$hand with $card, keeping $keep',
+      );
+      found[lowers] = found[lowers]! + 1;
+    }
+    expect(found.values, everyElement(greaterThan(100)));
+  });
 }

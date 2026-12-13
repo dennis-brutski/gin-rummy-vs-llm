@@ -3,6 +3,7 @@ import 'careful_player.dart';
 import 'greedy_player.dart';
 import 'patient_player.dart';
 import 'random_player.dart';
+import 'teacher_player.dart';
 
 final Map<String, Player Function(int seed)> _bots = {
   'greedy': (_) => GreedyPlayer(),
@@ -11,20 +12,49 @@ final Map<String, Player Function(int seed)> _bots = {
   'patient': (_) => PatientPlayer(),
 };
 
-/// The names [botByName] knows.
+/// The bots without settings; [botByName] also knows the Teacher.
 final List<String> botNames = List.unmodifiable(_bots.keys);
 
-/// The bot called [name]; [seed] is for those that play at random.
+/// Every name [botByName] knows, for usage texts.
+final String botNamesHelp = [
+  ...botNames,
+  'teacher[:deals[:margin]]',
+].join(', ');
+
+/// Whether [botByName] knows [name].
+bool isBotName(String name) => _makerOf(name) != null;
+
+/// The bot called [name]; [seed] is for those that play at random. The Teacher
+/// may have its number of deals (at least 2) and its margin after the name:
+/// `teacher:40` or `teacher:40:2`.
 ///
-/// Throws an [ArgumentError] for a name not in [botNames].
+/// Throws an [ArgumentError] for any other name.
 Player botByName(String name, int seed) {
-  final make = _bots[name];
+  final make = _makerOf(name);
   if (make == null) {
     throw ArgumentError.value(
       name,
       'name',
-      'no such bot; valid names are ${botNames.join(', ')}',
+      'no such bot; valid names are $botNamesHelp',
     );
   }
   return make(seed);
+}
+
+Player Function(int seed)? _makerOf(String name) =>
+    _bots[name] ?? _teacherMaker(name);
+
+Player Function(int seed)? _teacherMaker(String name) {
+  final parts = name.split(':');
+  if (parts.first != 'teacher' || parts.length > 3) return null;
+  if (parts.length == 1) return (seed) => TeacherPlayer(seed: seed);
+  final deals = int.tryParse(parts[1]);
+  if (deals == null || deals < 2) return null;
+  if (parts.length == 2) {
+    return (seed) => TeacherPlayer(seed: seed, deals: deals);
+  }
+  final margin = double.tryParse(parts[2]);
+  // False for NaN too.
+  if (margin == null || !(margin >= 0)) return null;
+  return (seed) => TeacherPlayer(seed: seed, deals: deals, margin: margin);
 }

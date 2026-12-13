@@ -196,6 +196,20 @@ void main() {
     });
   });
 
+  test('a position line with Teacher values', () async {
+    final plain = jsonDecode(await positionLine(9000000)) as Map;
+    final line = await positionLine(9000000, teacherDeals: 5);
+    final p = jsonDecode(line) as Map<String, dynamic>;
+    final legal = (p['legal'] as List).cast<String>();
+    expect(p.keys, [...plain.keys, 'teacher', 'values', 'std_errors']);
+    expect({...p}..removeWhere((key, _) => !plain.containsKey(key)), plain);
+    expect(legal, contains(p['teacher']));
+    for (final key in ['values', 'std_errors']) {
+      expect((p[key] as Map).keys, legal);
+      expect((p[key] as Map).values, everyElement(isA<num>()));
+    }
+  });
+
   group('commands', () {
     test('evaluate prints the same for any number of jobs', () async {
       Future<String> output(int jobs) async {
@@ -210,6 +224,46 @@ void main() {
       final one = await output(1);
       expect(one, contains('careful'));
       expect(await output(4), one);
+    });
+
+    test('evaluate tells Teachers with different settings apart', () async {
+      final r = await run('evaluate', [
+        '--players', 'teacher:2,teacher:3:1,random', '--games', '1', //
+      ]);
+      expect(r.exitCode, 0, reason: '${r.stderr}');
+      expect(r.stdout, contains('teacher:2 – teacher:3:1, 1 games'));
+      expect(r.stdout, contains('teacher:3:1 – random, 1 games'));
+    });
+
+    test('positions with --teacher, the same for any number of jobs', () async {
+      final dir = await Directory.systemTemp.createTemp('positions');
+      addTearDown(() => dir.delete(recursive: true));
+      for (final jobs in [1, 4]) {
+        final file = File('${dir.path}/$jobs.jsonl');
+        final r = await run('positions', [
+          '--count', '10', '--seed', '9000000', '--teacher', '5', //
+          '--jobs', '$jobs', '--out', file.path,
+        ]);
+        expect(r.exitCode, 0, reason: '${r.stderr}');
+        expect(await file.readAsLines(), [
+          for (var i = 0; i < 10; i++)
+            await positionLine(9000000 + i, teacherDeals: 5),
+        ]);
+      }
+    });
+
+    test('wrong Teacher settings print the usage and exit with 64', () async {
+      for (final (command, args) in [
+        ('evaluate', ['--players', 'greedy,teacher:x']),
+        ('simulate', ['--p0', 'greedy', '--p1', 'teacher:1']),
+        ('positions', ['--out', 'x', '--teacher', '1']),
+        ('positions', ['--out', 'x', '--teacher', 'x']),
+        ('positions', ['--out', 'x', '--jobs', '0']),
+      ]) {
+        final r = await run(command, args);
+        expect(r.exitCode, 64, reason: '$command $args');
+        expect(r.stderr, contains('usage: dart run bin/$command.dart'));
+      }
     });
 
     test('wrong arguments print the usage and exit with 64', () async {

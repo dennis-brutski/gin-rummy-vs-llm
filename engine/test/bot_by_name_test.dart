@@ -48,4 +48,34 @@ void main() {
       ),
     );
   });
+
+  group('teacher', () {
+    test('with its defaults, or given deals and margin', () {
+      for (final (name, deals, margin) in [
+        ('teacher', 160, 2.0),
+        ('teacher:40', 40, 2.0),
+        ('teacher:40:1.5', 40, 1.5),
+      ]) {
+        expect(isBotName(name), isTrue, reason: name);
+        expect(
+          botByName(name, 7),
+          isA<TeacherPlayer>()
+              .having((t) => t.seed, 'seed', 7)
+              .having((t) => t.deals, 'deals', deals)
+              .having((t) => t.margin, 'margin', margin),
+        );
+      }
+    });
+
+    test('with bad settings is no bot', () {
+      for (final name in [
+        'teacher:', 'teacher:x', 'teacher:1', 'teacher:-5', 'teacher:40:', //
+        'teacher:40:x', 'teacher:40:-1', 'teacher:40:NaN', 'teacher:40:2:1',
+        'teachers', 'greedy:40',
+      ]) {
+        expect(isBotName(name), isFalse, reason: name);
+        expect(() => botByName(name, 1), throwsArgumentError, reason: name);
+      }
+    });
+  });
 }

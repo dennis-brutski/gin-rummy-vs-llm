@@ -6,6 +6,7 @@ export 'src/bots/careful_player.dart';
 export 'src/bots/greedy_player.dart';
 export 'src/bots/patient_player.dart';
 export 'src/bots/random_player.dart';
+export 'src/bots/teacher_player.dart';
 export 'src/card.dart';
 export 'src/game.dart';
 export 'src/known_cards.dart';

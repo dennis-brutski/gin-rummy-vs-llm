@@ -4,6 +4,7 @@ import 'dart:math';
 import 'actions.dart';
 import 'bots/careful_player.dart';
 import 'bots/greedy_player.dart';
+import 'bots/teacher_player.dart';
 import 'card.dart';
 import 'game.dart';
 import 'match.dart';
@@ -14,8 +15,10 @@ import 'view.dart';
 /// seat 0 in games with an odd seed.
 ///
 /// Cards are text, actions ids, and piles have their top last. `greedy` is the
-/// action Greedy picks there.
-Future<String> positionLine(int gameSeed) async {
+/// action Greedy picks there. With [teacherDeals], `teacher` is the action the
+/// Teacher picks with that many deals, and `values` and `std_errors` are its
+/// numbers for every legal action.
+Future<String> positionLine(int gameSeed, {int? teacherDeals}) async {
   final decisions = <(GameState, List<Action>)>[];
   final players = [GreedyPlayer(), CarefulPlayer()];
   await playGame(
@@ -26,7 +29,14 @@ Future<String> positionLine(int gameSeed) async {
     },
   );
   final (s, legal) = decisions[Random(gameSeed).nextInt(decisions.length)];
-  final greedy = await GreedyPlayer().decide(viewFor(s, s.turn), legal);
+  final view = viewFor(s, s.turn);
+  final greedy = await GreedyPlayer().decide(view, legal);
+  final teacher = teacherDeals == null
+      ? null
+      : await TeacherPlayer(
+          seed: gameSeed,
+          deals: teacherDeals,
+        ).decide(view, legal);
   return jsonEncode({
     'seed': s.seed,
     'hand_no': s.handNo,
@@ -44,6 +54,11 @@ Future<String> positionLine(int gameSeed) async {
     'taken_this_turn': s.takenThisTurn?.toString(),
     'legal': [for (final a in legal) a.id],
     'greedy': greedy.action.id,
+    if (teacher != null) ...{
+      'teacher': teacher.action.id,
+      'values': teacher.meta['values'],
+      'std_errors': teacher.meta['std_errors'],
+    },
   });
 }
 

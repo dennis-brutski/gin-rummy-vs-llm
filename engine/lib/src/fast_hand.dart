@@ -41,6 +41,23 @@ int completingCards(int hand) {
   return (lowEnd | middle | highEnd | sets) & ~hand;
 }
 
+/// Whether [hand] has less deadwood once [card] is added and another card
+/// thrown, which may not be one of [keep].
+bool lowersDeadwood(int hand, int card, {int keep = 0}) {
+  var throws = hand & ~keep;
+  if (completingCards(hand) & card == 0) {
+    // The card joins no meld, so only throwing one with more points helps.
+    throws &= _cardsAbove[_points[_lowestIndex(card)]];
+    if (throws == 0) return false;
+  }
+  final current = deadwoodOf(hand);
+  final added = hand | card;
+  for (var rest = throws; rest != 0; rest &= rest - 1) {
+    if (deadwoodOf(added & ~(rest & -rest)) < current) return true;
+  }
+  return false;
+}
+
 typedef _Meld = ({int bits, int points});
 
 const _oneSuit = (1 << 13) - 1;
@@ -79,6 +96,12 @@ int _pointsOf(int bits) {
 }
 
 final List<int> _points = [for (final c in _deck) c.points];
+
+/// By points: the cards with more than that.
+final List<int> _cardsAbove = [
+  for (var points = 0; points <= 10; points++)
+    cardsToBits(_deck.where((c) => c.points > points)),
+];
 
 /// The most points that disjoint [melds], from index [from] on, take out of
 /// [hand].

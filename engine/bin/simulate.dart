@@ -11,10 +11,10 @@ import 'package:gin_engine/src/bots/bot_by_name.dart';
 
 import 'src/options.dart';
 
-final _bots = botNames.join('|');
 final _usage =
-    'usage: dart run bin/simulate.dart --p0 <$_bots> '
-    '--p1 <$_bots> [--games N] [--seed S] [--out file.jsonl]';
+    'usage: dart run bin/simulate.dart --p0 <bot> --p1 <bot> '
+    '[--games N] [--seed S] [--out file.jsonl]\n'
+    'bots: $botNamesHelp';
 
 Future<void> main(List<String> args) async {
   final Map<String, String> opts;
@@ -30,7 +30,7 @@ Future<void> main(List<String> args) async {
   final kinds = [opts['p0'] ?? '', opts['p1'] ?? ''];
   final games = int.tryParse(opts['games'] ?? '100');
   final seed = int.tryParse(opts['seed'] ?? '1');
-  if (kinds.any((k) => !botNames.contains(k)) ||
+  if (kinds.any((k) => !isBotName(k)) ||
       games == null ||
       games < 1 ||
       seed == null) {
