@@ -151,6 +151,18 @@ void main() {
       settings = Settings(mode: AnswerMode.jsonAction);
       final c = _ready(await s.startGame(_qwen));
       expect((c.seats[1].player as LlmPlayer).mode, AnswerMode.jsonAction);
+      expect((c.seats[1].player as LlmPlayer).withRules, isTrue);
+    });
+
+    test('a model with a fixed mode ignores the setting', () async {
+      final m = modelById('qwen3.5-0.8b')!;
+      settings = Settings(mode: AnswerMode.jsonReason);
+      final c = _ready(
+        await starter(models: FakeModelStore(installed: {m.id})).startGame(m),
+      );
+      final player = c.seats[1].player as LlmPlayer;
+      expect(player.mode, AnswerMode.score);
+      expect(player.withRules, isFalse);
     });
 
     test('a model that is not installed is not loaded', () async {

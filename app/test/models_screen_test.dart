@@ -35,7 +35,7 @@ void main() {
   setUp(() => device = FakeDeviceServices());
   tearDown(() => device.dispose());
 
-  test('catalog lists the four models with their hf URIs', () {
+  test('catalog lists the five models with their hf URIs', () {
     expect(
       [for (final m in modelCatalog) m.uri],
       [
@@ -43,14 +43,18 @@ void main() {
         'hf://unsloth/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf',
         'hf://unsloth/Qwen3-4B-GGUF/Qwen3-4B-Q4_K_M.gguf',
         'hf://unsloth/gemma-4-E2B-it-GGUF/gemma-4-E2B-it-Q4_K_M.gguf',
+        'hf://unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf',
       ],
     );
-    expect([for (final m in modelCatalog) m.approxMb], [400, 1100, 2500, 3100]);
+    expect(
+      [for (final m in modelCatalog) m.approxMb],
+      [400, 1100, 2500, 3100, 530],
+    );
     expect(
       [for (final m in modelCatalog) m.label],
-      ['Qwen3 0.6B', 'Qwen3 1.7B', 'Qwen3 4B', 'Gemma 4 E2B'],
+      ['Qwen3 0.6B', 'Qwen3 1.7B', 'Qwen3 4B', 'Gemma 4 E2B', 'Qwen3.5 0.8B'],
     );
-    expect({for (final m in modelCatalog) m.id}.length, 4);
+    expect({for (final m in modelCatalog) m.id}.length, 5);
   });
 
   testWidgets('one row per model with size and state', (tester) async {
@@ -62,7 +66,7 @@ void main() {
       expect(find.text('~${m.approxMb} MB'), findsOneWidget);
     }
     expect(find.text('Installed'), findsOneWidget);
-    expect(find.text('Not downloaded'), findsNWidgets(3));
+    expect(find.text('Not downloaded'), findsNWidgets(4));
     expect(
       find.bySemanticsLabel('Delete ${modelCatalog[1].label}'),
       findsOneWidget,
@@ -144,6 +148,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.deleted, [m.id]);
     expect(find.text('Installed'), findsNothing);
-    expect(find.text('Not downloaded'), findsNWidgets(4));
+    expect(find.text('Not downloaded'), findsNWidgets(5));
   });
 }

@@ -193,12 +193,14 @@ class GameStarter {
         player: (bot == greedyBot ? _bot : null) ?? bot.newPlayer(),
       );
     }
+    final model = modelById(player)!;
     return SeatInfo(
       name: player,
       kind: 'llm',
       player: LlmPlayer(
         client: clients[player]!,
-        mode: _settings().mode,
+        mode: model.mode ?? _settings().mode,
+        withRules: model.withRules,
         gameSeed: seed,
       ),
     );
