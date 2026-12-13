@@ -7,15 +7,19 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_engine/src/bots/bot_by_name.dart';
 
-const _usage =
-    'usage: dart run bin/simulate.dart --p0 <greedy|random> '
-    '--p1 <greedy|random> [--games N] [--seed S] [--out file.jsonl]';
+import 'src/options.dart';
+
+final _bots = botNames.join('|');
+final _usage =
+    'usage: dart run bin/simulate.dart --p0 <$_bots> '
+    '--p1 <$_bots> [--games N] [--seed S] [--out file.jsonl]';
 
 Future<void> main(List<String> args) async {
   final Map<String, String> opts;
   try {
-    opts = _parse(args);
+    opts = parseOptions(args, {'p0', 'p1', 'games', 'seed', 'out'});
   } on FormatException catch (e) {
     stderr
       ..writeln(e.message)
@@ -26,7 +30,7 @@ Future<void> main(List<String> args) async {
   final kinds = [opts['p0'] ?? '', opts['p1'] ?? ''];
   final games = int.tryParse(opts['games'] ?? '100');
   final seed = int.tryParse(opts['seed'] ?? '1');
-  if (kinds.any((k) => !_kinds.contains(k)) ||
+  if (kinds.any((k) => !botNames.contains(k)) ||
       games == null ||
       games < 1 ||
       seed == null) {
@@ -43,7 +47,9 @@ Future<void> main(List<String> args) async {
     // Seats alternate: on odd games p1 sits in seat 0.
     final swap = g.isOdd;
     final bySeat = swap ? [1, 0] : [0, 1];
-    final players = [for (final p in bySeat) _make(kinds[p], gameSeed * 2 + p)];
+    final players = [
+      for (final p in bySeat) botByName(kinds[p], gameSeed * 2 + p),
+    ];
     final record = await playGame(players, gameSeed);
     for (var seat = 0; seat < 2; seat++) {
       points[bySeat[seat]] += record.finalScores[seat];
@@ -77,23 +83,4 @@ Future<void> main(List<String> args) async {
   }
 }
 
-const _kinds = {'greedy', 'random'};
-
-Player _make(String kind, int seed) =>
-    kind == 'greedy' ? GreedyPlayer() : RandomPlayer(seed);
-
 String _pct(double x) => (x * 100).toStringAsFixed(1);
-
-Map<String, String> _parse(List<String> args) {
-  const known = {'p0', 'p1', 'games', 'seed', 'out'};
-  final opts = <String, String>{};
-  for (var i = 0; i < args.length; i++) {
-    final a = args[i];
-    if (!a.startsWith('--') || !known.contains(a.substring(2))) {
-      throw FormatException('unknown argument "$a"');
-    }
-    if (i + 1 >= args.length) throw FormatException('missing value for $a');
-    opts[a.substring(2)] = args[++i];
-  }
-  return opts;
-}
