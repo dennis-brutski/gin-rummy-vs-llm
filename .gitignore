@@ -2,3 +2,5 @@
 /.home/
 .dart_tool/
 .claude/settings.local.json
+train/.venv/
+__pycache__/
