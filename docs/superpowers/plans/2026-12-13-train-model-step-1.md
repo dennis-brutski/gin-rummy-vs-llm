@@ -51,12 +51,12 @@ The user message of v2. The line about the discard pile changes and the line aft
 Hand 2. Score: you 14, opponent 31. Game to 100.
 Your hand (10): …
 Discard pile (5 cards, top card last): K♦ 9♣ 2♠ J♥ 9♠. Stock: 21 cards.
-Opponent took and still holds: Q♥ 4♣.
+Opponent took and still holds: 4♣ Q♥.
 Recent moves, oldest first:
 …
 ```
 
-With one card: `(1 card, top card last)`. The text for an empty pile stays. With no known card: `Opponent took and still holds: nothing.`
+The known cards are sorted like the hand. With one card: `(1 card, top card last)`. The text for an empty pile stays. With no known card: `Opponent took and still holds: nothing.`
 
 - [ ] **Step 1: Write the failing tests** in `llm/test/prompt_test.dart`. Change the two assertions that pin v1 (`promptVersion`, and the pile line in `view layout`), and add:
 
