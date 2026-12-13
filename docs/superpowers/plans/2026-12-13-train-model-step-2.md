@@ -131,3 +131,8 @@ In `engine/` unless noted. Generated files stay out of git.
 ## After this step
 
 Step 3 of the spec (training on the RTX 3080 machine) gets its own plan once the Teacher has passed. Labelling the model's own positions belongs to step 4.
+
+Notes for the step 3 plan, from the NotebookLM notebooks (not yet checked against the papers):
+
+- **Shuffle positions before training.** The files list a game's positions next to each other; batches of near-identical, related examples gave Hugging Face loss spikes (SmolLM3).
+- **Validation loss ranks models only within one recipe** ("Post-Training Science for SFT", arXiv 2609.01244). The positions for choosing come from Greedy against Careful, not from the training games; that is on purpose, since they are closer to the goal. Whole games against Greedy still decide.
