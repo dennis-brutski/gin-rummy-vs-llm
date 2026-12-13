@@ -16,7 +16,7 @@ Tasks 1–4 are factory issues: #86, #87, #88 and #89. Task 1 first; 2 needs 1; 
 
 - Seeds: training below 9,000,000; choosing 9,000,000–9,499,999; final 9,500,000–9,999,999. Python refuses a file whose seeds are outside the range for its use.
 - Target: softmax over the legal moves' values, `exp(value / T)`, `T` in points. Comparison target: all weight on the best move.
-- Values `raw` or `cautious` (each move's value minus 2 × its standard error; the base move's error is 0). Which one is decided by the `teacher:160:0` check; both must work.
+- Values `raw` or `cautious` (each move's value minus 2 × its standard error; the base move's error is 0). Training uses `cautious` (spec, Teacher check in #92); `raw` stays for a later try, so both must work.
 - Loss: cross-entropy between the target and the model's probabilities of the legal letters, renormalised over those letters, at the answer position, exactly as `LlamadartClient` reads them: the first token of each letter `A`, `B`, … after the chat template with thinking off.
 - Starting settings: LoRA on all linear layers, rank 32, alpha 32, batch 32, one pass, cosine schedule, 3% warm-up, bf16 (no 4-bit). Learning rates 1e-4, 3e-4, 1e-3; `T` 1, 2, 4.
 - Short prompt (no system message) unless `--rules yes`.
