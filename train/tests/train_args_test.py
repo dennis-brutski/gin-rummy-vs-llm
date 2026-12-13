@@ -64,6 +64,45 @@ class TrainArgsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('line 2', result.stderr)
 
+    def test_a_choosing_seed_in_the_second_train_file_is_refused_with_its_name_and_line(self):
+        first = self.positions(1)
+        second = self.positions(9_000_000)
+        choose = self.positions(9_000_001)
+        result = self.run_script('--train', first, second, '--choose', choose, '--out', self.out_dir())
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(second, result.stderr)
+        self.assertIn('line 1', result.stderr)
+
+    def test_an_empty_second_train_file_is_refused_with_its_name(self):
+        first = self.positions(1)
+        second = self.positions()
+        choose = self.positions(9_000_001)
+        result = self.run_script('--train', first, second, '--choose', choose, '--out', self.out_dir())
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(f'{second}: no positions', result.stderr)
+
+    def test_resume_compares_the_sha256_of_each_train_file_in_order(self):
+        first = self.positions(1)
+        second = self.positions(2)
+        choose = self.positions(9_000_001)
+        out = self.out_with_checkpoint()
+        digests = []
+        for path in (first, second, choose):
+            with open(path, 'rb') as f:
+                digests.append(hashlib.sha256(f.read()).hexdigest())
+        with open(os.path.join(out, 'checkpoint', 'state.json'), 'w', encoding='utf-8') as f:
+            json.dump({'sha256': {'train': digests[:2], 'choose': digests[2]}}, f)
+        args = ('--train', first, second, '--choose', choose, '--out', out, '--resume')
+        # state.json holds no arguments, so the call stops and lists what differs.
+        result = self.run_script(*args)
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn('SHA-256', result.stderr)
+        with open(second, 'a', encoding='utf-8') as f:
+            f.write('\n')
+        result = self.run_script(*args)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('--train: the file differs', result.stderr)
+
     def test_a_choose_file_with_a_training_seed_is_refused_with_its_line(self):
         train = self.positions(1)
         choose = self.positions(5)
@@ -127,7 +166,7 @@ class TrainArgsTest(unittest.TestCase):
         choose = self.positions(9_000_001)
         out = self.out_with_checkpoint()
         arguments = {
-            'train': train, 'choose': choose, 'out': out, 'base': 'Qwen/Qwen3.5-0.8B',
+            'train': [train], 'choose': choose, 'out': out, 'base': 'Qwen/Qwen3.5-0.8B',
             'lr': 1e-3, 'temperature': 2.0, 'target': 'values', 'values': 'cautious',
             'rules': 'no', 'batch': 32, 'micro_batch': 16, 'rank': 32, 'alpha': 32,
             'epochs': 1, 'warmup': 0.03, 'limit': None, 'seed': 1,
@@ -137,6 +176,7 @@ class TrainArgsTest(unittest.TestCase):
         for name, path in (('train', train), ('choose', choose)):
             with open(path, 'rb') as f:
                 digests[name] = hashlib.sha256(f.read()).hexdigest()
+        digests['train'] = [digests['train']]
         with open(os.path.join(out, 'checkpoint', 'state.json'), 'w', encoding='utf-8') as f:
             json.dump({'arguments': arguments, 'sha256': digests}, f)
         result = self.run_script(
