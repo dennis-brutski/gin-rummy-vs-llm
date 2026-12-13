@@ -10,7 +10,7 @@ SCRIPT = pathlib.Path(__file__).resolve().parent.parent / 'train.py'
 
 OPTIONS = (
     '--train', '--choose', '--out', '--base', '--lr', '--temperature', '--target', '--values',
-    '--rules', '--batch', '--rank', '--alpha', '--epochs', '--warmup', '--limit', '--seed',
+    '--rules', '--batch', '--micro-batch', '--rank', '--alpha', '--epochs', '--warmup', '--limit', '--seed',
 )
 
 
@@ -76,6 +76,25 @@ class TrainArgsTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn("--target: invalid choice: 'nope'", result.stderr)
+
+    def test_a_batch_not_a_multiple_of_the_micro_batch_exits_2(self):
+        train = self.positions(1)
+        choose = self.positions(9_000_001)
+        result = self.run_script(
+            '--train', train, '--choose', choose, '--out', self.out_dir(),
+            '--batch', '32', '--micro-batch', '12',
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('--batch must be a multiple of --micro-batch', result.stderr)
+
+    def test_a_micro_batch_of_0_exits_2(self):
+        train = self.positions(1)
+        choose = self.positions(9_000_001)
+        result = self.run_script(
+            '--train', train, '--choose', choose, '--out', self.out_dir(), '--micro-batch', '0'
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('--micro-batch must be at least 1', result.stderr)
 
 
 if __name__ == '__main__':
