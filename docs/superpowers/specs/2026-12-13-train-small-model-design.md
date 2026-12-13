@@ -70,7 +70,14 @@ Both are things an attentive player at the table knows. There are still **no hin
 
 Then untrained Qwen3.5 0.8B in letter mode is measured with v2. That baseline is the first result.
 
-**Checked first, before any training:** the model loads and answers through `LlamadartClient` in letter mode, and its seconds per move on the phone. llama.cpp often can't reuse the start of a prompt with this model's design, so it may read the whole prompt again for every move. If it doesn't run, or is clearly slower than goal 3, the owner decides whether to switch to Qwen3 0.6B.
+**The trained model gets a short prompt without the rules text.** llama.cpp can't reuse the start of a prompt with Qwen3.5's design, so it reads everything again for every move. Measured on the PC on 2026-12-13 with prompt v1 in letter mode, two games each, untrained, Q4_K_M:
+
+| Model | With rules text | Without |
+|---|---|---|
+| Qwen3.5 0.8B | 2.15 s per move | 0.57 s |
+| Qwen3 0.6B | 0.54 s | 0.42 s |
+
+Both always answered with a legal move, lost both games, and nearly always chose the letter A. On the phone, Qwen3 0.6B was about as fast as on the PC, so the short prompt should meet goal 3 there too. That is checked on the phone before any training. If it is clearly slower, the owner decides whether to switch to Qwen3 0.6B. The baseline is measured with both prompts, because an untrained model has no other way to know the rules.
 
 ### 2. Labelled positions
 
@@ -105,7 +112,7 @@ A small Python project in `train/`: PyTorch, Transformers and PEFT, with pinned 
 
 1. learning rate and `T`, with values of all moves;
 2. values of all moves against best move only;
-3. the winner with and without the rules text. If leaving it out costs at most 2% more value lost, the trained model uses the short prompt, which makes training cheaper.
+3. the winner, trained without the rules text, against the same training with it. The short prompt is the plan, because with the rules text this model is too slow. If leaving the rules out costs more than 2% more value lost, the owner decides between strength, speed and another base model.
 
 **Same numbers on both sides.** Before any full run, the untrained model's letter probabilities for 100 prompts are computed in Python and through `LlamadartClient` with an unquantized GGUF. They must agree within 0.01. This catches the likeliest silent bug, a different chat template: Qwen models can put an empty thinking block in front of the answer even with thinking turned off.
 
@@ -133,14 +140,14 @@ At most three rounds.
 ### 6. Export and app
 
 - The LoRA is merged into the model and exported as GGUF, as Q4_K_M like the app's other models. The published quantization numbers are for an 8B model, so ours is measured: if Q4_K_M loses more than 5% more value than the unquantized file, use Q8_0.
-- The catalog gets an entry "Qwen3.5 0.8B Gin". The entry fixes its answer mode to letters, and its prompt to the short form if step 3 chose that, whatever the app's setting says. The trained model can't be expected to answer in JSON.
+- The catalog gets an entry "Qwen3.5 0.8B Gin". The entry fixes its answer mode to letters, and its prompt to the short form, whatever the app's setting says. The trained model can't be expected to answer in JSON.
 - Wherever the app shows reasons, this model has none. The spectator screen must look right with that, not empty or stuck.
 - **Hosting:** the app downloads models from Hugging Face, so the file needs a public repository there. The owner creates it and uploads the file.
 
 ## Where it runs
 
 - **Positions and labels:** on the PC, in Dart, on all cores. Going by the estimate in #65, 400,000 labels should take hours, not days. Time 1,000 first.
-- **Training:** on the PC's AMD graphics chip first. Unsloth's AMD page lists this chip family as supported, but nobody has tried it on this machine. If a 20,000-position run does not work or would take more than a night, rent a GPU (Hugging Face listed $0.40–1.00 per hour on 2026-12-13). **Nothing is rented without the owner's yes**, with an estimate of the total cost.
+- **Training:** on the owner's second machine, with an NVIDIA RTX 3080 and 32 GB RAM. NVIDIA cards are what the training tools are built for first, and Unsloth lists about 3 GB of graphics memory for LoRA on this model, so it should fit easily. The position files are copied over and the finished model is copied back. Nobody has trained on it yet, so time a small run first. Renting a GPU is only a fallback and needs the owner's yes.
 - **Games:** on the PC's CPU through llamadart. Time 20 games before starting the long runs.
 
 None of this runs in the repo's checks or in the factory. The factory can build the code; the owner starts the long runs by hand.
@@ -184,6 +191,7 @@ Each step ends with a result the owner sees before the next one starts.
 - Approach A, with the early comparison against best move only.
 - No hints in the prompt (from the first spec).
 - Qwen3.5 0.8B is the only model in the first run; others may follow.
+- The RTX 3080 machine is available for training.
 
 ## My calls (correct if wrong)
 
@@ -191,7 +199,7 @@ Each step ends with a result the owner sees before the next one starts.
 - The prompt shows all discards and the opponent's known cards, for every model.
 - The seed split, the amounts, the limits (2%, 5%, 20%, 10%) and the number of games.
 - No general chat data.
-- Training on the PC first, a rented GPU only after a yes.
+- The short prompt for the trained model, because of the measured speed.
 - A public Hugging Face repository for the finished model.
 
 ## Left to the builder
@@ -208,4 +216,4 @@ Background comes from the three NotebookLM notebooks on gin strategy, training s
 - **Base model:** a vendor's comparison of 15 models on 9 tasks (Distil Labs, March 2026) ranked Qwen3 0.6B best below 1B after fine-tuning, close behind Qwen3 1.7B. None of the tasks was a game, and Qwen3.5 was not tested, so choosing it rests on it being newer, its free licence (Apache 2.0) and its maker naming task-specific fine-tuning as a use.
 - **Settings:** the card-games paper used rank 8, alpha 16, learning rate 1e-4, one pass. "Post-Training Science for SFT" (arXiv 2609.01244) found rank 64 best, rank 32 a cheaper alternative, and 1e-3 the best learning rate for Qwen3 from 0.6B up. NVIDIA's study (arXiv 2611.17072, 8B) favoured 5e-5 for short label answers. Hence the small sweep.
 - **Evaluation:** in the gin study (arXiv 2607.06854), a small network learned to copy its guide, an imperfect LLM, almost perfectly and still won almost no games. The authors can't say whether the guide or the network's size was the reason, so this could happen to us too. In Alpha-Kitten (arXiv 2611.40291), 15% of trios of top agents beat each other in a circle. Hence whole games against several opponents.
-- **Not covered anywhere:** training time on our machine, quantization loss for this task, and learning from move values at this model size.
+- **Not covered anywhere:** training time on our machines, quantization loss for this task, and learning from move values at this model size.
