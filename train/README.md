@@ -92,9 +92,14 @@ positions for choosing:
 ```sh
 uv run train.py --train train.jsonl --choose choose.jsonl --out dir
     [--base Qwen/Qwen3.5-0.8B] [--lr 3e-4] [--temperature 2] [--target values|best]
-    [--values cautious|raw] [--rules no|yes] [--batch 32] [--rank 32] [--alpha 32]
-    [--epochs 1] [--warmup 0.03] [--limit N] [--seed 1]
+    [--values cautious|raw] [--rules no|yes] [--batch 32] [--micro-batch 16]
+    [--rank 32] [--alpha 32] [--epochs 1] [--warmup 0.03] [--limit N] [--seed 1]
 ```
+
+`--micro-batch` (16) positions go through the model per pass, with gradient
+checkpointing; a step adds up the gradients of `--batch / --micro-batch` passes
+(`--batch` must be a multiple). 16 fits 10 GB: 7.4 positions per second on the
+RTX 3080, about 45 minutes per 20,000 positions.
 
 `--train` must hold training seeds (below 9,000,000), `--choose` choosing seeds
 (9,000,000–9,499,999); a wrong file stops the run before the model loads. The
@@ -105,7 +110,7 @@ or `raw`. The training positions are shuffled with `--seed` (a game's positions
 sit together in the files), and again each further epoch; `--limit` keeps the
 first N after the shuffle. AdamW, cosine schedule with `--warmup` as a share of
 the steps. Loss per position: `-(target * log_probs).sum()`, averaged over the
-batch.
+step's positions.
 
 ### The first runs (plan step 3, Task 5)
 

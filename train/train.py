@@ -45,7 +45,8 @@ def parse(argv: list[str]) -> argparse.Namespace:
     parser.add_argument('--target', choices=('values', 'best'), default='values', help='softmax of the values, or all on the best (values)')
     parser.add_argument('--values', choices=('cautious', 'raw'), default='cautious', help='value − 2 × std error, or the raw value (cautious)')
     parser.add_argument('--rules', choices=('no', 'yes'), default='no', help='include the rules as system message (no)')
-    parser.add_argument('--batch', type=int, default=32, help='positions per step (32)')
+    parser.add_argument('--batch', type=int, default=32, help='positions per optimizer step (32)')
+    parser.add_argument('--micro-batch', type=int, default=16, help='positions per forward and backward pass (16)')
     parser.add_argument('--rank', type=int, default=32, help='LoRA rank (32)')
     parser.add_argument('--alpha', type=float, default=32, help='LoRA alpha (32)')
     parser.add_argument('--epochs', type=int, default=1, help='passes over the training positions (1)')
@@ -56,9 +57,11 @@ def parse(argv: list[str]) -> argparse.Namespace:
     for name in ('lr', 'temperature', 'alpha'):
         if not getattr(args, name) > 0:
             parser.error(f'--{name} must be above 0')
-    for name in ('batch', 'rank', 'epochs'):
+    for name in ('batch', 'micro_batch', 'rank', 'epochs'):
         if getattr(args, name) < 1:
-            parser.error(f'--{name} must be at least 1')
+            parser.error(f'--{name.replace("_", "-")} must be at least 1')
+    if args.batch % args.micro_batch != 0:
+        parser.error('--batch must be a multiple of --micro-batch')
     if not 0 <= args.warmup < 1:
         parser.error('--warmup must be from 0 up to below 1')
     if args.limit is not None and args.limit < 1:
@@ -149,6 +152,9 @@ def main(argv: list[str]) -> int:
         ]
 
     model, tokenizer = load(args.base, None)
+    # Recomputes activations in the backward pass instead of keeping them: fits a 10 GB card.
+    model.gradient_checkpointing_enable()
+    model.enable_input_require_grads()
     from peft import LoraConfig, get_peft_model
     from transformers import get_cosine_schedule_with_warmup
 
@@ -176,14 +182,20 @@ def main(argv: list[str]) -> int:
             rng.shuffle(order)
         for start in range(0, len(order), args.batch):
             chunk = order[start : start + args.batch]
-            loss = torch.stack(losses(batch_log_probs(chunk), targets(chunk))).mean()
             optimizer.zero_grad()
-            loss.backward()
+            step_loss = 0.0
+            # Each pass's loss is its sum over the step's positions, so the gradients
+            # add up to those of the mean over the whole step.
+            for micro_start in range(0, len(chunk), args.micro_batch):
+                micro = chunk[micro_start : micro_start + args.micro_batch]
+                loss = torch.stack(losses(batch_log_probs(micro), targets(micro))).sum() / len(chunk)
+                loss.backward()
+                step_loss += loss.item()
             optimizer.step()
             scheduler.step()
-            step_losses.append(loss.item())
+            step_losses.append(step_loss)
             if len(step_losses) % max(1, steps // 10) == 0:
-                print(f'step {len(step_losses)}/{steps}  loss {loss.item():.4f}', flush=True)
+                print(f'step {len(step_losses)}/{steps}  loss {step_loss:.4f}', flush=True)
     seconds = time.monotonic() - started
     record['steps'] = steps
     record['positions_per_second'] = len(train) * args.epochs / seconds
