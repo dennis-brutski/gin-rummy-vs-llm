@@ -3,6 +3,8 @@
 Needs torch, transformers and peft (`uv run`); the repo's checks only check its syntax.
 """
 
+import functools
+
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -12,7 +14,7 @@ from gin_train.data import Position
 def load(base: str, adapter: str | None = None):
     """The model `base` (a Hugging Face id or a directory) in bf16, on the GPU when there is
     one, with the LoRA adapter in the directory `adapter` if given; and its tokenizer."""
-    tokenizer = AutoTokenizer.from_pretrained(base)
+    tokenizer = _tokenizer(base)
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     model = AutoModelForCausalLM.from_pretrained(base, dtype=torch.bfloat16).to(device)
     if adapter:
@@ -21,6 +23,12 @@ def load(base: str, adapter: str | None = None):
         model = PeftModel.from_pretrained(model, adapter)
     model.eval()
     return model, tokenizer
+
+
+@functools.lru_cache(maxsize=None)
+def _tokenizer(base: str):
+    """The tokenizer of `base`, loaded once."""
+    return AutoTokenizer.from_pretrained(base)
 
 
 def prompt_ids(tokenizer, p: Position, with_rules: bool) -> list[int]:
@@ -49,18 +57,17 @@ def letter_ids(tokenizer, n: int) -> list[int]:
     return ids
 
 
-def letter_log_probs(
-    model, batch: list[list[int]], counts: list[int], *, letters: list[int]
-) -> list[torch.Tensor]:
+def letter_log_probs(model, batch: list[list[int]], counts: list[int]) -> list[torch.Tensor]:
     """Each prompt's log-probabilities of its first `counts[i]` letters at the next token,
     renormalised over those letters (a log-softmax over their logits).
 
-    `batch` holds prompt tokens (from `prompt_ids`), left-padded here into one batch;
-    `letters` are the letter tokens (from `letter_ids`), at least `max(counts)` of them.
+    `batch` holds prompt tokens (from `prompt_ids`), left-padded here into one batch. The
+    letter tokens are `letter_ids` of the model's own tokenizer (from the base it was loaded
+    from, `model.config.name_or_path`, the same one `load` returns).
     Gradients flow; wrap the call in `torch.inference_mode()` when only measuring.
     """
     assert len(batch) == len(counts), 'one count per prompt'
-    assert max(counts) <= len(letters), 'more answers than letter tokens'
+    letters = letter_ids(_tokenizer(model.config.name_or_path), max(counts))
     device = next(model.parameters()).device
     width = max(len(ids) for ids in batch)
     input_ids = torch.zeros((len(batch), width), dtype=torch.long)

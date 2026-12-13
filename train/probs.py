@@ -46,10 +46,9 @@ def main(argv: list[str]) -> int:
 
     import torch
 
-    from gin_train.model import letter_ids, letter_log_probs, load, prompt_ids
+    from gin_train.model import letter_log_probs, load, prompt_ids
 
     model, tokenizer = load(args.base, args.adapter)
-    letters = letter_ids(tokenizer, max(len(p.letters) for p in positions))
     with open(args.out, 'w', encoding='utf-8') as out, torch.inference_mode():
         for start in range(0, len(positions), BATCH):
             chunk = positions[start : start + BATCH]
@@ -57,7 +56,6 @@ def main(argv: list[str]) -> int:
                 model,
                 [prompt_ids(tokenizer, p, with_rules) for p in chunk],
                 [len(p.letters) for p in chunk],
-                letters=letters,
             )
             for p, lp in zip(chunk, log_probs):
                 line = {'seed': p.seed, 'letters': p.letters, 'probabilities': lp.exp().tolist()}
