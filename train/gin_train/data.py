@@ -33,8 +33,9 @@ def read_positions(path: str, use: str) -> list[Position]:
     """The positions of the file at `path`, blank lines skipped.
 
     Raises `ValueError` naming the line for a seed outside the range of `use`
-    (`train`, `choose` or `final`), a line without `values` or `letters`, or
-    `letters` that are not exactly the moves of `values`.
+    (`train`, `choose` or `final`), a line without `values` or `letters`,
+    `letters` that are not exactly the moves of `values`, or `std_errors`
+    missing or without an entry for a move of `values`.
     """
     if use not in RANGES:
         raise ValueError(f'use must be one of {", ".join(RANGES)}, not {use!r}')
@@ -63,6 +64,9 @@ def read_positions(path: str, use: str) -> list[Position]:
             letters = line['letters']
             if len(letters) != len(set(letters)) or set(letters) != set(values):
                 raise ValueError(f'{where}: letters are not the moves of values')
+            std_errors = line.get('std_errors')
+            if not isinstance(std_errors, dict) or not set(values) <= set(std_errors):
+                raise ValueError(f'{where}: std_errors do not cover the moves of values')
             positions.append(
                 Position(
                     seed=seed,
@@ -70,9 +74,7 @@ def read_positions(path: str, use: str) -> list[Position]:
                     legal=list(line.get('legal', [])),
                     letters=list(letters),
                     values={k: float(v) for k, v in values.items()},
-                    std_errors={
-                        k: float(v) for k, v in (line.get('std_errors') or {}).items()
-                    },
+                    std_errors={k: float(v) for k, v in std_errors.items()},
                     system=line.get('system', ''),
                     user=line.get('user', ''),
                 )
@@ -85,7 +87,7 @@ def move_values(p: Position, values: str) -> list[float]:
     if values == 'raw':
         return [p.values[m] for m in p.letters]
     if values == 'cautious':
-        return [p.values[m] - 2 * p.std_errors.get(m, 0.0) for m in p.letters]
+        return [p.values[m] - 2 * p.std_errors[m] for m in p.letters]
     raise ValueError(f'values must be raw or cautious, not {values!r}')
 
 

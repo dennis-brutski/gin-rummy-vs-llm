@@ -141,6 +141,8 @@ class DataTest(unittest.TestCase):
             line(1, letters=None),
             line(1, letters=['discard 5♣']),
             line(1, letters=['discard 5♣', 'discard 6♣', 'discard 7♣']),
+            line(1, std_errors=None),
+            line(1, std_errors={'discard 5♣': 0.0}),
         ]:
             with self.subTest(broken=broken):
                 with self.assertRaisesRegex(ValueError, 'line 3'):
