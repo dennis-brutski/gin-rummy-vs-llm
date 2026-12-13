@@ -144,10 +144,55 @@ Future<List<(GameState, List<Action>)>> trainingCandidates(int gameSeed) async {
       if (legal.length >= 2) decisions.add((before, legal));
     },
   );
+  return _pick(decisions, gameSeed);
+}
+
+/// Up to 8 of [player]'s own decisions, with at least two legal actions, of
+/// one game against Careful (even [gameSeed]) or Patient (odd), [player] in
+/// seat `(gameSeed ~/ 2) % 2`: drawn at random, in game order. The opponent
+/// plays without random moves. [onGameEnd], if given, sees the game's record.
+Future<List<(GameState, List<Action>)>> playerCandidates(
+  Player player,
+  int gameSeed, {
+  void Function(GameRecord record, int seat)? onGameEnd,
+}) async {
+  final seat = (gameSeed ~/ 2) % 2;
+  final Player opponent = gameSeed.isEven ? CarefulPlayer() : PatientPlayer();
+  final decisions = <(GameState, List<Action>)>[];
+  final record = await playGame(
+    seat == 0 ? [player, opponent] : [opponent, player],
+    gameSeed,
+    onDecision: (before, turn, legal, _) {
+      if (turn == seat && legal.length >= 2) decisions.add((before, legal));
+    },
+  );
+  onGameEnd?.call(record, seat);
+  return _pick(decisions, gameSeed);
+}
+
+/// Up to 8 of [decisions], drawn at random with [gameSeed], in their order.
+List<(GameState, List<Action>)> _pick(
+  List<(GameState, List<Action>)> decisions,
+  int gameSeed,
+) {
   final picked = ([
     for (var i = 0; i < decisions.length; i++) i,
   ]..shuffle(Random(gameSeed))).take(8).toList()..sort();
   return [for (final i in picked) decisions[i]];
+}
+
+/// The first game seed kept for evaluation.
+const _evaluationStart = 9000000;
+
+/// Throws an [ArgumentError] naming [gameSeed] if it is kept for evaluation
+/// (9,000,000 or more), so no training game uses it.
+void checkTrainingSeed(int gameSeed) {
+  if (gameSeed >= _evaluationStart) {
+    throw ArgumentError(
+      'game seed $gameSeed is kept for evaluation; '
+      'training game seeds must stay below $_evaluationStart',
+    );
+  }
 }
 
 /// Whether [legal] has a knock, a gin or a big gin.
