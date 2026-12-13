@@ -15,7 +15,11 @@ final class GreedyPlayer implements Player {
   String get name => 'greedy';
 
   @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+  Future<Decision> decide(PlayerView view, List<Action> legal) async =>
+      decideNow(view, legal);
+
+  /// [decide], without waiting.
+  Decision decideNow(PlayerView view, List<Action> legal) {
     if (legal.contains(const BigGin())) return const Decision(BigGin());
     final discards = legal.whereType<Discard>().map((d) => d.card).toList();
     if (discards.isNotEmpty) {

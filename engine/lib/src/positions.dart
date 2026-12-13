@@ -4,20 +4,17 @@ import 'dart:math';
 import 'actions.dart';
 import 'bots/careful_player.dart';
 import 'bots/greedy_player.dart';
+import 'bots/patient_player.dart';
 import 'bots/teacher_player.dart';
 import 'card.dart';
 import 'game.dart';
 import 'match.dart';
+import 'player.dart';
 import 'view.dart';
 
 /// One position as a line of JSON: a random decision, with at least two legal
 /// actions, of the Greedy against Careful game with [gameSeed]. Careful has
-/// seat 0 in games with an odd seed.
-///
-/// Cards are text, actions ids, and piles have their top last. `greedy` is the
-/// action Greedy picks there. With [teacherDeals], `teacher` is the action the
-/// Teacher picks with that many deals, and `values` and `std_errors` are its
-/// numbers for every legal action.
+/// seat 0 in games with an odd seed. The line is [positionJson].
 Future<String> positionLine(int gameSeed, {int? teacherDeals}) async {
   final decisions = <(GameState, List<Action>)>[];
   final players = [GreedyPlayer(), CarefulPlayer()];
@@ -29,14 +26,21 @@ Future<String> positionLine(int gameSeed, {int? teacherDeals}) async {
     },
   );
   final (s, legal) = decisions[Random(gameSeed).nextInt(decisions.length)];
+  return positionJson(s, legal, teacherDeals: teacherDeals);
+}
+
+/// Position [s], with [legal] its legal actions, as a line of JSON.
+///
+/// Cards are text, actions ids, and piles have their top last. `greedy` is the
+/// action Greedy picks there. With [teacherDeals], `teacher` is the action the
+/// Teacher (seeded with `s.seed`) picks with that many deals, and `values` and
+/// `std_errors` are its numbers for every legal action.
+String positionJson(GameState s, List<Action> legal, {int? teacherDeals}) {
   final view = viewFor(s, s.turn);
-  final greedy = await GreedyPlayer().decide(view, legal);
+  final greedy = GreedyPlayer().decideNow(view, legal);
   final teacher = teacherDeals == null
       ? null
-      : await TeacherPlayer(
-          seed: gameSeed,
-          deals: teacherDeals,
-        ).decide(view, legal);
+      : TeacherPlayer(seed: s.seed, deals: teacherDeals).decideNow(view, legal);
   return jsonEncode({
     'seed': s.seed,
     'hand_no': s.handNo,
@@ -61,5 +65,130 @@ Future<String> positionLine(int gameSeed, {int? teacherDeals}) async {
     },
   });
 }
+
+/// The position of a decoded [positionJson] line, with its history, so that
+/// `viewFor(s, s.turn)` is what the player saw.
+GameState stateFromPositionLine(Map<String, Object?> line) {
+  List<Card> cards(Object? texts) => [
+    for (final t in texts! as List) Card.parse(t as String),
+  ];
+  List<int> ints(Object? list) => [for (final n in list! as List) n as int];
+  final taken = line['taken_this_turn'] as String?;
+  return GameState.debug(
+    seed: line['seed']! as int,
+    handNo: line['hand_no']! as int,
+    dealer: line['dealer']! as int,
+    turn: line['turn']! as int,
+    phase: Phase.values.byName(line['phase']! as String),
+    hands: [for (final h in line['hands']! as List) cards(h)],
+    stock: cards(line['stock']),
+    discardPile: cards(line['discard_pile']),
+    scores: ints(line['scores']),
+    handsWon: ints(line['hands_won']),
+    history: [
+      for (final m in line['history']! as List)
+        (
+          seat: (m as Map)['seat'] as int,
+          action: actionFromId(m['action'] as String),
+        ),
+    ],
+    takenThisTurn: taken == null ? null : Card.parse(taken),
+    lastHand: null,
+    finalScores: null,
+  );
+}
+
+/// The players of the training game with [gameSeed], by seat: by
+/// `gameSeed % 4`, 0 is Careful against Patient, 1 Patient against Careful,
+/// 2 and 3 Careful against Careful. Each plays a random legal move in 10% of
+/// its decisions with two or more. Greedy stays out: it is the yardstick.
+List<Player> trainingPlayers(int gameSeed) {
+  final bots = switch (gameSeed % 4) {
+    0 => [CarefulPlayer(), PatientPlayer()],
+    1 => [PatientPlayer(), CarefulPlayer()],
+    _ => [CarefulPlayer(), CarefulPlayer()],
+  };
+  return [
+    for (final (seat, bot) in bots.indexed)
+      _Wandering(bot, Random(gameSeed * 2 + seat)),
+  ];
+}
+
+/// [_bot], except for a random legal move in 10% of decisions with a choice.
+final class _Wandering implements Player {
+  _Wandering(this._bot, this._random);
+
+  final Player _bot;
+  final Random _random;
+
+  @override
+  String get name => _bot.name;
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+    if (legal.length >= 2 && _random.nextDouble() < 0.1) {
+      return Decision(legal[_random.nextInt(legal.length)]);
+    }
+    return _bot.decide(view, legal);
+  }
+}
+
+/// Up to 8 decisions, with at least two legal actions, of the game of
+/// [trainingPlayers] with [gameSeed]: drawn at random, in game order.
+Future<List<(GameState, List<Action>)>> trainingCandidates(int gameSeed) async {
+  final decisions = <(GameState, List<Action>)>[];
+  await playGame(
+    trainingPlayers(gameSeed),
+    gameSeed,
+    onDecision: (before, _, legal, _) {
+      if (legal.length >= 2) decisions.add((before, legal));
+    },
+  );
+  final picked = ([
+    for (var i = 0; i < decisions.length; i++) i,
+  ]..shuffle(Random(gameSeed))).take(8).toList()..sort();
+  return [for (final i in picked) decisions[i]];
+}
+
+/// Whether [legal] has a knock, a gin or a big gin.
+bool offersKnockOrGin(List<Action> legal) =>
+    legal.any((a) => a is Knock || a is Gin || a is BigGin);
+
+/// Up to [count] of [candidates], in their order: without a position whose
+/// view equals an earlier one, and with at most `count - (count / 5).ceil()`
+/// that offer no knock or gin, so that at least a fifth do.
+List<(GameState, List<Action>)> selectTraining(
+  Iterable<(GameState, List<Action>)> candidates,
+  int count,
+) {
+  final plainMax = count - (count / 5).ceil();
+  final seen = <String>{};
+  final kept = <(GameState, List<Action>)>[];
+  var plain = 0;
+  for (final candidate in candidates) {
+    if (kept.length >= count) break;
+    if (!seen.add(_viewKey(viewFor(candidate.$1, candidate.$1.turn)))) {
+      continue;
+    }
+    if (!offersKnockOrGin(candidate.$2)) {
+      if (plain >= plainMax) continue;
+      plain++;
+    }
+    kept.add(candidate);
+  }
+  return kept;
+}
+
+String _viewKey(PlayerView v) => jsonEncode([
+  v.seat,
+  _cards(v.hand),
+  _cards(v.discardPile),
+  v.stockCount,
+  [for (final m in v.history) '${m.seat} ${m.action.id}'],
+  v.scores,
+  v.phase.name,
+  v.handNo,
+  v.takenThisTurn?.toString(),
+]);
 
 List<String> _cards(List<Card> cards) => [for (final c in cards) '$c'];
