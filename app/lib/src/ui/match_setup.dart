@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/bot_catalog.dart';
 import '../models/model_catalog.dart';
 import '../models/model_downloads.dart';
+import '../models/opponent.dart';
 import 'screen_back_button.dart';
 import 'theme.dart';
 
 /// Picks who plays a watched match: two installed models, or a model and
-/// the Bot, then `Start`. A null [ModelInfo] stands for the Bot.
+/// a built-in bot, then `Start`.
 class MatchSetup extends StatefulWidget {
   const MatchSetup({
     super.key,
@@ -23,7 +25,7 @@ class MatchSetup extends StatefulWidget {
   final String? busy;
 
   /// Called with seat 1's and seat 2's players.
-  final void Function(ModelInfo? first, ModelInfo? second) onStart;
+  final void Function(Opponent first, Opponent second) onStart;
 
   /// Opens Models, offered when no model is installed.
   final VoidCallback onModels;
@@ -32,32 +34,23 @@ class MatchSetup extends StatefulWidget {
   State<MatchSetup> createState() => _MatchSetupState();
 }
 
-/// A seat's pick; [model] null is the Bot.
-class _Pick {
-  const _Pick(this.model);
-
-  final ModelInfo? model;
-}
-
 class _MatchSetupState extends State<MatchSetup> {
-  final _picks = <_Pick?>[null, null];
+  final _picks = <Opponent?>[null, null];
 
   List<ModelInfo> get _installed => [
     for (final m in modelCatalog)
       if (widget.downloads.installed.contains(m.id)) m,
   ];
 
-  /// The seat's player: the user's pick while it is still installed, else
-  /// the first installed model for seat 1 and the second (or the Bot) for
-  /// seat 2.
-  ModelInfo? _player(int seat, List<ModelInfo> installed) {
+  /// The seat's player: the user's pick unless it is a model no longer
+  /// installed, else the first installed model for seat 1 and the second for
+  /// seat 2, or the Greedy bot without one.
+  Opponent _player(int seat, List<ModelInfo> installed) {
     final pick = _picks[seat];
-    final picked = pick?.model;
-    if (pick != null && (picked == null || installed.contains(picked))) {
-      return picked;
+    if (pick != null && (pick is! ModelInfo || installed.contains(pick))) {
+      return pick;
     }
-    if (seat == 0) return installed.isEmpty ? null : installed.first;
-    return installed.length > 1 ? installed[1] : null;
+    return installed.elementAtOrNull(seat) ?? greedyBot;
   }
 
   @override
@@ -70,7 +63,7 @@ class _MatchSetupState extends State<MatchSetup> {
             final installed = _installed;
             final players = [_player(0, installed), _player(1, installed)];
             final busy = widget.busy;
-            final canStart = busy == null && players.any((p) => p != null);
+            final canStart = busy == null && players.any((p) => p is ModelInfo);
             return Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
               child: Column(
@@ -89,8 +82,7 @@ class _MatchSetupState extends State<MatchSetup> {
                               seat: seat,
                               models: installed,
                               selected: players[seat],
-                              onPick: (m) =>
-                                  setState(() => _picks[seat] = _Pick(m)),
+                              onPick: (o) => setState(() => _picks[seat] = o),
                             ),
                             const SizedBox(height: 16),
                           ],
@@ -185,8 +177,8 @@ class _SeatPicker extends StatelessWidget {
 
   final int seat;
   final List<ModelInfo> models;
-  final ModelInfo? selected;
-  final ValueChanged<ModelInfo?> onPick;
+  final Opponent selected;
+  final ValueChanged<Opponent> onPick;
 
   @override
   Widget build(BuildContext context) {
@@ -214,14 +206,14 @@ class _SeatPicker extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        for (final m in [...models, null]) ...[
+        for (final Opponent o in [...models, ...builtInBots]) ...[
           _Choice(
-            label: 'Seat ${seat + 1}: ${m?.label ?? 'Bot'}',
-            name: m?.label ?? 'Bot',
-            detail: m == null ? 'Built-in, plays greedy' : '~${m.approxMb} MB',
+            label: 'Seat ${seat + 1}: ${o.label}',
+            name: o.label,
+            detail: o.detail,
             accent: accent,
-            selected: m == selected,
-            onTap: () => onPick(m),
+            selected: o == selected,
+            onTap: () => onPick(o),
           ),
           const SizedBox(height: 8),
         ],

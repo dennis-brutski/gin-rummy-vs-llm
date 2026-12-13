@@ -36,10 +36,12 @@ final class LlamadartClient implements LlmClient {
   Future<LlmReply> complete(LlmRequest request) async {
     final watch = Stopwatch()..start();
     final messages = [
-      LlamaChatMessage.fromText(
-        role: LlamaChatRole.system,
-        text: request.prompt.system,
-      ),
+      // An empty system message would still add its markers to the prompt.
+      if (request.prompt.system.isNotEmpty)
+        LlamaChatMessage.fromText(
+          role: LlamaChatRole.system,
+          text: request.prompt.system,
+        ),
       LlamaChatMessage.fromText(
         role: LlamaChatRole.user,
         text: request.prompt.user,

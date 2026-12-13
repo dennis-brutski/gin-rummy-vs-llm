@@ -6,6 +6,7 @@ import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_starter.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/human_player.dart';
+import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_engine/gin_engine.dart';
@@ -47,6 +48,12 @@ Future<void> _playOut(GameController c) async {
   }
   expect(c.state.phase, Phase.gameOver);
 }
+
+/// The built-in bots as the player should meet them.
+final _bots = [
+  (id: 'greedy', label: 'Greedy bot', player: isA<GreedyPlayer>()),
+  (id: 'careful', label: 'Careful bot', player: isA<CarefulPlayer>()),
+];
 
 void main() {
   late FakeDeviceServices device;
@@ -101,7 +108,7 @@ void main() {
 
     test('one that no longer replays is removed', () async {
       await games.save(
-        SavedGame(seed: 7, players: ['human', 'bot'], actions: ['no move']),
+        SavedGame(seed: 7, players: ['human', 'greedy'], actions: ['no move']),
       );
       expect(await starter().loadSaved(), isA<BrokenSavedGame>());
       expect(await games.load(), isNull);
@@ -109,9 +116,9 @@ void main() {
   });
 
   group('new game', () {
-    test('against the Bot: seats, seed and saved as it is played', () async {
-      final c = _ready(await starter(seed: 3).startGame(null));
-      expect([for (final s in c.seats) s.name], ['You', 'Bot']);
+    test('against a bot: seats, seed and saved as it is played', () async {
+      final c = _ready(await starter(seed: 3).startGame(greedyBot));
+      expect([for (final s in c.seats) s.name], ['You', 'Greedy bot']);
       expect([for (final s in c.seats) s.kind], ['human', 'bot']);
       expect(c.seats[0].player, isA<HumanPlayer>());
       expect(c.seats[1].player, same(bot));
@@ -124,7 +131,7 @@ void main() {
       await pumpEventQueue();
       final saved = (await games.load())!;
       expect(saved.seed, 3);
-      expect(saved.players, ['human', 'bot']);
+      expect(saved.players, ['human', 'greedy']);
       expect(saved.actions, ['pass']);
     });
 
@@ -165,6 +172,57 @@ void main() {
       expect(loading, [_qwen.id, null]);
     });
   });
+
+  test('the built-in bots', () {
+    expect(
+      [for (final b in builtInBots) (b.id, b.label, b.detail)],
+      [
+        ('greedy', 'Greedy bot', 'Knocks as soon as it can'),
+        ('careful', 'Careful bot', 'Plans ahead, reads your discards'),
+      ],
+    );
+  });
+
+  for (final (:id, :label, :player) in _bots) {
+    group(label, () {
+      test('a new game seats it without a model, and continues', () async {
+        final models = FakeModelStore();
+        final s = starter(models: models);
+        final c = _ready(await s.startGame(botById(id)!));
+        expect(c.seats[1].name, label);
+        expect(c.seats[1].kind, 'bot');
+        expect(c.seats[1].player, player);
+
+        await c.start();
+        c.pause();
+        c.act(const PassUpcard());
+        await pumpEventQueue();
+        expect((await games.load())!.players, ['human', id]);
+
+        final saved = await s.loadSaved() as ContinuableGame;
+        expect(saved.detail, 'Hand 1 vs $label · you 0, $label 0');
+        final again = _ready(await s.continueGame(saved.game));
+        expect(again.seats[1].name, label);
+        expect(again.seats[1].kind, 'bot');
+        expect(again.seats[1].player, player);
+        expect(again.state.history, hasLength(1));
+        expect(models.opened, isEmpty);
+        expect(loading, isEmpty);
+      });
+
+      test('a finished match against a model is logged', () async {
+        final c = _ready(await starter().startMatch(_qwen, botById(id)!));
+        expect(c.seats[1].player, player);
+        await _playOut(c);
+        expect((await games.finished()).single.players, [_qwen.id, id]);
+        final end = logged('game').single;
+        expect(end['players'], [_qwen.id, label]);
+        expect(end['player_types'], ['local_llm', 'bot']);
+        // Only the model's moves are decisions.
+        expect({for (final d in logged('decision')) d['seat']}, {0});
+      });
+    });
+  }
 
   group('continue', () {
     test('replays the moves with the saved seats and seed', () async {
@@ -235,9 +293,9 @@ void main() {
 
     test('leaves the saved game alone and is kept once finished', () async {
       await games.save(
-        SavedGame(seed: 9, players: ['human', 'bot'], actions: const []),
+        SavedGame(seed: 9, players: ['human', 'greedy'], actions: const []),
       );
-      final c = _ready(await starter().startMatch(null, _qwen));
+      final c = _ready(await starter().startMatch(greedyBot, _qwen));
       expect(c.seats[0].player, same(bot));
       c.pause();
       await c.step();
@@ -247,7 +305,7 @@ void main() {
       expect((await games.load())?.seed, 9);
       final finished = (await games.finished()).single;
       expect(finished.seed, 5);
-      expect(finished.players, ['bot', _qwen.id]);
+      expect(finished.players, ['greedy', _qwen.id]);
       final end = logged('game').single;
       expect(end['game_id'], '5');
       expect(end['player_types'], ['bot', 'local_llm']);

@@ -26,8 +26,12 @@ class _GatedPlayer implements Player {
   }
 }
 
-SeatInfo _bot([Player? p]) =>
-    SeatInfo(name: 'Bot', kind: 'bot', player: p ?? GreedyPlayer());
+SeatInfo _bot([Player? p]) => SeatInfo(
+  name: 'Greedy bot',
+  id: 'greedy',
+  kind: 'bot',
+  player: p ?? GreedyPlayer(),
+);
 
 SeatInfo _human() =>
     SeatInfo(name: 'You', kind: 'human', player: HumanPlayer());
@@ -300,7 +304,7 @@ void main() {
     await tester.pump();
     final saved = (await store.load())!;
     expect(saved.seed, 7);
-    expect(saved.players, ['human', 'bot']);
+    expect(saved.players, ['human', 'greedy']);
     expect(saved.actions, [for (final h in c.state.history) h.action.id]);
     await tester.pump(const Duration(seconds: 2));
     c.dispose();
@@ -343,7 +347,11 @@ void main() {
   testWidgets('unreplayable save is dropped', (tester) async {
     final store = MemoryGameStore();
     await store.save(
-      SavedGame(seed: 5, players: ['human', 'bot'], actions: ['pass', 'bogus']),
+      SavedGame(
+        seed: 5,
+        players: ['human', 'greedy'],
+        actions: ['pass', 'bogus'],
+      ),
     );
     expect(replayActions(5, ['pass', 'bogus']), isNull);
 
@@ -371,7 +379,7 @@ void main() {
     final finished = await store.finished();
     expect(finished, hasLength(1));
     expect(finished.single.seed, 2);
-    expect(finished.single.players, ['bot', 'bot']);
+    expect(finished.single.players, ['greedy', 'greedy']);
     expect(replayActions(2, finished.single.actions)?.phase, Phase.gameOver);
     expect(await store.load(), isNull);
     c.dispose();
@@ -397,7 +405,7 @@ void main() {
     }
     final r = records.single;
     expect(r.seed, 2);
-    expect(r.players, ['Bot', 'Bot']);
+    expect(r.players, ['Greedy bot', 'Greedy bot']);
     expect(r.winner, c.state.lastHand!.winner);
     expect(r.finalScores, c.state.finalScores);
     expect(r.hands, c.state.handNo);
@@ -522,7 +530,7 @@ void main() {
 
   test('a match store keeps finished games but no game in progress', () async {
     final inner = MemoryGameStore();
-    final saved = SavedGame(seed: 1, players: ['human', 'bot'], actions: []);
+    final saved = SavedGame(seed: 1, players: ['human', 'greedy'], actions: []);
     await inner.save(saved);
     final store = FinishedOnlyGameStore(inner);
     await store.save(SavedGame(seed: 2, players: ['a', 'b'], actions: []));
@@ -655,7 +663,7 @@ void main() {
       final store = FileGameStore(dir);
       expect(await store.load(), isNull);
       await store.save(
-        SavedGame(seed: 1, players: ['human', 'bot'], actions: ['pass']),
+        SavedGame(seed: 1, players: ['human', 'greedy'], actions: ['pass']),
       );
       expect(File('${dir.path}/current_game.json').existsSync(), isTrue);
       final loaded = (await FileGameStore(dir).load())!;
@@ -675,10 +683,10 @@ void main() {
       final store = FileGameStore(dir);
       expect(await store.finished(), isEmpty);
       await store.addFinished(
-        SavedGame(seed: 1, players: ['human', 'bot'], actions: ['pass']),
+        SavedGame(seed: 1, players: ['human', 'greedy'], actions: ['pass']),
       );
       await store.addFinished(
-        SavedGame(seed: 2, players: ['bot', 'bot'], actions: []),
+        SavedGame(seed: 2, players: ['greedy', 'greedy'], actions: []),
       );
       expect(
         File('${dir.path}/finished_games.jsonl').readAsLinesSync(),

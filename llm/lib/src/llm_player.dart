@@ -16,12 +16,16 @@ final class LlmPlayer implements Player {
     required this.mode,
     required this.gameSeed,
     this.temperature = 0.2,
+    this.withRules = true,
   });
 
   final LlmClient client;
   final AnswerMode mode;
   final int gameSeed;
   final double temperature;
+
+  /// Whether the prompt carries the rules text; false sends the short form.
+  final bool withRules;
 
   static const _attempts = 2;
 
@@ -52,6 +56,7 @@ final class LlmPlayer implements Player {
         mode: mode,
         shuffleSeed: seed,
         retryError: error,
+        withRules: withRules,
       );
       order = prompt.order;
       final request = LlmRequest(
@@ -102,7 +107,7 @@ final class LlmPlayer implements Player {
         'model': client.model,
         'provider': client.provider,
         'mode': mode.wire,
-        'prompt_version': promptVersion,
+        'prompt_version': promptVersionFor(withRules: withRules),
         'legal_order': [for (final a in order) a.id],
         'raw_output': raw,
         'valid': accepted != null && attempts == 1,

@@ -2,8 +2,10 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 
 import '../device/device_services.dart';
+import '../models/bot_catalog.dart';
 import '../models/model_catalog.dart';
 import '../models/model_store.dart';
+import '../models/opponent.dart';
 import '../settings.dart';
 import 'decision_log_file.dart';
 import 'game_controller.dart';
@@ -70,7 +72,7 @@ class GameStarter {
     required this._games,
     required this._device,
     required this._settings,
-    required this._bot,
+    this._bot,
     required this._newSeed,
     required this._onLoading,
   });
@@ -82,8 +84,8 @@ class GameStarter {
   /// The settings as they are now.
   final Settings Function() _settings;
 
-  /// Plays every Bot seat.
-  final Player _bot;
+  /// Plays the Greedy bot's seats in place of its own player, for tests.
+  final Player? _bot;
 
   /// The seed of the next new game.
   final int Function() _newSeed;
@@ -104,23 +106,18 @@ class GameStarter {
     return ContinuableGame(saved, _describe(saved, state));
   }
 
-  /// A new game of the human against [opponent]; null is the Bot.
-  Future<StartResult> startGame(ModelInfo? opponent) =>
-      _start(['human', _saveName(opponent)], _newSeed(), _games);
+  /// A new game of the human against [opponent].
+  Future<StartResult> startGame(Opponent opponent) =>
+      _start(['human', opponent.id], _newSeed(), _games);
 
   /// Goes on with [saved] where it was left.
   Future<StartResult> continueGame(SavedGame saved) =>
       _start(saved.players, saved.seed, _games, replay: saved.actions);
 
-  /// A match of [first] against [second] to watch; null is the Bot. It is kept
-  /// for Results once finished, but never replaces the game you can continue.
-  Future<StartResult> startMatch(ModelInfo? first, ModelInfo? second) => _start(
-    [_saveName(first), _saveName(second)],
-    _newSeed(),
-    FinishedOnlyGameStore(_games),
-  );
-
-  static String _saveName(ModelInfo? m) => m?.id ?? 'bot';
+  /// A match of [first] against [second] to watch. It is kept for Results
+  /// once finished, but never replaces the game you can continue.
+  Future<StartResult> startMatch(Opponent first, Opponent second) =>
+      _start([first.id, second.id], _newSeed(), FinishedOnlyGameStore(_games));
 
   static String _describe(SavedGame g, GameState s) {
     final ai = g.players.indexWhere((p) => p != 'human');
@@ -140,7 +137,7 @@ class GameStarter {
   }) async {
     final ids = {
       for (final p in players)
-        if (p != 'human' && p != 'bot') p,
+        if (p != 'human' && botById(p) == null) p,
     };
     final installed = ids.isEmpty
         ? const <String>{}
@@ -183,18 +180,27 @@ class GameStarter {
     );
   }
 
-  SeatInfo _seat(String player, int seed, Map<String, LlmClient> clients) =>
-      switch (player) {
-        'human' => SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
-        'bot' => SeatInfo(name: 'Bot', kind: 'bot', player: _bot),
-        _ => SeatInfo(
-          name: player,
-          kind: 'llm',
-          player: LlmPlayer(
-            client: clients[player]!,
-            mode: _settings().mode,
-            gameSeed: seed,
-          ),
-        ),
-      };
+  SeatInfo _seat(String player, int seed, Map<String, LlmClient> clients) {
+    if (player == 'human') {
+      return SeatInfo(name: 'You', kind: 'human', player: HumanPlayer());
+    }
+    final bot = botById(player);
+    if (bot != null) {
+      return SeatInfo(
+        name: bot.label,
+        id: bot.id,
+        kind: 'bot',
+        player: (bot == greedyBot ? _bot : null) ?? bot.newPlayer(),
+      );
+    }
+    return SeatInfo(
+      name: player,
+      kind: 'llm',
+      player: LlmPlayer(
+        client: clients[player]!,
+        mode: _settings().mode,
+        gameSeed: seed,
+      ),
+    );
+  }
 }

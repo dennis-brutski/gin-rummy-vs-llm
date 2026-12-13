@@ -1,4 +1,5 @@
-/// The rules primer, sent as the system message (prompt v1).
+/// The rules primer, sent as the system message unless the prompt is the
+/// short form.
 const String rulesPrimer = '''
 You are playing gin rummy against one opponent.
 

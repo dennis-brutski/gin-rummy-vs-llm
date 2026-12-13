@@ -6,7 +6,8 @@ reason they give for each move. The app logs every AI decision, so it is also a 
 well small LLMs play cards: win rates, seconds per move and illegal moves, per model.
 
 The models (Qwen3 0.6B, 1.7B and 4B, Gemma 4 E2B) are downloaded in the app and run on the CPU
-through llama.cpp. A rule-based Bot needs no download.
+through llama.cpp. Two rule-based opponents need no download: the Greedy bot, which knocks as soon
+as it can, and the stronger Careful bot, which plans ahead and reads your discards.
 
 | Home | Settings | Models |
 |---|---|---|
@@ -50,4 +51,4 @@ bash tool/check.sh
 | `docs/` | [Design](docs/superpowers/specs/2026-12-10-gin-rummy-vs-llm-design.md), plans and mockups |
 
 The engine decides what is legal. A model only picks from the legal moves; if its answer is
-unusable twice in a row, the Bot plays that move and the log says so.
+unusable twice in a row, the Greedy bot plays that move and the log says so.

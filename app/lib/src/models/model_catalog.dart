@@ -1,5 +1,8 @@
+import 'bot_catalog.dart';
+import 'opponent.dart';
+
 /// A model the app can download and play.
-class ModelInfo {
+class ModelInfo implements Opponent {
   const ModelInfo({
     required this.id,
     required this.label,
@@ -7,8 +10,9 @@ class ModelInfo {
     required this.approxMb,
   });
 
-  /// Stable id: saved games name the model by it.
+  @override
   final String id;
+  @override
   final String label;
 
   /// Where llamadart fetches it (`hf://owner/repo/file`).
@@ -16,6 +20,9 @@ class ModelInfo {
 
   /// Download size, roughly, in megabytes.
   final int approxMb;
+
+  @override
+  String get detail => '~$approxMb MB';
 }
 
 /// The models offered on the Models screen.
@@ -54,11 +61,10 @@ ModelInfo? modelById(String id) {
   return null;
 }
 
-/// What screens call a seat or saved player named [name]: a catalog model's
-/// label for its id, `Bot` for `bot`, `You` for `human`, otherwise [name]
-/// itself.
+/// What screens call a seat or saved player named [name]: the label of
+/// a built-in bot or catalog model for its id, `You` for `human`, otherwise
+/// [name] itself.
 String playerLabel(String name) => switch (name) {
-  'bot' => 'Bot',
   'human' => 'You',
-  _ => modelById(name)?.label ?? name,
+  _ => botById(name)?.label ?? modelById(name)?.label ?? name,
 };

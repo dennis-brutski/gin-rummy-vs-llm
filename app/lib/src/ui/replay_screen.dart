@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../game/decision_log_file.dart';
 import '../game/game_store.dart';
+import '../models/bot_catalog.dart';
 import '../models/model_catalog.dart';
 import 'action_text.dart';
 import 'hand_view.dart';
@@ -142,7 +143,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
     final player = widget.game.players[seat];
     final name = playerLabel(player);
     final text = '$name: ${describeAction(action)}';
-    if (player == 'human' || player == 'bot') {
+    if (player == 'human' || botById(player) != null) {
       return _MoveText('$text${_ending(step.state)}');
     }
     final reason = decision?.reason;

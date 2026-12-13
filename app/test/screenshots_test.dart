@@ -333,8 +333,7 @@ void main() {
           FakeModelStore(installed: {_qwenSmall, _qwen}),
         ),
         settings: Settings(),
-        onPlayBot: () {},
-        onPlayModel: (_) {},
+        onPlay: (_) {},
         onModels: () {},
         onResults: () {},
         onWatch: () {},
@@ -477,7 +476,7 @@ void main() {
         illegal: 4,
       ),
       ..._log('b', ['You', _qwen], [0, 1, 0, 1, 0], ms: 2000, illegal: 1),
-      ..._log('c', ['You', 'Bot'], [1, 0, 1, 1]),
+      ..._log('c', ['You', 'Greedy bot'], [1, 0, 1, 1]),
     ];
     File('${device.dir.path}/decisions.jsonl')
         .writeAsStringSync([for (final l in lines) jsonEncode(l)].join('\n'));
