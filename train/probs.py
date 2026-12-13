@@ -48,7 +48,8 @@ def main(argv: list[str]) -> int:
 
     from gin_train.model import letter_log_probs, load, prompt_ids
 
-    model, tokenizer = load(args.base, args.adapter)
+    # float32: in bf16 the rounding alone moves probabilities by up to 0.04, above the tolerance.
+    model, tokenizer = load(args.base, args.adapter, torch.float32)
     with open(args.out, 'w', encoding='utf-8') as out, torch.inference_mode():
         for start in range(0, len(positions), BATCH):
             chunk = positions[start : start + BATCH]

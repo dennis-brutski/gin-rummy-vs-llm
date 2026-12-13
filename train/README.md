@@ -67,6 +67,8 @@ python3 compare_probs.py python.jsonl llamadart.jsonl
 LoRA adapter directory, optional), `--positions` (a prompted file), `--use`
 (`train`, `choose` or `final`: the file's seeds must be in that range),
 `--rules` (`yes` or `no`), `--count` (the first N positions, 100) and `--out`.
+The model runs in float32: in bf16 the rounding alone moved probabilities by up
+to 0.043 on 2026-12-13, against at most 0.0064 in float32.
 Each output line is `{"seed": …, "letters": [...], "probabilities": [...]}`,
 the probabilities in letter order.
 
@@ -185,13 +187,16 @@ upgraded, look these up again.
 
 Once, outside this repository (the converter gets its own environment, with
 llama.cpp's requirements, not `train/.venv`; building needs CMake and a C++
-compiler):
+compiler). The converter needs the `transformers` that knows Qwen3.5
+(`qwen3_5_text`, `Qwen3_5Tokenizer`), the one `train/` uses; llama.cpp's
+requirements bring an older one, and the conversion then stops at the tokenizer:
 
 ```sh
 git clone --depth 1 --branch v1.1.1 https://github.com/ggml-org/llama.cpp
 cd llama.cpp
 uv venv --seed --python 3.12
 .venv/bin/pip install -r requirements/requirements-convert_hf_to_gguf.txt
+.venv/bin/pip install transformers==5.27.1
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target llama-quantize -j
 ```
