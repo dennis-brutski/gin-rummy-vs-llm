@@ -1,7 +1,8 @@
 # gin_llm_llamadart
 
 The llamadart adapter for `gin_llm` (`LlamadartClient`) and a PC command that
-plays a local GGUF model against a bot.
+plays a local GGUF model against a bot, and one that measures its value lost on
+labelled positions.
 
 The model runs on the CPU (`ComputeDevice.cpu`) with a 4096-token context and
 thinking turned off. Not covered by the repo's checks: llamadart needs native
@@ -74,6 +75,47 @@ a game in which the Greedy bot made at least one of its moves.
   model won it.
 - `seconds per decision`: mean and 95th percentile of the total time per
   model decision, retries included.
+
+(The numbers above show the format, not a real result.)
+
+## Measuring value lost
+
+```sh
+cd llm_llamadart
+dart run bin/value_lost.dart --model hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf \
+  --positions positions.jsonl --rules yes
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--model` | GGUF model: a local path, a URL or `hf://owner/repo/file.gguf` | required |
+| `--positions` | labelled positions: a file from the engine's `positions.dart` with `--teacher` | required |
+| `--rules` | `yes`: the prompt includes the rules text; `no`: it leaves it out (prompt version `-short`) | `yes` |
+
+The model decides every position in `score` mode, as an `LlmPlayer` seeded
+with the line's game seed, the same as in a game, so the move letters match.
+A missing option, a wrong `--rules`, a missing file or a line without the
+Teacher's `values` (the message names the line) stops the command (exit code
+64) before the model is loaded.
+
+Output:
+
+```
+loading hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf (the first run downloads it)
+Qwen3.5-0.8B-Q4_K_M (score, prompt v2): value lost 3.41 over 2000 positions | draw 1.20 (812) | discard 4.10 (900) | knock or gin 6.00 (288)
+decisions 2000  fallbacks 0
+seconds per decision: mean 0.57  p95 0.70
+```
+
+- `value lost`: the Teacher's highest value minus the value of the move the
+  model played, in points, averaged over the positions; then the same for
+  drawing, discarding, and decisions where a knock or gin was possible, each
+  with its number of positions. A kind without positions is left out. A
+  fallback counts with the value of the move Greedy played for the model.
+- `decisions` and `fallbacks`, and `seconds per decision`, as in a match.
+
+The engine's `bin/value_lost.dart --players greedy,careful` prints the same
+line for bots, for comparison.
 
 (The numbers above show the format, not a real result.)
 
