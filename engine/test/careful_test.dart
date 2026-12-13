@@ -121,6 +121,63 @@ void main() {
     });
   });
 
+  group('discarding', () {
+    /// The card thrown from [hand], which is too high to knock with.
+    String thrownFrom(
+      String hand, {
+      required int thrown,
+      String pile = '',
+      String opponentThrew = '',
+    }) {
+      final choice = carefulThrow(
+        hand: bits(hand),
+        pile: bits(pile),
+        thrown: thrown,
+        opponentThrew: bits(opponentThrew),
+      );
+      expect(choice.move, CarefulMove.discard);
+      return bitsToCards(choice.card).single.toString();
+    }
+
+    test('low deadwood counts more, completing cards less, with time', () {
+      // Throwing the 9♦ leaves deadwood 38 and 6 completing cards, the 10♠
+      // 37 and 5. So the 9♦ is ahead by 2.6 − 0.4·t: up to t = 6. Without the
+      // D·t term, or with a fixed weight for H, it would stay ahead at 7.
+      const hand = '7♣ 9♦ A♥ 7♥ J♥ Q♥ K♥ A♠ 4♠ 8♠ 10♠';
+      expect(thrownFrom(hand, thrown: 2), '9♦');
+      expect(thrownFrom(hand, thrown: 6), '9♦');
+      expect(thrownFrom(hand, thrown: 7), '10♠');
+      expect(thrownFrom(hand, thrown: 12), '10♠');
+    });
+
+    test('completing cards count for nothing from 15 cards thrown on', () {
+      // Throwing the 10♠, J♠ or K♠ leaves deadwood 33 each, and 9, 6 or 8
+      // completing cards. Once those do not count, the highest rank goes; if
+      // they counted against a card, the J♠ would.
+      const hand = '5♦ J♦ Q♦ K♦ A♥ 4♥ A♠ 2♠ 10♠ J♠ K♠';
+      expect(thrownFrom(hand, thrown: 14), '10♠');
+      expect(thrownFrom(hand, thrown: 15), 'K♠');
+      expect(thrownFrom(hand, thrown: 20), 'K♠');
+    });
+
+    test('completing cards in the discard pile do not count', () {
+      // 7♦ 8♦ wait for the 6♦ and 9♦. With both gone, J♠ Q♠ are worth more.
+      const hand = 'Q♣ 2♦ 7♦ 8♦ Q♦ 4♥ Q♥ A♠ 5♠ J♠ Q♠';
+      expect(thrownFrom(hand, thrown: 2), 'J♠');
+      expect(thrownFrom(hand, thrown: 2, pile: '6♦ 9♦'), '8♦');
+    });
+
+    test('a card the opponent threw makes a like card go first', () {
+      // Throwing the J♠ or the 10♦ leaves deadwood 32 and 8 completing cards.
+      const hand = '2♣ 4♣ A♦ 2♦ 10♦ 6♥ 7♥ 8♥ 5♠ 8♠ J♠';
+      expect(thrownFrom(hand, thrown: 2, pile: '10♣'), 'J♠');
+      expect(
+        thrownFrom(hand, thrown: 2, pile: '10♣', opponentThrew: '10♣'),
+        '10♦',
+      );
+    });
+  });
+
   test('takes gin', () async {
     expect(
       await play(throwing('A♥ 2♥ 3♥ 4♥ 6♠ 6♦ 6♣ 10♦ J♦ Q♦ 8♣')),
