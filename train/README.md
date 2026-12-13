@@ -15,6 +15,8 @@ Trains a small model (Qwen3.5 0.8B) on the Teacher's values, in Python. See
   message only with `--rules yes` and a system text, thinking off), finds the
   letter tokens `A`, `B`, … (`letter_ids`) and the model's log-probabilities of
   each position's letters, renormalised over them (`letter_log_probs`).
+- `train.py` (torch): LoRA training and its judgement on the choosing
+  positions (see Training below).
 - `probs.py` (torch): the model's letter probabilities for the first positions
   of a file. `compare_probs.py` (standard library): compares two such files.
 - `tests/`: `unittest` tests of the plain-Python code and of the scripts'
@@ -78,6 +80,75 @@ It exits 0 when no position is above the tolerance, 1 when some are (their
 seeds are listed), and 2 when the files do not hold the same seeds with the
 same letters. Anything but 0: stop, the chat templates differ (an empty
 thinking block or a missing system message on one side is the likeliest cause).
+
+## Training
+
+`train.py` trains the model with LoRA (all linear layers, no dropout, bf16) on
+the letter probabilities of the Teacher's values, then judges it on the
+positions for choosing:
+
+```sh
+uv run train.py --train train.jsonl --choose choose.jsonl --out dir
+    [--base Qwen/Qwen3.5-0.8B] [--lr 3e-4] [--temperature 2] [--target values|best]
+    [--values cautious|raw] [--rules no|yes] [--batch 32] [--rank 32] [--alpha 32]
+    [--epochs 1] [--warmup 0.03] [--limit N] [--seed 1]
+```
+
+`--train` must hold training seeds (below 9,000,000), `--choose` choosing seeds
+(9,000,000–9,499,999); a wrong file stops the run before the model loads. The
+target is a softmax of the move values over `--temperature` points
+(`--target values`) or all on the best move (`--target best`); the values are
+`cautious` (value − 2 × std error, as the Teacher that passed its check plays)
+or `raw`. The training positions are shuffled with `--seed` (a game's positions
+sit together in the files), and again each further epoch; `--limit` keeps the
+first N after the shuffle. AdamW, cosine schedule with `--warmup` as a share of
+the steps. Loss per position: `-(target * log_probs).sum()`, averaged over the
+batch.
+
+### The first runs (plan step 3, Task 5)
+
+```sh
+# Learns 100 positions: the top letters must match almost always.
+uv run train.py --train train-20k.prompted.jsonl --choose choose.prompted.jsonl \
+  --limit 100 --epochs 20 --out runs/learn-100
+# The comparison on 20,000 positions: learning rate × temperature (9 runs) ...
+for lr in 1e-4 3e-4 1e-3; do for t in 1 2 4; do
+  uv run train.py --train train-20k.prompted.jsonl --choose choose.prompted.jsonl \
+    --lr $lr --temperature $t --out runs/lr$lr-t$t
+done; done
+# ... the winner against all weight on the best move ...
+uv run train.py --train train-20k.prompted.jsonl --choose choose.prompted.jsonl \
+  --lr <lr> --temperature <t> --target best --out runs/best
+# ... and the winner with the rules in the prompt.
+uv run train.py --train train-20k.prompted.jsonl --choose choose.prompted.jsonl \
+  --lr <lr> --temperature <t> --rules yes --out runs/rules
+```
+
+Each run is judged by value lost on the choosing positions. If leaving the
+rules out costs more than 2% more value lost, the owner decides between
+strength, speed and another base model.
+
+### What `--out` holds
+
+The LoRA adapter (`save_pretrained`: `adapter_config.json`,
+`adapter_model.safetensors`; load it with `probs.py --adapter`), and
+`run.json`:
+
+- `arguments`: every argument, defaults included;
+- `sha256`: of the `train` and the `choose` file;
+- `commit`: `git rev-parse HEAD`, `null` outside a checkout;
+- `train_positions`, `choose_positions`, `steps`, `positions_per_second`
+  (training only);
+- `training_loss`: `{"step", "loss"}` for each tenth of the steps, the mean
+  loss over that tenth;
+- `choose`: on the choosing positions, `mean_loss` against the target,
+  `value_lost` of the model's top letter (mean), `value_lost_by_kind`
+  (`{"draw": {"mean", "positions"}, …}`) and `line`, the printed text
+  (`model: value lost … over … positions | draw … | …`);
+- `train_top_letter_match`: only with `--limit` and more than one epoch, the
+  share of training positions whose top letter is the target's.
+
+The same numbers are printed at the end of the run.
 
 ## Tests
 
