@@ -1,3 +1,5 @@
+import 'package:gin_llm/gin_llm.dart';
+
 import 'bot_catalog.dart';
 import 'opponent.dart';
 
@@ -8,6 +10,8 @@ class ModelInfo implements Opponent {
     required this.label,
     required this.uri,
     required this.approxMb,
+    this.mode,
+    this.withRules = true,
   });
 
   @override
@@ -20,6 +24,12 @@ class ModelInfo implements Opponent {
 
   /// Download size, roughly, in megabytes.
   final int approxMb;
+
+  /// The answer mode it always plays in; null: the app's setting decides.
+  final AnswerMode? mode;
+
+  /// Whether its prompts carry the rules text.
+  final bool withRules;
 
   @override
   String get detail => '~$approxMb MB';
@@ -50,6 +60,16 @@ const List<ModelInfo> modelCatalog = [
     label: 'Gemma 4 E2B',
     uri: 'hf://unsloth/gemma-4-E2B-it-GGUF/gemma-4-E2B-it-Q4_K_M.gguf',
     approxMb: 3100,
+  ),
+  ModelInfo(
+    id: 'qwen3.5-0.8b',
+    label: 'Qwen3.5 0.8B',
+    uri: 'hf://unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf',
+    approxMb: 530,
+    // Too slow with the rules text: llama.cpp reads the whole prompt again for
+    // every move with this model.
+    mode: AnswerMode.score,
+    withRules: false,
   ),
 ];
 
