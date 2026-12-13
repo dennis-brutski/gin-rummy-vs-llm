@@ -78,6 +78,21 @@ void main() {
     expect(client.requests.single.seed, shuffleSeedFor(5, view));
   });
 
+  test('the short form is sent and logged', () async {
+    final client = FakeLlmClient(['nonsense', '{"action": "draw stock"}']);
+    final player = LlmPlayer(
+      client: client,
+      mode: AnswerMode.jsonAction,
+      gameSeed: 5,
+      withRules: false,
+    );
+    final d = await _decide(player, _drawPhase());
+
+    expect(player.withRules, isFalse);
+    expect(client.requests.map((r) => r.prompt.system), ['', '']);
+    expect(d.meta['prompt_version'], 'v2-short');
+  });
+
   test('reason comes from the model in json_reason mode', () async {
     final client = FakeLlmClient([
       '{"reason": "Nothing to gain.", "action": "pass"}',

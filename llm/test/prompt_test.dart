@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:test/test.dart';
@@ -6,6 +8,14 @@ import 'package:test/test.dart';
 GameState _discardPhase(int seed) {
   final s = newGame(seed);
   return apply(s, legalActions(s).whereType<TakeUpcard>().single);
+}
+
+/// Seat 1 has taken the upcard and discarded another card; seat 0 to draw.
+GameState _opponentTook(int seed) {
+  var s = apply(newGame(seed), const PassUpcard());
+  final upcard = s.discardPile.last;
+  s = apply(s, TakeUpcard(upcard));
+  return apply(s, legalActions(s).whereType<Discard>().first);
 }
 
 Prompt _prompt(
@@ -25,7 +35,7 @@ void main() {
   test('system is the primer', () {
     expect(_prompt(newGame(5)).system, rulesPrimer);
     expect(rulesPrimer, startsWith('You are playing gin rummy'));
-    expect(promptVersion, 'v1');
+    expect(promptVersion, 'v2');
   });
 
   test('answer modes have fixed wire names', () {
@@ -67,7 +77,7 @@ void main() {
     expect(
       user,
       contains(
-        'Top of the discard pile: $upcard (1 card in the pile). '
+        'Discard pile (1 card, top card last): $upcard. '
         'Stock: ${s.stock.length} cards.\n',
       ),
     );
@@ -80,6 +90,97 @@ void main() {
       _prompt(s).user,
       contains('The discard pile is empty. Stock: ${s.stock.length} cards.\n'),
     );
+  });
+
+  test('shows the whole discard pile, top card last', () {
+    var s = newGame(5);
+    s = apply(s, const PassUpcard());
+    s = apply(s, const PassUpcard());
+    s = apply(s, const DrawStock());
+    s = apply(s, legalActions(s).whereType<Discard>().first);
+    expect(s.discardPile, hasLength(2));
+    expect(
+      _prompt(s).user,
+      contains(
+        'Discard pile (2 cards, top card last): ${s.discardPile.join(' ')}. '
+        'Stock: ${s.stock.length} cards.\n',
+      ),
+    );
+  });
+
+  test('lists a card the opponent took', () {
+    final upcard = newGame(5).discardPile.last;
+    expect(
+      _prompt(_opponentTook(5)).user,
+      contains('\nOpponent took and still holds: $upcard.\n'),
+    );
+  });
+
+  test('lists the cards the opponent took sorted like the hand', () {
+    var s = _opponentTook(5);
+    final first = newGame(5).discardPile.last;
+    // Seat 0 throws a card that sorts before the first one; seat 1 takes it.
+    s = apply(s, const DrawStock());
+    final second = s.hands[0].firstWhere(
+      (c) => c.suit.index < first.suit.index,
+    );
+    s = apply(s, Discard(second));
+    s = apply(s, TakeDiscard(second));
+    s = apply(
+      s,
+      legalActions(s).whereType<Discard>().firstWhere((a) => a.card != first),
+    );
+    expect(
+      _prompt(s).user,
+      contains('\nOpponent took and still holds: $second $first.\n'),
+    );
+  });
+
+  test('a card the opponent threw again is not listed', () {
+    final upcard = newGame(5).discardPile.last;
+    var s = _opponentTook(5);
+    s = apply(s, const DrawStock());
+    s = apply(s, legalActions(s).whereType<Discard>().first);
+    s = apply(s, const DrawStock());
+    s = apply(s, Discard(upcard));
+    expect(
+      _prompt(s).user,
+      contains('\nOpponent took and still holds: nothing.\n'),
+    );
+  });
+
+  test('never shows a hidden card', () {
+    for (var seed = 1; seed <= 20; seed++) {
+      final random = Random(seed);
+      var s = newGame(seed);
+      while (s.phase != Phase.handOver && s.phase != Phase.gameOver) {
+        final user = _prompt(s).user;
+        final known = knownOpponentCards(viewFor(s, s.turn));
+        for (final c in [...s.hands[1 - s.turn], ...s.stock]) {
+          if (known.contains(c)) continue;
+          expect(user, isNot(matches(RegExp('(^|[\\s(])$c(\$|[\\s).,])'))));
+        }
+        final legal = legalActions(s);
+        s = apply(s, legal[random.nextInt(legal.length)]);
+      }
+    }
+  });
+
+  test('the short form has no rules and the same user message', () {
+    final s = newGame(5);
+    final v = viewFor(s, s.turn);
+    final legal = legalActions(s);
+    Prompt build(bool withRules) => buildPrompt(
+      v,
+      legal,
+      mode: AnswerMode.score,
+      shuffleSeed: 1,
+      withRules: withRules,
+    );
+    expect(build(false).system, '');
+    expect(build(false).user, build(true).user);
+    expect(promptVersionFor(withRules: true), 'v2');
+    expect(promptVersionFor(withRules: false), 'v2-short');
   });
 
   test('no recent moves yet', () {
@@ -142,7 +243,11 @@ void main() {
       caseSensitive: false,
     );
     for (var seed = 1; seed <= 10; seed++) {
-      for (final s in [newGame(seed), _discardPhase(seed)]) {
+      for (final s in [
+        newGame(seed),
+        _discardPhase(seed),
+        _opponentTook(seed),
+      ]) {
         for (final mode in AnswerMode.values) {
           final user = _prompt(s, mode: mode, retryError: 'bad').user;
           expect(hint.hasMatch(user), isFalse, reason: user);
