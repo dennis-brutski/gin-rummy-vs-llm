@@ -36,3 +36,15 @@ for pkg in engine llm llm_llamadart app; do
     if [ -d test ]; then $tool test; fi
   fi
 done
+# train/: plain-Python tests, and a syntax check of every file (writes nothing, needs no torch).
+if [ "${1:-}" != get ] && [ -d "$root/train" ]; then
+  cd "$root"
+  python3 -B -m unittest discover -s train/tests -p '*_test.py' -t train
+  python3 -B - <<'EOF'
+import ast, pathlib
+for path in sorted(pathlib.Path('train').rglob('*.py')):
+    if '.venv' in path.parts:
+        continue
+    ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+EOF
+fi
