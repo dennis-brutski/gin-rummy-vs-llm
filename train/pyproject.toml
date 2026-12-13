@@ -1,0 +1,16 @@
+[project]
+name = "gin-train"
+version = "0.1.0"
+description = "Trains a small model on the Teacher's gin rummy values"
+requires-python = ">=3.12,<3.13"
+# The versions of docs/training/windows-rtx-3080.md.
+dependencies = [
+    "torch==2.15.0",
+    "transformers==5.27.1",
+    "peft==0.22.0",
+    "flash-linear-attention==0.6.1",
+]
+
+[tool.uv]
+# Scripts are run from train/ with `uv run`; gin_train is imported from there, not installed.
+package = false
