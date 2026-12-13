@@ -163,8 +163,9 @@ void main() {
         [GreedyPlayer(), RandomPlayer(seed)],
         seed,
         onDecision: (s, seat, legal, _) {
-          if (s.phase != Phase.discard)
+          if (s.phase != Phase.discard) {
             positions.add((viewFor(s, seat), legal));
+          }
         },
       );
       for (final (view, legal) in positions.take(200 - compared)) {
