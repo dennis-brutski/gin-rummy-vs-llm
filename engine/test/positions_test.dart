@@ -96,6 +96,53 @@ void main() {
     }
   });
 
+  test('player candidates', () async {
+    for (var seed = 1; seed <= 20; seed++) {
+      final candidates = await playerCandidates(RandomPlayer(1), seed);
+      final seat = (seed ~/ 2) % 2;
+      // The same game, replayed with the opponent the seed calls for: every
+      // candidate must be one of RandomPlayer's decisions there, in order.
+      final opponent = seed.isEven ? CarefulPlayer() : PatientPlayer();
+      final random = RandomPlayer(1);
+      final own = <String>[];
+      await playGame(
+        seat == 0 ? [random, opponent] : [opponent, random],
+        seed,
+        onDecision: (before, turn, legal, _) {
+          if (turn == seat && legal.length >= 2) {
+            own.add(positionJson(before, legal));
+          }
+        },
+      );
+      expect(candidates, isNotEmpty, reason: 'seed $seed');
+      expect(candidates.length, lessThanOrEqualTo(8));
+      var from = 0;
+      for (final (s, legal) in candidates) {
+        expect(legal.length, greaterThanOrEqualTo(2));
+        expect(legal, legalActions(s));
+        expect(s.seed, seed);
+        expect(s.turn, seat, reason: 'seed $seed');
+        final at = own.indexOf(positionJson(s, legal), from);
+        expect(at, greaterThanOrEqualTo(from), reason: 'seed $seed');
+        from = at + 1;
+      }
+    }
+  });
+
+  test('checkTrainingSeed', () {
+    checkTrainingSeed(8999999);
+    expect(
+      () => checkTrainingSeed(9000000),
+      throwsA(
+        isA<ArgumentError>().having(
+          (e) => '${e.message}',
+          'message',
+          contains('9000000'),
+        ),
+      ),
+    );
+  });
+
   test('random moves', () async {
     var decisions = 0;
     var differ = 0;
