@@ -63,3 +63,11 @@ final class MoveStats {
 
   double _rate(int n) => moves == 0 ? 0 : n / moves;
 }
+
+/// Whether [seat] won the game in [record] by its own moves: none of its
+/// [outcomes] in that game was a fallback.
+bool countsAsWin(
+  GameRecord record,
+  int seat,
+  Iterable<DecisionOutcome> outcomes,
+) => record.winner == seat && !outcomes.any((o) => o.fallback);
