@@ -10,7 +10,7 @@ import 'package:material_ui/material_ui.dart' hide Action, Card;
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
 
-/// The app with in-memory fakes, the Bot as [bot] and the deal fixed by
+/// The app with in-memory fakes, the Greedy bot as [bot] and the deal fixed by
 /// [seed].
 GinApp _app({Player? bot, int? seed}) {
   final device = FakeDeviceServices();
@@ -36,7 +36,7 @@ Future<Action?> _humanMove(GameState s, List<Action> legal) async {
 }
 
 /// A seed where the human (seat 0), playing as [_humanMove] against Greedy,
-/// can knock within 10 turns and the Bot never ends the hand first.
+/// can knock within 10 turns and the bot never ends the hand first.
 Future<int> _knockSeed() async {
   final bot = GreedyPlayer();
   for (var seed = 1; seed < 1000; seed++) {
@@ -71,8 +71,8 @@ Future<void> _tapCard(WidgetTester tester, Card card) async {
   await tester.pump();
 }
 
-/// Starts a game against the Bot on [seed] and plays until the human knocks
-/// and the hand result is shown. Returns the table's controller.
+/// Starts a game against the Greedy bot on [seed] and plays until the human
+/// knocks and the hand result is shown. Returns the table's controller.
 Future<GameController> _playToResult(WidgetTester tester, int seed) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -81,7 +81,7 @@ Future<GameController> _playToResult(WidgetTester tester, int seed) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('New game'));
   await tester.pumpAndSettle();
-  await tester.tap(find.bySemanticsLabel('Bot'));
+  await tester.tap(find.bySemanticsLabel('Greedy bot'));
   await tester.pumpAndSettle();
   final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
   var knocked = false;
@@ -114,7 +114,7 @@ Future<GameController> _playToResult(WidgetTester tester, int seed) async {
 }
 
 void main() {
-  testWidgets('home, new game against the Bot, knock, result, next hand', (
+  testWidgets('home, new game against a bot, knock, result, next hand', (
     tester,
   ) async {
     final seed = await _knockSeed();
@@ -126,7 +126,7 @@ void main() {
 
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Bot'));
+    await tester.tap(find.bySemanticsLabel('Greedy bot'));
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsOneWidget);
     final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;

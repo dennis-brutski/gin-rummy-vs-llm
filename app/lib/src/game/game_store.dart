@@ -20,7 +20,7 @@ class SavedGame {
 
   final int seed;
 
-  /// By seat: `human`, `bot` or a model id.
+  /// By seat: `human`, or the id of a built-in bot or a model.
   final List<String> players;
   final List<String> actions;
 

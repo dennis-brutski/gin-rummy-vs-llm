@@ -2,8 +2,10 @@ import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/bot_catalog.dart';
 import '../models/model_catalog.dart';
 import '../models/model_downloads.dart';
+import '../models/opponent.dart';
 import '../settings.dart';
 import 'playing_card.dart';
 import 'theme.dart';
@@ -15,8 +17,7 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.downloads,
     required this.settings,
-    required this.onPlayBot,
-    required this.onPlayModel,
+    required this.onPlay,
     required this.onModels,
     required this.onResults,
     this.onWatch,
@@ -27,10 +28,9 @@ class HomeScreen extends StatelessWidget {
 
   final ModelDownloads downloads;
   final Settings settings;
-  final VoidCallback onPlayBot;
 
-  /// Called with an installed model picked as the opponent.
-  final ValueChanged<ModelInfo> onPlayModel;
+  /// Called with the bot or installed model picked as the opponent.
+  final ValueChanged<Opponent> onPlay;
   final VoidCallback onModels;
 
   final VoidCallback onResults;
@@ -46,7 +46,7 @@ class HomeScreen extends StatelessWidget {
   final String? busy;
 
   Future<void> _pickOpponent(BuildContext context) async {
-    final picked = await showModalBottomSheet<_Pick>(
+    final picked = await showModalBottomSheet<Opponent>(
       context: context,
       backgroundColor: AppColors.surface,
       isScrollControlled: true,
@@ -68,21 +68,18 @@ class HomeScreen extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 12),
-              _OpponentTile(
-                name: 'Bot',
-                detail: 'Greedy rules, plays instantly',
-                onTap: () => Navigator.of(sheet).pop(const _Pick(null)),
-              ),
-              for (final m in modelCatalog) ...[
+              const SizedBox(height: 2),
+              for (final Opponent o in [...builtInBots, ...modelCatalog]) ...[
                 const SizedBox(height: 10),
                 _OpponentTile(
-                  name: m.label,
-                  detail: '~${m.approxMb} MB',
-                  badge: downloads.installed.contains(m.id)
+                  name: o.label,
+                  detail: o.detail,
+                  badge: o is! ModelInfo
+                      ? null
+                      : downloads.installed.contains(o.id)
                       ? 'Installed'
                       : 'Not downloaded',
-                  onTap: () => Navigator.of(sheet).pop(_Pick(m)),
+                  onTap: () => Navigator.of(sheet).pop(o),
                 ),
               ],
             ],
@@ -91,13 +88,10 @@ class HomeScreen extends StatelessWidget {
       ),
     );
     if (picked == null) return;
-    final m = picked.model;
-    if (m == null) {
-      onPlayBot();
-    } else if (downloads.installed.contains(m.id)) {
-      onPlayModel(m);
-    } else {
+    if (picked is ModelInfo && !downloads.installed.contains(picked.id)) {
       onModels();
+    } else {
+      onPlay(picked);
     }
   }
 
@@ -225,13 +219,6 @@ String _onDevice(Set<String> installed) {
   final mb = models.fold(0, (sum, m) => sum + m.approxMb);
   final size = mb >= 1000 ? '${(mb / 1000).toStringAsFixed(1)} GB' : '$mb MB';
   return '${models.length} on device · $size';
-}
-
-/// The opponent picked in the sheet: a model, or the Bot when null.
-class _Pick {
-  const _Pick(this.model);
-
-  final ModelInfo? model;
 }
 
 Future<void> _openSettings(BuildContext context, Settings settings) {
@@ -646,7 +633,7 @@ class _OpponentTile extends StatelessWidget {
   final String detail;
   final VoidCallback onTap;
 
-  /// `Installed` / `Not downloaded` for a model; null for the Bot.
+  /// `Installed` / `Not downloaded` for a model; null for a bot.
   final String? badge;
 
   @override

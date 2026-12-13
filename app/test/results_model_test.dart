@@ -65,12 +65,12 @@ void main() {
       await _records('''
 $_threeGames
 {"type":"decision","game_id":"4","seat":1,"valid":false,"fallback":true,"latency_ms":{"total":9000}}
-{"type":"game","game_id":"5","players":["qwen","Bot"],"player_types":["local_llm","bot"],"winner":1,"final_scores":[0,200],"hands":5}
+{"type":"game","game_id":"5","players":["qwen","Greedy bot"],"player_types":["local_llm","bot"],"winner":1,"final_scores":[0,200],"hands":5}
 '''),
     );
     expect(
       [for (final r in rs) (r.a.name, r.b.name, r.games, r.a.wins, r.b.wins)],
-      [('You', 'qwen', 3, 1, 2), ('Bot', 'qwen', 1, 1, 0)],
+      [('You', 'qwen', 3, 1, 2), ('Greedy bot', 'qwen', 1, 1, 0)],
     );
     expect(rs.first.b.moves.meanSeconds, closeTo(2.0, 1e-9));
   });
@@ -245,7 +245,7 @@ $_threeGames
       final tabs = resultTabs(await log(), [
         SavedGame(seed: 3, players: ['human', 'qwen'], actions: const []),
         SavedGame(seed: 4, players: ['qwen', 'gemma'], actions: const []),
-        SavedGame(seed: 6, players: ['bot', 'human'], actions: const []),
+        SavedGame(seed: 6, players: ['greedy', 'human'], actions: const []),
       ]);
       List<(String, String, int)> pairs(ResultsTab tab) => [
         for (final p in tab.pairs) (p.a.name, p.b.name, p.games),
@@ -261,7 +261,7 @@ $_threeGames
       final tabs = resultTabs(
         await _records('''
 $_threeGames
-{"type":"game","game_id":"4","players":["qwen","Bot"],"player_types":["local_llm","bot"],"winner":1}
+{"type":"game","game_id":"4","players":["qwen","Greedy bot"],"player_types":["local_llm","bot"],"winner":1}
 '''),
         const [],
       );
@@ -269,7 +269,10 @@ $_threeGames
       expect((you.a.isHuman, you.a.isModel), (true, false));
       expect((you.b.isHuman, you.b.isModel), (false, true));
       final bot = tabs.roundRobin.pairs.single.a;
-      expect((bot.name, bot.isHuman, bot.isModel), ('Bot', false, false));
+      expect(
+        (bot.name, bot.isHuman, bot.isModel),
+        ('Greedy bot', false, false),
+      );
     });
 
     test('totals cover the finished games of the tab', () async {
@@ -297,19 +300,23 @@ $_threeGames
 
     test('a finished game without log lines counts its moves', () async {
       final tab = resultTabs(await log(), [
-        SavedGame(seed: 9, players: ['human', 'bot'], actions: ['pass', 'x']),
+        SavedGame(
+          seed: 9,
+          players: ['human', 'greedy'],
+          actions: ['pass', 'x'],
+        ),
       ]).vsYou;
       final f = tab.finished.single;
       expect(f.logged, isNull);
       expect(f.decisions, isEmpty);
-      expect((f.title, f.detail), ('You vs Bot', '2 moves'));
+      expect((f.title, f.detail), ('You vs Greedy bot', '2 moves'));
     });
 
     test('a tab is empty without pairs and finished games', () {
       final none = resultTabs(const [], const []);
       expect((none.vsYou.isEmpty, none.roundRobin.isEmpty), (true, true));
       final one = resultTabs(const [], [
-        SavedGame(seed: 9, players: ['human', 'bot'], actions: const []),
+        SavedGame(seed: 9, players: ['human', 'greedy'], actions: const []),
       ]);
       expect((one.vsYou.isEmpty, one.roundRobin.isEmpty), (false, true));
     });

@@ -36,8 +36,8 @@ class _Controller extends GameController {
   _Controller(List<String> replay)
     : super(
         seats: [
-          SeatInfo(name: 'bot', kind: 'bot', player: GreedyPlayer()),
-          SeatInfo(name: 'bot', kind: 'bot', player: GreedyPlayer()),
+          SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
+          SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
         ],
         seed: _seed,
         store: MemoryGameStore(),

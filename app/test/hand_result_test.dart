@@ -75,7 +75,7 @@ Future<(int, List<String>)> _play({
 GameController _restored(int seed, List<String> ids) => GameController(
   seats: [
     SeatInfo(name: 'You', kind: 'human', player: GreedyPlayer()),
-    SeatInfo(name: 'Bot', kind: 'bot', player: GreedyPlayer()),
+    SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
   ],
   seed: seed,
   store: MemoryGameStore(),
@@ -135,7 +135,7 @@ void main() {
     }
     expect(
       find.bySemanticsLabel(
-        'Score, You ${c.state.scores[0]}, Bot ${c.state.scores[1]}',
+        'Score, You ${c.state.scores[0]}, Greedy bot ${c.state.scores[1]}',
       ),
       findsOneWidget,
     );
@@ -216,7 +216,7 @@ void main() {
     c.dispose();
     await tester.pump(const Duration(seconds: 1));
 
-    // The Bot gives no reasons: no section.
+    // The bot gives no reasons: no section.
     final (seed, ids) = await _play(want: (r) => r.kind == EndKind.knock);
     final b = _restored(seed, ids);
     await _show(tester, b);
@@ -255,13 +255,13 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('a model in seat 1 against the Bot lists its moves', (
+  testWidgets('a model in seat 1 against a bot lists its moves', (
     tester,
   ) async {
     final c = GameController(
       seats: [
         SeatInfo(name: 'qwen3-0.6b', kind: 'llm', player: _Saying('Qwen')),
-        SeatInfo(name: 'bot', kind: 'bot', player: GreedyPlayer()),
+        SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
       ],
       seed: 3,
       store: MemoryGameStore(),
@@ -274,7 +274,7 @@ void main() {
     await _show(tester, c);
 
     expect(find.text('How Qwen3 0.6B played the hand'), findsOneWidget);
-    expect(find.text('How Bot played the hand'), findsNothing);
+    expect(find.text('How Greedy bot played the hand'), findsNothing);
     expect(find.textContaining('“Qwen 1”'), findsOneWidget);
     c.dispose();
     await tester.pump(const Duration(seconds: 1));
@@ -308,7 +308,7 @@ void main() {
     final f = c.state.finalScores!;
     var home = 0;
     await _show(tester, c, onHome: () => home++);
-    final who = w == 0 ? 'You win' : 'Bot wins';
+    final who = w == 0 ? 'You win' : 'Greedy bot wins';
     expect(find.text('Game over: $who ${f[w]}–${f[1 - w]}'), findsOneWidget);
     expect(find.text('Next hand'), findsNothing);
     await tester.tap(find.text('Home'));

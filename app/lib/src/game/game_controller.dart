@@ -12,14 +12,20 @@ import 'human_player.dart';
 class SeatInfo {
   const SeatInfo({
     required this.name,
+    String? id,
     required this.kind,
     required this.player,
-  });
+  }) : id = id ?? (kind == 'human' ? 'human' : name);
 
+  /// What the log's game line calls the player: a model's id, otherwise a
+  /// label.
   final String name;
 
-  /// `human`, `bot` or `llm`; an `llm` seat is saved under its [name] (the
-  /// model id).
+  /// Names the player in [SavedGame.players]; by default `human` for the human
+  /// and [name] for anyone else.
+  final String id;
+
+  /// `human`, `bot` or `llm`.
   final String kind;
   final Player player;
 }
@@ -259,7 +265,7 @@ class GameController extends ChangeNotifier {
     _notify();
     final saved = SavedGame(
       seed: _seed,
-      players: [for (final s in seats) s.kind == 'llm' ? s.name : s.kind],
+      players: [for (final s in seats) s.id],
       actions: [for (final step in _steps) ?step.action?.id],
     );
     if (_state.phase == Phase.gameOver) {

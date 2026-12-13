@@ -23,7 +23,7 @@ class _ScriptedBot implements Player {
   Completer<void>? gate;
 
   @override
-  String get name => 'Bot';
+  String get name => 'scripted';
 
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async {
@@ -45,7 +45,7 @@ class _TakingBot implements Player {
   final bool upcard;
 
   @override
-  String get name => 'Bot';
+  String get name => 'scripted';
 
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async =>
@@ -66,7 +66,7 @@ GameController _controller(
 }) => GameController(
   seats: [
     SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
-    SeatInfo(name: 'Bot', kind: 'bot', player: bot),
+    SeatInfo(name: 'Greedy bot', kind: 'bot', player: bot),
   ],
   seed: seed,
   store: MemoryGameStore(),
@@ -209,7 +209,7 @@ void main() {
     final discarded = c.state.discardPile.last;
     expect(
       find.text(
-        'Bot took $taken from the discard and discarded $discarded. '
+        'Greedy bot took $taken from the discard and discarded $discarded. '
         'Your turn: draw a card.',
       ),
       findsOneWidget,
@@ -227,7 +227,7 @@ void main() {
     final discarded = c.state.discardPile.last;
     expect(
       find.textContaining(
-        'Bot took $upcard from the discard and discarded $discarded. ',
+        'Greedy bot took $upcard from the discard and discarded $discarded. ',
       ),
       findsOneWidget,
     );
@@ -243,7 +243,7 @@ void main() {
     final discarded = c.state.discardPile.last;
     expect(
       find.text(
-        'Bot drew from the stock and discarded $discarded. '
+        'Greedy bot drew from the stock and discarded $discarded. '
         'Your turn: draw a card.',
       ),
       findsOneWidget,
@@ -440,7 +440,7 @@ void main() {
         theme: buildTheme(),
         home: const Scaffold(
           body: SeatHeader(
-            name: 'Bot',
+            name: 'Greedy bot',
             score: 0,
             thinking: Duration(milliseconds: 1200),
           ),

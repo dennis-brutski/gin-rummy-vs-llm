@@ -46,7 +46,7 @@ Map<String, Object?> _game(
     for (final p in players)
       p == 'You'
           ? 'human'
-          : p == 'Bot'
+          : p.endsWith(' bot')
           ? 'bot'
           : 'local_llm',
   ],
@@ -146,8 +146,8 @@ void main() {
       _game('2', [_qwen, 'You'], 0),
       _decision('3', 1, 3000),
       _game('3', ['You', _qwen], 0),
-      _game('4', ['You', 'Bot'], 1),
-      _game('5', [_gemma, 'Bot'], 0),
+      _game('4', ['You', 'Greedy bot'], 1),
+      _game('5', [_gemma, 'Greedy bot'], 0),
     ]);
     await open(tester);
     expect(find.text('Qwen3 0.6B'), findsOneWidget);
@@ -166,8 +166,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('3 games'), findsOneWidget);
-    // The Bot's card has no speed: its moves are not logged.
-    expect(find.text('Bot'), findsOneWidget);
+    // The bot's card has no speed: its moves are not logged.
+    expect(find.text('Greedy bot'), findsOneWidget);
     expect(find.text('1 game'), findsOneWidget);
     expect(find.textContaining('s/move'), findsOneWidget);
     expect(find.textContaining('Gemma'), findsNothing);
@@ -181,7 +181,7 @@ void main() {
       _decision('1', 0, 1000),
       _decision('1', 1, 4000),
       _game('1', [_qwen, _gemma], 0),
-      _game('2', ['You', 'Bot'], 1),
+      _game('2', ['You', 'Greedy bot'], 1),
     ]);
     await open(tester);
     await tester.tap(find.bySemanticsLabel('Round robin'));
@@ -200,13 +200,13 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Bot'), findsNothing);
+    expect(find.text('Greedy bot'), findsNothing);
   });
 
   testWidgets('export shares the log file', (tester) async {
     _size(tester, const Size(390, 844));
     writeLog([
-      _game('1', ['You', 'Bot'], 1),
+      _game('1', ['You', 'Greedy bot'], 1),
     ]);
     await open(tester);
     await tester.tap(find.bySemanticsLabel('Export log'));
@@ -221,7 +221,7 @@ void main() {
     final (game, decisions) = await _played();
     await games.addFinished(game);
     await games.addFinished(
-      SavedGame(seed: 9, players: ['bot', _gemma], actions: const ['pass']),
+      SavedGame(seed: 9, players: ['greedy', _gemma], actions: const ['pass']),
     );
     writeLog([
       ...decisions,
@@ -229,7 +229,7 @@ void main() {
       _decision('9', 1, 1000),
     ]);
     await open(tester);
-    expect(find.text('Bot vs Gemma 4 E2B'), findsNothing);
+    expect(find.text('Greedy bot vs Gemma 4 E2B'), findsNothing);
     expect(find.text('Qwen3 0.6B won 240–35 · 5 hands'), findsOneWidget);
     await tester.tap(find.text('You vs Qwen3 0.6B'));
     await tester.pumpAndSettle();
@@ -242,7 +242,7 @@ void main() {
     expect(find.byType(ReplayScreen), findsNothing);
     await tester.tap(find.bySemanticsLabel('Round robin'));
     await tester.pump();
-    expect(find.text('Bot vs Gemma 4 E2B'), findsOneWidget);
+    expect(find.text('Greedy bot vs Gemma 4 E2B'), findsOneWidget);
   });
 
   testWidgets('a move logged twice counts once in the totals', (tester) async {
@@ -268,13 +268,13 @@ void main() {
     writeLog([
       _decision('1', 1, 1000, mode: 'json_reason'),
       _game('1', ['You', _qwen], 1),
-      _game('2', ['You', 'Bot'], 1),
+      _game('2', ['You', 'Greedy bot'], 1),
       _decision('3', 0, 2000, mode: 'json_reason'),
       _decision('3', 1, 3000, mode: 'json_reason'),
       _decision('3', 1, 3000, mode: 'json_action'),
       _game('3', [_qwen, _gemma], 0),
       _decision('4', 0, 4000, mode: 'score'),
-      _game('4', [_gemma, 'Bot'], 0),
+      _game('4', [_gemma, 'Greedy bot'], 0),
     ]);
     await open(tester);
 
@@ -284,7 +284,7 @@ void main() {
         if (t.data!.contains(RegExp('prompt|settings|s/move')))
           t.data!.split(' · p95').first,
     ];
-    // The Bot has no line on either tab.
+    // The bot has no line on either tab.
     expect(lines(), ['With reason · prompt v1', '1.0 s/move']);
     await tester.tap(find.bySemanticsLabel('Round robin'));
     await tester.pump();
@@ -495,10 +495,36 @@ void main() {
       expect(find.text('No reason given'), findsOneWidget);
     });
 
+    testWidgets('a bot is named and asked for no reasons', (tester) async {
+      final (game, _) = await _played();
+      final steps = replaySteps(2, game.actions)!;
+      await show(
+        tester,
+        SavedGame(
+          seed: 2,
+          players: ['human', 'careful'],
+          actions: game.actions,
+        ),
+        const [],
+      );
+      for (var i = 1; i < steps.length; i++) {
+        await step(tester, 'Step forward');
+        expect(find.text('No reason given'), findsNothing);
+        expect(
+          find.textContaining('Careful bot: '),
+          steps[i].seat == 1 ? findsOneWidget : findsNothing,
+        );
+      }
+    });
+
     testWidgets('a game that no longer replays says so', (tester) async {
       await show(
         tester,
-        SavedGame(seed: 5, players: ['human', 'bot'], actions: const ['bogus']),
+        SavedGame(
+          seed: 5,
+          players: ['human', 'greedy'],
+          actions: const ['bogus'],
+        ),
         const [],
       );
       expect(find.text('This game no longer replays'), findsOneWidget);

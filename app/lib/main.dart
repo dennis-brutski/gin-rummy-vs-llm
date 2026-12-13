@@ -11,9 +11,9 @@ import 'src/device/shared_wakelock.dart';
 import 'src/game/game_controller.dart';
 import 'src/game/game_starter.dart';
 import 'src/game/game_store.dart';
-import 'src/models/model_catalog.dart';
 import 'src/models/model_downloads.dart';
 import 'src/models/model_store.dart';
+import 'src/models/opponent.dart';
 import 'src/settings.dart';
 import 'src/ui/game_flow.dart';
 import 'src/ui/home_screen.dart';
@@ -37,11 +37,11 @@ Future<void> main() async {
   );
 }
 
-/// The app: Home, games against the Bot or an on-device model, Models.
+/// The app: Home, games against a built-in bot or an on-device model, Models.
 ///
 /// [settings] defaults to `settings.json` in [device]'s documents folder.
-/// [bot] plays the Bot seat (default [GreedyPlayer]); [seed] fixes the deal
-/// of every new game (default random). Both are for tests.
+/// [bot] replaces the Greedy bot's player, and no other bot's; [seed] fixes the
+/// deal of every new game (default random). Both are for tests.
 class GinApp extends StatefulWidget {
   const GinApp({
     super.key,
@@ -78,7 +78,7 @@ class _GinAppState extends State<GinApp> {
     games: widget.games,
     device: _device,
     settings: () => _settings,
-    bot: widget.bot ?? GreedyPlayer(),
+    bot: widget.bot,
     newSeed: () => widget.seed ?? Random().nextInt(1 << 31),
     onLoading: (m) => _setBusy(m == null ? null : 'Loading ${m.label}…'),
   );
@@ -192,8 +192,8 @@ class _GinAppState extends State<GinApp> {
     }
   }
 
-  /// Starts a game against [opponent]; null is the Bot.
-  void _playNew(ModelInfo? opponent) =>
+  /// Starts a game against [opponent].
+  void _playNew(Opponent opponent) =>
       _once(() async => _play(await _starter.startGame(opponent)));
 
   void _continue() => _once(() async {
@@ -219,9 +219,9 @@ class _GinAppState extends State<GinApp> {
     );
   }
 
-  /// Plays [first] against [second] (null is the Bot) on the spectator
-  /// screen, in place of the match setup.
-  void _startMatch(ModelInfo? first, ModelInfo? second) => _once(
+  /// Plays [first] against [second] on the spectator screen, in place of the
+  /// match setup.
+  void _startMatch(Opponent first, Opponent second) => _once(
     () async => _openGame(
       await _starter.startMatch(first, second),
       (controller) => GameFlow(
@@ -264,8 +264,7 @@ class _GinAppState extends State<GinApp> {
       home: HomeScreen(
         downloads: _downloads,
         settings: _settings,
-        onPlayBot: () => _playNew(null),
-        onPlayModel: _playNew,
+        onPlay: _playNew,
         onModels: _openModels,
         onResults: _openResults,
         onWatch: _watch,
