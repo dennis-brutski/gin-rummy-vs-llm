@@ -137,7 +137,7 @@ class _ModelRow extends StatelessWidget {
   final ModelInfo model;
   final ModelState state;
 
-  /// Added by the user: it can be deleted in any state.
+  /// Added by the user: it can be deleted in any state but [Deleting].
   final bool added;
   final VoidCallback onDownload;
   final VoidCallback onDelete;
@@ -152,6 +152,7 @@ class _ModelRow extends StatelessWidget {
       ),
       Failed(:final message) => ('Failed: $message', AppColors.suitRed),
       NotDownloaded() => ('Not downloaded', AppColors.muted),
+      Deleting() => ('Deleting…', AppColors.muted),
     };
     return Container(
       padding: const EdgeInsets.all(16),
@@ -189,7 +190,7 @@ class _ModelRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              if (added && state is! Installed) ...[
+              if (added && state is! Installed && state is! Deleting) ...[
                 _button('Delete', onDelete, filled: false),
                 const SizedBox(width: 8),
               ],
@@ -233,6 +234,7 @@ class _ModelRow extends StatelessWidget {
     ),
     Failed() => _button('Retry', onDownload, filled: true),
     NotDownloaded() => _button('Download', onDownload, filled: true),
+    Deleting() => const SizedBox.shrink(),
   };
 
   Widget _button(String text, VoidCallback onTap, {required bool filled}) =>
