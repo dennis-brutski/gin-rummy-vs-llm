@@ -430,16 +430,60 @@ void main() {
     await _close(tester, c);
   });
 
-  testWidgets('opponent cards are 44 wide, 18 apart', (tester) async {
+  testWidgets('opponent cards are 28 wide, 10 apart', (tester) async {
     final c = _controller(_ScriptedBot());
     await _show(tester, c);
     final backs = find.bySemanticsLabel('Face-down card');
     expect(backs, findsNWidgets(10));
     final first = tester.getRect(backs.at(0));
     final second = tester.getRect(backs.at(1));
-    expect(first.width, 44);
-    expect((second.left - first.left).abs(), 18);
+    expect(first.width, 28);
+    expect((second.left - first.left).abs(), 10);
     await _close(tester, c);
+  });
+
+  testWidgets('opponent cards sit in the name bar, right of the name', (
+    tester,
+  ) async {
+    final c = _controller(_ScriptedBot());
+    await _show(tester, c);
+    final backs = find.descendant(
+      of: find.byType(SeatHeader),
+      matching: find.bySemanticsLabel('Face-down card'),
+    );
+    expect(backs, findsNWidgets(10));
+    final name = tester.getRect(find.text('Greedy bot'));
+    expect(tester.getRect(backs.first).left, greaterThan(name.left));
+    await _close(tester, c);
+  });
+
+  testWidgets('the thinking chip takes the place of the opponent cards', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: const Scaffold(
+          body: SeatHeader(
+            name: 'Greedy bot',
+            score: 0,
+            cards: 10,
+            thinking: Duration(milliseconds: 1200),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Thinking 1.2s'), findsOneWidget);
+    expect(find.bySemanticsLabel('Face-down card'), findsNothing);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: const Scaffold(
+          body: SeatHeader(name: 'Greedy bot', score: 0, cards: 10),
+        ),
+      ),
+    );
+    expect(find.bySemanticsLabel('Face-down card'), findsNWidgets(10));
   });
 
   testWidgets('thinking chip shows three dots', (tester) async {

@@ -118,9 +118,8 @@ class _TableScreenState extends State<TableScreen> {
                 isAi: true,
                 thinking: _c.thinkingSeat == _ai ? _c.thinkingFor : null,
                 reason: reason,
+                cards: s.hands[_ai].length,
               ),
-              const SizedBox(height: 8),
-              _OpponentCards(count: s.hands[_ai].length),
               const SizedBox(height: 8),
               Expanded(
                 child: _Centre(
@@ -274,47 +273,6 @@ class _BarButton extends StatelessWidget {
         disabledColor: AppColors.muted,
         onPressed: null,
       ),
-    );
-  }
-}
-
-/// The opponent's cards, face down and overlapping.
-class _OpponentCards extends StatelessWidget {
-  const _OpponentCards({required this.count});
-
-  final int count;
-
-  static const double _w = 44;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final step = count < 2
-            ? 0.0
-            : math.min(18.0, (constraints.maxWidth - _w) / (count - 1));
-        final width = _w + step * math.max(0, count - 1);
-        return Center(
-          child: SizedBox(
-            width: width,
-            height: _w * 74 / 52 + 10,
-            child: Stack(
-              children: [
-                for (var i = 0; i < count; i++)
-                  Positioned(
-                    left: i * step,
-                    top: 0,
-                    child: const PlayingCard(
-                      card: null,
-                      faceUp: false,
-                      width: _w,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }
