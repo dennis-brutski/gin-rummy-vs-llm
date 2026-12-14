@@ -49,6 +49,64 @@ Future<void> _drive(WidgetTester tester, Future<void> f) async {
 bool _over(GameState s) =>
     s.phase == Phase.handOver || s.phase == Phase.gameOver;
 
+/// A game played by a simple rule (draw from stock, discard the highest
+/// card) up to a position where [seat] may knock with more than one
+/// grouping, the second with other deadwood than the first: its seed, the
+/// ids played so far, and the knock with the second grouping.
+({int seed, List<String> ids, Knock knock}) _choiceKnock({int seat = 0}) {
+  for (var seed = 1; seed < 2000; seed++) {
+    var s = newGame(seed);
+    final ids = <String>[];
+    while (s.phase != Phase.handOver && s.phase != Phase.gameOver) {
+      final legal = legalActions(s);
+      if (s.turn == seat) {
+        for (final k in legal.whereType<Knock>()) {
+          final rest = [
+            for (final c in s.hands[seat])
+              if (c != k.discard) c,
+          ];
+          final ways = [
+            for (final w in meldChoices(rest))
+              if (w.deadwoodPoints <= 10) w,
+          ];
+          if (ways.length > 1 &&
+              ways[1].deadwoodPoints != ways[0].deadwoodPoints) {
+            return (
+              seed: seed,
+              ids: ids,
+              knock: Knock(k.discard, melds: ways[1].melds),
+            );
+          }
+        }
+      }
+      final Action a;
+      if (legal.contains(const PassUpcard())) {
+        a = const PassUpcard();
+      } else if (legal.contains(const DrawStock())) {
+        a = const DrawStock();
+      } else {
+        final discards = legal.whereType<Discard>().toList()
+          ..sort(
+            (x, y) =>
+                bestMelds([
+                  for (final c in s.hands[s.turn])
+                    if (c != x.card) c,
+                ]).deadwoodPoints.compareTo(
+                  bestMelds([
+                    for (final c in s.hands[s.turn])
+                      if (c != y.card) c,
+                  ]).deadwoodPoints,
+                ),
+          );
+        a = discards.first;
+      }
+      ids.add(a.id);
+      s = apply(s, a);
+    }
+  }
+  throw StateError('no position with a choice of knocks');
+}
+
 void main() {
   testWidgets('bot vs bot plays a hand to the end', (tester) async {
     final c = GameController(
@@ -164,6 +222,39 @@ void main() {
     expect(c.state.history.length, 1);
     gated.gate!.complete();
     await tester.pump();
+    c.dispose();
+  });
+
+  testWidgets('act takes a knock with chosen melds and ignores bad melds', (
+    tester,
+  ) async {
+    final found = _choiceKnock();
+    final c = GameController(
+      seats: [_human(), _bot()],
+      seed: found.seed,
+      store: MemoryGameStore(),
+      replay: found.ids,
+    );
+    expect(c.restoreFailed, isFalse);
+    await _drive(tester, c.start());
+    await tester.pump();
+    expect(c.humanLegal, isNotEmpty);
+    final start = c.state;
+    final bad = Knock(
+      found.knock.discard,
+      melds: [found.knock.melds!.first.take(2).toList()],
+    );
+    c.act(bad);
+    await tester.pump();
+    expect(identical(c.state, start), isTrue);
+
+    c.act(found.knock);
+    await tester.pump();
+    expect(c.state.history.last.action.id, found.knock.id);
+    expect(
+      c.state.lastHand!.knockerMelds!.melds,
+      unorderedEquals(found.knock.melds!),
+    );
     c.dispose();
   });
 
@@ -578,6 +669,34 @@ void main() {
       );
       expect(steps[1].decision!.reason, 'no use');
       expect(steps[3].decision!.reason, isNull);
+    });
+
+    test('replays a knock with chosen melds to the same score', () {
+      final found = _choiceKnock();
+      final ids = [...found.ids, found.knock.id];
+      final steps = replaySteps(found.seed, ids)!;
+      final last = steps.last;
+      final hand = last.state.lastHand!;
+      final expected = scoreHand(
+        knocker: last.before!.turn,
+        knockerHand: last.state.hands[last.before!.turn],
+        defenderHand: last.state.hands[1 - last.before!.turn],
+        kind: EndKind.knock,
+        knockerMelds: found.knock.melds,
+      );
+      expect(hand.knockerMelds!.melds, unorderedEquals(found.knock.melds!));
+      expect(
+        hand.knockerMelds!.deadwoodPoints,
+        isNot(bestMelds(last.state.hands[last.before!.turn]).deadwoodPoints),
+      );
+      expect((hand.winner, hand.points), (expected.winner, expected.points));
+      expect(last.action!.id, found.knock.id);
+    });
+
+    test('is null when a knock names melds that are not valid', () {
+      final found = _choiceKnock();
+      final id = 'knock, discarding ${found.knock.discard}, melding 2♥ 3♥';
+      expect(replaySteps(found.seed, [...found.ids, id]), isNull);
     });
 
     test('is null when an id is not legal', () {

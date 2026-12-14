@@ -147,9 +147,11 @@ class GameController extends ChangeNotifier {
     }
   }
 
-  /// The human's move; ignored unless [a] is in [humanLegal].
+  /// The human's move; ignored unless the human is to move ([humanLegal] is
+  /// not empty) and [a] is legal ([isLegal]), as a [Knock] with chosen melds
+  /// may be.
   void act(Action a) {
-    if (!_humanLegal.contains(a)) return;
+    if (_humanLegal.isEmpty || !isLegal(_state, a)) return;
     _humanLegal = const [];
     (seats[_state.turn].player as HumanPlayer).submit(a);
   }
@@ -247,7 +249,7 @@ class GameController extends ChangeNotifier {
     List<Action> legal,
     Decision d,
   ) async {
-    if (!legal.contains(d.action)) {
+    if (!isLegal(before, d.action)) {
       throw StateError(
         '${seats[seat].name} (seat $seat) played illegal "${d.action.id}"',
       );

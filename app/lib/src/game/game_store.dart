@@ -168,8 +168,9 @@ class ReplayStep {
 }
 
 /// Every step of playing [ids] from [newGame]`(seed)`, dealing the next hand
-/// whenever a hand is over and ids remain. Null if an id is not legal at its
-/// step (the engine changed since the game was saved).
+/// whenever a hand is over and ids remain. Null if an id is not an action id
+/// or not legal at its step ([isLegal]; the engine changed since the game was
+/// saved).
 ///
 /// [reasons] are the known reasons by hand number and turn (the moves made in
 /// the hand before); a move listed there gets a [ReplayStep.decision], also
@@ -185,9 +186,13 @@ List<ReplayStep>? replaySteps(
       steps.add(ReplayStep(state: nextHand(steps.last.state)));
     }
     final before = steps.last.state;
-    final match = legalActions(before).where((a) => a.id == id);
-    if (match.isEmpty) return null;
-    final action = match.first;
+    final Action action;
+    try {
+      action = actionFromId(id);
+    } on FormatException {
+      return null;
+    }
+    if (!isLegal(before, action)) return null;
     final move = (before.handNo, before.history.length);
     steps.add(
       ReplayStep(
