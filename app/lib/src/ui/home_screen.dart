@@ -131,7 +131,7 @@ class HomeScreen extends StatelessWidget {
               _WideTile(
                 icon: Icons.visibility_outlined,
                 title: 'Watch a match',
-                detail: 'Two models, reasons shown',
+                detail: 'Models or bots, reasons shown',
                 onTap:
                     onWatch ?? () => _comingLater(context, 'Watching a match'),
               ),
