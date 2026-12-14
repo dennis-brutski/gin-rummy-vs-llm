@@ -1,7 +1,7 @@
-# Gin vs LLM
+# Gin Rummy vs Local AI
 
 A gin rummy game for Android, built with Flutter, where your opponent is a small language model
-running on the phone itself. Play against it, or watch two models play each other and read the
+(LLM) running on the phone itself. Play against it, or watch two models play each other and read the
 reason they give for each move. The app logs every AI decision, so it is also a test bed for how
 well small LLMs play cards: win rates, seconds per move and illegal moves, per model.
 
@@ -52,3 +52,9 @@ bash tool/check.sh
 
 The engine decides what is legal. A model only picks from the legal moves; if its answer is
 unusable twice in a row, the Greedy bot plays that move and the log says so.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The fonts in `app/assets/fonts/` are under the SIL
+Open Font License (the `-OFL.txt` files next to them). The models are not part of this repo: the
+app downloads them from Hugging Face, and each keeps its own licence, shown on its model page.
