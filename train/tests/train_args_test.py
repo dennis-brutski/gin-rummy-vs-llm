@@ -51,6 +51,27 @@ class TrainArgsTest(unittest.TestCase):
         self.addCleanup(os.rmdir, path)
         return path
 
+    def fusion_after_import(self, value):
+        """TRITON_DEFAULT_FP_FUSION after `import train`, started with it at `value` (None: unset)."""
+        env = {k: v for k, v in os.environ.items() if k != 'TRITON_DEFAULT_FP_FUSION'}
+        if value is not None:
+            env['TRITON_DEFAULT_FP_FUSION'] = value
+        result = subprocess.run(
+            [sys.executable, '-B', '-c', "import os, train; print(os.environ.get('TRITON_DEFAULT_FP_FUSION'))"],
+            cwd=SCRIPT.parent,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def test_importing_train_turns_triton_fp_fusion_on(self):
+        self.assertEqual(self.fusion_after_import(None), '1')
+
+    def test_importing_train_keeps_the_users_triton_fp_fusion(self):
+        self.assertEqual(self.fusion_after_import('0'), '0')
+
     def test_help_names_every_option(self):
         result = self.run_script('--help')
         self.assertEqual(result.returncode, 0, result.stderr)
