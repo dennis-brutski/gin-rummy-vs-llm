@@ -66,7 +66,7 @@ void main() {
     for (var i = 0; i < input.length; i++) {
       final out = jsonDecode(lines[i]) as Map<String, Object?>;
       expect(out.keys.toList().sublist(out.length - 4), newKeys);
-      expect(out['prompt_version'], 'v2');
+      expect(out['prompt_version'], 'v3');
       for (final k in newKeys) {
         out.remove(k);
       }

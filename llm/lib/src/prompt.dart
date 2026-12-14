@@ -5,7 +5,7 @@ import 'package:gin_engine/gin_engine.dart';
 import 'primer.dart';
 
 /// Bumped on any change to the primer, view text or answer instructions.
-const String promptVersion = 'v2';
+const String promptVersion = 'v3';
 
 /// The version logged with a decision: the short form leaves out the rules.
 String promptVersionFor({required bool withRules}) =>
@@ -70,7 +70,9 @@ Prompt buildPrompt(
     'Your hand (${hand.length}): ${hand.join(' ')}',
     '${pile.isEmpty ? 'The discard pile is empty.' : 'Discard pile (${_count(pile.length, 'card')}, top card last): ${pile.join(' ')}.'}'
         ' Stock: ${_count(view.stockCount, 'card')}.',
-    'Opponent took and still holds: ${taken.isEmpty ? 'nothing' : taken.join(' ')}.',
+    'Opponent took and still holds: ${_cards(taken)}.',
+    'Opponent threw: ${_cards(_opponentThrew(view))}.',
+    'Opponent refused: ${_cards(_opponentRefused(view))}.',
     if (recent.isEmpty)
       'Recent moves: none yet.'
     else ...[
@@ -104,6 +106,51 @@ List<Card> _sorted(Iterable<Card> cards) => List.of(cards)
         ? a.suit.index - b.suit.index
         : a.rank - b.rank,
   );
+
+String _cards(List<Card> cards) => cards.isEmpty ? 'nothing' : cards.join(' ');
+
+/// The cards the opponent discarded in this hand, in play order.
+List<Card> _opponentThrew(PlayerView view) => [
+  for (final (:seat, :action) in view.history)
+    if (seat != view.seat) ?_thrown(action),
+];
+
+/// The cards on offer to the opponent that it did not take, in play order:
+/// the face-up card it passed and the top discard it left for the stock.
+List<Card> _opponentRefused(PlayerView view) {
+  final refused = <Card>[];
+  // The card on offer: the face-up card, then the card the last move threw.
+  Card? offered = _upcard(view);
+  var passed = false;
+  for (final (:seat, :action) in view.history) {
+    if (seat != view.seat &&
+        (action is PassUpcard || action is DrawStock) &&
+        offered != null) {
+      refused.add(offered);
+    }
+    // The face-up card stays on offer after the first pass, not the second.
+    offered = action is PassUpcard
+        ? (passed ? null : offered)
+        : _thrown(action);
+    passed = action is PassUpcard;
+  }
+  return refused;
+}
+
+/// The face-up card the hand started with: taken by a player, or else still
+/// the bottom card of the discard pile.
+Card? _upcard(PlayerView view) {
+  for (final (seat: _, :action) in view.history) {
+    if (action is TakeUpcard) return action.card;
+  }
+  return view.discardPile.firstOrNull;
+}
+
+Card? _thrown(Action action) => switch (action) {
+  Discard(:final card) => card,
+  Knock(:final discard) || Gin(:final discard) => discard,
+  _ => null,
+};
 
 String _count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
 
