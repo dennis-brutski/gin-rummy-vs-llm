@@ -51,6 +51,7 @@ class ModelDownloads extends ChangeNotifier {
   Set<String> _installed = {};
   final _downloading = <String, double>{};
   final _failed = <String, String>{};
+  final _running = <String, StreamSubscription<double>>{};
 
   /// Ids of the installed models.
   Set<String> get installed => Set.unmodifiable(_installed);
@@ -78,7 +79,7 @@ class ModelDownloads extends ChangeNotifier {
     _downloading[m.id] = 0;
     if (_downloading.length == 1) unawaited(device.keepAwake(true));
     notifyListeners();
-    store
+    _running[m.id] = store
         .download(m)
         .listen(
           (f) {
@@ -89,17 +90,34 @@ class ModelDownloads extends ChangeNotifier {
             _failed[m.id] = '$e';
           },
           onDone: () async {
-            _downloading.remove(m.id);
-            if (_downloading.isEmpty) unawaited(device.keepAwake(false));
+            _running.remove(m.id);
+            _stopped(m);
             await refresh();
           },
           cancelOnError: false,
         );
   }
 
+  /// [m] no longer downloads.
+  void _stopped(ModelInfo m) {
+    if (_downloading.remove(m.id) != null && _downloading.isEmpty) {
+      unawaited(device.keepAwake(false));
+    }
+  }
+
+  /// Cancels a running download of [m], removes its file and, for a model
+  /// the user added, its catalog entry.
   Future<void> delete(ModelInfo m) async {
+    final running = _running.remove(m.id);
+    if (running != null) {
+      _stopped(m);
+      notifyListeners();
+      // Stops its events at once; the store may still clean up after.
+      unawaited(running.cancel());
+    }
     await store.delete(m);
     _failed.remove(m.id);
+    if (catalog.isAdded(m)) await catalog.remove(m);
     await refresh();
   }
 }

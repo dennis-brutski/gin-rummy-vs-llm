@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/human_player.dart';
+import 'package:gin_app/src/models/hugging_face.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/settings.dart';
@@ -367,7 +368,7 @@ void main() {
     final d = await downloads(store);
     await _show(
       tester,
-      ModelsScreen(downloads: d, catalog: d.catalog),
+      ModelsScreen(downloads: d, catalog: d.catalog, hf: HttpHuggingFace()),
     );
     final gemma = modelCatalog.firstWhere((m) => m.id == _gemma);
     d.download(gemma);

@@ -1,0 +1,396 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gin_app/src/models/hugging_face.dart';
+import 'package:gin_app/src/models/model_catalog.dart';
+import 'package:gin_app/src/models/model_downloads.dart';
+import 'package:gin_app/src/ui/models_screen.dart';
+import 'package:gin_app/src/ui/theme.dart';
+import 'package:gin_llm/gin_llm.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/fake_device_services.dart';
+import 'support/fake_model_store.dart';
+import 'support/memory_added_models_file.dart';
+
+/// A [HuggingFace] with fixed answers, or [error] thrown by every call.
+class FakeHuggingFace implements HuggingFace {
+  FakeHuggingFace({this.files = const [], this.json, this.error});
+
+  final List<RepoFile> files;
+  final String? json;
+  final Object? error;
+
+  @override
+  Future<List<RepoFile>> ggufFiles(String owner, String repo) async {
+    if (error case final e?) throw e;
+    return files;
+  }
+
+  @override
+  Future<String?> ginRummyJson(String owner, String repo) async {
+    if (error case final e?) throw e;
+    return json;
+  }
+}
+
+const _repo = 'https://huggingface.co/someone/gin-0.8b';
+const _validJson =
+    '{"name": "Gin 0.8B", "file": "gin-0.8b-Q4_K_M.gguf", '
+    '"answer": "score", "rules": false, "prompt": "v2"}';
+
+class _Screen {
+  _Screen(this.store, this.catalog, this.downloads);
+
+  final FakeModelStore store;
+  final ModelCatalog catalog;
+  final ModelDownloads downloads;
+}
+
+Future<_Screen> _pump(
+  WidgetTester tester,
+  HuggingFace hf,
+  FakeDeviceServices device, {
+  ModelCatalog? catalog,
+}) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final store = FakeModelStore();
+  final c = catalog ?? builtInCatalog();
+  final downloads = ModelDownloads(store: store, catalog: c, device: device);
+  await downloads.refresh();
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: buildTheme(),
+      home: ModelsScreen(downloads: downloads, catalog: c, hf: hf),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return _Screen(store, c, downloads);
+}
+
+/// Opens the dialog and pastes [link].
+Future<void> _paste(WidgetTester tester, String link) async {
+  await tester.scrollUntilVisible(
+    find.text('+ Add from Hugging Face'),
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.tap(find.text('+ Add from Hugging Face'));
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    ),
+    link,
+  );
+  await tester.pumpAndSettle();
+}
+
+Finder _inDialog(Finder f) =>
+    find.descendant(of: find.byType(AlertDialog), matching: f);
+
+Finder get _downloadButton =>
+    _inDialog(find.widgetWithText(FilledButton, 'Download'));
+
+bool _enabled(WidgetTester tester) =>
+    tester.widget<FilledButton>(_downloadButton).onPressed != null;
+
+Future<void> _tapIn(WidgetTester tester, String text) async {
+  final f = _inDialog(find.text(text));
+  await tester.ensureVisible(f);
+  await tester.pumpAndSettle();
+  await tester.tap(f);
+  await tester.pumpAndSettle();
+}
+
+/// Taps Download; the new row's progress never settles, so frames are
+/// pumped for the dialog to close.
+Future<void> _download(WidgetTester tester) async {
+  await tester.tap(_downloadButton);
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+}
+
+void main() {
+  late FakeDeviceServices device;
+  setUp(() => device = FakeDeviceServices());
+  tearDown(() => device.dispose());
+
+  testWidgets('with gin-rummy.json: name, size and one tap to download', (
+    tester,
+  ) async {
+    final s = await _pump(
+      tester,
+      FakeHuggingFace(
+        files: [(path: 'gin-0.8b-Q4_K_M.gguf', bytes: 530000000)],
+        json: _validJson,
+      ),
+      device,
+    );
+    await _paste(tester, _repo);
+
+    expect(_inDialog(find.text('✓ gin-rummy.json found')), findsOneWidget);
+    expect(_inDialog(find.text('Gin 0.8B')), findsOneWidget);
+    expect(_inDialog(find.text('~530 MB')), findsOneWidget);
+    expect(_inDialog(find.text('How it answers')), findsNothing);
+    expect(_enabled(tester), isTrue);
+
+    await _download(tester);
+
+    expect(find.byType(AlertDialog), findsNothing);
+    const uri = 'hf://someone/gin-0.8b/gin-0.8b-Q4_K_M.gguf';
+    final m = s.catalog.models.last;
+    expect(m.id, uri);
+    expect(m.uri, uri);
+    expect(m.label, 'Gin 0.8B');
+    expect(m.approxMb, 530);
+    expect(m.mode, AnswerMode.score);
+    expect(m.withRules, isFalse);
+    expect(s.catalog.isAdded(m), isTrue);
+    expect(s.store.downloads, [uri]);
+    expect(find.text('Downloading 0%'), findsOneWidget);
+  });
+
+  testWidgets('without gin-rummy.json and one .gguf: preselected defaults', (
+    tester,
+  ) async {
+    final s = await _pump(
+      tester,
+      FakeHuggingFace(files: [(path: 'Tiny-Q4_K_M.gguf', bytes: 120400000)]),
+      device,
+    );
+    await _paste(tester, _repo);
+
+    expect(_inDialog(find.text('✓ gin-rummy.json found')), findsNothing);
+    expect(_inDialog(find.text('How it answers')), findsOneWidget);
+    expect(_inDialog(find.text('Rules in the prompt')), findsOneWidget);
+    final file = tester.widget<ChoiceChip>(
+      _inDialog(find.widgetWithText(ChoiceChip, 'Tiny-Q4_K_M.gguf · ~120 MB')),
+    );
+    expect(file.selected, isTrue);
+    expect(
+      tester
+          .widget<ChoiceChip>(
+            _inDialog(find.widgetWithText(ChoiceChip, 'App setting')),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<ChoiceChip>(_inDialog(find.widgetWithText(ChoiceChip, 'Yes')))
+          .selected,
+      isTrue,
+    );
+    expect(_enabled(tester), isTrue);
+
+    await _download(tester);
+
+    final m = s.catalog.models.last;
+    expect(m.id, 'hf://someone/gin-0.8b/Tiny-Q4_K_M.gguf');
+    expect(m.label, 'Tiny-Q4_K_M');
+    expect(m.approxMb, 120);
+    expect(m.mode, isNull);
+    expect(m.withRules, isTrue);
+    expect(s.store.downloads, [m.id]);
+  });
+
+  testWidgets('the choices change the added model', (tester) async {
+    final s = await _pump(
+      tester,
+      FakeHuggingFace(files: [(path: 'Tiny.gguf', bytes: 1000000)]),
+      device,
+    );
+    await _paste(tester, _repo);
+
+    await _tapIn(tester, 'Writes the move and a reason');
+    await _tapIn(tester, 'No');
+    await _download(tester);
+
+    final m = s.catalog.models.last;
+    expect(m.mode, AnswerMode.jsonReason);
+    expect(m.withRules, isFalse);
+  });
+
+  testWidgets('two .gguf files: Download waits for a pick', (tester) async {
+    final s = await _pump(
+      tester,
+      FakeHuggingFace(
+        files: [(path: 'a.gguf', bytes: 1000000), (path: 'b.gguf', bytes: 2000000)],
+      ),
+      device,
+    );
+    await _paste(tester, _repo);
+
+    expect(_enabled(tester), isFalse);
+    await _tapIn(tester, 'b.gguf · ~2 MB');
+    expect(_enabled(tester), isTrue);
+
+    await _download(tester);
+    expect(s.catalog.models.last.id, 'hf://someone/gin-0.8b/b.gguf');
+  });
+
+  testWidgets('a file link preselects its file', (tester) async {
+    await _pump(
+      tester,
+      FakeHuggingFace(
+        files: [(path: 'a.gguf', bytes: 1000000), (path: 'b.gguf', bytes: 2000000)],
+      ),
+      device,
+    );
+    await _paste(tester, '$_repo/blob/main/b.gguf');
+
+    expect(
+      tester
+          .widget<ChoiceChip>(
+            _inDialog(find.widgetWithText(ChoiceChip, 'b.gguf · ~2 MB')),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(_enabled(tester), isTrue);
+  });
+
+  testWidgets('a broken gin-rummy.json shows its error and the choices', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      FakeHuggingFace(files: [(path: 'a.gguf', bytes: 1000000)], json: '{'),
+      device,
+    );
+    await _paste(tester, _repo);
+
+    expect(_inDialog(find.text('gin-rummy.json is not valid JSON')), findsOneWidget);
+    expect(_inDialog(find.text('How it answers')), findsOneWidget);
+    expect(_enabled(tester), isTrue);
+  });
+
+  testWidgets('gin-rummy.json naming a file the repo lacks is an error', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      FakeHuggingFace(
+        files: [(path: 'a.gguf', bytes: 1000000)],
+        json: '{"file": "missing.gguf"}',
+      ),
+      device,
+    );
+    await _paste(tester, _repo);
+
+    expect(
+      _inDialog(find.text('gin-rummy.json names missing.gguf, not in this repo')),
+      findsOneWidget,
+    );
+    expect(_inDialog(find.text('How it answers')), findsOneWidget);
+  });
+
+  testWidgets('another prompt version warns, and Download still works', (
+    tester,
+  ) async {
+    final s = await _pump(
+      tester,
+      FakeHuggingFace(
+        files: [(path: 'gin.gguf', bytes: 1000000)],
+        json: '{"file": "gin.gguf", "prompt": "v1"}',
+      ),
+      device,
+    );
+    await _paste(tester, _repo);
+
+    expect(
+      _inDialog(
+        find.text('Trained on prompt v1; this app uses $promptVersion'),
+      ),
+      findsOneWidget,
+    );
+    expect(_enabled(tester), isTrue);
+    await _download(tester);
+    expect(s.catalog.models.last.label, 'gin');
+  });
+
+  testWidgets('not a Hugging Face link', (tester) async {
+    await _pump(tester, FakeHuggingFace(), device);
+    await _paste(tester, 'https://example.com/x');
+
+    expect(_inDialog(find.text('Not a Hugging Face model link')), findsOneWidget);
+    expect(_enabled(tester), isFalse);
+  });
+
+  testWidgets('a link to an added model is already in your models', (
+    tester,
+  ) async {
+    const added = ModelInfo(
+      id: 'hf://someone/gin-0.8b/gin.gguf',
+      label: 'gin',
+      uri: 'hf://someone/gin-0.8b/gin.gguf',
+      approxMb: 1,
+    );
+    final catalog = builtInCatalog();
+    await catalog.add(added);
+    await _pump(
+      tester,
+      FakeHuggingFace(files: [(path: 'gin.gguf', bytes: 1000000)]),
+      device,
+      catalog: catalog,
+    );
+    await _paste(tester, 'hf://someone/gin-0.8b/gin.gguf');
+
+    expect(_inDialog(find.text('Already in your models')), findsOneWidget);
+    expect(_enabled(tester), isFalse);
+  });
+
+  for (final (name, error, message) in [
+    (
+      'HuggingFaceException',
+      const HuggingFaceException('No connection to Hugging Face'),
+      'No connection to Hugging Face',
+    ),
+    (
+      'TimeoutException',
+      TimeoutException('Hugging Face did not answer in time'),
+      'Hugging Face did not answer in time',
+    ),
+  ]) {
+    testWidgets('$name: its message, and the dialog stays open', (
+      tester,
+    ) async {
+      await _pump(tester, FakeHuggingFace(error: error), device);
+      await _paste(tester, _repo);
+
+      expect(_inDialog(find.text(message)), findsOneWidget);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(_enabled(tester), isFalse);
+    });
+  }
+
+  testWidgets('a TimeoutException without a message still says so', (
+    tester,
+  ) async {
+    await _pump(tester, FakeHuggingFace(error: TimeoutException(null)), device);
+    await _paste(tester, _repo);
+
+    expect(
+      _inDialog(find.text('Hugging Face did not answer in time')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Cancel closes the dialog and adds nothing', (tester) async {
+    final s = await _pump(
+      tester,
+      FakeHuggingFace(files: [(path: 'a.gguf', bytes: 1000000)]),
+      device,
+    );
+    await _paste(tester, _repo);
+    await _tapIn(tester, 'Cancel');
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(s.catalog.models, modelCatalog);
+    expect(s.store.downloads, isEmpty);
+  });
+}

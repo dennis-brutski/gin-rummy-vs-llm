@@ -12,6 +12,7 @@ import 'src/device/shared_wakelock.dart';
 import 'src/game/game_controller.dart';
 import 'src/game/game_starter.dart';
 import 'src/game/game_store.dart';
+import 'src/models/hugging_face.dart';
 import 'src/models/model_catalog.dart';
 import 'src/models/model_downloads.dart';
 import 'src/models/model_store.dart';
@@ -83,6 +84,8 @@ class _GinAppState extends State<GinApp> {
     catalog: _catalog,
     device: _device,
   );
+  /// Where the Models screen looks up models to add.
+  final _hf = HttpHuggingFace();
   late final _starter = GameStarter(
     models: widget.models,
     catalog: _catalog,
@@ -259,8 +262,11 @@ class _GinAppState extends State<GinApp> {
     unawaited(
       _nav.currentState?.push(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              ModelsScreen(downloads: _downloads, catalog: _catalog),
+          builder: (_) => ModelsScreen(
+            downloads: _downloads,
+            catalog: _catalog,
+            hf: _hf,
+          ),
         ),
       ),
     );
