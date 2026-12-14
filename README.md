@@ -3,8 +3,8 @@
 A gin rummy game for Android, built with Flutter, where your opponent is a small language model
 (LLM) running on the phone itself. Play against it, or watch a match between any two players (models
 or bots) and read the reason a model gives for each move. The app logs every AI decision, so it is
-also a test bed for how well small LLMs play cards: win rates, seconds per move and illegal moves,
-per model.
+also a test bed for how well small LLMs play cards: win rates, seconds per move, and how often the
+model's answer isn't one of the legal moves, per model.
 
 The models (Qwen3 0.6B, 1.7B and 4B, Gemma 4 E2B) are downloaded in the app and run on the CPU
 through llama.cpp. Three rule-based opponents need no download: the Greedy bot, which knocks as soon
