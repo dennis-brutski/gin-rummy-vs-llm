@@ -110,7 +110,7 @@ abstract interface class AddedModelsFile {
 /// The models the app knows: the built-in [modelCatalog], then those added
 /// by the user, in the order added. Every change is saved to [AddedModelsFile].
 class ModelCatalog extends ChangeNotifier {
-  ModelCatalog({required AddedModelsFile file}) : _file = file;
+  ModelCatalog({required this._file});
 
   final AddedModelsFile _file;
   final List<ModelInfo> _added = [];

@@ -22,10 +22,14 @@ class TableScreen extends StatefulWidget {
   const TableScreen({
     super.key,
     required this.controller,
+    required this.catalog,
     this.showReasoningLive = false,
   });
 
   final GameController controller;
+
+  /// Names the opponent.
+  final ModelCatalog catalog;
 
   /// Shows the opponent's last reason during the hand.
   final bool showReasoningLive;
@@ -109,7 +113,7 @@ class _TableScreenState extends State<TableScreen> {
               _TopBar(you: s.scores[_you], ai: s.scores[_ai]),
               const SizedBox(height: 10),
               SeatHeader(
-                name: playerLabel(ai.name),
+                name: widget.catalog.label(ai.name),
                 score: s.scores[_ai],
                 isAi: true,
                 thinking: _c.thinkingSeat == _ai ? _c.thinkingFor : null,
@@ -152,7 +156,7 @@ class _TableScreenState extends State<TableScreen> {
   }
 
   String _status(engine.GameState s, List<engine.Action> legal) {
-    final ai = playerLabel(_c.seats[_ai].name);
+    final ai = widget.catalog.label(_c.seats[_ai].name);
     if (s.phase == engine.Phase.handOver || s.phase == engine.Phase.gameOver) {
       return 'Hand over.';
     }

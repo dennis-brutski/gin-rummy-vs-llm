@@ -36,9 +36,16 @@ class Failed extends ModelState {
 /// downloads in progress. Downloads outlive the screen that started them;
 /// the screen stays awake while any runs.
 class ModelDownloads extends ChangeNotifier {
-  ModelDownloads({required this.store, required this.device});
+  ModelDownloads({
+    required this.store,
+    required this.catalog,
+    required this.device,
+  });
 
   final ModelStore store;
+
+  /// The models whose states are kept.
+  final ModelCatalog catalog;
   final DeviceServices device;
 
   Set<String> _installed = {};
@@ -60,7 +67,7 @@ class ModelDownloads extends ChangeNotifier {
 
   /// Reads which models are installed from the store.
   Future<void> refresh() async {
-    _installed = await store.installed();
+    _installed = await store.installed(catalog.models);
     notifyListeners();
   }
 

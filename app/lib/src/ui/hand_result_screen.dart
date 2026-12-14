@@ -15,11 +15,15 @@ class HandResultScreen extends StatelessWidget {
   const HandResultScreen({
     super.key,
     required this.controller,
+    required this.catalog,
     required this.onNext,
     required this.onHome,
   });
 
   final GameController controller;
+
+  /// Names the seats.
+  final ModelCatalog catalog;
   final VoidCallback onNext;
   final VoidCallback onHome;
 
@@ -29,7 +33,7 @@ class HandResultScreen extends StatelessWidget {
     final s = c.state;
     final r = c.lastHandResult ?? engine.HandResult.drawn;
     final you = _humanSeat(c);
-    final names = [for (final seat in c.seats) playerLabel(seat.name)];
+    final names = [for (final seat in c.seats) catalog.label(seat.name)];
     return Scaffold(
       body: SafeArea(
         child: Padding(

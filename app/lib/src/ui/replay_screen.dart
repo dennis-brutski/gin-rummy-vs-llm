@@ -20,9 +20,17 @@ import 'theme.dart';
 ///
 /// [decisions] are this game's decisions in the decision log.
 class ReplayScreen extends StatefulWidget {
-  const ReplayScreen({super.key, required this.game, required this.decisions});
+  const ReplayScreen({
+    super.key,
+    required this.game,
+    required this.decisions,
+    required this.catalog,
+  });
 
   final SavedGame game;
+
+  /// Names the players; an id no longer in it is shown as is.
+  final ModelCatalog catalog;
   final List<LoggedDecision> decisions;
 
   @override
@@ -89,7 +97,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
               const SizedBox(height: 12),
               for (final seat in [0, 1]) ...[
                 SeatHeader(
-                  name: playerLabel(players[seat]),
+                  name: widget.catalog.label(players[seat]),
                   score: s.scores[seat],
                   isAi: players[seat] != 'human',
                   // Two AIs are told apart as on the spectator screen.
@@ -141,7 +149,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
       return _MoveText('Hand ${step.state.handNo} is dealt.');
     }
     final player = widget.game.players[seat];
-    final name = playerLabel(player);
+    final name = widget.catalog.label(player);
     final text = '$name: ${describeAction(action)}';
     if (player == 'human' || botById(player) != null) {
       return _MoveText('$text${_ending(step.state)}');
@@ -166,7 +174,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
     final result = s.lastHand!;
     final winner = result.winner;
     if (winner == null) return ' The hand is a draw.';
-    final name = playerLabel(widget.game.players[winner]);
+    final name = widget.catalog.label(widget.game.players[winner]);
     return ' Hand to $name, ${result.points} points.';
   }
 }

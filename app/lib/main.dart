@@ -5,12 +5,14 @@ import 'dart:math';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'src/device/added_models_file.dart';
 import 'src/device/device_services.dart';
 import 'src/device/llamadart_models.dart';
 import 'src/device/shared_wakelock.dart';
 import 'src/game/game_controller.dart';
 import 'src/game/game_starter.dart';
 import 'src/game/game_store.dart';
+import 'src/models/model_catalog.dart';
 import 'src/models/model_downloads.dart';
 import 'src/models/model_store.dart';
 import 'src/models/opponent.dart';
@@ -72,9 +74,18 @@ class _GinAppState extends State<GinApp> {
   /// Shared by the open game and the downloads: the screen sleeps only when
   /// neither needs it.
   late final _device = SharedWakelock(widget.device);
-  late final _downloads = ModelDownloads(store: widget.models, device: _device);
+  /// The built-in models and those added, from `added_models.json`.
+  late final _catalog = ModelCatalog(
+    file: DocumentsAddedModelsFile(widget.device),
+  );
+  late final _downloads = ModelDownloads(
+    store: widget.models,
+    catalog: _catalog,
+    device: _device,
+  );
   late final _starter = GameStarter(
     models: widget.models,
+    catalog: _catalog,
     games: widget.games,
     device: _device,
     settings: () => _settings,
@@ -98,9 +109,15 @@ class _GinAppState extends State<GinApp> {
   @override
   void initState() {
     super.initState();
-    unawaited(_downloads.refresh());
+    unawaited(_loadModels());
     unawaited(_loadSaved());
     if (widget.settings == null) unawaited(_loadSettings());
+  }
+
+  /// Reads the added models, then which models are installed.
+  Future<void> _loadModels() async {
+    await _catalog.load();
+    await _downloads.refresh();
   }
 
   Future<void> _loadSettings() async {
@@ -132,6 +149,7 @@ class _GinAppState extends State<GinApp> {
   @override
   void dispose() {
     _busyNote.dispose();
+    _catalog.dispose();
     super.dispose();
   }
 
@@ -172,8 +190,10 @@ class _GinAppState extends State<GinApp> {
       result,
       (controller) => GameFlow(
         controller: controller,
+        catalog: _catalog,
         screen: TableScreen(
           controller: controller,
+          catalog: _catalog,
           showReasoningLive: _settings.showReasoningLive,
         ),
       ),
@@ -209,6 +229,7 @@ class _GinAppState extends State<GinApp> {
             valueListenable: _busyNote,
             builder: (_, busy, _) => MatchSetup(
               downloads: _downloads,
+              catalog: _catalog,
               onStart: _startMatch,
               onModels: _openModels,
               busy: busy,
@@ -226,8 +247,9 @@ class _GinAppState extends State<GinApp> {
       await _starter.startMatch(first, second),
       (controller) => GameFlow(
         controller: controller,
+        catalog: _catalog,
         autoContinue: const Duration(seconds: 3),
-        screen: SpectatorScreen(controller: controller),
+        screen: SpectatorScreen(controller: controller, catalog: _catalog),
       ),
       replace: true,
     ),
@@ -237,7 +259,8 @@ class _GinAppState extends State<GinApp> {
     unawaited(
       _nav.currentState?.push(
         MaterialPageRoute<void>(
-          builder: (_) => ModelsScreen(downloads: _downloads),
+          builder: (_) =>
+              ModelsScreen(downloads: _downloads, catalog: _catalog),
         ),
       ),
     );
@@ -247,7 +270,11 @@ class _GinAppState extends State<GinApp> {
     unawaited(
       _nav.currentState?.push(
         MaterialPageRoute<void>(
-          builder: (_) => ResultsScreen(games: widget.games, device: _device),
+          builder: (_) => ResultsScreen(
+            games: widget.games,
+            device: _device,
+            catalog: _catalog,
+          ),
         ),
       ),
     );
@@ -263,6 +290,7 @@ class _GinAppState extends State<GinApp> {
       themeMode: ThemeMode.dark,
       home: HomeScreen(
         downloads: _downloads,
+        catalog: _catalog,
         settings: _settings,
         onPlay: _playNew,
         onModels: _openModels,

@@ -4,8 +4,8 @@ import 'model_catalog.dart';
 
 /// Where model files live: which are installed, download, delete, load.
 abstract interface class ModelStore {
-  /// Ids of the catalog models whose download completed.
-  Future<Set<String>> installed();
+  /// Ids of those of [models] whose download completed.
+  Future<Set<String>> installed(Iterable<ModelInfo> models);
 
   /// Downloads [m]: the fraction done (0–1); an error if it fails. [m] is
   /// installed only once the stream is done without error.

@@ -211,6 +211,36 @@ void main() {
     expect(tops[1], lessThan(tops[2]));
   });
 
+  testWidgets('a model saved in added_models.json is offered after the '
+      'built-in ones', (tester) async {
+    const added = ModelInfo(
+      id: 'hf://someone/Tiny-GGUF/Tiny.gguf',
+      label: 'Tiny',
+      uri: 'hf://someone/Tiny-GGUF/Tiny.gguf',
+      approxMb: 100,
+    );
+    File('${device.dir.path}/added_models.json').writeAsStringSync(
+      jsonEncode([added.toJson()]),
+    );
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(installed: {added.id}),
+      games: MemoryGameStore(),
+      device: device,
+    );
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+
+    final tops = [
+      for (final label in [
+        '${modelCatalog.last.label}, Not downloaded',
+        'Tiny, Installed',
+      ])
+        tester.getTopLeft(find.bySemanticsLabel(label)).dy,
+    ];
+    expect(tops[0], lessThan(tops[1]));
+  });
+
   testWidgets('picking a missing model opens Models', (tester) async {
     final models = FakeModelStore();
     final m = modelCatalog[0];

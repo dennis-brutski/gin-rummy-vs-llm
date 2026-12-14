@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
+import 'support/memory_added_models_file.dart';
 
 ModelInfo _model(String id) => modelCatalog.firstWhere((m) => m.id == id);
 
@@ -18,12 +19,16 @@ Future<ModelDownloads> _pump(
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final downloads = ModelDownloads(store: store, device: device);
+  final downloads = ModelDownloads(
+    store: store,
+    catalog: builtInCatalog(),
+    device: device,
+  );
   await downloads.refresh();
   await tester.pumpWidget(
     MaterialApp(
       theme: buildTheme(),
-      home: ModelsScreen(downloads: downloads),
+      home: ModelsScreen(downloads: downloads, catalog: downloads.catalog),
     ),
   );
   await tester.pumpAndSettle();

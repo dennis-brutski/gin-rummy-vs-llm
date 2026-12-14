@@ -24,9 +24,16 @@ import 'theme.dart';
 /// app to the background pauses it. The caller owns [controller], handles the
 /// end of a hand and keeps the screen awake.
 class SpectatorScreen extends StatefulWidget {
-  const SpectatorScreen({super.key, required this.controller});
+  const SpectatorScreen({
+    super.key,
+    required this.controller,
+    required this.catalog,
+  });
 
   final GameController controller;
+
+  /// Names the seats.
+  final ModelCatalog catalog;
 
   @override
   State<SpectatorScreen> createState() => _SpectatorScreenState();
@@ -96,7 +103,7 @@ class _SpectatorScreenState extends State<SpectatorScreen>
                       for (final seat in [0, 1]) ...[
                         _SeatPanel(
                           seat: seat,
-                          name: playerLabel(_c.seats[seat].name),
+                          name: widget.catalog.label(_c.seats[seat].name),
                           score: s.scores[seat],
                           cards: s.hands[seat],
                           thinking: _c.thinkingSeat == seat

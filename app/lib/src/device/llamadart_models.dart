@@ -28,10 +28,10 @@ class LlamadartModelStore implements ModelStore {
   final _loaded = <String, LoadedModel>{};
 
   @override
-  Future<Set<String>> installed() async {
-    final cached = await cachedModels([for (final m in modelCatalog) m.uri]);
+  Future<Set<String>> installed(Iterable<ModelInfo> models) async {
+    final cached = await cachedModels([for (final m in models) m.uri]);
     return {
-      for (final m in modelCatalog)
+      for (final m in models)
         if (cached.contains(m.uri)) m.id,
     };
   }

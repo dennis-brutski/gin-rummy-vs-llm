@@ -13,12 +13,16 @@ class MatchSetup extends StatefulWidget {
   const MatchSetup({
     super.key,
     required this.downloads,
+    required this.catalog,
     required this.onStart,
     required this.onModels,
     this.busy,
   });
 
   final ModelDownloads downloads;
+
+  /// The models offered.
+  final ModelCatalog catalog;
 
   /// What the app is busy with (loading a model) after `Start`; shown above
   /// `Start`, which is disabled meanwhile.
@@ -38,7 +42,7 @@ class _MatchSetupState extends State<MatchSetup> {
   final _picks = <Opponent?>[null, null];
 
   List<ModelInfo> get _installed => [
-    for (final m in modelCatalog)
+    for (final m in widget.catalog.models)
       if (widget.downloads.installed.contains(m.id)) m,
   ];
 
@@ -58,7 +62,7 @@ class _MatchSetupState extends State<MatchSetup> {
     return Scaffold(
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: widget.downloads,
+          listenable: Listenable.merge([widget.downloads, widget.catalog]),
           builder: (context, _) {
             final installed = _installed;
             final players = [_player(0, installed), _player(1, installed)];

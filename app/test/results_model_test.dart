@@ -8,6 +8,8 @@ import 'package:gin_app/src/results/results_model.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 
+import 'support/memory_added_models_file.dart';
+
 Future<List<LogRecord>> _records(String jsonl) =>
     parseDecisionLog(Stream.fromIterable(const LineSplitter().convert(jsonl)));
 
@@ -20,6 +22,9 @@ const _threeGames = '''
 {"type":"decision","game_id":"3","seat":1,"valid":true,"fallback":false,"latency_ms":{"model":2900,"total":3000}}
 {"type":"game","game_id":"3","players":["You","qwen"],"player_types":["human","local_llm"],"winner":0,"final_scores":[230,40],"hands":6}
 ''';
+
+/// Names players as the app does with only the built-in models.
+final label = builtInCatalog().label;
 
 void main() {
   test('summarize counts games, wins and rates', () async {
@@ -291,11 +296,11 @@ $_threeGames
       final played = tabs.vsYou.finished.single;
       expect(played.logged!.gameId, '1');
       expect(played.decisions.single.outcome.seconds, 1.0);
-      expect(played.title, 'You vs qwen');
-      expect(played.detail, 'qwen won 220–20 · 5 hands');
+      expect(played.title(label), 'You vs qwen');
+      expect(played.detail(label), 'qwen won 220–20 · 5 hands');
       final watched = tabs.roundRobin.finished.single;
       expect([for (final d in watched.decisions) d.seat], [0, 1]);
-      expect(watched.detail, 'qwen won 200–0 · 1 hand');
+      expect(watched.detail(label), 'qwen won 200–0 · 1 hand');
     });
 
     test('a finished game without log lines counts its moves', () async {
@@ -309,7 +314,10 @@ $_threeGames
       final f = tab.finished.single;
       expect(f.logged, isNull);
       expect(f.decisions, isEmpty);
-      expect((f.title, f.detail), ('You vs Greedy bot', '2 moves'));
+      expect(
+        (f.title(label), f.detail(label)),
+        ('You vs Greedy bot', '2 moves'),
+      );
     });
 
     test('a tab is empty without pairs and finished games', () {
