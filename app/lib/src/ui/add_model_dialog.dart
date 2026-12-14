@@ -255,14 +255,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
       ],
       if (_jsonError case final e?) ...[_note(e), const SizedBox(height: 12)],
       _heading('File'),
-      _chips([
-        for (final f in files)
-          (
-            '${f.path} · ~${(f.bytes / 1e6).round()} MB',
-            _file == f.path,
-            () => _file = f.path,
-          ),
-      ]),
+      _fileChips(files),
       const SizedBox(height: 12),
       _heading('How it answers'),
       _chips([
@@ -341,6 +334,40 @@ class _AddModelDialogState extends State<_AddModelDialog> {
     ),
   );
 
+  /// One chip per file, its name and size wrapped when they need more than
+  /// one line.
+  Widget _fileChips(List<RepoFile> files) {
+    const padding = EdgeInsets.all(8);
+    const labelPadding = EdgeInsets.symmetric(horizontal: 8);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // A chip measures its label's height before it takes off the padding:
+        // without this limit, a wrapped label loses its last line.
+        final maxWidth =
+            constraints.maxWidth - padding.horizontal - labelPadding.horizontal;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final f in files)
+              ChoiceChip(
+                padding: padding,
+                labelPadding: labelPadding,
+                // The chip's own check mark is as wide as the label is high.
+                showCheckmark: false,
+                label: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxWidth),
+                  child: _FileLabel(file: f, selected: _file == f.path),
+                ),
+                selected: _file == f.path,
+                onSelected: (_) => setState(() => _file = f.path),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _chips(List<(String, bool, VoidCallback)> choices) => Wrap(
     spacing: 8,
     runSpacing: 8,
@@ -353,6 +380,35 @@ class _AddModelDialogState extends State<_AddModelDialog> {
         ),
     ],
   );
+}
+
+/// A file's whole name and its size, with a check mark when [selected].
+class _FileLabel extends StatelessWidget {
+  const _FileLabel({required this.file, required this.selected});
+
+  final RepoFile file;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (selected) ...[
+          Icon(Icons.check, size: 18, color: style.color),
+          const SizedBox(width: 8),
+        ],
+        Flexible(
+          // Replaces the chip's text defaults, which allow one line only.
+          child: DefaultTextStyle(
+            style: style,
+            child: Text('${file.path} · ~${(file.bytes / 1e6).round()} MB'),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 String _withoutGguf(String file) => file.toLowerCase().endsWith('.gguf')

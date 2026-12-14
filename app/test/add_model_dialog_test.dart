@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/models/hugging_face.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
@@ -104,6 +105,43 @@ Future<void> _tapIn(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
   await tester.tap(f);
   await tester.pumpAndSettle();
+}
+
+/// Expects every word of the choice [label] to lie within its text's box, and
+/// that box within its chip and the dialog: nothing is cut off.
+void _expectWhole(WidgetTester tester, String label) {
+  final text = _inDialog(find.text(label));
+  final paragraph = tester.renderObject<RenderParagraph>(
+    find.descendant(of: text, matching: find.byType(RichText)),
+  );
+  expect(paragraph.didExceedMaxLines, isFalse);
+  for (final word in RegExp(r'\S+').allMatches(label)) {
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: word.start, extentOffset: word.end),
+    );
+    expect(boxes, isNotEmpty, reason: word[0]);
+    for (final box in boxes) {
+      expect(box.left, greaterThanOrEqualTo(0), reason: word[0]);
+      expect(
+        box.right,
+        lessThanOrEqualTo(paragraph.size.width + 0.5),
+        reason: word[0],
+      );
+      expect(
+        box.bottom,
+        lessThanOrEqualTo(paragraph.size.height + 0.5),
+        reason: word[0],
+      );
+    }
+  }
+  final shown = tester.getRect(text);
+  final chip = tester.getRect(
+    find.ancestor(of: text, matching: find.byType(ChoiceChip)),
+  );
+  final dialog = tester.getRect(_inDialog(find.byType(SingleChildScrollView)));
+  expect(chip.expandToInclude(shown), chip);
+  expect(chip.left, greaterThanOrEqualTo(dialog.left));
+  expect(chip.right, lessThanOrEqualTo(dialog.right));
 }
 
 /// Taps Download; the new row's progress never settles, so frames are
@@ -231,6 +269,27 @@ void main() {
 
     await _download(tester);
     expect(s.catalog.models.last.id, 'hf://someone/gin-0.8b/b.gguf');
+  });
+
+  testWidgets('a long file name and its size are shown whole', (tester) async {
+    const long =
+        'Some-Very-Long-Model-Name-12B-Instruct-2512-Abliterated-Uncensored'
+        '-imatrix-Q4_K_M.gguf';
+    await _pump(
+      tester,
+      FakeHuggingFace(
+        files: [(path: long, bytes: 7300000000), (path: 'b.gguf', bytes: 1000000)],
+      ),
+      device,
+    );
+    await _paste(tester, _repo);
+
+    const label = '$long · ~7300 MB';
+    _expectWhole(tester, label);
+    // The check mark of the selected choice leaves less room.
+    await _tapIn(tester, label);
+    expect(_enabled(tester), isTrue);
+    _expectWhole(tester, label);
   });
 
   testWidgets('a file link preselects its file', (tester) async {
