@@ -9,6 +9,7 @@ import '../game/human_player.dart';
 import '../models/model_catalog.dart';
 import 'action_text.dart';
 import 'arranged_hand.dart';
+import 'knock_sheet.dart';
 import 'playing_card.dart';
 import 'seat_header.dart';
 import 'theme.dart';
@@ -121,6 +122,46 @@ class _TableScreenState extends State<TableScreen> {
       _moving = false;
       _follow();
     });
+  }
+
+  /// Whether the knock sheet is open, so a second tap opens no other.
+  bool _asking = false;
+
+  /// Knocks with [knock]'s discard. With more than one way to group the
+  /// other cards (10 points or less), asks which melds to lay down first;
+  /// closing the sheet without a choice changes nothing. Reads only your
+  /// hand and the discard pile, never the opponent's hand.
+  Future<void> _knock(engine.Knock knock) async {
+    if (_asking) return;
+    final s = _c.state;
+    final rest = [
+      for (final c in s.hands[_you])
+        if (c != knock.discard) c,
+    ];
+    final ways = [
+      for (final w in engine.meldChoices(rest))
+        if (w.deadwoodPoints <= 10) w,
+    ];
+    if (ways.length <= 1) return _act(knock);
+    _asking = true;
+    final engine.MeldResult? chosen;
+    try {
+      chosen = await showKnockSheet(
+        context,
+        choices: ways,
+        onTable: [
+          for (final g in _arrangement.groups)
+            if (g.where((c) => c != knock.discard).toList() case final m
+                when engine.isMeld(m))
+              m,
+        ],
+        seen: {...s.hands[_you], ...s.discardPile},
+      );
+    } finally {
+      _asking = false;
+    }
+    if (chosen == null || !mounted || !identical(_c.state, s)) return;
+    _act(engine.Knock(knock.discard, melds: chosen.melds));
   }
 
   void _tap(engine.Card card) {
@@ -295,7 +336,7 @@ class _TableScreenState extends State<TableScreen> {
         buttons.add(
           _Button(
             a is engine.Gin ? 'Gin' : 'Knock',
-            () => _act(a),
+            a is engine.Knock ? () => _knock(a) : () => _act(a),
             primary: true,
           ),
         );
