@@ -335,6 +335,23 @@ void main() {
     );
   });
 
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('Results and Models tiles are the same height at text scale '
+        '$scale', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _pumpApp(
+        tester,
+        models: FakeModelStore(installed: {modelCatalog[0].id}),
+        games: MemoryGameStore(),
+        device: device,
+      );
+      final results = tester.getSize(find.bySemanticsLabel(RegExp('^Results')));
+      final models = tester.getSize(find.bySemanticsLabel(RegExp('^Models')));
+      expect(models.height, results.height);
+    });
+  }
+
   testWidgets('settings persist', (tester) async {
     await _pumpApp(
       tester,
