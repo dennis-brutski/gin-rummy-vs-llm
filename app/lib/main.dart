@@ -256,7 +256,7 @@ class _GinAppState extends State<GinApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Gin vs LLM',
+      title: 'Gin Rummy vs Local AI',
       navigatorKey: _nav,
       scaffoldMessengerKey: _messenger,
       theme: buildTheme(),

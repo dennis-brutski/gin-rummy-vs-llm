@@ -62,6 +62,6 @@ void main() {
         device: device,
       ),
     );
-    expect(find.text('Gin vs LLM'), findsOneWidget);
+    expect(find.text('Gin Rummy\nvs Local AI'), findsOneWidget);
   });
 }
