@@ -7,8 +7,8 @@ import '../models/opponent.dart';
 import 'screen_back_button.dart';
 import 'theme.dart';
 
-/// Picks who plays a watched match: two installed models, or a model and
-/// a built-in bot, then `Start`.
+/// Picks who plays a watched match: any two of the installed models and the
+/// built-in bots, then `Start`.
 class MatchSetup extends StatefulWidget {
   const MatchSetup({
     super.key,
@@ -67,7 +67,7 @@ class _MatchSetupState extends State<MatchSetup> {
             final installed = _installed;
             final players = [_player(0, installed), _player(1, installed)];
             final busy = widget.busy;
-            final canStart = busy == null && players.any((p) => p is ModelInfo);
+            final canStart = busy == null;
             return Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
               child: Column(
@@ -115,18 +115,6 @@ class _MatchSetupState extends State<MatchSetup> {
                               ),
                             ),
                           ],
-                        ),
-                      )
-                    else if (!canStart)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          'Pick a model for at least one seat',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: AppColors.muted,
-                          ),
                         ),
                       ),
                     _StartButton(

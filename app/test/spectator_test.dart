@@ -675,7 +675,7 @@ void main() {
       }
     });
 
-    testWidgets('bot against bot does not start', (tester) async {
+    testWidgets('any two bots start against each other', (tester) async {
       for (final first in builtInBots) {
         for (final second in builtInBots) {
           expect(
@@ -684,11 +684,7 @@ void main() {
               {_qwen.id},
               taps: ['Seat 1: ${first.label}', 'Seat 2: ${second.label}'],
             ),
-            isNull,
-          );
-          expect(
-            find.text('Pick a model for at least one seat'),
-            findsOneWidget,
+            (first, second),
           );
           await tester.pumpWidget(const SizedBox());
         }

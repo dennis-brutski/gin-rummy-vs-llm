@@ -236,7 +236,7 @@ void main() {
         (
           'teacher',
           'Teacher bot',
-          'Strongest; slow, thinks up to a second a move',
+          'Strongest; slow, thinks up to ten seconds a move',
         ),
       ],
     );
