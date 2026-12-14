@@ -150,6 +150,19 @@ class TrainArgsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn('--batch must be a multiple of --micro-batch', result.stderr)
 
+    def test_the_micro_batch_defaults_to_8(self):
+        result = subprocess.run(
+            [
+                sys.executable, '-B', '-c',
+                "import train; print(train.parse(['--train', 't', '--choose', 'c', '--out', 'o']).micro_batch)",
+            ],
+            cwd=SCRIPT.parent,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), '8')
+
     def test_a_micro_batch_of_0_exits_2(self):
         train = self.positions(1)
         choose = self.positions(9_000_001)
@@ -189,7 +202,7 @@ class TrainArgsTest(unittest.TestCase):
         arguments = {
             'train': [train], 'choose': choose, 'out': out, 'base': 'Qwen/Qwen3.5-0.8B',
             'lr': 1e-3, 'temperature': 2.0, 'target': 'values', 'values': 'cautious',
-            'rules': 'no', 'batch': 32, 'micro_batch': 16, 'rank': 32, 'alpha': 32,
+            'rules': 'no', 'batch': 32, 'micro_batch': 8, 'rank': 32, 'alpha': 32,
             'epochs': 1, 'warmup': 0.03, 'limit': None, 'seed': 1,
             'save_every': 200, 'resume': False,
         }

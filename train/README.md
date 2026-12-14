@@ -94,15 +94,21 @@ positions for choosing:
 ```sh
 uv run train.py --train train.jsonl [more.jsonl ...] --choose choose.jsonl --out dir
     [--base Qwen/Qwen3.5-0.8B] [--lr 3e-4] [--temperature 2] [--target values|best]
-    [--values cautious|raw] [--rules no|yes] [--batch 32] [--micro-batch 16]
+    [--values cautious|raw] [--rules no|yes] [--batch 32] [--micro-batch 8]
     [--rank 32] [--alpha 32] [--epochs 1] [--warmup 0.03] [--limit N] [--seed 1]
     [--save-every 200] [--resume]
 ```
 
-`--micro-batch` (16) positions go through the model per pass, with gradient
+`--micro-batch` (8) positions go through the model per pass, with gradient
 checkpointing; a step adds up the gradients of `--batch / --micro-batch` passes
-(`--batch` must be a multiple). 16 fits 10 GB: 7.4 positions per second on the
-RTX 3080, about 45 minutes per 20,000 positions.
+(`--batch` must be a multiple). With prompts of 800 tokens, 8 and 16 run equally
+fast on the RTX 3080 (7.4 positions per second, about 45 minutes per 20,000
+positions), and 8 needs less memory: 3.6 instead of 5.2 GB.
+
+Within a step, the positions are sorted by prompt length (in tokens) before they
+are split into passes. Each pass is padded to its longest prompt, so prompts of
+similar length together waste less computation on padding. Which positions form
+a step stays the same, and so do its gradients, apart from rounding.
 
 `--train` takes one or more files; their positions are joined in the given order
 before the shuffle. For example, the bot games together with the positions from

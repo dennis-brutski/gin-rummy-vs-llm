@@ -6,6 +6,7 @@ import unittest
 from gin_train.data import (
     Position,
     decision_kind,
+    micro_batches,
     move_values,
     read_positions,
     target,
@@ -147,6 +148,18 @@ class DataTest(unittest.TestCase):
             with self.subTest(broken=broken):
                 with self.assertRaisesRegex(ValueError, 'line 3'):
                     read_positions(self.write([line(1), line(2), broken]), 'train')
+
+    def test_micro_batches_are_sorted_by_length(self):
+        self.assertEqual(micro_batches([5, 1, 4, 2, 3], 2), [[1, 3], [4, 2], [0]])
+
+    def test_micro_batches_hold_every_index_once(self):
+        lengths = [(i * 7) % 10 for i in range(29)]
+        batches = micro_batches(lengths, 8)
+        self.assertEqual([len(b) for b in batches], [8, 8, 8, 5])
+        self.assertEqual(sorted(i for b in batches for i in b), list(range(29)))
+
+    def test_micro_batches_keep_the_order_of_equal_lengths(self):
+        self.assertEqual(micro_batches([2, 1, 2, 1, 2], 2), [[1, 3], [0, 2], [4]])
 
 
 if __name__ == '__main__':
