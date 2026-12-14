@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Table: your hand, your order</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#E8B04B}a:hover{color:#F3C870}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0E1A16; color: #EDEAE0; font-family: Inter, system-ui, sans-serif; position: relative; overflow: hidden">
+
+<div style="position: absolute; left: 16px; right: 16px; top: 16px; height: 44px; display: flex; align-items: center; justify-content: space-between">
+<button aria-label="Start the demo again" onClick="{{ restart }}" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #24382F; background: #132520; color: #EDEAE0; display: flex; align-items: center; justify-content: center; padding: 0">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5"/></svg>
+</button>
+<div style="display: flex; align-items: baseline; gap: 10px; font-family: 'Space Grotesk', sans-serif">
+<span style="font-size: 13px; color: #9FB0A6; letter-spacing: .04em">Game to 100</span>
+<span style="font-size: 22px; font-weight: 700; color: #E8B04B">34</span>
+<span style="font-size: 16px; color: #9FB0A6">–</span>
+<span style="font-size: 22px; font-weight: 700; color: #7FC8D8">52</span>
+</div>
+<button aria-label="Hand history" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #24382F; background: #132520; color: #EDEAE0; display: flex; align-items: center; justify-content: center; padding: 0">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
+</button>
+</div>
+
+<div style="position: absolute; left: 16px; right: 16px; top: 72px; height: 64px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 16px; background: #132520; border: 1px solid #24382F">
+<div style="width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; background: #173338; border: 1px solid #2E5A61; display: flex; align-items: center; justify-content: center; color: #7FC8D8">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="7" width="14" height="11" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9.5 15h5"/></svg>
+</div>
+<div style="flex: 1; min-width: 0">
+<div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 16px">Qwen3 1.7B</div>
+<div style="font-size: 12px; color: #7FC8D8">{{ oppText }}</div>
+</div>
+<div style="display: flex; padding-left: 18px" aria-hidden="true">
+<sc-for list="{{ backs }}" as="b" hint-placeholder-count="10">
+<div style="width: 28px; height: 40px; margin-left: -18px; border-radius: 5px; background: #1E4B52; border: 1.5px solid #EDEAE0; box-sizing: border-box"></div>
+</sc-for>
+</div>
+</div>
+
+<div style="position: absolute; left: 16px; width: 358px; top: 148px; height: 306px; box-sizing: border-box; border-radius: 28px; background: #12241E; border: 1px solid #1F352C">
+<button aria-label="Draw from stock" onClick="{{ drawStock }}" style="position: absolute; left: 92px; top: 55px; width: 72px; height: 102px; border-radius: 10px; background: #1E4B52; border: 2px solid #EDEAE0; padding: 0; box-shadow: {{ pileGlow }}"></button>
+<button aria-label="Take the discard" onClick="{{ takeDiscard }}" style="position: absolute; left: 192px; top: 55px; width: 72px; height: 102px; border-radius: 10px; background: #0E1A16; border: 1px solid #3A5247; padding: 0; box-shadow: {{ pileGlow }}"></button>
+<span style="position: absolute; left: 78px; width: 100px; top: 166px; text-align: center; font-size: 12px; color: #9FB0A6">Stock · {{ stockCount }}</span>
+<span style="position: absolute; left: 178px; width: 100px; top: 166px; text-align: center; font-size: 12px; color: #9FB0A6">Discard</span>
+<div aria-live="polite" style="position: absolute; left: 20px; right: 20px; top: 208px; height: 72px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 15px; line-height: 1.45; color: #EDEAE0">{{ status }}</div>
+</div>
+
+<div style="position: absolute; left: 16px; right: 16px; top: 462px; height: 44px; display: flex; align-items: center; justify-content: space-between">
+<span style="font-size: 14px; color: #B9C6BE">Deadwood <strong style="font-family: 'Space Grotesk', sans-serif; color: #E8B04B; font-size: 18px">{{ deadwood }}</strong> {{ bestText }}</span>
+<button onClick="{{ sort }}" style="height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid #3A5247; background: #132520; color: #EDEAE0; font-family: inherit; font-size: 14px; font-weight: 600">{{ sortText }}</button>
+</div>
+
+<div style="position: absolute; left: 16px; top: 512px; width: 358px; height: 252px">
+<sc-for list="{{ labels }}" as="l" hint-placeholder-count="3">
+<div style="position: absolute; left: {{ l.x }}; top: {{ l.y }}; width: {{ l.w }}; box-sizing: border-box; border-top: 3px solid {{ l.line }}; padding-top: 1px; font-size: 11px; line-height: 13px; white-space: nowrap; color: {{ l.color }}">{{ l.text }}</div>
+</sc-for>
+<sc-for list="{{ cards }}" as="c" hint-placeholder-count="10">
+<button aria-label="{{ c.label }}" disabled="{{ c.off }}" onClick="{{ c.tap }}" onPointerDown="{{ c.down }}" onPointerMove="{{ c.move }}" onPointerUp="{{ c.up }}" onPointerCancel="{{ c.up }}" style="position: absolute; left: 0; top: 0; width: 72px; height: 102px; box-sizing: border-box; padding: 7px 0 0 8px; border-radius: 10px; background: #F7F4EC; border: {{ c.border }}; color: {{ c.color }}; font-family: 'Space Grotesk', sans-serif; text-align: left; touch-action: none; cursor: grab; transform: {{ c.pos }}; transition: {{ c.anim }}; z-index: {{ c.z }}; opacity: {{ c.opacity }}; pointer-events: {{ c.events }}; box-shadow: -2px 2px 7px rgba(0,0,0,.35)">
+<span style="position: absolute; left: 7px; top: 6px; font-size: 25px; font-weight: 700; line-height: 1; letter-spacing: -.04em">{{ c.r }}</span>
+<span style="position: absolute; left: 7px; top: 33px; font-size: 22px; line-height: 1">{{ c.s }}</span>
+<span aria-hidden="true" style="position: absolute; right: 7px; bottom: 6px; font-size: 34px; line-height: 1">{{ c.s }}</span>
+<sc-if value="{{ c.isNew }}" hint-placeholder-val="{{ false }}">
+<span style="position: absolute; left: 50%; top: -11px; transform: translateX(-50%); padding: 2px 8px; border-radius: 999px; background: #E8B04B; color: #1A1408; font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; line-height: 16px">New</span>
+</sc-if>
+</button>
+</sc-for>
+</div>
+
+<div style="position: absolute; left: 16px; right: 16px; top: 774px; height: 52px; display: flex; gap: 8px; align-items: center">
+<sc-for list="{{ buttons }}" as="b" hint-placeholder-count="2">
+<button onClick="{{ b.go }}" disabled="{{ b.off }}" style="flex: 1; height: 52px; padding: 0 4px; border-radius: 16px; border: 1px solid {{ b.border }}; background: {{ b.bg }}; color: {{ b.color }}; font-family: inherit; font-size: 15px; font-weight: 600; white-space: nowrap">{{ b.text }}</button>
+</sc-for>
+<sc-if value="{{ hint }}" hint-placeholder-val="{{ false }}">
+<span style="flex: 1; text-align: center; font-size: 14px; color: #9FB0A6">{{ hint }}</span>
+</sc-if>
+</div>
+
+<sc-if value="{{ sheet }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; z-index: 100; background: rgba(5,11,9,.72); display: flex; flex-direction: column; justify-content: flex-end">
+<div style="background: #132520; border-top: 1px solid #3A5247; border-radius: 28px 28px 0 0; padding: 22px 16px 18px; display: flex; flex-direction: column; gap: 12px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">Which melds do you lay down?</h1>
+<sc-for list="{{ options }}" as="o" hint-placeholder-count="2">
+<button aria-pressed="{{ o.on }}" onClick="{{ o.pick }}" style="text-align: left; border-radius: 18px; border: 2px solid {{ o.border }}; background: #0E1A16; color: #EDEAE0; padding: 12px; font-family: inherit; display: flex; flex-direction: column; gap: 10px">
+<span style="display: flex; justify-content: space-between; align-items: baseline; width: 100%">
+<span style="font-size: 14px; color: #B9C6BE">{{ o.tag }}</span>
+<span style="font-size: 14px; color: #B9C6BE">Deadwood <strong style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; color: #E8B04B">{{ o.points }}</strong></span>
+</span>
+<span style="display: flex; gap: 10px">
+<sc-for list="{{ o.melds }}" as="m" hint-placeholder-count="2">
+<span style="display: flex; padding-left: 12px">
+<sc-for list="{{ m.cards }}" as="k" hint-placeholder-count="3">
+<span style="width: 42px; height: 58px; margin-left: -12px; box-sizing: border-box; border-radius: 7px; background: #F7F4EC; border: 1px solid #C9C4B6; padding: 4px 0 0 5px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 17px; line-height: 1.1; letter-spacing: -.04em; display: flex; flex-direction: column; color: {{ k.color }}"><span>{{ k.r }}</span><span>{{ k.s }}</span></span>
+</sc-for>
+</span>
+</sc-for>
+</span>
+<span style="font-size: 13px; line-height: 1.4; color: #B9C6BE">{{ o.lay }}</span>
+</button>
+</sc-for>
+<div style="display: flex; gap: 10px">
+<button onClick="{{ closeSheet }}" style="flex: 1; height: 52px; border-radius: 16px; border: 1px solid #3A5247; background: #132520; color: #EDEAE0; font-family: inherit; font-size: 16px; font-weight: 600">Back</button>
+<button onClick="{{ confirmKnock }}" style="flex: 2; height: 52px; border-radius: 16px; border: none; background: #E8B04B; color: #1A1408; font-family: inherit; font-size: 16px; font-weight: 600">{{ knockText }}</button>
+</div>
+</div>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["play","drew","knock"],"default":"play"},"$preview":{"width":390,"height":844}}'>
+const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const SUITS = ['♠', '♥', '♦', '♣'];
+const rank = (id) => RANKS.indexOf(id.slice(0, -1)) + 1;
+const suit = (id) => id.slice(-1);
+const points = (ids) => ids.reduce((n, c) => n + Math.min(10, rank(c)), 0);
+const color = (id) => (suit(id) === '♥' || suit(id) === '♦' ? '#C8323C' : '#1B1F24');
+const byRank = (a, b) => rank(a) - rank(b) || SUITS.indexOf(suit(a)) - SUITS.indexOf(suit(b));
+const kind = (ids) => {
+  if (ids.length < 3) return null;
+  if (ids.every((c) => rank(c) === rank(ids[0]))) return 'Set';
+  const s = [...ids].sort(byRank);
+  return s.every((c, i) => suit(c) === suit(s[0]) && rank(c) === rank(s[0]) + i) ? 'Run' : null;
+};
+const DECK = RANKS.flatMap((r) => SUITS.map((s) => r + s));
+// Every way to group a hand where no loose card could still join a meld.
+const groupings = (hand) => {
+  const melds = [];
+  RANKS.forEach((_, i) => {
+    const g = hand.filter((c) => rank(c) === i + 1);
+    if (g.length >= 3) melds.push(g);
+    if (g.length === 4) g.forEach((x) => melds.push(g.filter((c) => c !== x)));
+  });
+  SUITS.forEach((s) => {
+    const g = hand.filter((c) => suit(c) === s).sort(byRank);
+    for (let a = 0; a < g.length; a++) for (let b = a + 3; b <= g.length; b++) {
+      if (kind(g.slice(a, b)) === 'Run') melds.push(g.slice(a, b));
+    }
+  });
+  const out = [];
+  const go = (from, used) => {
+    const loose = hand.filter((c) => !used.some((m) => m.includes(c))).sort(byRank);
+    const open = melds.some((m) => m.every((c) => loose.includes(c)))
+      || used.some((m) => loose.some((c) => kind([...m, c])));
+    if (!open) out.push({ melds: used.map((m) => [...m].sort(byRank)), loose, points: points(loose) });
+    for (let i = from; i < melds.length; i++) {
+      if (!melds[i].some((c) => used.some((m) => m.includes(c)))) go(i + 1, [...used, melds[i]]);
+    }
+  };
+  go(0, []);
+  return out.sort((a, b) => a.points - b.points);
+};
+const W = 358, CW = 72, STOCK = [93, -308], PILE = [193, -308];
+const HAND = [['4♥', '4♠', '4♣'], ['7♦', '8♦', '9♦'], ['A♠', '2♥', '3♥', 'K♦']];
+const DRAWS = ['10♦', 'Q♣', '6♠', 'J♥'];
+const THROWS = ['5♥', 'J♣', '3♣', '8♠'];
+const SHOWN = [...HAND.flat(), ...DRAWS, ...THROWS, '9♠'];
+
+class Component extends DCLogic {
+  componentWillUnmount() { clearTimeout(this.timer); }
+  initial(start) {
+    const base = { groups: HAND, turn: 0, phase: 'draw', pile: ['9♠'], fresh: null, taken: null, sel: null, moving: false, drag: null, sortAt: 0, sheet: false, pick: 0 };
+    if (start === 'drew') return { ...base, groups: [...HAND, ['10♦']], phase: 'discard', fresh: '10♦' };
+    if (start === 'knock') return { ...base, groups: [...HAND, ['10♦']], phase: 'discard', fresh: '10♦', sel: 'K♦', sheet: true };
+    return base;
+  }
+  get s() { return this.state && this.state.groups ? this.state : this.initial(this.props.start); }
+  put(patch) { this.setState({ ...this.s, ...patch }); }
+
+  layout(groups) {
+    const flat = groups.flatMap((g, gi) => g.map((id) => ({ id, gi })));
+    const n = flat.length;
+    let cut = n;
+    if (n > 6) {
+      let best = Infinity;
+      for (let k = Math.max(1, n - 7); k <= Math.min(7, n - 1); k++) {
+        const edge = flat[k - 1].gi !== flat[k].gi;
+        const cost = Math.max(k, n - k) + (edge ? 0 : kind(groups[flat[k].gi]) ? 10 : 3);
+        if (cost < best) { best = cost; cut = k; }
+      }
+    }
+    const at = {}, labels = [];
+    [flat.slice(0, cut), flat.slice(cut)].forEach((row, ri) => {
+      if (!row.length) return;
+      const breaks = row.filter((c, i) => i && c.gi !== row[i - 1].gi).length;
+      const gap = breaks ? Math.max(12, Math.min(26, (W - CW - (row.length - 1) * 56) / breaks)) : 0;
+      const step = row.length > 1 ? Math.min(56, (W - CW - gap * breaks) / (row.length - 1)) : 0;
+      let x = 0;
+      row.forEach((c, i) => {
+        const starts = !i || c.gi !== row[i - 1].gi;
+        if (i) x += step + (starts ? gap : 0);
+        at[c.id] = [x, 12 + ri * 122, i + 1 + ri * 20];
+        const ends = i === row.length - 1 || row[i + 1].gi !== c.gi;
+        if (starts) labels.push({ x0: x, ri, gi: c.gi });
+        if (ends) labels[labels.length - 1].x1 = x + (i === row.length - 1 ? CW : step + gap - 5);
+      });
+    });
+    return { at, labels };
+  }
+
+  draw(id, taken) {
+    const s = this.s;
+    this.put({ groups: [...s.groups, [id]], fresh: id, taken: taken ? id : null, phase: 'discard', pile: taken ? s.pile.slice(0, -1) : s.pile, sortAt: 0 });
+  }
+  without(id) { return this.s.groups.map((g) => g.filter((c) => c !== id)).filter((g) => g.length); }
+  place(id, target, after) {
+    if (id === target) return this.put({ moving: false, drag: null });
+    const groups = this.without(id).map((g) => {
+      const i = g.indexOf(target);
+      return i < 0 ? g : [...g.slice(0, i + (after ? 1 : 0)), id, ...g.slice(i + (after ? 1 : 0))];
+    });
+    this.put({ groups, moving: false, sel: null, drag: null });
+  }
+  discard(id) {
+    const s = this.s;
+    this.put({ groups: this.without(id), pile: [...s.pile, id], phase: 'wait', fresh: null, taken: null, sel: null, moving: false, drag: null });
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      const t = this.s;
+      this.put({ phase: 'draw', pile: [...t.pile, THROWS[t.turn % THROWS.length]], turn: t.turn + 1 });
+    }, 1400);
+  }
+  tap(id) {
+    if (this.dragged) { this.dragged = false; return; }
+    const s = this.s;
+    if (s.moving) return this.place(s.sel, id, true);
+    this.put({ sel: s.sel === id ? null : id });
+  }
+  drop(id) {
+    const s = this.s, d = s.drag;
+    if (!d) return;
+    const cx = d.x + CW / 2, cy = d.y + 51;
+    if (cy < -60) {
+      if (s.phase === 'discard' && id !== s.taken) return this.discard(id);
+      return this.put({ drag: null });
+    }
+    const { at } = this.layout(s.groups);
+    let best = null, dist = Infinity;
+    Object.keys(at).forEach((k) => {
+      if (k === id) return;
+      const v = Math.abs(at[k][0] + 36 - cx) + 3 * Math.abs(at[k][1] + 51 - cy);
+      if (v < dist) { dist = v; best = k; }
+    });
+    this.place(id, best, cx > at[best][0] + 36);
+  }
+
+  renderVals() {
+    const s = this.s;
+    const hand = s.groups.flat();
+    const { at, labels } = this.layout(s.groups);
+    const top = s.pile[s.pile.length - 1];
+    const dead = points(s.groups.filter((g) => !kind(g)).flat());
+    const ways = groupings(hand);
+    const canDraw = s.phase === 'draw';
+    const drawn = DRAWS.find((c) => !hand.includes(c) && !s.pile.includes(c));
+    const knocks = s.sel && s.phase === 'discard' && s.sel !== s.taken
+      ? groupings(hand.filter((c) => c !== s.sel)).filter((w) => w.points <= 10) : [];
+    const gin = knocks.length && knocks[0].points === 0;
+
+    const cards = SHOWN.map((id) => {
+      const inHand = hand.includes(id);
+      const isTop = id === top;
+      const lifted = s.sel === id;
+      let [x, y, z] = inHand ? at[id] : isTop ? [...PILE, 1] : s.pile.includes(id) ? [...PILE, 0] : [...STOCK, 0];
+      if (lifted) y -= 12;
+      const dragging = s.drag && s.drag.id === id;
+      if (dragging) { x = s.drag.x; y = s.drag.y; z = 60; }
+      const ring = inHand && (lifted || id === s.fresh);
+      return {
+        id, r: id.slice(0, -1), s: suit(id), color: color(id), label: id + (id === s.fresh ? ', new card' : ''), off: !inHand,
+        pos: `translate(${x}px, ${y}px)`, z, anim: dragging ? 'none' : 'transform .38s cubic-bezier(.2,.8,.3,1), opacity .12s',
+        opacity: inHand || isTop ? 1 : 0, events: inHand ? 'auto' : 'none',
+        border: ring ? '3px solid #E8B04B' : '1px solid #C9C4B6', isNew: inHand && id === s.fresh,
+        tap: () => this.tap(id),
+        down: (e) => {
+          this.dragged = false;
+          const k = e.currentTarget.getBoundingClientRect().width / CW || 1;
+          this.grab = { id, k, sx: e.clientX, sy: e.clientY, x, y };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        },
+        move: (e) => {
+          const g = this.grab;
+          if (!g || g.id !== id) return;
+          const dx = (e.clientX - g.sx) / g.k, dy = (e.clientY - g.sy) / g.k;
+          if (!this.dragged && Math.hypot(dx, dy) < 8) return;
+          this.dragged = true;
+          this.put({ drag: { id, x: g.x + dx, y: g.y + dy }, moving: false });
+        },
+        up: () => { this.grab = null; if (this.dragged) this.drop(id); },
+      };
+    });
+
+    const main = { bg: '#E8B04B', color: '#1A1408', border: '#E8B04B', off: false };
+    const side = { bg: '#132520', color: '#EDEAE0', border: '#3A5247', off: false };
+    const buttons = [];
+    let hint = '';
+    if (s.moving) {
+      buttons.push({ ...side, text: 'Cancel', go: () => this.put({ moving: false }) });
+      buttons.push({ ...side, text: 'Start a new group', go: () => this.put({ groups: [...this.without(s.sel), [s.sel]], moving: false, sel: null }) });
+    } else if (s.sel) {
+      buttons.push({ ...side, text: 'Move', go: () => this.put({ moving: true }) });
+      if (s.phase === 'discard') {
+        if (s.sel === s.taken) buttons.push({ ...side, color: '#9FB0A6', off: true, text: 'Keep it this turn' });
+        else buttons.push({ ...(knocks.length ? side : main), text: 'Discard ' + s.sel, go: () => this.discard(s.sel) });
+        if (knocks.length) buttons.push({ ...main, text: gin ? 'Gin' : 'Knock', go: () => this.put({ sheet: true, pick: 0 }) });
+      }
+    } else if (canDraw) {
+      buttons.push({ ...side, text: 'Draw from stock', go: () => drawn && this.draw(drawn, false) });
+      buttons.push({ ...main, text: 'Take ' + top, go: () => this.draw(top, true) });
+    } else if (s.phase === 'discard') hint = 'Tap a card to discard or move it';
+    else if (s.phase === 'knocked') buttons.push({ ...main, text: 'Play again', go: () => this.setState(this.initial('play')) });
+
+    const prev = s.pile.length > 1 || s.turn ? top : '9♠';
+    const status = s.moving ? `Tap the card that ${s.sel} should sit next to.`
+      : s.phase === 'draw' ? `Qwen3 discarded ${prev}. Your turn: draw a card.`
+      : s.phase === 'wait' ? `You discarded ${top}.`
+      : s.phase === 'knocked' ? `You knocked with ${s.final}.`
+      : s.fresh && s.taken ? `You took ${s.fresh}. Now discard another card.`
+      : `You drew ${s.fresh}. Now discard a card.`;
+
+    const same = (w) => {
+      const key = (m) => m.map((g) => [...g].sort().join()).sort().join('|');
+      return key(w.melds) === key(s.groups.filter((g) => kind(g)).map((g) => g.filter((c) => c !== s.sel)));
+    };
+    const pick = Math.min(s.pick, Math.max(0, knocks.length - 1));
+    return {
+      cards, buttons, hint, status, deadwood: dead,
+      bestText: ways[0].points < dead ? `· best ${ways[0].points}` : '',
+      labels: labels.map((l) => {
+        const k = kind(s.groups[l.gi]);
+        return { x: l.x0 + 'px', w: (l.x1 - l.x0) + 'px', y: (12 + 102 + 3 + l.ri * 122) + 'px', text: k || 'Loose', line: k ? '#7FC8A0' : '#3A5247', color: k ? '#A9DDBE' : '#9FB0A6' };
+      }),
+      sortText: ways.length > 1 ? `Sort · ${ways.length} ways` : 'Sort',
+      sort: () => {
+        const w = ways[s.sortAt % ways.length];
+        this.put({ groups: [...w.melds, w.loose].filter((g) => g.length), sortAt: s.sortAt + 1, sel: null, moving: false });
+      },
+      backs: Array.from({ length: 10 }, (_, i) => ({ i })),
+      stockCount: 21 - 2 * s.turn - (s.phase === 'discard' && !s.taken ? 1 : 0),
+      oppText: s.phase === 'wait' ? 'Thinking…' : '10 cards',
+      pileGlow: canDraw ? '0 0 0 3px rgba(232,176,75,.55)' : 'none',
+      drawStock: () => canDraw && drawn && this.draw(drawn, false),
+      takeDiscard: () => canDraw && this.draw(top, true),
+      restart: () => { clearTimeout(this.timer); this.setState(this.initial('play')); },
+      sheet: s.sheet && knocks.length > 0,
+      options: knocks.slice(0, 3).map((w, i) => {
+        const adds = DECK.filter((c) => !hand.includes(c) && w.melds.some((m) => kind([...m, c])));
+        return {
+          on: i === pick, border: i === pick ? '#E8B04B' : '#24382F', points: w.points,
+          tag: [i === 0 ? 'Lowest deadwood' : 'Another way', same(w) ? 'your table now' : ''].filter(Boolean).join(' · '),
+          melds: w.melds.map((m) => ({ cards: m.map((c) => ({ r: c.slice(0, -1), s: suit(c), color: color(c) })) })),
+          lay: gin ? 'Gin: your opponent cannot add cards.' : `Your opponent could add: ${adds.join(', ') || 'nothing'}`,
+          pick: () => this.put({ pick: i }),
+        };
+      }),
+      knockText: knocks.length ? (gin ? 'Gin' : `Knock with ${knocks[pick].points}`) : '',
+      closeSheet: () => this.put({ sheet: false }),
+      confirmKnock: () => {
+        const w = knocks[pick];
+        this.put({ groups: [...w.melds, w.loose].filter((g) => g.length), pile: [...s.pile, s.sel], phase: 'knocked', final: w.points, sheet: false, sel: null, fresh: null, taken: null });
+      },
+    };
+  }
+}
+</script>
+</body>
+</html>

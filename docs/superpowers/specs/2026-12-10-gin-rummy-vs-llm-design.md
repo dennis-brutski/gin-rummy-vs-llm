@@ -107,7 +107,7 @@ abstract class Player {
 - On a knock the defender lays off onto the knocker's melds. Undercut (defender's deadwood ≤ knocker's): defender scores the difference + 25.
 - If only 2 cards remain in the stock and no one has knocked, the hand is a draw (no score).
 - Game to 100. Game bonus 100, plus 25 per hand won ("box"). Shutout bonuses: none in v1.
-- Meld arrangement for scoring is computed by the engine (the arrangement with minimum deadwood), not chosen by the player.
+- Meld arrangement for scoring is computed by the engine (the arrangement with minimum deadwood). A human may choose another one when knocking: see `2026-12-14-play-screen-hand-design.md`.
 
 ## Screens
 
@@ -124,7 +124,7 @@ Visual design (approved 2026-12-10): canvas "Gin rummy vs LLM: UI mockups", http
 - Amber #E8B04B = the human player and primary actions (dark text #1A1408 on it); teal #7FC8D8 = the AI seat, its thinking state and reasons.
 - Cards ivory #F7F4EC, red suits #C8323C, black #1B1F24; card back #1E4B52 with an ivory border.
 - Space Grotesk for headings, scores and card faces; Inter for text. Rounded surfaces (14–28 px), 44 px minimum touch targets, stroke icons.
-- Hand layout: melds row above, loose (deadwood) cards below with a dashed amber outline.
+- Hand layout: melds row above, loose (deadwood) cards below with a dashed amber outline. On the Table screen replaced by `2026-12-14-play-screen-hand-design.md`.
 - Dark only in v1; light mode later. The Models screen was not mocked; build it in the same look.
 
 ## Decision log
@@ -226,7 +226,7 @@ Consequences for the design: default device CPU; default answer mode json_action
 ## My calls (correct if wrong)
 
 - Standard gin rummy rules as above (ace low, undercut 25, big gin 31, game to 100).
-- Engine picks the meld arrangement; players don't arrange melds by hand.
+- Engine picks the meld arrangement; players don't arrange melds by hand. Replaced for the human player by `2026-12-14-play-screen-hand-design.md`.
 - One retry then Bot fallback for bad LLM answers.
 - `reason` before `action` in the response; reasoning toggleable.
 - Two engine bots with separate jobs: Greedy is the yardstick (never trained on), Teacher produces training labels and must first beat Greedy.
