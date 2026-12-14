@@ -256,13 +256,9 @@ class CardChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final red =
-        card.suit == engine.Suit.diamonds || card.suit == engine.Suit.hearts;
-    final color = red ? AppColors.suitRed : AppColors.suitBlack;
-    final name = card.toString();
-    final rank = name.substring(0, name.length - card.suit.symbol.length);
+    final color = suitColor(card.suit);
     return Semantics(
-      label: name,
+      label: card.toString(),
       excludeSemantics: true,
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 2),
@@ -275,7 +271,7 @@ class CardChip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              rank,
+              cardRank(card),
               style: TextStyle(
                 fontFamily: 'Space Grotesk',
                 fontSize: 14,
