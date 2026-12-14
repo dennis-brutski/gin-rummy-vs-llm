@@ -1,5 +1,5 @@
 import 'card.dart';
-import 'melds.dart' show sortCards;
+import 'melds.dart' show compareCards, sortCards;
 
 /// A move. [id] is a fixed string used in LLM prompts and logs; actions are
 /// equal when their ids are.
@@ -84,10 +84,7 @@ final class Knock extends Action {
     final sorted = [for (final m in melds) sortCards(m)]
       ..sort((a, b) {
         if (a.isEmpty || b.isEmpty) return a.length.compareTo(b.length);
-        final (x, y) = (a.first, b.first);
-        return x.rank != y.rank
-            ? x.rank.compareTo(y.rank)
-            : x.suit.index.compareTo(y.suit.index);
+        return compareCards(a.first, b.first);
       });
     return 'knock, discarding $discard, melding '
         '${sorted.map((m) => m.join(' ')).join(' / ')}';

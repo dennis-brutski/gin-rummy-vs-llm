@@ -68,13 +68,14 @@ List<MeldResult> meldChoices(Iterable<Card> hand) {
   return [for (final (_, r) in ways) r];
 }
 
+/// Orders [a] and [b] by rank, then suit.
+int compareCards(Card a, Card b) => a.rank != b.rank
+    ? a.rank.compareTo(b.rank)
+    : a.suit.index.compareTo(b.suit.index);
+
 /// [cards] sorted by rank, then suit.
-List<Card> sortCards(Iterable<Card> cards) => cards.toList()
-  ..sort(
-    (a, b) => a.rank != b.rank
-        ? a.rank.compareTo(b.rank)
-        : a.suit.index.compareTo(b.suit.index),
-  );
+List<Card> sortCards(Iterable<Card> cards) =>
+    cards.toList()..sort(compareCards);
 
 /// Every arrangement of disjoint melds in [hand], the empty one included.
 Iterable<MeldResult> allArrangements(Iterable<Card> hand) sync* {
