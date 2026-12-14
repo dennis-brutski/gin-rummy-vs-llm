@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/models/hugging_face.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
@@ -247,6 +249,27 @@ void main() {
       expect(device.isAwake, isFalse);
     });
 
+    testWidgets('while it downloads: the file is removed once it stopped', (
+      tester,
+    ) async {
+      final catalog = builtInCatalog();
+      await catalog.add(added);
+      final store = _SlowCancelStore();
+      final downloads = await _pump(tester, store, device, catalog: catalog);
+
+      downloads.download(added);
+      await tester.pump();
+      final deleting = downloads.delete(added);
+      await tester.pump();
+      expect(store.cancelled, isTrue);
+      expect(store.deleted, isEmpty);
+
+      store.stopped.complete();
+      await deleting;
+      expect(store.deleted, [added.id]);
+      expect(catalog.byId(added.id), isNull);
+    });
+
     testWidgets('after a failed download', (tester) async {
       final catalog = builtInCatalog();
       await catalog.add(added);
@@ -279,4 +302,22 @@ void main() {
       expect(catalog.models, modelCatalog);
     });
   });
+}
+
+/// A store whose download takes until [stopped] completes to stop once
+/// cancelled, as a real download does.
+class _SlowCancelStore extends FakeModelStore {
+  final stopped = Completer<void>();
+  bool cancelled = false;
+
+  @override
+  Stream<double> download(ModelInfo m) {
+    downloads.add(m.id);
+    final c = StreamController<double>();
+    c.onCancel = () {
+      cancelled = true;
+      return stopped.future;
+    };
+    return c.stream;
+  }
 }

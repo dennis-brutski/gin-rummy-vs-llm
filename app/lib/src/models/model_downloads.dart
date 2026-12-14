@@ -112,8 +112,8 @@ class ModelDownloads extends ChangeNotifier {
     if (running != null) {
       _stopped(m);
       notifyListeners();
-      // Stops its events at once; the store may still clean up after.
-      unawaited(running.cancel());
+      // Waits for the store to stop writing, so the delete cannot race it.
+      await running.cancel();
     }
     await store.delete(m);
     _failed.remove(m.id);
