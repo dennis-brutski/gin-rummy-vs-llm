@@ -309,6 +309,32 @@ void main() {
     expect(find.byType(ModelsScreen), findsOneWidget);
   });
 
+  testWidgets('the Models tile counts an added model saved on the phone', (
+    tester,
+  ) async {
+    const added = ModelInfo(
+      id: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
+      label: 'Tiny Q4_K_M',
+      uri: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
+      approxMb: 120,
+    );
+    File(
+      '${device.dir.path}/added_models.json',
+    ).writeAsStringSync(jsonEncode([added.toJson()]));
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(installed: {modelCatalog[0].id, added.id}),
+      games: MemoryGameStore(),
+      device: device,
+    );
+    expect(
+      find.text(
+        '2 on device · ${modelCatalog[0].approxMb + added.approxMb} MB',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('settings persist', (tester) async {
     await _pumpApp(
       tester,
