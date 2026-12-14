@@ -380,6 +380,115 @@ void main() {
     );
   });
 
+  testWidgets('a TimeoutException from Future.timeout says so in plain words', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      FakeHuggingFace(error: TimeoutException('Future not completed')),
+      device,
+    );
+    await _paste(tester, _repo);
+
+    expect(
+      _inDialog(find.text('Hugging Face did not answer in time')),
+      findsOneWidget,
+    );
+    expect(_inDialog(find.text('Future not completed')), findsNothing);
+  });
+
+  testWidgets('picking a file already added keeps the other choices', (
+    tester,
+  ) async {
+    const added = ModelInfo(
+      id: 'hf://someone/gin-0.8b/a.gguf',
+      label: 'a',
+      uri: 'hf://someone/gin-0.8b/a.gguf',
+      approxMb: 1,
+    );
+    final catalog = builtInCatalog();
+    await catalog.add(added);
+    final s = await _pump(
+      tester,
+      FakeHuggingFace(
+        files: [(path: 'a.gguf', bytes: 1000000), (path: 'b.gguf', bytes: 2000000)],
+      ),
+      device,
+      catalog: catalog,
+    );
+    await _paste(tester, _repo);
+
+    await _tapIn(tester, 'a.gguf · ~1 MB');
+    expect(_inDialog(find.text('Already in your models')), findsOneWidget);
+    expect(_enabled(tester), isFalse);
+
+    await _tapIn(tester, 'b.gguf · ~2 MB');
+    expect(_inDialog(find.text('Already in your models')), findsNothing);
+    expect(_enabled(tester), isTrue);
+    await _download(tester);
+    expect(s.catalog.models.last.id, 'hf://someone/gin-0.8b/b.gguf');
+  });
+
+  testWidgets('gin-rummy.json naming an added file offers the other files', (
+    tester,
+  ) async {
+    const added = ModelInfo(
+      id: 'hf://someone/gin-0.8b/gin-0.8b-Q4_K_M.gguf',
+      label: 'Gin 0.8B',
+      uri: 'hf://someone/gin-0.8b/gin-0.8b-Q4_K_M.gguf',
+      approxMb: 530,
+    );
+    final catalog = builtInCatalog();
+    await catalog.add(added);
+    final s = await _pump(
+      tester,
+      FakeHuggingFace(
+        files: [
+          (path: 'gin-0.8b-Q4_K_M.gguf', bytes: 530000000),
+          (path: 'gin-0.8b-Q8_0.gguf', bytes: 900000000),
+        ],
+        json: _validJson,
+      ),
+      device,
+      catalog: catalog,
+    );
+    await _paste(tester, _repo);
+
+    expect(_inDialog(find.text('Already in your models')), findsOneWidget);
+    expect(_enabled(tester), isFalse);
+
+    await _tapIn(tester, 'gin-0.8b-Q8_0.gguf · ~900 MB');
+    expect(_enabled(tester), isTrue);
+    await _download(tester);
+    expect(s.catalog.models.last.id, 'hf://someone/gin-0.8b/gin-0.8b-Q8_0.gguf');
+  });
+
+  testWidgets('owner and repo match a known model whatever their case', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      FakeHuggingFace(
+        files: [(path: 'Qwen3-0.6B-Q4_K_M.gguf', bytes: 400000000)],
+      ),
+      device,
+    );
+    await _paste(tester, 'huggingface.co/Unsloth/qwen3-0.6b-gguf');
+
+    expect(_inDialog(find.text('Already in your models')), findsOneWidget);
+    expect(_enabled(tester), isFalse);
+  });
+
+  testWidgets('a file link to a known model in other case is known', (
+    tester,
+  ) async {
+    await _pump(tester, FakeHuggingFace(), device);
+    await _paste(tester, 'hf://UNSLOTH/qwen3-0.6b-gguf/Qwen3-0.6B-Q4_K_M.gguf');
+
+    expect(_inDialog(find.text('Already in your models')), findsOneWidget);
+    expect(_enabled(tester), isFalse);
+  });
+
   testWidgets('Cancel closes the dialog and adds nothing', (tester) async {
     final s = await _pump(
       tester,

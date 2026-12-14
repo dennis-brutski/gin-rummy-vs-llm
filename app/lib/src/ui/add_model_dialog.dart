@@ -102,9 +102,14 @@ class _AddModelDialogState extends State<_AddModelDialog> {
       try {
         final json = parseGinRummyJson(jsonText);
         if (names.contains(json.file)) {
-          _json = json;
           _mode = json.answer;
           _rules = json.rules;
+          // Its file already added: the repo's other files are offered.
+          if (_known(json.file)) {
+            _file ??= json.file;
+          } else {
+            _json = json;
+          }
         } else {
           _jsonError = 'gin-rummy.json names ${json.file}, not in this repo';
         }
@@ -121,8 +126,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
     _loading = false;
     _error = switch (error) {
       HuggingFaceException(:final message) => message,
-      TimeoutException(:final message) =>
-        message ?? 'Hugging Face did not answer in time',
+      TimeoutException() => 'Hugging Face did not answer in time',
       _ => 'Could not read Hugging Face: $error',
     };
   }
@@ -133,10 +137,12 @@ class _AddModelDialogState extends State<_AddModelDialog> {
     return 'hf://${link.owner}/${link.repo}/$file';
   }
 
-  /// Whether [file] in the linked repo is already in the catalog.
+  /// Whether [file] in the linked repo is already in the catalog. Hugging
+  /// Face names are compared ignoring case.
   bool _known(String? file) {
-    final uri = _uriOf(file);
-    return uri != null && widget.catalog.models.any((m) => m.uri == uri);
+    final uri = _uriOf(file)?.toLowerCase();
+    return uri != null &&
+        widget.catalog.models.any((m) => m.uri.toLowerCase() == uri);
   }
 
   RepoFile? get _chosen =>
@@ -211,7 +217,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
     final link = _link;
     if (_text.isEmpty) return const [];
     if (link == null) return [_note('Not a Hugging Face model link')];
-    if (_known(_file)) return [_note('Already in your models')];
+    if (_known(link.file)) return [_note('Already in your models')];
     if (_loading) {
       return const [
         Center(
@@ -232,6 +238,10 @@ class _AddModelDialogState extends State<_AddModelDialog> {
     final json = _json;
     if (json != null) return _found(json);
     return [
+      if (_known(_file)) ...[
+        _note('Already in your models'),
+        const SizedBox(height: 12),
+      ],
       if (_jsonError case final e?) ...[_note(e), const SizedBox(height: 12)],
       _heading('File'),
       _chips([
