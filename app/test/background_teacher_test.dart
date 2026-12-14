@@ -25,9 +25,8 @@ void main() {
   test('a single legal action is the answer', () async {
     final s = newGame(4);
     const only = PassUpcard();
-    final d = await BackgroundTeacher(seed: 1).decide(viewFor(s, s.turn), [
-      only,
-    ]);
+    final d = await BackgroundTeacher(seed: 1)
+        .decide(viewFor(s, s.turn), [only]);
     expect(d.action, only);
   });
 }

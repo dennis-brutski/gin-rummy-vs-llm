@@ -1,5 +1,6 @@
 import 'package:gin_engine/gin_engine.dart';
 
+import 'background_teacher.dart';
 import 'opponent.dart';
 
 /// A bot of the engine that can be played without a download.
@@ -29,7 +30,8 @@ const greedyBot = BotInfo(
   newPlayer: GreedyPlayer.new,
 );
 
-/// The bots offered wherever an opponent is picked, in this order.
+/// The bots offered wherever an opponent is picked, in this order: the
+/// difficulty ladder, easy to master.
 const List<BotInfo> builtInBots = [
   greedyBot,
   BotInfo(
@@ -37,6 +39,12 @@ const List<BotInfo> builtInBots = [
     label: 'Careful bot',
     detail: 'Plans ahead, reads your discards',
     newPlayer: CarefulPlayer.new,
+  ),
+  BotInfo(
+    id: 'teacher',
+    label: 'Teacher bot',
+    detail: 'Strongest; slow, thinks up to a second a move',
+    newPlayer: BackgroundTeacher.new,
   ),
 ];
 
