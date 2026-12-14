@@ -71,6 +71,16 @@ Future<void> _tapCard(WidgetTester tester, Card card) async {
   await tester.pump();
 }
 
+/// Confirms the knock sheet's preselected choice when it is open.
+Future<void> _confirmKnockSheet(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  final confirm = find.textContaining(RegExp(r'^Knock with \d+$'));
+  if (confirm.evaluate().isEmpty) return;
+  await tester.tap(confirm);
+  await tester.pump();
+}
+
 /// Starts a game against the Greedy bot on [seed] and plays until the human
 /// knocks and the hand result is shown. Returns the table's controller.
 Future<GameController> _playToResult(WidgetTester tester, int seed) async {
@@ -98,6 +108,7 @@ Future<GameController> _playToResult(WidgetTester tester, int seed) async {
       case Knock(:final discard):
         await _tapCard(tester, discard);
         await tester.tap(find.text('Knock'));
+        await _confirmKnockSheet(tester);
         knocked = true;
       case Discard(:final card):
         await _tapCard(tester, card);
@@ -146,6 +157,7 @@ void main() {
         case Knock(:final discard):
           await _tapCard(tester, discard);
           await tester.tap(find.text('Knock'));
+          await _confirmKnockSheet(tester);
           knocked = true;
         case Discard(:final card):
           await _tapCard(tester, card);
