@@ -1,21 +1,28 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/hugging_face.dart';
 import '../models/model_catalog.dart';
 import '../models/model_downloads.dart';
+import 'add_model_dialog.dart';
 import 'theme.dart';
 
-/// One row per catalog model: size, state, and Download / Retry / Delete.
+/// One row per catalog model: size, state, and Download / Retry / Delete;
+/// below them, adding a model from a Hugging Face link.
 class ModelsScreen extends StatelessWidget {
   const ModelsScreen({
     super.key,
     required this.downloads,
     required this.catalog,
+    required this.hf,
   });
 
   final ModelDownloads downloads;
 
   /// The models listed.
   final ModelCatalog catalog;
+
+  /// Where added models are looked up.
+  final HuggingFace hf;
 
   @override
   Widget build(BuildContext context) {
@@ -49,11 +56,17 @@ class ModelsScreen extends StatelessWidget {
                   _ModelRow(
                     model: m,
                     state: downloads.stateOf(m),
+                    added: catalog.isAdded(m),
                     onDownload: () => downloads.download(m),
                     onDelete: () => _confirmDelete(context, m),
                   ),
                   const SizedBox(height: 12),
                 ],
+                const SizedBox(height: 4),
+                OutlinedButton(
+                  onPressed: () => _add(context),
+                  child: const Text('+ Add from Hugging Face'),
+                ),
               ],
             ),
           ),
@@ -62,7 +75,13 @@ class ModelsScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _add(BuildContext context) async {
+    final m = await showAddModelDialog(context, hf: hf, catalog: catalog);
+    if (m != null) downloads.download(m);
+  }
+
   Future<void> _confirmDelete(BuildContext context, ModelInfo m) async {
+    final added = catalog.isAdded(m);
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -73,8 +92,11 @@ class ModelsScreen extends StatelessWidget {
           style: const TextStyle(fontFamily: 'Space Grotesk', fontSize: 20),
         ),
         content: Text(
-          'The ~${m.approxMb} MB file is removed from this phone. You can '
-          'download it again later.',
+          added
+              ? 'The ~${m.approxMb} MB file is removed from this phone, and '
+                    'the model from your list.'
+              : 'The ~${m.approxMb} MB file is removed from this phone. You '
+                    'can download it again later.',
           style: const TextStyle(color: AppColors.muted),
         ),
         actions: [
@@ -107,12 +129,16 @@ class _ModelRow extends StatelessWidget {
   const _ModelRow({
     required this.model,
     required this.state,
+    required this.added,
     required this.onDownload,
     required this.onDelete,
   });
 
   final ModelInfo model;
   final ModelState state;
+
+  /// Added by the user: it can be deleted in any state but [Deleting].
+  final bool added;
   final VoidCallback onDownload;
   final VoidCallback onDelete;
 
@@ -126,6 +152,7 @@ class _ModelRow extends StatelessWidget {
       ),
       Failed(:final message) => ('Failed: $message', AppColors.suitRed),
       NotDownloaded() => ('Not downloaded', AppColors.muted),
+      Deleting() => ('Deleting…', AppColors.muted),
     };
     return Container(
       padding: const EdgeInsets.all(16),
@@ -163,6 +190,10 @@ class _ModelRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
+              if (added && state is! Installed && state is! Deleting) ...[
+                _button('Delete', onDelete, filled: false),
+                const SizedBox(width: 8),
+              ],
               _action(),
             ],
           ),
@@ -203,6 +234,7 @@ class _ModelRow extends StatelessWidget {
     ),
     Failed() => _button('Retry', onDownload, filled: true),
     NotDownloaded() => _button('Download', onDownload, filled: true),
+    Deleting() => const SizedBox.shrink(),
   };
 
   Widget _button(String text, VoidCallback onTap, {required bool filled}) =>

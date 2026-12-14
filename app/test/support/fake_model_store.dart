@@ -37,6 +37,8 @@ class FakeModelStore implements ModelStore {
   Stream<double> download(ModelInfo m) {
     downloads.add(m.id);
     final c = StreamController<double>();
+    // Stops when cancelled, as the real store's download does.
+    c.onCancel = () async {};
     _running[m.id] = c;
     return c.stream;
   }

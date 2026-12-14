@@ -128,6 +128,12 @@ class ModelCatalog extends ChangeNotifier {
     return null;
   }
 
+  /// Whether a model has [uri], ignoring case as Hugging Face does.
+  bool hasUri(String uri) {
+    final lower = uri.toLowerCase();
+    return models.any((m) => m.uri.toLowerCase() == lower);
+  }
+
   /// What screens call a seat or saved player named [name]: the label of
   /// a built-in bot or a model for its id, `You` for `human`, otherwise
   /// [name] itself.
@@ -151,9 +157,10 @@ class ModelCatalog extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Adds [m] after the others and saves; a model already known is ignored.
+  /// Adds [m] after the others and saves; a model already known, by id or
+  /// by its URI ([hasUri]), is ignored.
   Future<void> add(ModelInfo m) async {
-    if (byId(m.id) != null) return;
+    if (byId(m.id) != null || hasUri(m.uri)) return;
     _added.add(m);
     notifyListeners();
     await _save();

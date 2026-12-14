@@ -32,6 +32,11 @@ class Failed extends ModelState {
   final String message;
 }
 
+/// Being deleted, which may wait for its download to stop.
+class Deleting extends ModelState {
+  const Deleting();
+}
+
 /// The models' states, shared by Home and the Models screen, and the
 /// downloads in progress. Downloads outlive the screen that started them;
 /// the screen stays awake while any runs.
@@ -51,11 +56,16 @@ class ModelDownloads extends ChangeNotifier {
   Set<String> _installed = {};
   final _downloading = <String, double>{};
   final _failed = <String, String>{};
+  final _running = <String, StreamSubscription<double>>{};
+
+  /// The deletes in progress.
+  final _deleting = <String, Future<void>>{};
 
   /// Ids of the installed models.
   Set<String> get installed => Set.unmodifiable(_installed);
 
   ModelState stateOf(ModelInfo m) {
+    if (_deleting.containsKey(m.id)) return const Deleting();
     final fraction = _downloading[m.id];
     if (fraction != null) return Downloading(fraction);
     final failed = _failed[m.id];
@@ -71,14 +81,15 @@ class ModelDownloads extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Starts downloading [m]; ignored while it already downloads.
+  /// Starts downloading [m]; ignored while it already downloads or is being
+  /// deleted.
   void download(ModelInfo m) {
-    if (_downloading.containsKey(m.id)) return;
+    if (_downloading.containsKey(m.id) || _deleting.containsKey(m.id)) return;
     _failed.remove(m.id);
     _downloading[m.id] = 0;
     if (_downloading.length == 1) unawaited(device.keepAwake(true));
     notifyListeners();
-    store
+    _running[m.id] = store
         .download(m)
         .listen(
           (f) {
@@ -89,17 +100,46 @@ class ModelDownloads extends ChangeNotifier {
             _failed[m.id] = '$e';
           },
           onDone: () async {
-            _downloading.remove(m.id);
-            if (_downloading.isEmpty) unawaited(device.keepAwake(false));
+            _running.remove(m.id);
+            _stopped(m);
             await refresh();
           },
           cancelOnError: false,
         );
   }
 
-  Future<void> delete(ModelInfo m) async {
+  /// [m] no longer downloads.
+  void _stopped(ModelInfo m) {
+    if (_downloading.remove(m.id) != null && _downloading.isEmpty) {
+      unawaited(device.keepAwake(false));
+    }
+  }
+
+  /// Cancels a running download of [m], removes its file and, for a model
+  /// the user added, its catalog entry. While [m] is being deleted, another
+  /// call only waits for that.
+  Future<void> delete(ModelInfo m) {
+    if (_deleting[m.id] case final deleting?) return deleting;
+    final deleting = _delete(m).whenComplete(() {
+      unawaited(_deleting.remove(m.id));
+      // Also when the delete failed, so that it can be tried again.
+      notifyListeners();
+    });
+    _deleting[m.id] = deleting;
+    notifyListeners();
+    return deleting;
+  }
+
+  Future<void> _delete(ModelInfo m) async {
+    final running = _running.remove(m.id);
+    if (running != null) {
+      _stopped(m);
+      // Waits for the store to stop writing, so the delete cannot race it.
+      await running.cancel();
+    }
     await store.delete(m);
     _failed.remove(m.id);
+    if (catalog.isAdded(m)) await catalog.remove(m);
     await refresh();
   }
 }

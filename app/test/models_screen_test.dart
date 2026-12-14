@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gin_app/src/models/hugging_face.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/ui/models_screen.dart';
@@ -29,7 +32,11 @@ Future<ModelDownloads> _pump(
   await tester.pumpWidget(
     MaterialApp(
       theme: buildTheme(),
-      home: ModelsScreen(downloads: downloads, catalog: downloads.catalog),
+      home: ModelsScreen(
+        downloads: downloads,
+        catalog: downloads.catalog,
+        hf: HttpHuggingFace(),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -180,4 +187,239 @@ void main() {
     expect(find.text('Installed'), findsNothing);
     expect(find.text('Not downloaded'), findsNWidgets(5));
   });
+
+  group('deleting an added model', () {
+    const added = ModelInfo(
+      id: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
+      label: 'Tiny Q4_K_M',
+      uri: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
+      approxMb: 120,
+    );
+
+    Future<void> confirmDelete(WidgetTester tester) async {
+      await tester.scrollUntilVisible(
+        find.bySemanticsLabel('Delete ${added.label}'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      // A download's spinner never settles: frames are pumped instead.
+      await tester.tap(find.bySemanticsLabel('Delete ${added.label}'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.bySemanticsLabel('Confirm delete'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('removes its file and its entry', (tester) async {
+      final catalog = builtInCatalog();
+      await catalog.add(added);
+      final store = FakeModelStore(installed: {added.id});
+      await _pump(tester, store, device, catalog: catalog);
+
+      await confirmDelete(tester);
+
+      expect(store.deleted, [added.id]);
+      expect(catalog.byId(added.id), isNull);
+      expect(find.text(added.label), findsNothing);
+    });
+
+    testWidgets('while it downloads: the download stops', (tester) async {
+      final catalog = builtInCatalog();
+      await catalog.add(added);
+      final store = FakeModelStore();
+      final downloads = await _pump(tester, store, device, catalog: catalog);
+
+      downloads.download(added);
+      store.progress(added, 0.3);
+      await tester.pump();
+      expect(find.text('Downloading 30%'), findsOneWidget);
+
+      await confirmDelete(tester);
+
+      expect(store.deleted, [added.id]);
+      expect(catalog.byId(added.id), isNull);
+      expect(downloads.stateOf(added), isA<NotDownloaded>());
+      expect(device.isAwake, isFalse);
+      expect(find.text(added.label), findsNothing);
+
+      store.progress(added, 0.6);
+      await tester.pump();
+      expect(downloads.stateOf(added), isA<NotDownloaded>());
+      expect(device.isAwake, isFalse);
+    });
+
+    testWidgets('while it downloads: the file is removed once it stopped', (
+      tester,
+    ) async {
+      final catalog = builtInCatalog();
+      await catalog.add(added);
+      final store = _SlowCancelStore();
+      final downloads = await _pump(tester, store, device, catalog: catalog);
+
+      downloads.download(added);
+      await tester.pump();
+      final deleting = downloads.delete(added);
+      await tester.pump();
+      expect(store.cancelled, isTrue);
+      expect(store.deleted, isEmpty);
+
+      store.stopped.complete();
+      await deleting;
+      expect(store.deleted, [added.id]);
+      expect(catalog.byId(added.id), isNull);
+    });
+
+    testWidgets('while it waits for the download to stop: no new download', (
+      tester,
+    ) async {
+      final catalog = builtInCatalog();
+      await catalog.add(added);
+      final store = _SlowCancelStore();
+      final downloads = await _pump(tester, store, device, catalog: catalog);
+
+      downloads.download(added);
+      await tester.pump();
+      final deleting = downloads.delete(added);
+      downloads.download(added);
+      final again = downloads.delete(added);
+      await tester.pump();
+      expect(store.downloads, [added.id]);
+      expect(store.deleted, isEmpty);
+      expect(device.isAwake, isFalse);
+
+      store.stopped.complete();
+      await deleting;
+      await again;
+      expect(store.deleted, [added.id]);
+      expect(catalog.byId(added.id), isNull);
+      expect(downloads.stateOf(added), isA<NotDownloaded>());
+
+      // Added again later, it downloads as any other.
+      await catalog.add(added);
+      downloads.download(added);
+      expect(store.downloads, [added.id, added.id]);
+    });
+
+    testWidgets('while it waits for the download to stop: Deleting…', (
+      tester,
+    ) async {
+      final catalog = builtInCatalog();
+      await catalog.add(added);
+      final store = _SlowCancelStore();
+      final downloads = await _pump(tester, store, device, catalog: catalog);
+
+      downloads.download(added);
+      await tester.pump();
+      await confirmDelete(tester);
+
+      expect(store.deleted, isEmpty);
+      expect(downloads.stateOf(added), isA<Deleting>());
+      expect(find.text(added.label), findsOneWidget);
+      expect(find.text('Deleting…'), findsOneWidget);
+      for (final button in ['Delete', 'Download', 'Retry']) {
+        expect(find.bySemanticsLabel('$button ${added.label}'), findsNothing);
+      }
+
+      store.stopped.complete();
+      await tester.pumpAndSettle();
+      expect(store.deleted, [added.id]);
+      expect(find.text('Deleting…'), findsNothing);
+      expect(find.text(added.label), findsNothing);
+    });
+
+    testWidgets('a built-in model is Not downloaded once deleted', (
+      tester,
+    ) async {
+      final m = _model(modelCatalog[0].id);
+      final store = _SlowCancelStore();
+      final downloads = await _pump(tester, store, device);
+
+      downloads.download(m);
+      await tester.pump();
+      final deleting = downloads.delete(m);
+      await tester.pump();
+      expect(find.text('Deleting…'), findsOneWidget);
+      expect(find.bySemanticsLabel('Download ${m.label}'), findsNothing);
+
+      store.stopped.complete();
+      await deleting;
+      await tester.pumpAndSettle();
+      expect(find.text('Deleting…'), findsNothing);
+      expect(find.text('Not downloaded'), findsNWidgets(5));
+      expect(find.bySemanticsLabel('Download ${m.label}'), findsOneWidget);
+    });
+
+    testWidgets('a delete that fails gives the row its buttons back', (
+      tester,
+    ) async {
+      final catalog = builtInCatalog();
+      await catalog.add(added);
+      final store = _SlowCancelStore();
+      final downloads = await _pump(tester, store, device, catalog: catalog);
+
+      downloads.download(added);
+      await tester.pump();
+      final failure = expectLater(downloads.delete(added), throwsStateError);
+      await tester.pump();
+      expect(find.text('Deleting…'), findsOneWidget);
+
+      store.stopped.completeError(StateError('file is locked'));
+      await failure;
+      await tester.pumpAndSettle();
+      expect(find.text('Deleting…'), findsNothing);
+      expect(find.bySemanticsLabel('Delete ${added.label}'), findsOneWidget);
+      expect(find.bySemanticsLabel('Download ${added.label}'), findsOneWidget);
+    });
+
+    testWidgets('after a failed download', (tester) async {
+      final catalog = builtInCatalog();
+      await catalog.add(added);
+      final store = FakeModelStore();
+      final downloads = await _pump(tester, store, device, catalog: catalog);
+
+      downloads.download(added);
+      await tester.pump();
+      await store.fail(added, 'Network lost');
+      await tester.pumpAndSettle();
+      expect(find.text('Failed: Network lost'), findsOneWidget);
+
+      await confirmDelete(tester);
+
+      expect(store.deleted, [added.id]);
+      expect(catalog.byId(added.id), isNull);
+      expect(downloads.stateOf(added), isA<NotDownloaded>());
+      expect(find.text(added.label), findsNothing);
+    });
+
+    testWidgets('a built-in model stays in the list', (tester) async {
+      final m = _model(modelCatalog[0].id);
+      final catalog = builtInCatalog();
+      final store = FakeModelStore(installed: {m.id});
+      final downloads = await _pump(tester, store, device, catalog: catalog);
+
+      await downloads.delete(m);
+
+      expect(store.deleted, [m.id]);
+      expect(catalog.models, modelCatalog);
+    });
+  });
+}
+
+/// A store whose download takes until [stopped] completes to stop once
+/// cancelled, as a real download does.
+class _SlowCancelStore extends FakeModelStore {
+  final stopped = Completer<void>();
+  bool cancelled = false;
+
+  @override
+  Stream<double> download(ModelInfo m) {
+    downloads.add(m.id);
+    final c = StreamController<double>();
+    c.onCancel = () {
+      cancelled = true;
+      return stopped.future;
+    };
+    return c.stream;
+  }
 }
