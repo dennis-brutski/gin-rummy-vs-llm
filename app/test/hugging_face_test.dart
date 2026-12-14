@@ -15,6 +15,7 @@ void main() {
       'https://huggingface.co/someone/gin-0.8b/tree/main',
       'huggingface.co/someone/gin-0.8b',
       '  https://huggingface.co/someone/gin-0.8b  ',
+      'https://huggingface.co/someone/gin-0.8b#readme',
     ]) {
       test('reads the repo from "$text"', () {
         expect(parseModelLink(text), repo);
@@ -31,7 +32,16 @@ void main() {
       });
     }
 
-    for (final text in ['https://example.com/a/b', 'huggingface.co/someone', '']) {
+    for (final text in [
+      'https://example.com/a/b',
+      'huggingface.co/someone',
+      '',
+      'https://huggingface.co/datasets/someone/data',
+      'huggingface.co/spaces/x/y',
+      'huggingface.co/docs/hub',
+      'https://huggingface.co/models/someone/gin',
+      'https://huggingface.co/api/models/someone',
+    ]) {
       test('gives null for "$text"', () {
         expect(parseModelLink(text), isNull);
       });
@@ -144,6 +154,24 @@ void main() {
         hf.ggufFiles('someone', 'gin'),
         throwsA(isA<HuggingFaceException>().having((e) => e.message, 'message', 'No .gguf file in this repo')),
       );
+    });
+
+    test('escapes owner and repo in the address', () async {
+      String? tree;
+      String? json;
+      handle = (r) {
+        if (r.uri.path.endsWith('gin-rummy.json')) {
+          json = r.requestedUri.toString();
+          reply(r, 404);
+        } else {
+          tree = r.requestedUri.toString();
+          reply(r, 200, '[{"type":"file","path":"a.gguf","size":5}]');
+        }
+      };
+      expect(await hf.ggufFiles('a%2Fzz', 'b c'), [(path: 'a.gguf', bytes: 5)]);
+      expect(await hf.ginRummyJson('a%2Fzz', 'b c'), isNull);
+      expect(tree, endsWith('/api/models/a%252Fzz/b%20c/tree/main'));
+      expect(json, endsWith('/a%252Fzz/b%20c/resolve/main/gin-rummy.json'));
     });
 
     test('reads gin-rummy.json', () async {

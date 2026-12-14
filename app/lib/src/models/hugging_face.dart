@@ -29,6 +29,7 @@ ModelLink? parseModelLink(String text) {
   if (!t.toLowerCase().startsWith(host)) return null;
   final parts = _parts(t.substring(host.length));
   if (parts.length < 2) return null;
+  if (_reservedPaths.contains(parts[0].toLowerCase())) return null;
 
   String? file;
   if (parts.length >= 5 && (parts[2] == 'blob' || parts[2] == 'resolve')) {
@@ -36,6 +37,14 @@ ModelLink? parseModelLink(String text) {
   }
   return (owner: parts[0], repo: parts[1], file: file);
 }
+
+/// First path segments on huggingface.co that are not a model owner.
+const _reservedPaths = {
+  'api', 'blog', 'chat', 'collections', 'datasets', 'docs', 'enterprise',
+  'join', 'learn', 'login', 'logout', 'models', 'new', 'notifications',
+  'organizations', 'papers', 'posts', 'pricing', 'search', 'settings',
+  'spaces', 'tasks',
+};
 
 List<String> _parts(String path) =>
     path.split('/').where((p) => p.isNotEmpty).toList();
@@ -138,7 +147,7 @@ class HttpHuggingFace implements HuggingFace {
 
   @override
   Future<List<RepoFile>> ggufFiles(String owner, String repo) async {
-    final (status, body) = await _get('/api/models/$owner/$repo/tree/main');
+    final (status, body) = await _get(['api', 'models', owner, repo, 'tree', 'main']);
     if (status == 401 || status == 404) {
       throw const HuggingFaceException('Repo not found or private');
     }
@@ -172,7 +181,7 @@ class HttpHuggingFace implements HuggingFace {
   @override
   Future<String?> ginRummyJson(String owner, String repo) async {
     final (status, body) =
-        await _get('/$owner/$repo/resolve/main/gin-rummy.json');
+        await _get([owner, repo, 'resolve', 'main', 'gin-rummy.json']);
     if (status == 404) return null;
     if (status == 401) {
       throw const HuggingFaceException('Repo not found or private');
@@ -183,11 +192,16 @@ class HttpHuggingFace implements HuggingFace {
     return body;
   }
 
-  Future<(int, String)> _get(String path) async {
+  /// GETs [segments] under [baseUrl], each segment escaped.
+  Future<(int, String)> _get(List<String> segments) async {
+    final base = Uri.parse(baseUrl);
+    final url = base.replace(
+      pathSegments: [...base.pathSegments.where((s) => s.isNotEmpty), ...segments],
+    );
     final client = HttpClient()..connectionTimeout = timeout;
     try {
       return await () async {
-        final request = await client.getUrl(Uri.parse('$baseUrl$path'));
+        final request = await client.getUrl(url);
         final response = await request.close();
         final body = await response.transform(utf8.decoder).join();
         return (response.statusCode, body);
