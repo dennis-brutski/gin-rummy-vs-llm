@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
 import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/models/background_teacher.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/settings.dart';
@@ -152,6 +153,7 @@ void main() {
   for (final (bot, engine) in [
     (builtInBots[0], isA<GreedyPlayer>()),
     (builtInBots[1], isA<CarefulPlayer>()),
+    (builtInBots[2], isA<BackgroundTeacher>()),
   ]) {
     testWidgets('new game against the ${bot.label} opens the table', (
       tester,

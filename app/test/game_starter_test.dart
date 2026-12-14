@@ -6,6 +6,7 @@ import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_starter.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/human_player.dart';
+import 'package:gin_app/src/models/background_teacher.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/settings.dart';
@@ -191,7 +192,19 @@ void main() {
       [
         ('greedy', 'Greedy bot', 'Knocks as soon as it can'),
         ('careful', 'Careful bot', 'Plans ahead, reads your discards'),
+        (
+          'teacher',
+          'Teacher bot',
+          'Strongest; slow, thinks up to a second a move',
+        ),
       ],
+    );
+    expect(botById('teacher'), same(builtInBots[2]));
+    expect(
+      builtInBots[2].newPlayer(),
+      isA<BackgroundTeacher>()
+          .having((t) => t.deals, 'deals', 160)
+          .having((t) => t.margin, 'margin', 2),
     );
   });
 
