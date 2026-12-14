@@ -90,7 +90,7 @@ void main() {
 
     expect(player.withRules, isFalse);
     expect(client.requests.map((r) => r.prompt.system), ['', '']);
-    expect(d.meta['prompt_version'], 'v2-short');
+    expect(d.meta['prompt_version'], 'v3-short');
   });
 
   test('reason comes from the model in json_reason mode', () async {
