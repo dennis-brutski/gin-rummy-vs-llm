@@ -115,17 +115,44 @@ List<Card> _bestLayOffs(List<Card> deadwood, List<List<Card>> targets) {
 
 /// Scores a hand ended by [kind] (not [EndKind.draw]; use
 /// [HandResult.drawn]). [knockerHand] is the 10 cards after the discard, 11
-/// for big gin.
+/// for big gin. [knockerMelds], for [EndKind.knock] only, are the melds the
+/// knocker chose to lay down (valid, disjoint, from [knockerHand]); without
+/// them the knocker lays down the lowest-deadwood grouping.
 HandResult scoreHand({
   required int knocker,
   required List<Card> knockerHand,
   required List<Card> defenderHand,
   required EndKind kind,
+  List<List<Card>>? knockerMelds,
 }) {
   if (kind == EndKind.draw) {
     throw ArgumentError.value(kind, 'kind', 'use HandResult.drawn');
   }
-  final knockerMelds = bestMelds(knockerHand);
+  final chosen = kind == EndKind.knock ? knockerMelds : null;
+  final knockerResult = chosen == null
+      ? bestMelds(knockerHand)
+      : _withMelds(knockerHand, chosen);
+  return _score(knocker, knockerResult, defenderHand, kind);
+}
+
+/// [hand] grouped into [melds], the other cards loose.
+MeldResult _withMelds(List<Card> hand, List<List<Card>> melds) {
+  final used = {for (final m in melds) ...m};
+  return MeldResult(
+    List.unmodifiable([for (final m in melds) List<Card>.unmodifiable(m)]),
+    List.unmodifiable([
+      for (final c in hand)
+        if (!used.contains(c)) c,
+    ]),
+  );
+}
+
+HandResult _score(
+  int knocker,
+  MeldResult knockerMelds,
+  List<Card> defenderHand,
+  EndKind kind,
+) {
   final defender = 1 - knocker;
 
   if (kind == EndKind.gin || kind == EndKind.bigGin) {

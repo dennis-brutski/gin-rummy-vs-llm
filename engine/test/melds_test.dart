@@ -70,9 +70,15 @@ void main() {
       final ways = meldChoices(Card.parseAll('A♠ 2♥ 3♥ 4♣ 4♥ 4♠ 7♦ 8♦ 9♦ 10♦'));
       expect(ways, hasLength(2));
       expect(ways[0].deadwoodPoints, 6);
-      expect(texts(ways[0].melds), unorderedEquals(['4♣ 4♥ 4♠', '7♦ 8♦ 9♦ 10♦']));
+      expect(
+        texts(ways[0].melds),
+        unorderedEquals(['4♣ 4♥ 4♠', '7♦ 8♦ 9♦ 10♦']),
+      );
       expect(ways[1].deadwoodPoints, 9);
-      expect(texts(ways[1].melds), unorderedEquals(['2♥ 3♥ 4♥', '7♦ 8♦ 9♦ 10♦']));
+      expect(
+        texts(ways[1].melds),
+        unorderedEquals(['2♥ 3♥ 4♥', '7♦ 8♦ 9♦ 10♦']),
+      );
     });
 
     test('a long run counts once, not as two short ones', () {

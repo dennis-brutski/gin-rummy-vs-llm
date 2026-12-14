@@ -369,4 +369,94 @@ void main() {
     expect(Discard(Card.parse('Q♠')), Discard(Card.parse('Q♠')));
     expect(Discard(Card.parse('Q♠')), isNot(Knock(Card.parse('Q♠'))));
   });
+
+  group('knock with chosen melds', () {
+    final kd = Card.parse('K♦');
+    final fours = [h('4♣ 4♥ 4♠'), h('7♦ 8♦ 9♦ 10♦')];
+    final hearts = [h('2♥ 3♥ 4♥'), h('7♦ 8♦ 9♦ 10♦')];
+    final handAK = h('A♠ 2♥ 3♥ 4♣ 4♥ 4♠ 7♦ 8♦ 9♦ 10♦ K♦');
+    final other = h('10♠ J♠ Q♠ K♣ K♥ 5♣ 5♦ 5♠ 8♣ 6♥');
+    GameState knockPosition() =>
+        position(hand0: handAK, hand1: other, phase: Phase.discard);
+
+    test('id lists the melds sorted, whatever order they came in', () {
+      final k = Knock(kd, melds: [h('10♦ 9♦ 8♦ 7♦'), h('3♥ 4♥ 2♥')]);
+      const id = 'knock, discarding K♦, melding 2♥ 3♥ 4♥ / 7♦ 8♦ 9♦ 10♦';
+      expect(k.id, id);
+      expect(actionFromId(id).id, id);
+      expect(actionFromId(id), isA<Knock>());
+      expect(Knock(kd).id, 'knock, discarding K♦');
+      expect(
+        Knock(kd, melds: [h('4♠ 4♣ 4♥')]).id,
+        'knock, discarding K♦, melding 4♣ 4♥ 4♠',
+      );
+    });
+
+    test('actionFromId refuses a melding id not in its exact form', () {
+      for (final bad in [
+        'knock, discarding K♦, melding 4♥ 3♥ 2♥',
+        'knock, discarding K♦, melding ',
+        'knock, discarding K♦, melding x',
+      ]) {
+        expect(() => actionFromId(bad), throwsFormatException, reason: bad);
+      }
+    });
+
+    test('isLegal takes the plain knock and either grouping', () {
+      final s = knockPosition();
+      expect(isLegal(s, Knock(kd)), isTrue);
+      expect(isLegal(s, Knock(kd, melds: fours)), isTrue);
+      expect(isLegal(s, Knock(kd, melds: hearts)), isTrue);
+      expect(isLegal(s, Discard(kd)), isTrue);
+      expect(isLegal(s, const DrawStock()), isFalse);
+    });
+
+    final bad = <String, List<List<Card>>>{
+      'not a meld': [h('2♥ 3♥'), h('7♦ 8♦ 9♦ 10♦')],
+      'a card twice': [h('2♥ 3♥ 4♥'), h('4♣ 4♥ 4♠'), h('7♦ 8♦ 9♦ 10♦')],
+      'a card not in hand': [h('4♣ 4♥ 4♠'), h('7♦ 8♦ 9♦ 10♦ J♦')],
+      'more than 10 left': [h('4♣ 4♥ 4♠')],
+      'no melds': [],
+    };
+    for (final MapEntry(key: why, value: melds) in bad.entries) {
+      test('isLegal and apply refuse a knock with $why', () {
+        final s = knockPosition();
+        final k = Knock(kd, melds: melds);
+        expect(isLegal(s, k), isFalse);
+        expect(() => apply(s, k), throwsArgumentError);
+      });
+    }
+
+    test('isLegal and apply refuse a meld with the discard', () {
+      final jd = Card.parse('J♦');
+      final s = position(
+        hand0: h('A♠ 2♥ 3♥ 4♣ 4♥ 4♠ 7♦ 8♦ 9♦ 10♦ J♦'),
+        hand1: other,
+        phase: Phase.discard,
+      );
+      expect(isLegal(s, Knock(jd)), isTrue);
+      final k = Knock(jd, melds: [h('4♣ 4♥ 4♠'), h('7♦ 8♦ 9♦ 10♦ J♦')]);
+      expect(isLegal(s, k), isFalse);
+      expect(() => apply(s, k), throwsArgumentError);
+    });
+
+    test('isLegal refuses melds when the plain knock is not legal', () {
+      final s = position(
+        hand0: handAK,
+        hand1: other,
+        phase: Phase.draw,
+        stockSize: 20,
+      );
+      expect(isLegal(s, Knock(kd, melds: fours)), isFalse);
+    });
+
+    test('apply scores the knock with the chosen melds', () {
+      final s = knockPosition();
+      final t = apply(s, Knock(kd, melds: hearts));
+      expect(t.lastHand!.knockerMelds!.deadwoodPoints, 9);
+      expect(t.history.last.action.id, Knock(kd, melds: hearts).id);
+      final plain = apply(s, Knock(kd));
+      expect(plain.lastHand!.knockerMelds!.deadwoodPoints, 6);
+    });
+  });
 }

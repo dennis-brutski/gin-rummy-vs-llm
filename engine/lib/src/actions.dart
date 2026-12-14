@@ -1,4 +1,5 @@
 import 'card.dart';
+import 'melds.dart' show sortCards;
 
 /// A move. [id] is a fixed string used in LLM prompts and logs; actions are
 /// equal when their ids are.
@@ -64,13 +65,33 @@ final class Discard extends Action {
 }
 
 /// Discard a card and knock (deadwood ≤ 10 after the discard).
+///
+/// Without [melds] the knocker lays down the lowest-deadwood grouping; with
+/// them, exactly those melds (see `isLegal`).
 final class Knock extends Action {
-  const Knock(this.discard);
+  const Knock(this.discard, {this.melds});
 
   final Card discard;
 
+  /// The melds the knocker chose to lay down; null for the lowest-deadwood
+  /// grouping.
+  final List<List<Card>>? melds;
+
   @override
-  String get id => 'knock, discarding $discard';
+  String get id {
+    final melds = this.melds;
+    if (melds == null) return 'knock, discarding $discard';
+    final sorted = [for (final m in melds) sortCards(m)]
+      ..sort((a, b) {
+        if (a.isEmpty || b.isEmpty) return a.length.compareTo(b.length);
+        final (x, y) = (a.first, b.first);
+        return x.rank != y.rank
+            ? x.rank.compareTo(y.rank)
+            : x.suit.index.compareTo(y.suit.index);
+      });
+    return 'knock, discarding $discard, melding '
+        '${sorted.map((m) => m.join(' ')).join(' / ')}';
+  }
 }
 
 /// Discard a card and go gin (0 deadwood after the discard).
@@ -101,6 +122,7 @@ Action actionFromId(String id) {
     'big gin': BigGin(),
   };
   if (plain[id] case final action?) return action;
+  if (_knockWithMelds(id) case final action?) return action;
   for (final (prefix, make) in <(String, Action Function(Card))>[
     ('take discard ', TakeDiscard.new),
     ('take upcard ', TakeUpcard.new),
@@ -118,4 +140,25 @@ Action actionFromId(String id) {
     break;
   }
   throw FormatException('Not an action id', id);
+}
+
+/// The [Knock] with melds whose id is [id]; null when [id] is not one.
+Knock? _knockWithMelds(String id) {
+  const prefix = 'knock, discarding ';
+  const melding = ', melding ';
+  final at = id.indexOf(melding);
+  if (!id.startsWith(prefix) || at < 0) return null;
+  try {
+    final discard = Card.parse(id.substring(prefix.length, at));
+    final text = id.substring(at + melding.length);
+    if (text.isEmpty) return null;
+    final melds = [
+      for (final meld in text.split(' / '))
+        [for (final card in meld.split(' ')) Card.parse(card)],
+    ];
+    final knock = Knock(discard, melds: melds);
+    return knock.id == id ? knock : null;
+  } on FormatException {
+    return null;
+  }
 }
