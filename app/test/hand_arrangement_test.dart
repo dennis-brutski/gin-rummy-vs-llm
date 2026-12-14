@@ -82,6 +82,14 @@ void main() {
       expect(after.fresh, isNull);
     });
 
+    test('on discard a sorted drawn card stays in its meld', () {
+      final drawn = sorted.withHand(c('$handA K♦ J♦')).sortNext();
+      expect(texts(drawn), ['4♣ 4♥ 4♠', '7♦ 8♦ 9♦ 10♦ J♦', 'A♠ 2♥ 3♥ K♦']);
+      final after = drawn.withHand(c('$handA J♦'));
+      expect(texts(after), ['4♣ 4♥ 4♠', '7♦ 8♦ 9♦ 10♦ J♦', 'A♠ 2♥ 3♥']);
+      expect(after.fresh, isNull);
+    });
+
     test('discarding the drawn card restores the groups from before', () {
       final after = sorted.withHand(c('$handA K♦ Q♣')).withHand(c('$handA K♦'));
       expect(texts(after), texts(sorted));
