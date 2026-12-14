@@ -11,7 +11,9 @@ import 'action_text.dart';
 import 'arranged_hand.dart';
 import 'knock_sheet.dart';
 import 'playing_card.dart';
+import 'rules_screen.dart';
 import 'seat_header.dart';
+import 'table_menu.dart';
 import 'theme.dart';
 
 /// The table for a game against a bot or an LLM: scores, the opponent's
@@ -27,6 +29,7 @@ class TableScreen extends StatefulWidget {
     required this.controller,
     required this.catalog,
     this.showReasoningLive = false,
+    this.onNewGame,
   });
 
   final GameController controller;
@@ -36,6 +39,9 @@ class TableScreen extends StatefulWidget {
 
   /// Shows the opponent's last reason during the hand.
   final bool showReasoningLive;
+
+  /// Called after the menu's `New game` is confirmed and the table is left.
+  final VoidCallback? onNewGame;
 
   @override
   State<TableScreen> createState() => _TableScreenState();
@@ -164,6 +170,36 @@ class _TableScreenState extends State<TableScreen> {
     _act(engine.Knock(knock.discard, melds: chosen.melds));
   }
 
+  /// Opens the menu and does what is picked there: leave the table (the
+  /// game stays saved), show the rules, or, once confirmed, leave for a new
+  /// game.
+  Future<void> _menu() async {
+    final s = _c.state;
+    final choice = await showTableMenu(
+      context,
+      handNo: s.handNo,
+      opponent: widget.catalog.label(_c.seats[_ai].name),
+      you: s.scores[_you],
+      ai: s.scores[_ai],
+    );
+    if (!mounted || choice == null) return;
+    final nav = Navigator.of(context);
+    switch (choice) {
+      case TableMenuChoice.home:
+        nav.pop();
+      case TableMenuChoice.rules:
+        unawaited(
+          nav.push(
+            MaterialPageRoute<void>(builder: (_) => const RulesScreen()),
+          ),
+        );
+      case TableMenuChoice.newGame:
+        if (!await confirmNewGame(context) || !mounted) return;
+        nav.pop();
+        widget.onNewGame?.call();
+    }
+  }
+
   void _tap(engine.Card card) {
     setState(() {
       final sel = _selected;
@@ -250,7 +286,7 @@ class _TableScreenState extends State<TableScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _TopBar(you: s.scores[_you], ai: s.scores[_ai]),
+              _TopBar(you: s.scores[_you], ai: s.scores[_ai], onMenu: _menu),
               const SizedBox(height: 10),
               SeatHeader(
                 name: widget.catalog.label(ai.name),
@@ -400,10 +436,11 @@ class _TableScreenState extends State<TableScreen> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.you, required this.ai});
+  const _TopBar({required this.you, required this.ai, required this.onMenu});
 
   final int you;
   final int ai;
+  final VoidCallback onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -416,8 +453,11 @@ class _TopBar extends StatelessWidget {
       height: 44,
       child: Row(
         children: [
-          // Menu and hand history come with later screens; disabled until then.
-          const _BarButton(tooltip: 'Menu', icon: Icons.menu_rounded),
+          _BarButton(
+            tooltip: 'Menu',
+            icon: Icons.menu_rounded,
+            onPressed: onMenu,
+          ),
           Expanded(
             child: Semantics(
               label: 'Game to 100, you $you, opponent $ai',
@@ -451,6 +491,7 @@ class _TopBar extends StatelessWidget {
               ),
             ),
           ),
+          // Hand history comes with a later screen; disabled until then.
           const _BarButton(
             tooltip: 'Hand history',
             icon: Icons.schedule_rounded,
@@ -461,12 +502,13 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// A square, disabled top-bar button.
+/// A square top-bar button; disabled without [onPressed].
 class _BarButton extends StatelessWidget {
-  const _BarButton({required this.tooltip, required this.icon});
+  const _BarButton({required this.tooltip, required this.icon, this.onPressed});
 
   final String tooltip;
   final IconData icon;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -484,7 +526,7 @@ class _BarButton extends StatelessWidget {
         icon: Icon(icon, size: 20),
         color: AppColors.text,
         disabledColor: AppColors.muted,
-        onPressed: null,
+        onPressed: onPressed,
       ),
     );
   }

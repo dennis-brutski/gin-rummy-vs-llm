@@ -10,6 +10,7 @@ import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/hand_view.dart';
 import 'package:gin_app/src/ui/playing_card.dart';
+import 'package:gin_app/src/ui/rules_screen.dart';
 import 'package:gin_app/src/ui/seat_header.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
@@ -104,6 +105,42 @@ Future<void> _show(
     ),
   );
   await tester.pump();
+}
+
+/// Pushes the table over a `home` text, as the app does.
+Future<void> _pushTable(
+  WidgetTester tester,
+  GameController c, {
+  VoidCallback? onNewGame,
+}) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final nav = GlobalKey<NavigatorState>();
+  await tester.pumpWidget(
+    MaterialApp(
+      navigatorKey: nav,
+      theme: buildTheme(),
+      home: const Text('home'),
+    ),
+  );
+  unawaited(
+    nav.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => TableScreen(
+          controller: c,
+          catalog: builtInCatalog(),
+          onNewGame: onNewGame,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openMenu(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Menu'));
+  await tester.pumpAndSettle();
 }
 
 /// Passes the upcard, draws from the stock and discards the first card in
@@ -468,6 +505,95 @@ void main() {
     await tester.tap(find.byTooltip('Menu'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsOneWidget);
+    await _close(tester, c);
+  });
+
+  testWidgets('Menu opens a sheet with the hand, scores and three rows', (
+    tester,
+  ) async {
+    final c = _controller(_ScriptedBot());
+    await _pushTable(tester, c);
+    await _openMenu(tester);
+    expect(find.text('Hand 1 vs Greedy bot'), findsOneWidget);
+    expect(find.text('You 0, Greedy bot 0 · game to 100'), findsOneWidget);
+    expect(find.text('Back to home'), findsOneWidget);
+    expect(find.text('Rules'), findsOneWidget);
+    expect(find.text('New game'), findsOneWidget);
+    expect(find.text('Back to the game'), findsOneWidget);
+    for (final row in ['Back to home', 'Rules', 'New game']) {
+      expect(
+        tester.getSize(find.bySemanticsLabel(RegExp('^$row'))).height,
+        greaterThanOrEqualTo(64),
+      );
+    }
+    await tester.tap(find.text('Back to the game'));
+    await tester.pumpAndSettle();
+    expect(find.text('Back to home'), findsNothing);
+    expect(find.byType(TableScreen), findsOneWidget);
+    await _close(tester, c);
+  });
+
+  testWidgets('Back to home pops the table', (tester) async {
+    final c = _controller(_ScriptedBot());
+    await _pushTable(tester, c);
+    await _openMenu(tester);
+    await tester.tap(find.text('Back to home'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TableScreen), findsNothing);
+    expect(find.text('home'), findsOneWidget);
+    await _close(tester, c);
+  });
+
+  testWidgets('Rules opens the Rules screen, and back returns to the table', (
+    tester,
+  ) async {
+    final c = _controller(_ScriptedBot());
+    await _pushTable(tester, c);
+    await _openMenu(tester);
+    await tester.tap(find.text('Rules'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RulesScreen), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RulesScreen), findsNothing);
+    expect(find.byType(TableScreen), findsOneWidget);
+    await _close(tester, c);
+  });
+
+  testWidgets('New game, then Cancel, keeps the table and the game', (
+    tester,
+  ) async {
+    final c = _controller(_ScriptedBot());
+    var asked = 0;
+    await _pushTable(tester, c, onNewGame: () => asked++);
+    final before = c.state;
+    await _openMenu(tester);
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(TableScreen), findsOneWidget);
+    expect(identical(c.state, before), isTrue);
+    expect(asked, 0);
+    await _close(tester, c);
+  });
+
+  testWidgets('New game, confirmed, leaves the table and asks for a game', (
+    tester,
+  ) async {
+    final c = _controller(_ScriptedBot());
+    var asked = 0;
+    await _pushTable(tester, c, onNewGame: () => asked++);
+    await _openMenu(tester);
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('End game'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TableScreen), findsNothing);
+    expect(find.text('home'), findsOneWidget);
+    expect(asked, 1);
     await _close(tester, c);
   });
 
