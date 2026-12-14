@@ -15,6 +15,13 @@ abstract final class AppColors {
   static const Color suitRed = Color(0xFFC8323C);
   static const Color suitBlack = Color(0xFF1B1F24);
   static const Color cardBack = Color(0xFF1E4B52);
+
+  /// The line under a meld in your hand, and its `Set` or `Run` label.
+  static const Color meldLine = Color(0xFF7FC8A0);
+  static const Color meldLabel = Color(0xFFA9DDBE);
+
+  /// The line under a loose group in your hand.
+  static const Color looseLine = Color(0xFF3A5247);
 }
 
 const _display = 'Space Grotesk';
