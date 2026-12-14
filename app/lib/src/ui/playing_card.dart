@@ -1,6 +1,7 @@
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
+import 'suit_mark.dart';
 import 'theme.dart';
 
 /// A playing card, face up or face down, 52×74 at the default width.
@@ -89,10 +90,10 @@ class PlayingCard extends StatelessWidget {
   }
 }
 
-/// The face: rank at the top left with the suit right below it, and a large
-/// suit at the bottom right, so the corner stays readable when the next card
-/// covers the rest. All sizes follow the card's [width] (72 is the reference)
-/// and ignore the system text size.
+/// The face: the rank at the top left with one large drawn suit right under
+/// it, both inside the left strip that stays visible when the next card
+/// overlaps (a 52 px step on a 68 px card). All sizes follow the card's
+/// [width] (68 is the reference) and ignore the system text size.
 class _Face extends StatelessWidget {
   const _Face({required this.card, required this.width});
 
@@ -101,31 +102,11 @@ class _Face extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final red =
-        card.suit == engine.Suit.diamonds || card.suit == engine.Suit.hearts;
-    final color = red ? AppColors.suitRed : AppColors.suitBlack;
-    final unit = width / 72;
-    final inset = 7 * unit;
-    final suit = card.suit.symbol;
-    final name = card.toString();
-    final rank = name.substring(0, name.length - suit.length);
-    final rankSize = 25 * unit;
-
-    Text text(Key key, String value, double size, {double spacing = 0}) => Text(
-      value,
-      key: key,
-      maxLines: 1,
-      softWrap: false,
-      textScaler: TextScaler.noScaling,
-      style: TextStyle(
-        fontFamily: 'Space Grotesk',
-        fontWeight: FontWeight.w700,
-        fontSize: size,
-        height: 1,
-        letterSpacing: spacing,
-        color: color,
-      ),
-    );
+    final color = suitColor(card.suit);
+    final unit = width / 68;
+    final inset = 6 * unit;
+    final rank = cardRank(card);
+    final rankSize = 26 * unit;
 
     return SizedBox.expand(
       child: Stack(
@@ -133,26 +114,30 @@ class _Face extends StatelessWidget {
           Positioned(
             left: inset,
             top: inset,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                text(
-                  const ValueKey('playing-card-rank'),
-                  rank,
-                  rankSize,
-                  spacing: -0.04 * rankSize,
-                ),
-                text(const ValueKey('playing-card-suit'), suit, 22 * unit),
-              ],
+            child: Text(
+              rank,
+              key: const ValueKey('playing-card-rank'),
+              maxLines: 1,
+              softWrap: false,
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                fontFamily: 'Space Grotesk',
+                fontWeight: FontWeight.w700,
+                fontSize: rankSize,
+                height: 1,
+                letterSpacing: -0.04 * rankSize,
+                color: color,
+              ),
             ),
           ),
           Positioned(
-            right: inset,
-            bottom: inset,
-            child: text(
-              const ValueKey('playing-card-big-suit'),
-              suit,
-              34 * unit,
+            left: inset,
+            top: 38 * unit,
+            child: SuitMark(
+              key: const ValueKey('playing-card-big-suit'),
+              suit: card.suit,
+              color: color,
+              size: 30 * unit,
             ),
           ),
         ],

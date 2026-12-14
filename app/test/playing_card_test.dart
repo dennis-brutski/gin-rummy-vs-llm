@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/ui/playing_card.dart';
+import 'package:gin_app/src/ui/suit_mark.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +12,6 @@ Widget _wrap(Widget child) => MaterialApp(
 );
 
 const _rank = ValueKey('playing-card-rank');
-const _suit = ValueKey('playing-card-suit');
 const _bigSuit = ValueKey('playing-card-big-suit');
 
 /// The text of the face part [key] in the only card, and its colour.
@@ -25,6 +25,21 @@ const _bigSuit = ValueKey('playing-card-big-suit');
 Rect _rect(WidgetTester tester, Key key) => tester.getRect(
   find.descendant(of: find.byKey(key), matching: find.byType(RichText)),
 );
+
+/// The drawn suit of the only card: its suit, colour and painted rect.
+(engine.Suit, Color, Rect) _bigSuitPart(WidgetTester tester) {
+  final mark = tester.widget<SuitMark>(find.byKey(_bigSuit));
+  final paint = find.descendant(
+    of: find.byKey(_bigSuit),
+    matching: find.byType(CustomPaint),
+  );
+  expect(paint, findsOneWidget);
+  expect(
+    find.descendant(of: find.byKey(_bigSuit), matching: find.byType(RichText)),
+    findsNothing,
+  );
+  return (mark.suit, mark.color, tester.getRect(paint));
+}
 
 Future<void> _loadSpaceGrotesk(WidgetTester tester) async {
   await tester.runAsync(() async {
@@ -49,76 +64,116 @@ BoxDecoration _cardDecoration(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('face-up card shows rank and suit in the suit colour', (
-    tester,
-  ) async {
+  testWidgets('face-up card shows the rank and one drawn suit', (tester) async {
     await tester.pumpWidget(_wrap(PlayingCard(card: engine.Card.parse('Q♠'))));
     expect(find.bySemanticsLabel('Q♠'), findsOneWidget);
     expect(_part(tester, _rank), ('Q', AppColors.suitBlack));
-    expect(_part(tester, _suit), ('♠', AppColors.suitBlack));
-    expect(_part(tester, _bigSuit), ('♠', AppColors.suitBlack));
+    expect(find.byKey(const ValueKey('playing-card-suit')), findsNothing);
+    expect(_bigSuitPart(tester).$1, engine.Suit.spades);
+    expect(_bigSuitPart(tester).$2, AppColors.suitBlack);
+    expect(find.textContaining('♠'), findsNothing);
     expect(_cardDecoration(tester).color, AppColors.cardFace);
 
     await tester.pumpWidget(_wrap(PlayingCard(card: engine.Card.parse('10♦'))));
     expect(find.bySemanticsLabel('10♦'), findsOneWidget);
     expect(_part(tester, _rank), ('10', AppColors.suitRed));
-    expect(_part(tester, _suit), ('♦', AppColors.suitRed));
-    expect(_part(tester, _bigSuit), ('♦', AppColors.suitRed));
+    expect(find.byKey(const ValueKey('playing-card-suit')), findsNothing);
+    expect(_bigSuitPart(tester).$1, engine.Suit.diamonds);
+    expect(_bigSuitPart(tester).$2, AppColors.suitRed);
+    expect(find.textContaining('♦'), findsNothing);
   });
 
-  testWidgets('rank and small suit stay in the left half of the card', (
+  testWidgets('every suit is drawn in its colour', (tester) async {
+    for (final suit in engine.Suit.values) {
+      final card = engine.Card.parse('A${suit.symbol}');
+      await tester.pumpWidget(_wrap(PlayingCard(card: card)));
+      final red = suit == engine.Suit.hearts || suit == engine.Suit.diamonds;
+      final (drawn, color, _) = _bigSuitPart(tester);
+      expect(drawn, suit);
+      expect(color, red ? AppColors.suitRed : AppColors.suitBlack);
+      expect(find.textContaining(suit.symbol), findsNothing);
+    }
+  });
+
+  testWidgets('rank and drawn suit stay in the left strip of the card', (
     tester,
   ) async {
     await _loadSpaceGrotesk(tester);
-    for (final name in ['10♦', 'Q♠']) {
-      for (final width in [72.0, 52.0, 46.0]) {
+    for (final name in ['10♦', 'Q♠', 'J♣', '8♥']) {
+      for (final width in [72.0, 68.0, 52.0, 46.0]) {
         await tester.pumpWidget(
           _wrap(PlayingCard(card: engine.Card.parse(name), width: width)),
         );
         final card = tester.getRect(
           find.byKey(const ValueKey('playing-card-body')),
         );
-        final half = Rect.fromLTRB(
+        // The part a 52 px step leaves visible on a 68 px card, scaled.
+        final strip = Rect.fromLTRB(
           card.left,
           card.top,
-          card.left + card.width / 2,
+          card.left + card.width * 52 / 68,
           card.bottom,
         );
-        for (final key in [_rank, _suit]) {
-          final part = _rect(tester, key);
-          final at = '$name at width $width, $key: $part in $half';
-          expect(part.left, greaterThanOrEqualTo(half.left), reason: at);
-          expect(part.top, greaterThanOrEqualTo(half.top), reason: at);
-          expect(part.right, lessThanOrEqualTo(half.right), reason: at);
-          expect(part.bottom, lessThanOrEqualTo(half.bottom), reason: at);
+        final parts = {
+          _rank: _rect(tester, _rank),
+          _bigSuit: _bigSuitPart(tester).$3,
+        };
+        for (final MapEntry(key: key, value: part) in parts.entries) {
+          final at = '$name at width $width, $key: $part in $strip';
+          expect(part.left, greaterThanOrEqualTo(strip.left), reason: at);
+          expect(part.top, greaterThanOrEqualTo(strip.top), reason: at);
+          expect(part.right, lessThanOrEqualTo(strip.right), reason: at);
+          expect(part.bottom, lessThanOrEqualTo(strip.bottom), reason: at);
         }
       }
     }
   });
 
-  testWidgets('rank sits above the small suit, large suit inside the card', (
+  testWidgets('drawn suit sits right below the rank, 30 px on a 68 px card', (
     tester,
   ) async {
     await _loadSpaceGrotesk(tester);
     for (final name in ['10♦', 'Q♠']) {
-      for (final width in [72.0, 52.0, 46.0]) {
+      for (final width in [72.0, 68.0, 52.0, 46.0]) {
         await tester.pumpWidget(
           _wrap(PlayingCard(card: engine.Card.parse(name), width: width)),
         );
         final at = '$name at width $width';
-        final card = tester.getRect(
-          find.byKey(const ValueKey('playing-card-body')),
-        );
+        final unit = width / 68;
+        // Offsets count from inside the 1.5 px outline.
+        final card = tester
+            .getRect(find.byKey(const ValueKey('playing-card-body')))
+            .deflate(1.5);
         final rank = _rect(tester, _rank);
-        final suit = _rect(tester, _suit);
-        expect(rank.bottom, lessThanOrEqualTo(suit.top), reason: at);
-        final big = _rect(tester, _bigSuit);
-        expect(big.right, lessThanOrEqualTo(card.right), reason: at);
-        expect(big.bottom, lessThanOrEqualTo(card.bottom), reason: at);
-        // Bottom right: past the middle of the card both ways.
-        expect(big.center.dx, greaterThan(card.center.dx), reason: at);
-        expect(big.center.dy, greaterThan(card.center.dy), reason: at);
+        final big = _bigSuitPart(tester).$3;
+        expect(rank.bottom, lessThanOrEqualTo(big.top), reason: at);
+        expect(big.left - card.left, closeTo(6 * unit, 0.01), reason: at);
+        expect(big.top - card.top, closeTo(38 * unit, 0.01), reason: at);
+        expect(big.width, closeTo(30 * unit, 0.01), reason: at);
+        expect(big.height, closeTo(30 * unit, 0.01), reason: at);
+        expect(rank.left - card.left, closeTo(6 * unit, 1), reason: at);
       }
+    }
+  });
+
+  test('suit shapes fill the 24 px grid in the shape of their suit', () {
+    // (inside, outside) points on the 24×24 grid.
+    const points = {
+      engine.Suit.spades: (Offset(12, 21), Offset(3, 3)),
+      engine.Suit.hearts: (Offset(12, 12), Offset(12, 3)),
+      engine.Suit.diamonds: (Offset(12, 12), Offset(5, 3)),
+      engine.Suit.clubs: (Offset(12, 20), Offset(4, 21)),
+    };
+    for (final MapEntry(key: suit, value: (inside, outside))
+        in points.entries) {
+      final path = suitPath(suit);
+      expect(path.contains(inside), isTrue, reason: '$suit $inside');
+      expect(path.contains(outside), isFalse, reason: '$suit $outside');
+      final bounds = path.getBounds();
+      expect(bounds.left, greaterThanOrEqualTo(0), reason: '$suit');
+      expect(bounds.top, greaterThanOrEqualTo(0), reason: '$suit');
+      expect(bounds.right, lessThanOrEqualTo(24), reason: '$suit');
+      expect(bounds.bottom, lessThanOrEqualTo(24), reason: '$suit');
     }
   });
 
@@ -199,5 +254,15 @@ void main() {
       (_cardDecoration(tester).border! as Border).top.color,
       AppColors.amber,
     );
+  });
+
+  test('cardRank is the rank without the suit, suitColor is red or black', () {
+    expect(cardRank(engine.Card.parse('10♥')), '10');
+    expect(cardRank(engine.Card.parse('Q♠')), 'Q');
+    expect(cardRank(engine.Card.parse('A♦')), 'A');
+    expect(suitColor(engine.Suit.hearts), AppColors.suitRed);
+    expect(suitColor(engine.Suit.diamonds), AppColors.suitRed);
+    expect(suitColor(engine.Suit.spades), AppColors.suitBlack);
+    expect(suitColor(engine.Suit.clubs), AppColors.suitBlack);
   });
 }

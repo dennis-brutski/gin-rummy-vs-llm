@@ -9,6 +9,7 @@ import '../game/human_player.dart';
 import '../models/model_catalog.dart';
 import 'action_text.dart';
 import 'arranged_hand.dart';
+import 'hand_history_sheet.dart';
 import 'knock_sheet.dart';
 import 'playing_card.dart';
 import 'rules_screen.dart';
@@ -286,7 +287,18 @@ class _TableScreenState extends State<TableScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _TopBar(you: s.scores[_you], ai: s.scores[_ai], onMenu: _menu),
+              _TopBar(
+                you: s.scores[_you],
+                ai: s.scores[_ai],
+                onMenu: _menu,
+                onHistory: () => showHandHistory(
+                  context,
+                  controller: _c,
+                  you: _you,
+                  opponent: widget.catalog.label(ai.name),
+                  showReasons: widget.showReasoningLive,
+                ),
+              ),
               const SizedBox(height: 10),
               SeatHeader(
                 name: widget.catalog.label(ai.name),
@@ -436,11 +448,17 @@ class _TableScreenState extends State<TableScreen> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.you, required this.ai, required this.onMenu});
+  const _TopBar({
+    required this.you,
+    required this.ai,
+    required this.onMenu,
+    required this.onHistory,
+  });
 
   final int you;
   final int ai;
   final VoidCallback onMenu;
+  final VoidCallback onHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -491,10 +509,10 @@ class _TopBar extends StatelessWidget {
               ),
             ),
           ),
-          // Hand history comes with a later screen; disabled until then.
-          const _BarButton(
+          _BarButton(
             tooltip: 'Hand history',
             icon: Icons.schedule_rounded,
+            onPressed: onHistory,
           ),
         ],
       ),
@@ -502,7 +520,7 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// A square top-bar button; disabled without [onPressed].
+/// A square top-bar button; disabled when [onPressed] is null.
 class _BarButton extends StatelessWidget {
   const _BarButton({required this.tooltip, required this.icon, this.onPressed});
 
