@@ -1,6 +1,6 @@
 # Play screen: your hand, your order: design
 
-Status: prototype approved by the owner; this document for review, 2026-12-14.
+Status: approved by the owner, 2026-12-14.
 
 - Prototype: https://claude.ai/artifact/B12yPciL6LbK6SPGjNzGVc, source in
   `docs/design/mockups/play-hand.html`. Where it and this document differ, this document wins.
@@ -80,7 +80,8 @@ group of its own. You can rearrange while the opponent thinks.
 A card you took from the discard pile this turn cannot be discarded: its button says `Keep it this
 turn` and is disabled, and dragging it to the pile returns it to its place.
 
-**Sort.** Each press shows the next grouping, lowest deadwood first, then starts over. With more
+**Sort.** Each press shows the next grouping, lowest deadwood first, then starts over. After you
+changed something by hand, it starts with the lowest. With more
 than one, the button reads `Sort · 2 ways`. Only groupings where no loose card could still join a
 meld are shown.
 
@@ -98,9 +99,11 @@ grouping is lower. Today's number is already the best one, so this gives no new 
 
 - A row breaks between groups where it can. It splits a loose group rather than a meld.
 - Seven cards in a row is just under Android's 48 dp. We accept that so a meld is never split.
-- On screens too short or narrow, the cards shrink in proportion. Nothing may be cut off at
+- On screens less than 700 dp high, the cards are 56 dp wide and everything on them shrinks in
+  proportion. Nothing may be cut off at
   360×640 with text scale 1.3, as the existing test demands.
-- The opponent's face-down cards move into their name bar to make room.
+- The opponent's face-down cards move into their name bar to make room. While the opponent thinks,
+  the thinking sign takes their place.
 - The card face changes on every screen, since they share the widget. Sizes inside the card grow
   and shrink with its width.
 
@@ -125,9 +128,9 @@ With the system setting for less animation, they move at once.
 ## Engine
 
 - `meldChoices(hand)`: the groupings where no loose card could still join a meld, lowest deadwood
-  first. The first has the same deadwood as `bestMelds`.
+  first. One long run counts once, not also as two short ones. The first has the same deadwood as `bestMelds`.
 - `Knock(discard, {melds})`. Without `melds` it means the lowest-deadwood grouping, as today. The
-  app sends `melds` only for another choice.
+  app sends `melds` whenever the sheet asked.
 - The id with melds is `knock, discarding K♦, melding 2♥ 3♥ 4♥ / 7♦ 8♦ 9♦ 10♦`, always in the same
   order for the same melds. `actionFromId` reads it back.
 - `legalActions` is unchanged and lists only the plain knock.
@@ -163,7 +166,7 @@ With the system setting for less animation, they move at once.
   360×640 at text scale 1.3 cuts nothing off.
 - **By hand:** a few games on the S24 Ultra, before merging.
 
-## Calls made while writing (correct if wrong)
+## Calls made while writing (approved with this document)
 
 - No knock sheet when there is only one grouping, or for gin.
 - An unmoved new card joins the loose group when you discard.
