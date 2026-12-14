@@ -84,6 +84,8 @@ class _ArrangedHandState extends State<ArrangedHand> {
   @override
   void didUpdateWidget(ArrangedHand old) {
     super.didUpdateWidget(old);
+    // A card that left the hand mid-drag lost its recognizer: no end comes.
+    if (!widget.arrangement.cards.contains(_dragged)) _dragged = null;
     final fresh = widget.arrangement.fresh;
     final from = widget.drawnFrom;
     if (fresh == null ||

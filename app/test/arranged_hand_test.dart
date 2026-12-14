@@ -217,6 +217,30 @@ void main() {
     expect(find.bySemanticsLabel('K♦'), findsOneWidget);
   });
 
+  testWidgets(
+    'a card that leaves the hand mid-drag is back in its slot later',
+    (tester) async {
+      final full = HandArrangement.sorted(_handA);
+      final set = await _show(tester, full, _Log());
+      final slot = _rect(tester, _c('K♦'));
+      final gesture = await tester.startGesture(
+        slot.topLeft + const Offset(8, 60),
+      );
+      await gesture.moveBy(const Offset(0, -20));
+      await tester.pump();
+      await gesture.moveBy(const Offset(-40, -80));
+      await tester.pump();
+      set(HandArrangement.sorted(_handA.where((c) => c != _c('K♦'))));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      set(full);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(_rect(tester, _c('K♦')), slot);
+    },
+  );
+
   testWidgets('a drawn card starts at the pile it came from', (tester) async {
     const stock = Rect.fromLTWH(90, 200, 72, 102);
     final before = HandArrangement.sorted(_handA.take(10));
