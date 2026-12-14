@@ -1,8 +1,8 @@
 # Comparison runs: learning rate × temperature
 
-Status on 2026-12-14: the grid, the follow-ups, the seed check and the raw-value runs are done.
-Best so far: **lr 3e-4, T=2, raw values** (value lost 1.04, one run), learning from all move values,
-without the rules in the prompt (decided by the owner).
+Status on 2026-12-14: the grid, the follow-ups, the seed checks and the raw-value runs are done.
+Best so far: **lr 3e-4, T=2, raw values** (value lost 1.04, mean of 3 seeds), learning from all move
+values, without the rules in the prompt (decided by the owner).
 
 ## Context
 
@@ -204,6 +204,32 @@ Loss by tenth:
 - The choosing loss is higher with raw values because the target is more spread (47% on Careful's move
   instead of 78%); it can't be compared with the cautious runs.
 
+### Raw values: temperature and seeds
+
+lr 3e-4, `--values raw`, same files (2026-12-14, RTX 3080):
+
+| Run | All | Draw | Discard | Knock or gin | Choosing loss | Pos/s |
+|---|---|---|---|---|---|---|
+| raw, T=2, seed 1 | 1.04 | 0.64 | 1.37 | 1.95 | 1.2548 | 13.8 |
+| raw, T=2, seed 2 | 1.05 | 0.61 | 1.39 | 2.36 | 1.2620 | 13.6 |
+| raw, T=2, seed 3 | 1.04 | 0.57 | 1.42 | 2.33 | 1.2587 | 13.6 |
+| **raw, T=2 (mean)** | **1.04** | 0.61 | 1.39 | 2.21 | 1.2585 | |
+| raw, T=4, seed 1 | 1.05 | 0.56 | 1.48 | 2.07 | 1.3820 | 13.5 |
+| raw, T=1, seed 1 | 1.14 | 0.70 | 1.50 | 2.16 | 1.1564 | 13.0 |
+
+Loss by tenth:
+
+- raw-t2-s2: 1.6225 1.4434 1.4127 1.3983 1.3877 1.3508 1.3406 1.3116 1.2919 1.2812
+- raw-t2-s3: 1.6136 1.4860 1.4464 1.4127 1.3614 1.3677 1.3121 1.2845 1.3025 1.2738
+- raw-t4: 1.6366 1.5592 1.5103 1.4734 1.4582 1.4647 1.4234 1.4151 1.4109 1.3855
+
+- **The number to beat is 1.04.** The three seeds give 1.04, 1.05 and 1.04 (two decimals): raw
+  values vary far less between seeds than cautious ones (1.27–1.34), so smaller gaps now count.
+- **T=2 and T=4 are level** (1.04 against 1.05). T=4 is better on draws (0.56) and worse on discards
+  (1.48). T=2 stays, since it has three seeds.
+- **T=1 is worse** (1.14, one run), 0.10 above the T=2 mean, well past the seed spread of T=2.
+- Knock or gin still swings by about 0.4 between seeds (117 positions), as before.
+
 ## Chosen settings
 
 lr 3e-4, T=2, `--target values`, `--values raw`, rank 32, alpha 32, batch 32, 1 epoch, no rules in the
@@ -220,8 +246,7 @@ What our NotebookLM notebooks say about this (their summaries, not checked again
 
 ## Next
 
-1. Raw values at T=4, and raw T=2 with seeds 2 and 3, to settle the temperature and get the new
-   number to beat.
-2. Prompt v3 (#121) with seeds 1, 2 and 3 on the same 20,000 positions, compared with v2.
-3. The big runs: 50,000, 100,000, 200,000 and up to 400,000 positions, stopping when doubling the
+1. Prompt v3 (#121) with seeds 1, 2 and 3 on the same 20,000 positions, raw T=2, compared with
+   v2's 1.04.
+2. The big runs: 50,000, 100,000, 200,000 and up to 400,000 positions, stopping when doubling the
    data lowers value lost by less than 5%. At 100,000, one extra run with lr 1.5e-4.
