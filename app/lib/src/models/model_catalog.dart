@@ -136,11 +136,18 @@ class ModelCatalog extends ChangeNotifier {
     _ => botById(name)?.label ?? byId(name)?.label ?? name,
   };
 
-  /// Reads the added models; a missing, empty or broken file leaves none.
+  /// Reads the added models; a missing, empty, broken or unreadable file
+  /// leaves none.
   Future<void> load() async {
+    String? text;
+    try {
+      text = await _file.read();
+    } on Object {
+      text = null;
+    }
     _added
       ..clear()
-      ..addAll(_parse(await _file.read()));
+      ..addAll(_parse(text));
     notifyListeners();
   }
 

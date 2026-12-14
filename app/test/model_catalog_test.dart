@@ -89,6 +89,12 @@ void main() {
     });
   }
 
+  test('load with a file that cannot be read gives the built-in models', () async {
+    final catalog = ModelCatalog(file: UnreadableAddedModelsFile());
+    await catalog.load();
+    expect(catalog.models, modelCatalog);
+  });
+
   test('toJson and fromJson keep every field', () {
     const scored = ModelInfo(
       id: 'hf://a/b/c.gguf',

@@ -15,3 +15,10 @@ class MemoryAddedModelsFile implements AddedModelsFile {
 
 /// A catalog of the built-in models only.
 ModelCatalog builtInCatalog() => ModelCatalog(file: MemoryAddedModelsFile());
+
+/// An [AddedModelsFile] whose [read] fails, as a file that cannot be read.
+class UnreadableAddedModelsFile extends MemoryAddedModelsFile {
+  @override
+  Future<String?> read() async =>
+      throw const FormatException('added_models.json cannot be read');
+}
