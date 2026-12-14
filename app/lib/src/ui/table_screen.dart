@@ -9,6 +9,7 @@ import '../game/human_player.dart';
 import '../models/model_catalog.dart';
 import 'action_text.dart';
 import 'arranged_hand.dart';
+import 'hand_history_sheet.dart';
 import 'knock_sheet.dart';
 import 'playing_card.dart';
 import 'seat_header.dart';
@@ -250,7 +251,17 @@ class _TableScreenState extends State<TableScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _TopBar(you: s.scores[_you], ai: s.scores[_ai]),
+              _TopBar(
+                you: s.scores[_you],
+                ai: s.scores[_ai],
+                onHistory: () => showHandHistory(
+                  context,
+                  controller: _c,
+                  you: _you,
+                  opponent: widget.catalog.label(ai.name),
+                  showReasons: widget.showReasoningLive,
+                ),
+              ),
               const SizedBox(height: 10),
               SeatHeader(
                 name: widget.catalog.label(ai.name),
@@ -400,10 +411,11 @@ class _TableScreenState extends State<TableScreen> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.you, required this.ai});
+  const _TopBar({required this.you, required this.ai, required this.onHistory});
 
   final int you;
   final int ai;
+  final VoidCallback onHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -416,7 +428,7 @@ class _TopBar extends StatelessWidget {
       height: 44,
       child: Row(
         children: [
-          // Menu and hand history come with later screens; disabled until then.
+          // The menu comes with a later screen; disabled until then.
           const _BarButton(tooltip: 'Menu', icon: Icons.menu_rounded),
           Expanded(
             child: Semantics(
@@ -451,9 +463,10 @@ class _TopBar extends StatelessWidget {
               ),
             ),
           ),
-          const _BarButton(
+          _BarButton(
             tooltip: 'Hand history',
             icon: Icons.schedule_rounded,
+            onPressed: onHistory,
           ),
         ],
       ),
@@ -461,12 +474,13 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// A square, disabled top-bar button.
+/// A square top-bar button; disabled when [onPressed] is null.
 class _BarButton extends StatelessWidget {
-  const _BarButton({required this.tooltip, required this.icon});
+  const _BarButton({required this.tooltip, required this.icon, this.onPressed});
 
   final String tooltip;
   final IconData icon;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -484,7 +498,7 @@ class _BarButton extends StatelessWidget {
         icon: Icon(icon, size: 20),
         color: AppColors.text,
         disabledColor: AppColors.muted,
-        onPressed: null,
+        onPressed: onPressed,
       ),
     );
   }
