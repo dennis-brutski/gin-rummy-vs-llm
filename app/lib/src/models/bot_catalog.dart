@@ -43,7 +43,7 @@ const List<BotInfo> builtInBots = [
   BotInfo(
     id: 'teacher',
     label: 'Teacher bot',
-    detail: 'Strongest; slow, thinks up to a second a move',
+    detail: 'Strongest; slow, thinks up to ten seconds a move',
     newPlayer: BackgroundTeacher.new,
   ),
 ];
