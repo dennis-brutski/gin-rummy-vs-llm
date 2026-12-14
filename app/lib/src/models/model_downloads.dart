@@ -53,6 +53,9 @@ class ModelDownloads extends ChangeNotifier {
   final _failed = <String, String>{};
   final _running = <String, StreamSubscription<double>>{};
 
+  /// The deletes in progress.
+  final _deleting = <String, Future<void>>{};
+
   /// Ids of the installed models.
   Set<String> get installed => Set.unmodifiable(_installed);
 
@@ -72,9 +75,10 @@ class ModelDownloads extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Starts downloading [m]; ignored while it already downloads.
+  /// Starts downloading [m]; ignored while it already downloads or is being
+  /// deleted.
   void download(ModelInfo m) {
-    if (_downloading.containsKey(m.id)) return;
+    if (_downloading.containsKey(m.id) || _deleting.containsKey(m.id)) return;
     _failed.remove(m.id);
     _downloading[m.id] = 0;
     if (_downloading.length == 1) unawaited(device.keepAwake(true));
@@ -106,8 +110,13 @@ class ModelDownloads extends ChangeNotifier {
   }
 
   /// Cancels a running download of [m], removes its file and, for a model
-  /// the user added, its catalog entry.
-  Future<void> delete(ModelInfo m) async {
+  /// the user added, its catalog entry. While [m] is being deleted, another
+  /// call only waits for that.
+  Future<void> delete(ModelInfo m) => _deleting[m.id] ??= _delete(
+    m,
+  ).whenComplete(() => unawaited(_deleting.remove(m.id)));
+
+  Future<void> _delete(ModelInfo m) async {
     final running = _running.remove(m.id);
     if (running != null) {
       _stopped(m);

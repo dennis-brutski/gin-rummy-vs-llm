@@ -270,6 +270,37 @@ void main() {
       expect(catalog.byId(added.id), isNull);
     });
 
+    testWidgets('while it waits for the download to stop: no new download', (
+      tester,
+    ) async {
+      final catalog = builtInCatalog();
+      await catalog.add(added);
+      final store = _SlowCancelStore();
+      final downloads = await _pump(tester, store, device, catalog: catalog);
+
+      downloads.download(added);
+      await tester.pump();
+      final deleting = downloads.delete(added);
+      downloads.download(added);
+      final again = downloads.delete(added);
+      await tester.pump();
+      expect(store.downloads, [added.id]);
+      expect(store.deleted, isEmpty);
+      expect(device.isAwake, isFalse);
+
+      store.stopped.complete();
+      await deleting;
+      await again;
+      expect(store.deleted, [added.id]);
+      expect(catalog.byId(added.id), isNull);
+      expect(downloads.stateOf(added), isA<NotDownloaded>());
+
+      // Added again later, it downloads as any other.
+      await catalog.add(added);
+      downloads.download(added);
+      expect(store.downloads, [added.id, added.id]);
+    });
+
     testWidgets('after a failed download', (tester) async {
       final catalog = builtInCatalog();
       await catalog.add(added);
