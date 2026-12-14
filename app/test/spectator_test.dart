@@ -577,10 +577,14 @@ void main() {
       Set<String> installed, {
       List<String> taps = const [],
       VoidCallback? onModels,
+      List<ModelInfo> added = const [],
     }) async {
       final device = FakeDeviceServices();
       addTearDown(device.dispose);
       final catalog = builtInCatalog();
+      for (final m in added) {
+        await tester.runAsync(() => catalog.add(m));
+      }
       final downloads = ModelDownloads(
         store: FakeModelStore(installed: installed),
         catalog: catalog,
@@ -628,6 +632,24 @@ void main() {
           taps: ['Seat 2: Gemma 4 E2B'],
         ),
         (_qwen, _gemma),
+      );
+    });
+
+    testWidgets('an installed added model can be picked', (tester) async {
+      const added = ModelInfo(
+        id: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
+        label: 'Tiny Q4_K_M',
+        uri: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
+        approxMb: 120,
+      );
+      expect(
+        await pick(
+          tester,
+          {_qwen.id, added.id},
+          added: [added],
+          taps: ['Seat 2: ${added.label}'],
+        ),
+        (_qwen, added),
       );
     });
 
