@@ -151,9 +151,14 @@ class ModelCatalog extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Adds [m] after the others and saves; a model already known is ignored.
+  /// Adds [m] after the others and saves; a model already known, by id or
+  /// by its URI ignoring case as Hugging Face does, is ignored.
   Future<void> add(ModelInfo m) async {
-    if (byId(m.id) != null) return;
+    final uri = m.uri.toLowerCase();
+    if (byId(m.id) != null ||
+        models.any((k) => k.uri.toLowerCase() == uri)) {
+      return;
+    }
     _added.add(m);
     notifyListeners();
     await _save();

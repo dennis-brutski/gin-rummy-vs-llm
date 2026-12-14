@@ -55,6 +55,22 @@ void main() {
     expect(again.label(_added.id), _added.label);
   });
 
+  test('add ignores a model whose uri differs from a known one only in case',
+      () async {
+    final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+    await catalog.load();
+    final known = modelCatalog[0];
+    await catalog.add(
+      ModelInfo(
+        id: known.uri.toLowerCase(),
+        label: 'again',
+        uri: known.uri.toLowerCase(),
+        approxMb: known.approxMb,
+      ),
+    );
+    expect(catalog.models, modelCatalog);
+  });
+
   test('remove drops an added model and saves that', () async {
     final file = MemoryAddedModelsFile();
     final catalog = ModelCatalog(file: file);
