@@ -463,6 +463,72 @@ void main() {
     expect(s.catalog.models.last.id, 'hf://someone/gin-0.8b/gin-0.8b-Q8_0.gguf');
   });
 
+  group('gin-rummy.json for prompt v1 naming an added file', () {
+    const warning = 'Trained on prompt v1; this app uses $promptVersion';
+
+    Future<_Screen> pump(WidgetTester tester) async {
+      final catalog = builtInCatalog();
+      await catalog.add(
+        const ModelInfo(
+          id: 'hf://someone/gin-0.8b/a.gguf',
+          label: 'Gin',
+          uri: 'hf://someone/gin-0.8b/a.gguf',
+          approxMb: 1,
+        ),
+      );
+      return _pump(
+        tester,
+        FakeHuggingFace(
+          files: [
+            (path: 'a.gguf', bytes: 1000000),
+            (path: 'b.gguf', bytes: 2000000),
+          ],
+          json:
+              '{"name": "Gin", "file": "a.gguf", "answer": "score", '
+              '"rules": false, "prompt": "v1"}',
+        ),
+        device,
+        catalog: catalog,
+      );
+    }
+
+    void expectAddedB(_Screen s) {
+      final m = s.catalog.models.last;
+      expect(m.id, 'hf://someone/gin-0.8b/b.gguf');
+      // Not the name the added file already has.
+      expect(m.label, 'b');
+      expect(m.mode, AnswerMode.score);
+      expect(m.withRules, isFalse);
+    }
+
+    testWidgets('a link to another file shows its settings and warns', (
+      tester,
+    ) async {
+      final s = await pump(tester);
+      await _paste(tester, '$_repo/blob/main/b.gguf');
+
+      expect(_inDialog(find.text('✓ gin-rummy.json found')), findsOneWidget);
+      expect(_inDialog(find.text('~2 MB')), findsOneWidget);
+      expect(_inDialog(find.text(warning)), findsOneWidget);
+      expect(_inDialog(find.text('How it answers')), findsNothing);
+      await _download(tester);
+      expectAddedB(s);
+    });
+
+    testWidgets('picking another file warns too', (tester) async {
+      final s = await pump(tester);
+      await _paste(tester, _repo);
+      expect(_inDialog(find.text('Already in your models')), findsOneWidget);
+
+      await _tapIn(tester, 'b.gguf · ~2 MB');
+      expect(_inDialog(find.text('✓ gin-rummy.json found')), findsOneWidget);
+      expect(_inDialog(find.text(warning)), findsOneWidget);
+      expect(_inDialog(find.text('a.gguf · ~1 MB')), findsOneWidget);
+      await _download(tester);
+      expectAddedB(s);
+    });
+  });
+
   testWidgets('owner and repo match a known model whatever their case', (
     tester,
   ) async {

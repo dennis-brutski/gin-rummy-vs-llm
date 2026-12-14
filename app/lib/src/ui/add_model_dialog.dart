@@ -53,6 +53,13 @@ class _AddModelDialogState extends State<_AddModelDialog> {
   /// A valid `gin-rummy.json` naming a file in the repo.
   GinRummyJson? _json;
 
+  /// The name in [_json], unless the file it names is already added under it.
+  String? _name;
+
+  /// Whether the choices are shown: [_json] is missing, or the file it would
+  /// add is already in the catalog.
+  bool _choosing = false;
+
   /// Why the repo's `gin-rummy.json` cannot be used.
   String? _jsonError;
 
@@ -71,6 +78,8 @@ class _AddModelDialogState extends State<_AddModelDialog> {
       _error = null;
       _files = null;
       _json = null;
+      _name = null;
+      _choosing = false;
       _jsonError = null;
       _file = link?.file;
       _mode = null;
@@ -102,14 +111,10 @@ class _AddModelDialogState extends State<_AddModelDialog> {
       try {
         final json = parseGinRummyJson(jsonText);
         if (names.contains(json.file)) {
+          _json = json;
+          _name = _known(json.file) ? null : json.name;
           _mode = json.answer;
           _rules = json.rules;
-          // Its file already added: the repo's other files are offered.
-          if (_known(json.file)) {
-            _file ??= json.file;
-          } else {
-            _json = json;
-          }
         } else {
           _jsonError = 'gin-rummy.json names ${json.file}, not in this repo';
         }
@@ -120,6 +125,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
     if (_file == null || !names.contains(_file)) {
       _file = _json?.file ?? (files.length == 1 ? files.single.path : null);
     }
+    _choosing = _json == null || _known(_file);
   }
 
   void _fail(Object error) {
@@ -137,25 +143,25 @@ class _AddModelDialogState extends State<_AddModelDialog> {
     return 'hf://${link.owner}/${link.repo}/$file';
   }
 
-  /// Whether [file] in the linked repo is already in the catalog. Hugging
-  /// Face names are compared ignoring case.
+  /// Whether [file] in the linked repo is already in the catalog.
   bool _known(String? file) {
-    final uri = _uriOf(file)?.toLowerCase();
-    return uri != null &&
-        widget.catalog.models.any((m) => m.uri.toLowerCase() == uri);
+    final uri = _uriOf(file);
+    return uri != null && widget.catalog.hasUri(uri);
   }
 
   RepoFile? get _chosen =>
       _files?.where((f) => f.path == _file).firstOrNull;
 
+  /// What [file] is called once added.
+  String _labelOf(String file) => _name ?? _withoutGguf(file);
+
   ModelInfo? get _model {
     final chosen = _chosen;
     if (chosen == null || _known(chosen.path)) return null;
     final uri = _uriOf(chosen.path)!;
-    final json = _json;
     return ModelInfo(
       id: uri,
-      label: json?.name ?? _withoutGguf(chosen.path),
+      label: _labelOf(chosen.path),
       uri: uri,
       approxMb: (chosen.bytes / 1e6).round(),
       mode: _mode,
@@ -236,8 +242,13 @@ class _AddModelDialogState extends State<_AddModelDialog> {
     final files = _files;
     if (files == null) return const [];
     final json = _json;
-    if (json != null) return _found(json);
+    if (json != null && !_choosing) return _found(json);
     return [
+      if (json != null) ...[
+        _foundNote(),
+        ..._promptWarning(json),
+        const SizedBox(height: 12),
+      ],
       if (_known(_file)) ...[
         _note('Already in your models'),
         const SizedBox(height: 12),
@@ -271,18 +282,14 @@ class _AddModelDialogState extends State<_AddModelDialog> {
   List<Widget> _found(GinRummyJson json) {
     final chosen = _chosen!;
     final answer = _answers.firstWhere((a) => a.$2 == json.answer).$1;
-    final prompt = json.prompt;
     return [
-      const Text(
-        '✓ gin-rummy.json found',
-        style: TextStyle(fontSize: 14, color: AppColors.teal),
-      ),
+      _foundNote(),
       const SizedBox(height: 8),
       Row(
         children: [
           Flexible(
             child: Text(
-              json.name ?? _withoutGguf(chosen.path),
+              _labelOf(chosen.path),
               style: const TextStyle(
                 fontFamily: 'Space Grotesk',
                 fontSize: 17,
@@ -302,10 +309,22 @@ class _AddModelDialogState extends State<_AddModelDialog> {
         'Answers: ${answer.toLowerCase()} · rules: ${json.rules ? 'yes' : 'no'}',
         style: const TextStyle(fontSize: 13, color: AppColors.muted),
       ),
-      if (prompt != null && prompt != promptVersion) ...[
-        const SizedBox(height: 12),
-        _note('Trained on prompt $prompt; this app uses $promptVersion'),
-      ],
+      ..._promptWarning(json),
+    ];
+  }
+
+  Widget _foundNote() => const Text(
+    '✓ gin-rummy.json found',
+    style: TextStyle(fontSize: 14, color: AppColors.teal),
+  );
+
+  /// Says when the model was trained on another prompt than the app's.
+  List<Widget> _promptWarning(GinRummyJson json) {
+    final prompt = json.prompt;
+    if (prompt == null || prompt == promptVersion) return const [];
+    return [
+      const SizedBox(height: 12),
+      _note('Trained on prompt $prompt; this app uses $promptVersion'),
     ];
   }
 
