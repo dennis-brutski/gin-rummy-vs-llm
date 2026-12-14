@@ -196,7 +196,7 @@ void main() {
 
   testWidgets('GinApp builds with only its services', (tester) async {
     await tester.pumpWidget(_app());
-    expect(find.text('Gin vs LLM'), findsWidgets);
+    expect(find.text('Gin Rummy\nvs Local AI'), findsWidgets);
     expect(find.text('New game'), findsOneWidget);
   });
 }

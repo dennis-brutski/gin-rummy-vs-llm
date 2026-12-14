@@ -129,7 +129,7 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                'Gin vs LLM',
+                'Gin Rummy\nvs Local AI',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                   fontSize: 34,
                   fontWeight: FontWeight.w700,
