@@ -1,8 +1,8 @@
 # Comparison runs: learning rate × temperature
 
-Status on 2026-12-14: the grid, the follow-ups, the seed checks and the raw-value runs are done.
-Best so far: **lr 3e-4, T=2, raw values** (value lost 1.04, mean of 3 seeds), learning from all move
-values, without the rules in the prompt (decided by the owner).
+Status on 2026-12-14: the grid, the follow-ups, the seed checks, the raw-value runs and the prompt v3
+runs are done. Best so far: **lr 3e-4, T=2, raw values, prompt v2** (value lost 1.04, mean of 3
+seeds), learning from all move values, without the rules in the prompt (decided by the owner).
 
 ## Context
 
@@ -230,10 +230,37 @@ Loss by tenth:
 - **T=1 is worse** (1.14, one run), 0.10 above the T=2 mean, well past the seed spread of T=2.
 - Knock or gin still swings by about 0.4 between seeds (117 positions), as before.
 
+## Prompt v3 against v2
+
+Prompt v3 (#122) adds two lines to v2: the cards the opponent threw and the cards it refused, for the
+whole hand. Same 20,000 and 2,000 positions with the v3 text, lr 3e-4, T=2, `--values raw`
+(2026-12-14, RTX 3080):
+
+| Run | All | Draw | Discard | Knock or gin | Choosing loss | Pos/s |
+|---|---|---|---|---|---|---|
+| v3, seed 1 | 1.12 | 0.76 | 1.44 | 1.97 | 1.2651 | 12.3 |
+| v3, seed 2 | 1.09 | 0.61 | 1.47 | 2.36 | 1.2628 | 12.3 |
+| v3, seed 3 | 1.08 | 0.58 | 1.49 | 2.42 | 1.2666 | 12.4 |
+| v3 (mean) | 1.10 | 0.65 | 1.47 | 2.25 | 1.2648 | |
+| **v2 (mean of 3 seeds)** | **1.04** | 0.61 | 1.39 | 2.21 | 1.2585 | |
+
+Loss by tenth:
+
+- v3-raw-t2-s1: 1.6134 1.5139 1.4655 1.4085 1.3754 1.3644 1.3082 1.2992 1.2959 1.2566
+- v3-raw-t2-s2: 1.6249 1.4461 1.4136 1.3918 1.3894 1.3472 1.3411 1.3096 1.2845 1.2807
+- v3-raw-t2-s3: 1.6138 1.4941 1.4371 1.4104 1.3635 1.3636 1.3057 1.2871 1.3044 1.2788
+
+- **v3 is not better, so v2 stays.** All three v3 seeds (1.08–1.12) are behind all three v2 seeds
+  (1.04–1.05), and the choosing loss is higher too. Most of the gap is in discards (1.47 against 1.39),
+  where the extra lines were meant to help.
+- v3's prompts are longer: training is about 10% slower (12.3 against 13.6 positions/s).
+- Only tested with 20,000 positions. A larger set might teach the model to use the extra lines.
+
 ## Chosen settings
 
-lr 3e-4, T=2, `--target values`, `--values raw`, rank 32, alpha 32, batch 32, 1 epoch, no rules in the
-prompt. The rules may help (1.24, one run, against a mean of 1.31), but make training 2.2 times slower.
+Prompt v2, lr 3e-4, T=2, `--target values`, `--values raw`, rank 32, alpha 32, batch 32, 1 epoch, no
+rules in the prompt. The rules may help (1.24, one run, against a mean of 1.31), but make training 2.2
+times slower.
 
 What our NotebookLM notebooks say about this (their summaries, not checked against the papers):
 
@@ -246,7 +273,5 @@ What our NotebookLM notebooks say about this (their summaries, not checked again
 
 ## Next
 
-1. Prompt v3 (#121) with seeds 1, 2 and 3 on the same 20,000 positions, raw T=2, compared with
-   v2's 1.04.
-2. The big runs: 50,000, 100,000, 200,000 and up to 400,000 positions, stopping when doubling the
-   data lowers value lost by less than 5%. At 100,000, one extra run with lr 1.5e-4.
+The big runs, with prompt v2: 50,000, 100,000, 200,000 and up to 400,000 positions, stopping when
+doubling the data lowers value lost by less than 5%. At 100,000, one extra run with lr 1.5e-4.

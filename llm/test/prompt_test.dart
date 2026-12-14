@@ -31,14 +31,11 @@ Prompt _prompt(
   retryError: retryError,
 );
 
-/// How many moves `Recent moves` shows.
-const _recentMovesShown = 6;
-
 void main() {
   test('system is the primer', () {
     expect(_prompt(newGame(5)).system, rulesPrimer);
     expect(rulesPrimer, startsWith('You are playing gin rummy'));
-    expect(promptVersion, 'v3');
+    expect(promptVersion, 'v2');
   });
 
   test('answer modes have fixed wire names', () {
@@ -152,77 +149,6 @@ void main() {
     );
   });
 
-  test('at the start the opponent has thrown and refused nothing', () {
-    expect(
-      _prompt(newGame(5)).user,
-      contains(
-        '\nOpponent took and still holds: nothing.\n'
-        'Opponent threw: nothing.\n'
-        'Opponent refused: nothing.\n'
-        'Recent moves: none yet.\n',
-      ),
-    );
-  });
-
-  test('lists every card the opponent threw in play order, kept past the '
-      'recent moves', () {
-    final upcard = newGame(5).discardPile.last;
-    var s = _opponentTook(5);
-    final thrown = [(s.history.last.action as Discard).card];
-    // Both seats draw from the stock and throw; the opponent keeps the upcard.
-    for (var turn = 0; turn < 4; turn++) {
-      s = apply(s, const DrawStock()); // seat 0
-      s = apply(s, legalActions(s).whereType<Discard>().first);
-      s = apply(s, const DrawStock()); // seat 1
-      final discard = legalActions(
-        s,
-      ).whereType<Discard>().lastWhere((a) => a.card != upcard);
-      thrown.add(discard.card);
-      s = apply(s, discard);
-    }
-    expect(s.turn, 0);
-    expect(s.history.length, greaterThan(_recentMovesShown + 3));
-    final user = _prompt(s).user;
-    expect(
-      user,
-      contains(
-        '\nOpponent took and still holds: $upcard.\n'
-        'Opponent threw: ${thrown.join(' ')}.\n',
-      ),
-    );
-    expect(user, isNot(contains('- opponent: discard ${thrown.first}\n')));
-  });
-
-  test('lists the passed upcard and a refused discard, oldest first, never '
-      'our own', () {
-    var s = newGame(5);
-    final upcard = s.discardPile.last;
-    s = apply(s, const PassUpcard()); // seat 0, the opponent of seat 1
-    s = apply(s, const PassUpcard()); // seat 1
-    s = apply(s, const DrawStock()); // seat 0: nothing on offer
-    s = apply(s, legalActions(s).whereType<Discard>().first);
-    final theirs = s.discardPile.last;
-    s = apply(s, const DrawStock()); // seat 1 refuses theirs
-    s = apply(s, legalActions(s).whereType<Discard>().first);
-    final ours = s.discardPile.last;
-    s = apply(s, const DrawStock()); // seat 0 refuses ours
-    s = apply(s, legalActions(s).whereType<Discard>().first);
-    expect(s.turn, 1);
-    final user = _prompt(s).user;
-    expect(user, contains('\nOpponent refused: $upcard $ours.\n'));
-    expect(user, contains('\nOpponent threw: $theirs ${s.discardPile.last}.\n'));
-  });
-
-  test('lists the upcard the opponent passed after we passed it', () {
-    var s = newGame(5);
-    final upcard = s.discardPile.last;
-    s = apply(s, const PassUpcard()); // seat 0
-    s = apply(s, const PassUpcard()); // seat 1, the opponent of seat 0
-    s = apply(s, const DrawStock()); // seat 0
-    expect(s.turn, 0);
-    expect(_prompt(s).user, contains('\nOpponent refused: $upcard.\n'));
-  });
-
   test('never shows a hidden card', () {
     for (var seed = 1; seed <= 20; seed++) {
       final random = Random(seed);
@@ -253,8 +179,8 @@ void main() {
     );
     expect(build(false).system, '');
     expect(build(false).user, build(true).user);
-    expect(promptVersionFor(withRules: true), 'v3');
-    expect(promptVersionFor(withRules: false), 'v3-short');
+    expect(promptVersionFor(withRules: true), 'v2');
+    expect(promptVersionFor(withRules: false), 'v2-short');
   });
 
   test('no recent moves yet', () {
