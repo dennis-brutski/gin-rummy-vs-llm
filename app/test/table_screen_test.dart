@@ -140,6 +140,15 @@ Future<void> _tapCard(WidgetTester tester, Card card) async {
 
 final _stock = find.bySemanticsLabel(RegExp(r'^Stock, \d+ cards$'));
 
+/// Confirms the knock sheet's preselected choice when it is open.
+Future<void> _confirmKnockSheet(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  final confirm = find.textContaining(RegExp(r'^Knock with \d+$'));
+  if (confirm.evaluate().isEmpty) return;
+  await tester.tap(confirm);
+  await tester.pumpAndSettle();
+}
+
 /// A position from Greedy self-play where seat 0 is to discard, may knock
 /// with some cards but not others, and cannot go gin.
 Future<(int, List<String>)> _knockPosition() async {
@@ -342,6 +351,7 @@ void main() {
 
     await tester.tap(find.text('Knock'));
     await tester.pump();
+    await _confirmKnockSheet(tester);
     expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
     await _close(tester, k);
   });
