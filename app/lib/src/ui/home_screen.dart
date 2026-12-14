@@ -178,32 +178,34 @@ class HomeScreen extends StatelessWidget {
                     onWatch ?? () => _comingLater(context, 'Watching a match'),
               ),
               const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _SmallTile(
-                      icon: Icons.bar_chart_rounded,
-                      iconColour: AppColors.amber,
-                      title: 'Results',
-                      detail: 'Win rates, speed, legal moves',
-                      onTap: onResults,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ListenableBuilder(
-                      listenable: Listenable.merge([downloads, catalog]),
-                      builder: (context, _) => _SmallTile(
-                        icon: Icons.memory_outlined,
-                        iconColour: AppColors.teal,
-                        title: 'Models',
-                        detail: _onDevice(catalog.models, downloads.installed),
-                        onTap: onModels,
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _SmallTile(
+                        icon: Icons.bar_chart_rounded,
+                        iconColour: AppColors.amber,
+                        title: 'Results',
+                        detail: 'Win rates, speed, legal moves',
+                        onTap: onResults,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([downloads, catalog]),
+                        builder: (context, _) => _SmallTile(
+                          icon: Icons.memory_outlined,
+                          iconColour: AppColors.teal,
+                          title: 'Models',
+                          detail: _onDevice(catalog.models, downloads.installed),
+                          onTap: onModels,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               if (continueDetail != null) ...[
                 const SizedBox(height: 16),
