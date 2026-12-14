@@ -49,55 +49,13 @@ class HomeScreen extends StatelessWidget {
   /// What the app is busy with (loading a model), shown under `New game`.
   final String? busy;
 
-  Future<void> _pickOpponent(BuildContext context) async {
-    final picked = await showModalBottomSheet<Opponent>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Choose opponent',
-                style: TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              for (final Opponent o in [...builtInBots, ...catalog.models]) ...[
-                const SizedBox(height: 10),
-                _OpponentTile(
-                  name: o.label,
-                  detail: o.detail,
-                  badge: o is! ModelInfo
-                      ? null
-                      : downloads.installed.contains(o.id)
-                      ? 'Installed'
-                      : 'Not downloaded',
-                  onTap: () => Navigator.of(sheet).pop(o),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-    if (picked == null) return;
-    if (picked is ModelInfo && !downloads.installed.contains(picked.id)) {
-      onModels();
-    } else {
-      onPlay(picked);
-    }
-  }
+  Future<void> _pickOpponent(BuildContext context) => pickOpponent(
+    context,
+    downloads: downloads,
+    catalog: catalog,
+    onPlay: onPlay,
+    onModels: onModels,
+  );
 
   void _comingLater(BuildContext context, String what) {
     ScaffoldMessenger.of(
@@ -216,6 +174,65 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Home's `New game` sheet: asks for the opponent, then plays a bot or an
+/// installed model with [onPlay], or opens the models with [onModels] for a
+/// model not downloaded yet.
+Future<void> pickOpponent(
+  BuildContext context, {
+  required ModelDownloads downloads,
+  required ModelCatalog catalog,
+  required ValueChanged<Opponent> onPlay,
+  required VoidCallback onModels,
+}) async {
+  final picked = await showModalBottomSheet<Opponent>(
+    context: context,
+    backgroundColor: AppColors.surface,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheet) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Choose opponent',
+              style: TextStyle(
+                fontFamily: 'Space Grotesk',
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 2),
+            for (final Opponent o in [...builtInBots, ...catalog.models]) ...[
+              const SizedBox(height: 10),
+              _OpponentTile(
+                name: o.label,
+                detail: o.detail,
+                badge: o is! ModelInfo
+                    ? null
+                    : downloads.installed.contains(o.id)
+                    ? 'Installed'
+                    : 'Not downloaded',
+                onTap: () => Navigator.of(sheet).pop(o),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+  if (picked == null) return;
+  if (picked is ModelInfo && !downloads.installed.contains(picked.id)) {
+    onModels();
+  } else {
+    onPlay(picked);
   }
 }
 
