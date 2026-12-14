@@ -111,6 +111,16 @@ def target(
     return [w / total for w in weights]
 
 
+def micro_batches(lengths: list[int], size: int) -> list[list[int]]:
+    """The indices of `lengths`, shortest first, in lists of `size` (the last may be smaller).
+
+    Prompts of similar length share a micro-batch, so little is padded. Equal lengths keep
+    their order.
+    """
+    by_length = sorted(range(len(lengths)), key=lengths.__getitem__)
+    return [by_length[start : start + size] for start in range(0, len(by_length), size)]
+
+
 def value_lost(p: Position, letter: int) -> float:
     """The highest raw value minus the raw value of `p.letters[letter]`."""
     return max(p.values.values()) - p.values[p.letters[letter]]
