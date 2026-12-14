@@ -43,10 +43,9 @@ List<HistoryRow> handHistory(List<ReplayStep> steps) {
       HistoryRow(
         number: i + 1,
         seat: turns[i].first.seat!,
-        parts: describeTurn(
-          [for (final s in turns[i]) s.action!],
-          upcard: turns[i].first.before!.discardPile.lastOrNull,
-        ),
+        parts: describeTurn([
+          for (final s in turns[i]) s.action!,
+        ], upcard: turns[i].first.before!.discardPile.lastOrNull),
         reason: turns[i].reversed
             .map((s) => s.decision?.reason)
             .nonNulls

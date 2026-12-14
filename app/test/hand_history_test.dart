@@ -20,9 +20,8 @@ List<String> _play(int seed, List<Action Function(GameState s)> picks) {
 Action _pass(GameState s) => const PassUpcard();
 Action _stock(GameState s) => const DrawStock();
 Action _take(GameState s) => TakeDiscard(s.discardPile.last);
-Action _discardFirst(GameState s) => Discard(
-  s.hands[s.turn].firstWhere((c) => c != s.takenThisTurn),
-);
+Action _discardFirst(GameState s) =>
+    Discard(s.hands[s.turn].firstWhere((c) => c != s.takenThisTurn));
 
 void main() {
   group('handHistory', () {
