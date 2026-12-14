@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/device/llamadart_models.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
+import 'package:gin_llm_llamadart/gin_llm_llamadart.dart';
 
 import 'support/fake_model_store.dart';
 
@@ -107,5 +111,87 @@ void main() {
       'load ${_a.uri}',
       'loaded ${_a.uri}',
     ]);
+  });
+
+  group('the download cache', () {
+    late Directory cache;
+    late HttpServer server;
+    late String uri;
+
+    /// What the server answers each request with.
+    late Future<void> Function(HttpResponse response) answer;
+
+    setUp(() async {
+      cache = await Directory.systemTemp.createTemp('gin_model_cache');
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) => unawaited(answer(request.response)));
+      uri = 'http://127.0.0.1:${server.port}/tiny.gguf';
+    });
+    tearDown(() async {
+      await server.close(force: true);
+      await cache.delete(recursive: true);
+    });
+
+    List<String> cachedFiles() => [
+      for (final f in cache.listSync(recursive: true))
+        if (f is File && !f.path.contains('.locks')) f.path,
+    ];
+
+    test('a finished download ends its stream, and can be deleted', () async {
+      answer = (r) async {
+        r.contentLength = 4;
+        r.add([1, 2, 3, 4]);
+        await r.close();
+      };
+      final progress = await downloadModel(
+        uri,
+        cacheDirectory: cache.path,
+      ).toList().timeout(const Duration(seconds: 10));
+      expect(progress.last, 1);
+      expect(cachedFiles(), isNotEmpty);
+
+      await deleteModel(uri, cacheDirectory: cache.path);
+      expect(cachedFiles(), isEmpty);
+    });
+
+    test('a failed download gives its error and ends its stream', () async {
+      answer = (r) async {
+        r.statusCode = HttpStatus.notFound;
+        await r.close();
+      };
+      final errors = <Object>[];
+      final done = Completer<void>();
+      downloadModel(
+        uri,
+        cacheDirectory: cache.path,
+      ).listen((_) {}, onError: errors.add, onDone: done.complete);
+      await done.future.timeout(const Duration(seconds: 10));
+      expect(errors, hasLength(1));
+    });
+
+    test('deleting after a cancelled download removes the partial file', () async {
+      final cancelled = Completer<void>();
+      answer = (r) async {
+        r.headers.set(HttpHeaders.etagHeader, '"v1"');
+        r.contentLength = 4000;
+        r.bufferOutput = false;
+        r.add(List.filled(1000, 1));
+        await cancelled.future;
+        // llamadart notices the cancel with the next bytes.
+        r.add(List.filled(1000, 1));
+      };
+      final started = Completer<void>();
+      final download = downloadModel(uri, cacheDirectory: cache.path).listen((_) {
+        if (!started.isCompleted) started.complete();
+      });
+      await started.future;
+      final stopped = download.cancel();
+      cancelled.complete();
+      await stopped;
+      expect(cachedFiles(), contains(endsWith('.part')));
+
+      await deleteModel(uri, cacheDirectory: cache.path);
+      expect(cachedFiles(), isEmpty);
+    });
   });
 }
