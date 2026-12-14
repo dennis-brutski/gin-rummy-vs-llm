@@ -1,0 +1,113 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gin_app/src/models/model_catalog.dart';
+import 'package:gin_llm/gin_llm.dart';
+
+/// An [AddedModelsFile] in memory.
+class MemoryAddedModelsFile implements AddedModelsFile {
+  MemoryAddedModelsFile([this.text]);
+
+  String? text;
+
+  @override
+  Future<String?> read() async => text;
+
+  @override
+  Future<void> write(String json) async => text = json;
+}
+
+const _added = ModelInfo(
+  id: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
+  label: 'Tiny Q4_K_M',
+  uri: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
+  approxMb: 120,
+);
+
+void _expectSameFields(ModelInfo a, ModelInfo b) {
+  expect(a.id, b.id);
+  expect(a.label, b.label);
+  expect(a.uri, b.uri);
+  expect(a.approxMb, b.approxMb);
+  expect(a.mode, b.mode);
+  expect(a.withRules, b.withRules);
+}
+
+void main() {
+  test('models are the built-in ones when nothing was added', () async {
+    final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+    await catalog.load();
+    expect(catalog.models, modelCatalog);
+    expect(catalog.isAdded(modelCatalog[0]), isFalse);
+  });
+
+  test('an added model comes last, is found, and is saved', () async {
+    final file = MemoryAddedModelsFile();
+    final catalog = ModelCatalog(file: file);
+    await catalog.load();
+    var notified = 0;
+    catalog.addListener(() => notified++);
+    await catalog.add(_added);
+
+    expect(notified, greaterThan(0));
+    expect(catalog.models.length, modelCatalog.length + 1);
+    expect(catalog.models.last, _added);
+    expect(catalog.byId(_added.id), _added);
+    expect(catalog.label(_added.id), _added.label);
+    expect(catalog.isAdded(_added), isTrue);
+
+    final again = ModelCatalog(file: file);
+    await again.load();
+    expect(again.models.length, modelCatalog.length + 1);
+    _expectSameFields(again.models.last, _added);
+    expect(again.isAdded(again.models.last), isTrue);
+    expect(again.label(_added.id), _added.label);
+  });
+
+  test('remove drops an added model and saves that', () async {
+    final file = MemoryAddedModelsFile();
+    final catalog = ModelCatalog(file: file);
+    await catalog.load();
+    await catalog.add(_added);
+    await catalog.remove(_added);
+
+    expect(catalog.models, modelCatalog);
+    expect(catalog.byId(_added.id), isNull);
+    expect(catalog.label(_added.id), _added.id);
+
+    final again = ModelCatalog(file: file);
+    await again.load();
+    expect(again.models, modelCatalog);
+  });
+
+  test('label names built-in bots, models, the human and unknown ids', () {
+    final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+    expect(catalog.label('human'), 'You');
+    expect(catalog.label('greedy'), 'Greedy bot');
+    expect(catalog.label(modelCatalog[0].id), modelCatalog[0].label);
+    expect(catalog.label('gone-model'), 'gone-model');
+    expect(catalog.byId(modelCatalog[3].id), modelCatalog[3]);
+  });
+
+  for (final text in [null, '', 'not json']) {
+    test('load with ${text == null ? 'no file' : "'$text'"} gives the '
+        'built-in models', () async {
+      final catalog = ModelCatalog(file: MemoryAddedModelsFile(text));
+      await catalog.load();
+      expect(catalog.models, modelCatalog);
+    });
+  }
+
+  test('toJson and fromJson keep every field', () {
+    const scored = ModelInfo(
+      id: 'hf://a/b/c.gguf',
+      label: 'C',
+      uri: 'hf://a/b/c.gguf',
+      approxMb: 530,
+      mode: AnswerMode.score,
+      withRules: false,
+    );
+    _expectSameFields(ModelInfo.fromJson(scored.toJson()), scored);
+    _expectSameFields(ModelInfo.fromJson(_added.toJson()), _added);
+    expect(scored.toJson()['mode'], AnswerMode.score.wire);
+    expect(_added.toJson()['mode'], isNull);
+  });
+}

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:gin_llm/gin_llm.dart';
 
 import 'bot_catalog.dart';
@@ -33,6 +36,29 @@ class ModelInfo implements Opponent {
 
   @override
   String get detail => '~$approxMb MB';
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    'uri': uri,
+    'approxMb': approxMb,
+    'mode': mode?.wire,
+    'withRules': withRules,
+  };
+
+  factory ModelInfo.fromJson(Map<String, Object?> json) {
+    final mode = json['mode'] as String?;
+    return ModelInfo(
+      id: json['id']! as String,
+      label: json['label']! as String,
+      uri: json['uri']! as String,
+      approxMb: (json['approxMb']! as num).toInt(),
+      mode: mode == null
+          ? null
+          : AnswerMode.values.firstWhere((m) => m.wire == mode),
+      withRules: json['withRules'] as bool? ?? true,
+    );
+  }
 }
 
 /// The models offered on the Models screen.
@@ -73,18 +99,80 @@ const List<ModelInfo> modelCatalog = [
   ),
 ];
 
-/// The catalog entry with [id], or null.
-ModelInfo? modelById(String id) {
-  for (final m in modelCatalog) {
-    if (m.id == id) return m;
-  }
-  return null;
+/// Where the added models are saved, as JSON.
+abstract interface class AddedModelsFile {
+  /// The saved text, or null if nothing was saved yet.
+  Future<String?> read();
+
+  Future<void> write(String json);
 }
 
-/// What screens call a seat or saved player named [name]: the label of
-/// a built-in bot or catalog model for its id, `You` for `human`, otherwise
-/// [name] itself.
-String playerLabel(String name) => switch (name) {
-  'human' => 'You',
-  _ => botById(name)?.label ?? modelById(name)?.label ?? name,
-};
+/// The models the app knows: the built-in [modelCatalog], then those added
+/// by the user, in the order added. Every change is saved to [AddedModelsFile].
+class ModelCatalog extends ChangeNotifier {
+  ModelCatalog({required AddedModelsFile file}) : _file = file;
+
+  final AddedModelsFile _file;
+  final List<ModelInfo> _added = [];
+
+  List<ModelInfo> get models => List.unmodifiable([...modelCatalog, ..._added]);
+
+  /// Whether [m] was added by the user, not built in.
+  bool isAdded(ModelInfo m) => _added.any((a) => a.id == m.id);
+
+  /// The model with [id], or null.
+  ModelInfo? byId(String id) {
+    for (final m in models) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
+
+  /// What screens call a seat or saved player named [name]: the label of
+  /// a built-in bot or a model for its id, `You` for `human`, otherwise
+  /// [name] itself.
+  String label(String name) => switch (name) {
+    'human' => 'You',
+    _ => botById(name)?.label ?? byId(name)?.label ?? name,
+  };
+
+  /// Reads the added models; a missing, empty or broken file leaves none.
+  Future<void> load() async {
+    _added
+      ..clear()
+      ..addAll(_parse(await _file.read()));
+    notifyListeners();
+  }
+
+  /// Adds [m] after the others and saves; a model already known is ignored.
+  Future<void> add(ModelInfo m) async {
+    if (byId(m.id) != null) return;
+    _added.add(m);
+    notifyListeners();
+    await _save();
+  }
+
+  /// Removes the added model [m] and saves; built-in models stay.
+  Future<void> remove(ModelInfo m) async {
+    final before = _added.length;
+    _added.removeWhere((a) => a.id == m.id);
+    if (_added.length == before) return;
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> _save() =>
+      _file.write(jsonEncode([for (final m in _added) m.toJson()]));
+
+  static List<ModelInfo> _parse(String? text) {
+    if (text == null || text.trim().isEmpty) return const [];
+    try {
+      final list = jsonDecode(text) as List<Object?>;
+      return [
+        for (final e in list) ModelInfo.fromJson(e! as Map<String, Object?>),
+      ];
+    } on Object {
+      return const [];
+    }
+  }
+}
