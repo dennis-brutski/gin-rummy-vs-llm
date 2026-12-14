@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- The AI's card, face down, with the amber chip on its back. -->
+    <group android:rotation="12" android:pivotX="63" android:pivotY="51">
+        <path
+            android:fillColor="#1E4B52"
+            android:strokeColor="#7FC8D8"
+            android:strokeWidth="1.2"
+            android:pathData="M53.5,32 H72.5 C74.43,32 76,33.57 76,35.5 V66.5 C76,68.43 74.43,70 72.5,70 H53.5 C51.57,70 50,68.43 50,66.5 V35.5 C50,33.57 51.57,32 53.5,32 Z" />
+        <path
+            android:strokeColor="#E8B04B"
+            android:strokeWidth="1.1"
+            android:strokeLineCap="round"
+            android:pathData="M54.5,47 H57 M54.5,50.5 H57 M54.5,54 H57 M69,47 H71.5 M69,50.5 H71.5 M69,54 H71.5 M59.5,41.5 V44 M63,41.5 V44 M66.5,41.5 V44 M59.5,57 V59.5 M63,57 V59.5 M66.5,57 V59.5" />
+        <path
+            android:fillColor="#E8B04B"
+            android:pathData="M59,44 H67 C68.1,44 69,44.9 69,46 V55 C69,56.1 68.1,57 67,57 H59 C57.9,57 57,56.1 57,55 V46 C57,44.9 57.9,44 59,44 Z" />
+        <path
+            android:fillColor="#1E4B52"
+            android:pathData="M61.5,47.5 H64.5 C65.05,47.5 65.5,47.95 65.5,48.5 V52.5 C65.5,53.05 65.05,53.5 64.5,53.5 H61.5 C60.95,53.5 60.5,53.05 60.5,52.5 V48.5 C60.5,47.95 60.95,47.5 61.5,47.5 Z" />
+    </group>
+    <!-- Your card, face up: a red heart. -->
+    <group android:rotation="-10" android:pivotX="45" android:pivotY="55">
+        <path
+            android:fillColor="#F7F4EC"
+            android:strokeColor="#0E1A16"
+            android:strokeWidth="1.2"
+            android:pathData="M35.5,36 H54.5 C56.43,36 58,37.57 58,39.5 V70.5 C58,72.43 56.43,74 54.5,74 H35.5 C33.57,74 32,72.43 32,70.5 V39.5 C32,37.57 33.57,36 35.5,36 Z" />
+        <path
+            android:fillColor="#C8323C"
+            android:pathData="M45,60.83 C38,55 38,49.17 41.5,48.58 C43.25,48.23 44.65,49.4 45,50.92 C45.35,49.4 46.75,48.23 48.5,48.58 C52,49.17 52,55 45,60.83 Z" />
+    </group>
+</vector>
