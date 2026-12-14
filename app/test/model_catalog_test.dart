@@ -1,19 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gin_app/src/device/added_models_file.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_llm/gin_llm.dart';
 
-/// An [AddedModelsFile] in memory.
-class MemoryAddedModelsFile implements AddedModelsFile {
-  MemoryAddedModelsFile([this.text]);
-
-  String? text;
-
-  @override
-  Future<String?> read() async => text;
-
-  @override
-  Future<void> write(String json) async => text = json;
-}
+import 'support/fake_device_services.dart';
+import 'support/memory_added_models_file.dart';
 
 const _added = ModelInfo(
   id: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
@@ -109,5 +102,27 @@ void main() {
     _expectSameFields(ModelInfo.fromJson(_added.toJson()), _added);
     expect(scored.toJson()['mode'], AnswerMode.score.wire);
     expect(_added.toJson()['mode'], isNull);
+  });
+
+  group('on the phone', () {
+    late FakeDeviceServices device;
+    setUp(() => device = FakeDeviceServices());
+    tearDown(() => device.dispose());
+
+    test('nothing saved reads as null', () async {
+      expect(await DocumentsAddedModelsFile(device).read(), isNull);
+    });
+
+    test('added models are saved in added_models.json', () async {
+      final catalog = ModelCatalog(file: DocumentsAddedModelsFile(device));
+      await catalog.add(_added);
+      expect(
+        File('${device.dir.path}/added_models.json').existsSync(),
+        isTrue,
+      );
+      final again = ModelCatalog(file: DocumentsAddedModelsFile(device));
+      await again.load();
+      expect(again.byId(_added.id)?.label, _added.label);
+    });
   });
 }
