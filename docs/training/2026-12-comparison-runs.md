@@ -1,0 +1,227 @@
+# Comparison runs: learning rate × temperature
+
+Status on 2026-12-14: the grid, the follow-ups, the seed check and the raw-value runs are done.
+Best so far: **lr 3e-4, T=2, raw values** (value lost 1.04, one run), learning from all move values,
+without the rules in the prompt (decided by the owner).
+
+## Context
+
+- **Goal:** teach Qwen3.5 0.8B to play gin rummy well enough to run on a phone
+  (spec: `docs/superpowers/specs/2026-12-13-train-small-model-design.md`).
+- **Teacher:** for each position, a search (160 deals, margin 2) values every legal move in game
+  points. The Teacher beat every bot over 500 games (`docs/training/2026-12-teacher-check.md`).
+- **Data** (`docs/training/2026-12-labelled-positions.md`):
+  - training: 20,000 labelled positions (`train-20k.prompted.jsonl`, seeds below 9,000,000);
+  - choosing: 2,000 positions the model never trains on (`choose.prompted.jsonl`, seeds
+    9,000,000–9,499,999): 1,012 draw, 871 discard, 117 knock or gin.
+- **Hardware:** RTX 3080 (10 GB) under WSL, about 13–14 positions/s, about 27 minutes a run
+  (25 training, 2 judging).
+- **Fixed in every run:** LoRA on all linear layers, rank 32, alpha 32, bf16; 1 epoch;
+  batch 32 (micro-batch 16, gradient checkpointing); cosine schedule with 3% warm-up; seed 1;
+  cautious values (value − 2 × standard error); no rules in the prompt.
+
+```bash
+uv run train.py --train train-20k.prompted.jsonl --choose choose.prompted.jsonl \
+  --lr <lr> --temperature <T> --out runs/lr<lr>-t<T>
+```
+
+## What the 9 runs test
+
+Same model, same data; only two settings change, three values each: a 3 × 3 grid.
+
+**Learning rate (lr):** how big a step the model takes after each batch.
+
+| lr | Meaning |
+|---|---|
+| 1e-4 | small steps: steady, but may learn too little in one pass |
+| 3e-4 | medium |
+| 1e-3 | large steps: learns fast, but may overshoot and forget earlier lessons |
+
+**Temperature (T):** how the Teacher's move values become the answer the model learns
+(softmax of value / T). Example: the Teacher values move A at +10, B at +8, C at +2 points.
+
+| T | Target | Meaning |
+|---|---|---|
+| 1 | A 88%, B 12%, C 0% | sharp: almost only the best move |
+| 2 | A 72%, B 27%, C 1% | middle: close moves share the weight |
+| 4 | A 57%, B 35%, C 8% | soft: also learns which moves are "almost as good" |
+
+A low T teaches "pick the best move". A high T also teaches the ranking of the others, which can
+help or blur the best choice.
+
+## How runs are compared
+
+**Value lost:** on each choosing position, the Teacher's best value minus the value of the move
+the model picks, in game points; averaged over the 2,000 positions. 0 = always the Teacher's
+choice. Lower is better.
+
+The training loss is **not** comparable across temperatures: each T has its own floor (the
+target's entropy), so T=1 always shows the lowest loss.
+
+## Results
+
+Value lost on the 2,000 choosing positions:
+
+| | T=1 | T=2 | T=4 |
+|---|---|---|---|
+| **lr 1e-4** | 1.42 | 1.35 | 1.39 |
+| **lr 3e-4** | **1.27** | 1.30 | 1.28 |
+| **lr 1e-3** | 4.16 | 4.41 | 1.75 |
+
+By decision kind, with the bots and the untrained model for reference:
+
+| Player | All | Draw | Discard | Knock or gin | Pos/s |
+|---|---|---|---|---|---|
+| lr1e-4-t1 | 1.42 | 0.84 | 1.96 | 2.31 | 14.0 |
+| lr1e-4-t2 | 1.35 | 0.79 | 1.92 | **1.91** | 13.2 |
+| lr1e-4-t4 | 1.39 | 0.73 | 2.03 | 2.25 | 13.6 |
+| **lr3e-4-t1** | **1.27** | 0.57 | 1.90 | 2.66 | 13.3 |
+| lr3e-4-t2 | 1.30 | 0.69 | 1.89 | 2.23 | 13.6 |
+| lr3e-4-t4 | 1.28 | 0.60 | **1.86** | 2.95 | 13.6 |
+| lr1e-3-t1 | 4.16 | 1.51 | 5.55 | 16.64 | 13.6 |
+| lr1e-3-t2 | 4.41 | 2.02 | 5.41 | 17.61 | 13.6 |
+| lr1e-3-t4 | 1.75 | 1.15 | 2.34 | 2.57 | 13.6 |
+| *Greedy* | *1.34* | *0.45* | *2.26* | *2.21* | |
+| *Careful* | *1.40* | *0.45* | *1.93* | *5.60* | |
+| *Patient* | *1.62* | *0.45* | *2.26* | *6.98* | |
+| *Random* | *3.56* | *2.01* | *5.37* | *3.56* | |
+| *Untrained model* | *4.23* | *2.15* | *5.13* | *15.58* | |
+
+Training loss by tenth of the run, and mean loss on the choosing positions:
+
+| Run | Loss by tenth | Choosing loss |
+|---|---|---|
+| lr1e-4-t1 | 1.5887 1.3162 1.1538 1.0780 1.0024 0.9645 0.9307 0.9091 0.9265 0.8370 | 0.9841 |
+| lr1e-4-t2 | 1.6162 1.3922 1.2759 1.1938 1.1360 1.1223 1.0915 1.0672 1.0799 1.0145 | 1.1687 |
+| lr1e-4-t4 | 1.6565 1.5149 1.4425 1.3773 1.3492 1.3542 1.3099 1.3078 1.3051 1.2695 | 1.3520 |
+| lr3e-4-t1 | 1.5345 1.3132 1.1473 1.1020 1.0141 0.9613 0.9107 0.8844 0.8801 0.8013 | 0.9489 |
+| lr3e-4-t2 | 1.5929 1.3982 1.2484 1.1914 1.1264 1.1063 1.0631 1.0467 1.0413 0.9807 | 1.1425 |
+| lr3e-4-t4 | 1.6163 1.4912 1.4086 1.3511 1.3333 1.3382 1.2842 1.2837 1.2722 1.2384 | 1.3305 |
+| lr1e-3-t1 | 1.6958 1.6774 1.6389 1.6144 1.6083 1.6167 1.5926 1.5956 1.5949 1.5451 | 1.4437 |
+| lr1e-3-t2 | 1.6801 1.6571 1.6594 2.0486 1.7483 1.7178 1.6716 1.6566 1.6561 1.6205 | 1.5341 |
+| lr1e-3-t4 | 1.6661 1.6001 1.5917 1.5458 1.5747 1.5815 1.4800 1.4342 1.4093 1.3540 | 1.4102 |
+
+## Follow-up runs
+
+Both with lr 3e-4 and T=1 on the same files; one setting changed each.
+
+| Run | All | Draw | Discard | Knock or gin | Choosing loss | Pos/s |
+|---|---|---|---|---|---|---|
+| lr3e-4-t1 (the winner) | 1.27 | 0.57 | 1.90 | 2.66 | 0.9489 | 13.3 |
+| `--target best` | 1.34 | 0.76 | 1.86 | 2.43 | 0.8239 | 13.5 |
+| `--rules yes` | 1.24 | 0.53 | 1.84 | 2.91 | 0.9458 | 6.0 |
+
+Loss by tenth:
+
+- best: 1.5669 1.3132 1.0783 1.0188 0.9562 0.8493 0.8363 0.8105 0.7849 0.6948
+- rules: 1.5441 1.3225 1.1459 1.0715 0.9910 0.9448 0.9002 0.8617 0.8605 0.7841
+
+- **Learning all values beats copying the best move** (1.27 against 1.34, about 5%), mostly on draws.
+  The choosing loss of `best` has another target, so it can't be compared.
+- **The rules help little and cost a lot:** 1.24 against 1.27. Leaving them out costs about 2.4% (from the
+  rounded numbers), just above the 2% at which the owner decides. With one run each, that may be
+  chance. Training with the rules is 2.2 times slower.
+
+## How much is chance
+
+The winner (lr 3e-4, T=1) again, with only the seed changed:
+
+| Seed | All | Draw | Discard | Knock or gin | Choosing loss | Pos/s |
+|---|---|---|---|---|---|---|
+| 1 | 1.27 | 0.57 | 1.90 | 2.66 | 0.9489 | 13.3 |
+| 2 | 1.32 | 0.66 | 1.91 | 2.66 | 0.9475 | 13.1 |
+| 3 | 1.34 | 0.62 | 1.99 | 2.59 | 0.9395 | 13.5 |
+| **Mean** | **1.31** | 0.62 | 1.93 | 2.64 | 0.9453 | |
+
+- The standard deviation is about 0.04, so seed 1 was lucky: **the number to beat is 1.31**, not 1.27.
+- Two single runs must differ by about 0.1 before it means much. All comparisons above are single
+  runs with seed 1. The temperatures at lr 3e-4, `best` against `values`, and the rules are therefore
+  undecided; only lr 1e-3 is clearly worse.
+- The model is about level with Greedy (1.34) on this measure, not clearly better.
+
+## Observations
+
+- **The learning rate decides.** All three lr 3e-4 runs (1.27–1.30) beat all three lr 1e-4 runs
+  (1.35–1.42), and Greedy (1.34).
+- **lr 1e-3 is too large.** With T=1 and T=2 the loss barely fell (with T=2 it jumped to 2.05 in the
+  fourth tenth) and the model plays about as badly as untrained (4.16 and 4.41 against 4.23).
+  T=4 recovered late and reached 1.75.
+- **The temperature hardly matters at lr 3e-4.** 1.27, 1.30 and 1.28 are too close to call with one
+  run each. T=1 is chosen because it has the lowest value lost, not because it is proven better.
+- **Knock or gin is noisy:** only 117 positions, and a missed gin costs about 20 points, so two or
+  three misses move the column by 0.5. T=1 (2.66) is weaker there than T=2 (2.23).
+- **Discards have the most room:** 1.90 for the winner, hardly better than Careful (1.93).
+- The winner is far better than the untrained model (1.27 against 4.23), but still behind the
+  Teacher with only 20 deals (1.17).
+
+## The target: cautious or raw values
+
+All runs so far learned cautious values (value − 2 × standard error). The error is that of the
+difference to Careful's move, so Careful's move is never lowered and all others are. On the 20,000
+training positions, the cautious target puts 78% of its weight (T=1) on Careful's move, the raw one 47%.
+
+Check without training (2026-12-14): the 2,000 choosing positions labelled again with other random
+deals, then value lost of the best move by each rule, against the 640-deal labels:
+
+| New labels | Cautious | Raw |
+|---|---|---|
+| 20 deals | 1.22 | 1.53 |
+| 40 deals | 1.05 | 1.09 |
+| 80 deals | 0.92 | 0.80 |
+| **160 deals (as in training)** | **0.80** | **0.60** |
+| 320 deals | 0.65 | 0.43 |
+| 640 deals | 0.52 | 0.29 |
+
+Caution helps with few deals and hurts from 80 on. With 160 deals the raw values are better on draws
+(0.34 against 0.37), discards (0.97 against 1.37) and knock or gin (0.14 against 0.27). More training
+data can average out the noise of raw values, but not the pull towards Careful. Both sides use the
+Teacher's own playouts, so this shows better labels, not yet a stronger player.
+
+### Training on raw values
+
+lr 3e-4, seed 1, `--values raw`, same files (2026-12-14):
+
+| Run | All | Draw | Discard | Knock or gin | Choosing loss | Pos/s |
+|---|---|---|---|---|---|---|
+| cautious, T=1 (mean of 3 seeds) | 1.31 | 0.62 | 1.93 | 2.64 | 0.9453 | |
+| cautious, T=2 | 1.30 | 0.69 | 1.89 | 2.23 | 1.1425 | 13.6 |
+| raw, T=1 | 1.14 | 0.70 | 1.50 | 2.16 | 1.1564 | 13.0 |
+| **raw, T=2** | **1.04** | 0.64 | **1.37** | **1.95** | 1.2548 | 13.8 |
+| *Greedy* | *1.34* | *0.45* | *2.26* | *2.21* | | |
+
+Loss by tenth:
+
+- raw-t1: 1.6060 1.4944 1.4275 1.3736 1.3342 1.2936 1.2350 1.2354 1.2134 1.1676
+- raw-t2: 1.6237 1.5178 1.4566 1.4089 1.3816 1.3638 1.3073 1.3005 1.2917 1.2574
+
+- **Raw values win clearly.** 1.04 against 1.30 at T=2 and 1.14 against 1.31 at T=1: both gaps are
+  well over the 0.1 that one run can be off by chance. The gain is almost all in discards
+  (1.37 against about 1.90), as the check without training predicted (0.97 against 1.37).
+- **The model now beats Greedy on this measure** (1.04 against 1.34), and is the first run better than
+  the Teacher with 20 deals (1.17). Draws are still behind every bot (0.64 against 0.45).
+- **T=2 beats T=1 by 0.10**, right at the chance limit. Plausible: raw values are noisier, and a softer
+  target spreads the weight over moves the noise can't separate. Not yet proven.
+- The choosing loss is higher with raw values because the target is more spread (47% on Careful's move
+  instead of 78%); it can't be compared with the cautious runs.
+
+## Chosen settings
+
+lr 3e-4, T=2, `--target values`, `--values raw`, rank 32, alpha 32, batch 32, 1 epoch, no rules in the
+prompt. The rules may help (1.24, one run, against a mean of 1.31), but make training 2.2 times slower.
+
+What our NotebookLM notebooks say about this (their summaries, not checked against the papers):
+
+- **All values or the best move:** the chess paper (arXiv 2402.04494) also found values clearly better.
+- **Rules:** nothing on leaving them out for one fixed task. The card-games paper kept them in.
+- **Learning rate:** the best one drifts down as the data grows, by at most 3.1 times from 5,000 to
+  395,000 examples. So try a lower one again on the larger sets.
+- **Rank 32 and 1 epoch:** sensible. Go up to rank 64 only if more data stops helping.
+- **Differences of 2–5%:** need about 3 runs with different seeds.
+
+## Next
+
+1. Raw values at T=4, and raw T=2 with seeds 2 and 3, to settle the temperature and get the new
+   number to beat.
+2. Prompt v3 (#121) with seeds 1, 2 and 3 on the same 20,000 positions, compared with v2.
+3. The big runs: 50,000, 100,000, 200,000 and up to 400,000 positions, stopping when doubling the
+   data lowers value lost by less than 5%. At 100,000, one extra run with lr 1.5e-4.
