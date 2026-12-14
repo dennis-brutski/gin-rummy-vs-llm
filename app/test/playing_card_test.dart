@@ -255,4 +255,14 @@ void main() {
       AppColors.amber,
     );
   });
+
+  test('cardRank is the rank without the suit, suitColor is red or black', () {
+    expect(cardRank(engine.Card.parse('10♥')), '10');
+    expect(cardRank(engine.Card.parse('Q♠')), 'Q');
+    expect(cardRank(engine.Card.parse('A♦')), 'A');
+    expect(suitColor(engine.Suit.hearts), AppColors.suitRed);
+    expect(suitColor(engine.Suit.diamonds), AppColors.suitRed);
+    expect(suitColor(engine.Suit.spades), AppColors.suitBlack);
+    expect(suitColor(engine.Suit.clubs), AppColors.suitBlack);
+  });
 }

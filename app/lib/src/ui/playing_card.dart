@@ -102,13 +102,10 @@ class _Face extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final red =
-        card.suit == engine.Suit.diamonds || card.suit == engine.Suit.hearts;
-    final color = red ? AppColors.suitRed : AppColors.suitBlack;
+    final color = suitColor(card.suit);
     final unit = width / 68;
     final inset = 6 * unit;
-    final name = card.toString();
-    final rank = name.substring(0, name.length - card.suit.symbol.length);
+    final rank = cardRank(card);
     final rankSize = 26 * unit;
 
     return SizedBox.expand(

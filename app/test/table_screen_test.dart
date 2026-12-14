@@ -936,4 +936,157 @@ void main() {
     expect(find.text('Discard ${hand[4]}'), findsOneWidget);
     await _close(tester, c);
   });
+
+  testWidgets('Hand history lists this hand newest first, stock card hidden', (
+    tester,
+  ) async {
+    final c = _controller(_ScriptedBot());
+    await _show(tester, c);
+    final upcard = c.state.discardPile.last;
+    final mine = await _playTurn(tester, c);
+    final theirs = c.state.discardPile.last;
+    await tester.tap(find.byTooltip('Hand history'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hand 1 so far'), findsOneWidget);
+    expect(find.text('Newest first'), findsOneWidget);
+    final rows = [
+      find.bySemanticsLabel(
+        '4. Greedy bot: Drew from the stock, discarded $theirs',
+      ),
+      find.bySemanticsLabel('3. You: Drew from the stock, discarded $mine'),
+      find.bySemanticsLabel('2. Greedy bot: Passed on the upcard $upcard'),
+      find.bySemanticsLabel('1. You: Passed on the upcard $upcard'),
+    ];
+    for (final r in rows) {
+      expect(r, findsOneWidget);
+    }
+    for (var i = 1; i < rows.length; i++) {
+      expect(
+        tester.getTopLeft(rows[i]).dy,
+        greaterThan(tester.getTopLeft(rows[i - 1]).dy),
+      );
+    }
+    await _close(tester, c);
+  });
+
+  testWidgets('Hand history shows a card taken from the discard', (
+    tester,
+  ) async {
+    final c = _controller(_TakingBot());
+    await _show(tester, c);
+    final taken = await _playTurn(tester, c);
+    final discarded = c.state.discardPile.last;
+    await tester.tap(find.byTooltip('Hand history'));
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel(
+        '4. Greedy bot: Took $taken from the discard, discarded $discarded',
+      ),
+      findsOneWidget,
+    );
+    await _close(tester, c);
+  });
+
+  testWidgets('Hand history shows reasons only with showReasoningLive', (
+    tester,
+  ) async {
+    for (final live in [false, true]) {
+      final c = _controller(_ScriptedBot(reason: 'Keeping my spades'));
+      await _show(tester, c, showReasoningLive: live);
+      await tester.tap(find.text('Pass'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Hand history'));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.textContaining('Keeping my spades'),
+        ),
+        live ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.text("Newest first · Greedy bot's reasons shown"),
+        ),
+        live ? findsOneWidget : findsNothing,
+      );
+      await _close(tester, c);
+    }
+  });
+
+  testWidgets('Hand history follows moves made while it is open', (
+    tester,
+  ) async {
+    final c = _controller(_ScriptedBot());
+    await _show(tester, c);
+    final upcard = c.state.discardPile.last;
+    await tester.tap(find.byTooltip('Hand history'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp(r'^1\. ')), findsNothing);
+    c.act(const PassUpcard());
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.bySemanticsLabel('2. Greedy bot: Passed on the upcard $upcard'),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('1. You: Passed on the upcard $upcard'),
+      findsOneWidget,
+    );
+    await _close(tester, c);
+  });
+
+  testWidgets('Hand history shows the moves of a continued game', (
+    tester,
+  ) async {
+    final upcard = newGame(1).discardPile.last;
+    final c = _controller(_ScriptedBot(), replay: const ['pass']);
+    await _show(tester, c);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Hand history'));
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel('1. You: Passed on the upcard $upcard'),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('2. Greedy bot: Passed on the upcard $upcard'),
+      findsOneWidget,
+    );
+    await _close(tester, c);
+  });
+
+  testWidgets('Hand history closes with Close, a swipe down or a tap outside', (
+    tester,
+  ) async {
+    final c = _controller(_ScriptedBot());
+    await _show(tester, c);
+    Future<void> open() async {
+      await tester.tap(find.byTooltip('Hand history'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hand 1 so far'), findsOneWidget);
+    }
+
+    await open();
+    final sheet = tester.getRect(find.byType(BottomSheet));
+    expect(sheet.top, closeTo(96, 1));
+    expect(sheet.bottom, 844);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hand 1 so far'), findsNothing);
+
+    await open();
+    await tester.fling(find.text('Hand 1 so far'), const Offset(0, 500), 1500);
+    await tester.pumpAndSettle();
+    expect(find.text('Hand 1 so far'), findsNothing);
+
+    await open();
+    await tester.tapAt(const Offset(195, 40));
+    await tester.pumpAndSettle();
+    expect(find.text('Hand 1 so far'), findsNothing);
+    await _close(tester, c);
+  });
 }

@@ -1,6 +1,20 @@
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
+import 'theme.dart';
+
+/// The rank of [card] as printed on its face: `A`, `2`…`10`, `J`, `Q`, `K`.
+String cardRank(engine.Card card) {
+  final name = card.toString();
+  return name.substring(0, name.length - card.suit.symbol.length);
+}
+
+/// The colour [suit] is printed in: red for diamonds and hearts, else black.
+Color suitColor(engine.Suit suit) =>
+    suit == engine.Suit.diamonds || suit == engine.Suit.hearts
+    ? AppColors.suitRed
+    : AppColors.suitBlack;
+
 /// A suit drawn as a filled vector shape, [size] px square, so it looks the
 /// same on every phone (no font, no emoji).
 class SuitMark extends StatelessWidget {
