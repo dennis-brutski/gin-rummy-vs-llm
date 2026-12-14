@@ -1,14 +1,14 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
+import '../game/hand_arrangement.dart';
 import '../game/human_player.dart';
 import '../models/model_catalog.dart';
 import 'action_text.dart';
-import 'hand_view.dart';
+import 'arranged_hand.dart';
 import 'playing_card.dart';
 import 'seat_header.dart';
 import 'theme.dart';
@@ -16,8 +16,10 @@ import 'theme.dart';
 /// The table for a game against a bot or an LLM: scores, the opponent's
 /// seat, stock and discard pile, your hand and the actions you may take.
 ///
-/// Only [GameController.humanLegal] actions are offered, so taps while the
-/// opponent decides do nothing. The end of a hand is the caller's to handle.
+/// Your hand is in your own order ([HandArrangement]): you can move cards
+/// at any time, also while the opponent decides. Only
+/// [GameController.humanLegal] actions are offered. The end of a hand is the
+/// caller's to handle.
 class TableScreen extends StatefulWidget {
   const TableScreen({
     super.key,
@@ -39,7 +41,15 @@ class TableScreen extends StatefulWidget {
 }
 
 class _TableScreenState extends State<TableScreen> {
+  late HandArrangement _arrangement;
+  late int _handNo;
   engine.Card? _selected;
+
+  /// Whether [_selected] waits for the card it should follow.
+  bool _moving = false;
+
+  final _stockKey = GlobalKey();
+  final _discardKey = GlobalKey();
 
   GameController get _c => widget.controller;
 
@@ -53,6 +63,7 @@ class _TableScreenState extends State<TableScreen> {
   @override
   void initState() {
     super.initState();
+    _reset();
     _c.addListener(_changed);
     unawaited(_c.start());
   }
@@ -63,7 +74,7 @@ class _TableScreenState extends State<TableScreen> {
     if (old.controller != widget.controller) {
       old.controller.removeListener(_changed);
       widget.controller.addListener(_changed);
-      _selected = null;
+      _reset();
       unawaited(widget.controller.start());
     }
   }
@@ -74,35 +85,123 @@ class _TableScreenState extends State<TableScreen> {
     super.dispose();
   }
 
+  /// A new hand or a new controller: sorted, nothing selected.
+  void _reset() {
+    final s = _c.state;
+    _arrangement = HandArrangement.sorted(s.hands[_you]);
+    _handNo = s.handNo;
+    _selected = null;
+    _moving = false;
+  }
+
   void _changed() {
     if (!mounted) return;
-    setState(() {
-      final sel = _selected;
-      if (sel != null && !_c.humanLegal.contains(engine.Discard(sel))) {
-        _selected = null;
-      }
-    });
+    setState(_follow);
+  }
+
+  /// Follows the state: a new hand starts sorted; a drawn card ends the
+  /// selection, and so does the selected card leaving the hand.
+  void _follow() {
+    final s = _c.state;
+    if (s.handNo != _handNo) return _reset();
+    final before = _arrangement.cards.length;
+    _arrangement = _arrangement.withHand(s.hands[_you]);
+    final sel = _selected;
+    if (_arrangement.cards.length > before ||
+        (sel != null && !_arrangement.cards.contains(sel))) {
+      _selected = null;
+      _moving = false;
+    }
   }
 
   void _act(engine.Action a) {
     _c.act(a);
-    setState(() => _selected = null);
+    setState(() {
+      _selected = null;
+      _moving = false;
+      _follow();
+    });
   }
 
-  void _select(engine.Card card) {
-    if (!_c.humanLegal.contains(engine.Discard(card))) return;
-    setState(() => _selected = _selected == card ? null : card);
+  void _tap(engine.Card card) {
+    setState(() {
+      final sel = _selected;
+      if (_moving && sel != null) {
+        if (card != sel) {
+          _arrangement = _arrangement.move(sel, beside: card, after: true);
+          _selected = null;
+        }
+        _moving = false;
+        return;
+      }
+      _selected = sel == card ? null : card;
+    });
+  }
+
+  void _move(
+    engine.Card card, {
+    required engine.Card beside,
+    required bool after,
+  }) {
+    final cards = _arrangement.cards;
+    if (!cards.contains(card) || !cards.contains(beside)) return;
+    setState(() {
+      _arrangement = _arrangement.move(card, beside: beside, after: after);
+      _moving = false;
+    });
+  }
+
+  void _dropOnDiscard(engine.Card card) {
+    final discard = engine.Discard(card);
+    if (_c.humanLegal.contains(discard)) _act(discard);
+  }
+
+  void _sort() => setState(() {
+    _arrangement = _arrangement.sortNext();
+    _moving = false;
+  });
+
+  void _newGroup() => setState(() {
+    final sel = _selected;
+    if (sel != null && _arrangement.cards.contains(sel)) {
+      _arrangement = _arrangement.moveToNewGroup(sel);
+    }
+    _selected = null;
+    _moving = false;
+  });
+
+  /// The pile the card drawn this turn came from.
+  Rect? _drawnFrom(engine.GameState s) {
+    if (s.history.isEmpty || s.history.last.seat != _you) return null;
+    return switch (s.history.last.action) {
+      engine.DrawStock() => _rectOf(_stockKey),
+      engine.TakeDiscard() || engine.TakeUpcard() => _rectOf(_discardKey),
+      _ => null,
+    };
+  }
+
+  static Rect? _rectOf(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return MatrixUtils.transformRect(
+      box.getTransformTo(null),
+      Offset.zero & box.size,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final s = _c.state;
     final legal = _c.humanLegal;
-    final canSelect = legal.any((a) => a is engine.Discard);
     final ai = _c.seats[_ai];
     final reason = widget.showReasoningLive
         ? _c.lastDecision[_ai]?.reason
         : null;
+    final media = MediaQuery.of(context);
+    final safeHeight =
+        media.size.height - media.padding.top - media.padding.bottom;
+    final cardWidth = safeHeight >= 700 ? 72.0 : 56.0;
+    final sel = _selected;
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -118,12 +217,13 @@ class _TableScreenState extends State<TableScreen> {
                 isAi: true,
                 thinking: _c.thinkingSeat == _ai ? _c.thinkingFor : null,
                 reason: reason,
+                cards: s.hands[_ai].length,
               ),
-              const SizedBox(height: 8),
-              _OpponentCards(count: s.hands[_ai].length),
               const SizedBox(height: 8),
               Expanded(
                 child: _Centre(
+                  stockKey: _stockKey,
+                  discardKey: _discardKey,
                   stockCount: s.stock.length,
                   top: s.discardPile.isEmpty ? null : s.discardPile.last,
                   onStock: legal.contains(const engine.DrawStock())
@@ -132,28 +232,99 @@ class _TableScreenState extends State<TableScreen> {
                   onDiscardPile: legal.whereType<engine.TakeDiscard>().isEmpty
                       ? null
                       : () => _act(legal.whereType<engine.TakeDiscard>().first),
-                  status: _status(s, legal),
+                  status: _moving && sel != null
+                      ? 'Tap the card that $sel should follow.'
+                      : _status(s, legal),
                 ),
               ),
-              const SizedBox(height: 10),
-              HandView(
-                cards: s.hands[_you],
-                selected: _selected,
-                onTap: canSelect ? _select : null,
+              const SizedBox(height: 6),
+              _HandBar(arrangement: _arrangement, onSort: _sort),
+              const SizedBox(height: 4),
+              ArrangedHand(
+                arrangement: _arrangement,
+                selected: sel,
+                moving: _moving,
+                cardWidth: cardWidth,
+                drawnFrom: _drawnFrom(s),
+                discardPile: _rectOf(_discardKey),
+                onTap: _tap,
+                onMove: _move,
+                onDropOnDiscard: _dropOnDiscard,
               ),
-              const SizedBox(height: 10),
-              _ActionBar(
-                legal: legal,
-                selected: _selected,
-                onAct: _act,
-                hint: canSelect ? 'Tap a card to discard' : null,
-              ),
+              const SizedBox(height: 8),
+              _ActionBar(buttons: _buttons(s, legal), hint: _hint(s, legal)),
             ],
           ),
         ),
       ),
     );
   }
+
+  /// The buttons for the selection, the move in progress or your turn.
+  List<_Button> _buttons(engine.GameState s, List<engine.Action> legal) {
+    final sel = _selected;
+    if (sel != null && _moving) {
+      return [
+        _Button('Cancel', () => setState(() => _moving = false)),
+        _Button('Start a new group', _newGroup),
+      ];
+    }
+    if (sel != null) {
+      final buttons = [_Button('Move', () => setState(() => _moving = true))];
+      final discarding = s.turn == _you && s.phase == engine.Phase.discard;
+      if (!discarding || legal.isEmpty) return buttons;
+      engine.Action? end;
+      for (final a in legal) {
+        if (a case engine.Gin(:final discard) when discard == sel) end = a;
+      }
+      if (end == null) {
+        for (final a in legal) {
+          if (a case engine.Knock(:final discard) when discard == sel) end = a;
+        }
+      }
+      final discard = engine.Discard(sel);
+      if (sel == s.takenThisTurn || !legal.contains(discard)) {
+        buttons.add(const _Button('Keep it this turn', null));
+      } else {
+        buttons.add(
+          _Button('Discard $sel', () => _act(discard), primary: end == null),
+        );
+      }
+      if (end != null) {
+        final a = end;
+        buttons.add(
+          _Button(
+            a is engine.Gin ? 'Gin' : 'Knock',
+            () => _act(a),
+            primary: true,
+          ),
+        );
+      }
+      return buttons;
+    }
+    final primary = <_Button>[];
+    final secondary = <_Button>[];
+    for (final a in legal) {
+      switch (a) {
+        case engine.TakeUpcard(:final card) || engine.TakeDiscard(:final card):
+          primary.add(_Button('Take $card', () => _act(a), primary: true));
+        case engine.PassUpcard():
+          secondary.add(_Button('Pass', () => _act(a)));
+        case engine.DrawStock():
+          secondary.add(_Button('Draw from stock', () => _act(a)));
+        case engine.BigGin():
+          primary.add(_Button('Big gin', () => _act(a), primary: true));
+        default:
+          break;
+      }
+    }
+    return [...primary, ...secondary];
+  }
+
+  String? _hint(engine.GameState s, List<engine.Action> legal) =>
+      legal.any((a) => a is engine.Discard)
+      ? 'Tap a card to discard or move it'
+      : null;
 
   String _status(engine.GameState s, List<engine.Action> legal) {
     final ai = widget.catalog.label(_c.seats[_ai].name);
@@ -278,50 +449,11 @@ class _BarButton extends StatelessWidget {
   }
 }
 
-/// The opponent's cards, face down and overlapping.
-class _OpponentCards extends StatelessWidget {
-  const _OpponentCards({required this.count});
-
-  final int count;
-
-  static const double _w = 44;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final step = count < 2
-            ? 0.0
-            : math.min(18.0, (constraints.maxWidth - _w) / (count - 1));
-        final width = _w + step * math.max(0, count - 1);
-        return Center(
-          child: SizedBox(
-            width: width,
-            height: _w * 74 / 52 + 10,
-            child: Stack(
-              children: [
-                for (var i = 0; i < count; i++)
-                  Positioned(
-                    left: i * step,
-                    top: 0,
-                    child: const PlayingCard(
-                      card: null,
-                      faceUp: false,
-                      width: _w,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 /// The felt: stock and discard pile, and a line saying what happens.
 class _Centre extends StatelessWidget {
   const _Centre({
+    required this.stockKey,
+    required this.discardKey,
     required this.stockCount,
     required this.top,
     required this.onStock,
@@ -329,6 +461,8 @@ class _Centre extends StatelessWidget {
     required this.status,
   });
 
+  final GlobalKey stockKey;
+  final GlobalKey discardKey;
   final int stockCount;
   final engine.Card? top;
   final VoidCallback? onStock;
@@ -360,7 +494,8 @@ class _Centre extends StatelessWidget {
                     label: 'Stock, $stockCount cards',
                     onTap: onStock,
                     caption: Text('Stock · $stockCount', style: label),
-                    child: const PlayingCard(
+                    child: PlayingCard(
+                      key: stockKey,
                       card: null,
                       faceUp: false,
                       width: _w,
@@ -373,22 +508,25 @@ class _Centre extends StatelessWidget {
                         : 'Discard pile, top $top',
                     onTap: onDiscardPile,
                     caption: const Text('Discard', style: label),
-                    child: top == null
-                        ? Container(
-                            width: _w,
-                            height: _w * 74 / 52 + 10,
-                            padding: const EdgeInsets.only(top: 10),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: AppColors.border),
+                    child: KeyedSubtree(
+                      key: discardKey,
+                      child: top == null
+                          ? Container(
+                              width: _w,
+                              height: _w * 74 / 52 + 10,
+                              padding: const EdgeInsets.only(top: 10),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppColors.border),
+                                ),
                               ),
+                            )
+                          : Transform.rotate(
+                              angle: 0.07,
+                              child: PlayingCard(card: top, width: _w),
                             ),
-                          )
-                        : Transform.rotate(
-                            angle: 0.07,
-                            child: PlayingCard(card: top, width: _w),
-                          ),
+                    ),
                   ),
                 ],
               ),
@@ -458,55 +596,86 @@ class _Pile extends StatelessWidget {
   }
 }
 
-/// The buttons for the human's legal actions, or a hint.
-class _ActionBar extends StatelessWidget {
-  const _ActionBar({
-    required this.legal,
-    required this.selected,
-    required this.onAct,
-    required this.hint,
-  });
+/// The deadwood of your groups as they lie, the best when another grouping
+/// is lower, and the button for the next grouping.
+class _HandBar extends StatelessWidget {
+  const _HandBar({required this.arrangement, required this.onSort});
 
-  final List<engine.Action> legal;
-  final engine.Card? selected;
-  final ValueChanged<engine.Action> onAct;
+  final HandArrangement arrangement;
+  final VoidCallback onSort;
+
+  @override
+  Widget build(BuildContext context) {
+    final points = arrangement.deadwoodPoints;
+    final ways = arrangement.ways;
+    final best = ways.first.deadwoodPoints;
+    return SizedBox(
+      height: 44,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                text: 'Deadwood ',
+                children: [
+                  TextSpan(
+                    text: '$points',
+                    style: const TextStyle(
+                      fontFamily: 'Space Grotesk',
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.amber,
+                    ),
+                  ),
+                  if (best < points) TextSpan(text: ' · best $best'),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 14, color: AppColors.muted),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(44, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              backgroundColor: AppColors.surface,
+            ),
+            onPressed: onSort,
+            child: Text(
+              ways.length > 1 ? 'Sort · ${ways.length} ways' : 'Sort',
+              maxLines: 1,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A button of the action bar; disabled when [onPressed] is null.
+class _Button {
+  const _Button(this.text, this.onPressed, {this.primary = false});
+
+  final String text;
+  final VoidCallback? onPressed;
+  final bool primary;
+}
+
+/// The buttons for what you may do now, or a hint.
+class _ActionBar extends StatelessWidget {
+  const _ActionBar({required this.buttons, required this.hint});
+
+  final List<_Button> buttons;
   final String? hint;
 
   @override
   Widget build(BuildContext context) {
-    final sel = selected;
-    final primary = <(String, engine.Action)>[];
-    final secondary = <(String, engine.Action)>[];
-    for (final a in legal) {
-      switch (a) {
-        case engine.TakeUpcard(:final card) || engine.TakeDiscard(:final card):
-          primary.add(('Take $card', a));
-        case engine.PassUpcard():
-          secondary.add(('Pass', a));
-        case engine.DrawStock():
-          secondary.add(('Draw from stock', a));
-        case engine.BigGin():
-          primary.add(('Big gin', a));
-        case engine.Gin(:final discard) when discard == sel:
-          primary.add(('Gin with $discard', a));
-        case engine.Knock(:final discard) when discard == sel:
-          primary.add(('Knock with $discard', a));
-        case engine.Discard(:final card) when card == sel:
-          secondary.add(('Discard $card', a));
-        default:
-          break;
-      }
-    }
-    // With a single button for the selected card, it is the primary one.
-    if (primary.isEmpty && sel != null && secondary.isNotEmpty) {
-      primary.add(secondary.removeLast());
-    }
-    final buttons = [
-      for (final (text, a) in primary)
-        _button(text, () => onAct(a), filled: true),
-      for (final (text, a) in secondary)
-        _button(text, () => onAct(a), filled: false),
-    ];
     if (buttons.isEmpty) {
       return SizedBox(
         height: 52,
@@ -525,36 +694,36 @@ class _ActionBar extends StatelessWidget {
       child: Row(
         children: [
           for (var i = 0; i < buttons.length; i++) ...[
-            if (i > 0) const SizedBox(width: 10),
-            Expanded(child: buttons[i]),
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(child: _button(buttons[i])),
           ],
         ],
       ),
     );
   }
 
-  Widget _button(String text, VoidCallback onPressed, {required bool filled}) {
+  Widget _button(_Button b) {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
     );
     final label = FittedBox(
       fit: BoxFit.scaleDown,
       child: Text(
-        text,
+        b.text,
         maxLines: 1,
         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
       ),
     );
     const size = Size.fromHeight(52);
-    const pad = EdgeInsets.symmetric(horizontal: 8);
-    return filled
+    const pad = EdgeInsets.symmetric(horizontal: 6);
+    return b.primary
         ? FilledButton(
             style: FilledButton.styleFrom(
               minimumSize: size,
               padding: pad,
               shape: shape,
             ),
-            onPressed: onPressed,
+            onPressed: b.onPressed,
             child: label,
           )
         : OutlinedButton(
@@ -564,7 +733,7 @@ class _ActionBar extends StatelessWidget {
               shape: shape,
               backgroundColor: AppColors.surface,
             ),
-            onPressed: onPressed,
+            onPressed: b.onPressed,
             child: label,
           );
   }

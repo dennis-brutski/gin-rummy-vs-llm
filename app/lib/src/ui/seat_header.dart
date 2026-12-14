@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'playing_card.dart';
 import 'theme.dart';
 
-/// A seat's name and score, a teal `Thinking 1.2s` chip while it decides and
-/// (when given) its last reason.
+/// A seat's name and score, its face-down cards (when given), a teal
+/// `Thinking 1.2s` chip in their place while it decides and (when given) its
+/// last reason.
 class SeatHeader extends StatelessWidget {
   const SeatHeader({
     super.key,
@@ -13,6 +15,7 @@ class SeatHeader extends StatelessWidget {
     this.accent,
     this.thinking,
     this.reason,
+    this.cards,
   });
 
   final String name;
@@ -27,6 +30,9 @@ class SeatHeader extends StatelessWidget {
   /// How long the seat has been deciding; null when it is not.
   final Duration? thinking;
   final String? reason;
+
+  /// How many face-down cards to show at the right; null shows none.
+  final int? cards;
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +97,10 @@ class SeatHeader extends StatelessWidget {
                   ],
                 ),
               ),
-              if (thinking != null) _ThinkingChip(thinking),
+              if (thinking != null)
+                _ThinkingChip(thinking)
+              else if (cards case final n? when n > 0)
+                _FaceDownCards(count: n),
             ],
           ),
           if (reason != null && reason.isNotEmpty)
@@ -153,6 +162,37 @@ class _ThinkingChip extends StatelessWidget {
               color: AppColors.teal,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A seat's cards, face down, 28 wide and 10 apart.
+class _FaceDownCards extends StatelessWidget {
+  const _FaceDownCards({required this.count});
+
+  final int count;
+
+  static const double _w = 28;
+  static const double _step = 10;
+
+  @override
+  Widget build(BuildContext context) {
+    // PlayingCard leaves room above for lifting; the card shows below it.
+    const height = _w * 74 / 52 + 10;
+    return SizedBox(
+      width: _w + _step * (count - 1),
+      height: height - 10,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (var i = 0; i < count; i++)
+            Positioned(
+              left: i * _step,
+              top: -10,
+              child: const PlayingCard(card: null, faceUp: false, width: _w),
+            ),
         ],
       ),
     );
