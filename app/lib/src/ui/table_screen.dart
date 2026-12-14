@@ -12,7 +12,9 @@ import 'arranged_hand.dart';
 import 'hand_history_sheet.dart';
 import 'knock_sheet.dart';
 import 'playing_card.dart';
+import 'rules_screen.dart';
 import 'seat_header.dart';
+import 'table_menu.dart';
 import 'theme.dart';
 
 /// The table for a game against a bot or an LLM: scores, the opponent's
@@ -28,6 +30,7 @@ class TableScreen extends StatefulWidget {
     required this.controller,
     required this.catalog,
     this.showReasoningLive = false,
+    this.onNewGame,
   });
 
   final GameController controller;
@@ -37,6 +40,9 @@ class TableScreen extends StatefulWidget {
 
   /// Shows the opponent's last reason during the hand.
   final bool showReasoningLive;
+
+  /// Called after the menu's `New game` is confirmed and the table is left.
+  final VoidCallback? onNewGame;
 
   @override
   State<TableScreen> createState() => _TableScreenState();
@@ -165,6 +171,36 @@ class _TableScreenState extends State<TableScreen> {
     _act(engine.Knock(knock.discard, melds: chosen.melds));
   }
 
+  /// Opens the menu and does what is picked there: leave the table (the
+  /// game stays saved), show the rules, or, once confirmed, leave for a new
+  /// game.
+  Future<void> _menu() async {
+    final s = _c.state;
+    final choice = await showTableMenu(
+      context,
+      handNo: s.handNo,
+      opponent: widget.catalog.label(_c.seats[_ai].name),
+      you: s.scores[_you],
+      ai: s.scores[_ai],
+    );
+    if (!mounted || choice == null) return;
+    final nav = Navigator.of(context);
+    switch (choice) {
+      case TableMenuChoice.home:
+        nav.pop();
+      case TableMenuChoice.rules:
+        unawaited(
+          nav.push(
+            MaterialPageRoute<void>(builder: (_) => const RulesScreen()),
+          ),
+        );
+      case TableMenuChoice.newGame:
+        if (!await confirmNewGame(context) || !mounted) return;
+        nav.pop();
+        widget.onNewGame?.call();
+    }
+  }
+
   void _tap(engine.Card card) {
     setState(() {
       final sel = _selected;
@@ -254,6 +290,7 @@ class _TableScreenState extends State<TableScreen> {
               _TopBar(
                 you: s.scores[_you],
                 ai: s.scores[_ai],
+                onMenu: _menu,
                 onHistory: () => showHandHistory(
                   context,
                   controller: _c,
@@ -411,10 +448,16 @@ class _TableScreenState extends State<TableScreen> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.you, required this.ai, required this.onHistory});
+  const _TopBar({
+    required this.you,
+    required this.ai,
+    required this.onMenu,
+    required this.onHistory,
+  });
 
   final int you;
   final int ai;
+  final VoidCallback onMenu;
   final VoidCallback onHistory;
 
   @override
@@ -428,8 +471,11 @@ class _TopBar extends StatelessWidget {
       height: 44,
       child: Row(
         children: [
-          // The menu comes with a later screen; disabled until then.
-          const _BarButton(tooltip: 'Menu', icon: Icons.menu_rounded),
+          _BarButton(
+            tooltip: 'Menu',
+            icon: Icons.menu_rounded,
+            onPressed: onMenu,
+          ),
           Expanded(
             child: Semantics(
               label: 'Game to 100, you $you, opponent $ai',

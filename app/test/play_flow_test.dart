@@ -124,6 +124,20 @@ Future<GameController> _playToResult(WidgetTester tester, int seed) async {
   return c;
 }
 
+/// Starts a game against the Greedy bot and waits for the table.
+Future<void> _openTable(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(_app(bot: GreedyPlayer(), seed: 1));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('New game'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.bySemanticsLabel('Greedy bot'));
+  await tester.pumpAndSettle();
+  expect(find.byType(TableScreen), findsOneWidget);
+}
+
 void main() {
   testWidgets('home, new game against a bot, knock, result, next hand', (
     tester,
@@ -202,6 +216,44 @@ void main() {
     expect(find.byType(TableScreen), findsOneWidget);
     expect(c.state.handNo, 2);
 
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('Menu, Back to home: Home offers to continue this game', (
+    tester,
+  ) async {
+    await _openTable(tester);
+    await tester.tap(find.text('Pass'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Back to home'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TableScreen), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Continue game, Hand 1 vs Greedy bot')),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('Menu, New game, confirmed: Home asks for the opponent', (
+    tester,
+  ) async {
+    await _openTable(tester);
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('End game'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TableScreen), findsNothing);
+    expect(find.text('Choose opponent'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Greedy bot'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TableScreen), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });

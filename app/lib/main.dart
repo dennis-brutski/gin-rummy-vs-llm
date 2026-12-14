@@ -70,6 +70,9 @@ class GinApp extends StatefulWidget {
 class _GinAppState extends State<GinApp> {
   final _nav = GlobalKey<NavigatorState>();
   final _messenger = GlobalKey<ScaffoldMessengerState>();
+
+  /// Home's place under the navigator, where the opponent picker opens.
+  final _home = GlobalKey();
   late Settings _settings = widget.settings ?? Settings();
 
   /// Shared by the open game and the downloads: the screen sleeps only when
@@ -108,6 +111,10 @@ class _GinAppState extends State<GinApp> {
   /// True from a New game or Continue tap until its game is left; further
   /// taps meanwhile are ignored, so a model is never loaded twice.
   bool _starting = false;
+
+  /// Set by the table's `New game`: Home asks for the opponent once the
+  /// table is left.
+  bool _pickNext = false;
 
   @override
   void initState() {
@@ -198,6 +205,7 @@ class _GinAppState extends State<GinApp> {
           controller: controller,
           catalog: _catalog,
           showReasoningLive: _settings.showReasoningLive,
+          onNewGame: () => _pickNext = true,
         ),
       ),
     );
@@ -213,6 +221,25 @@ class _GinAppState extends State<GinApp> {
     } finally {
       _starting = false;
     }
+    if (_pickNext) {
+      _pickNext = false;
+      _pickOpponent();
+    }
+  }
+
+  /// Opens Home's opponent picker, as its `New game` does.
+  void _pickOpponent() {
+    final home = _home.currentContext;
+    if (home == null || !mounted) return;
+    unawaited(
+      pickOpponent(
+        home,
+        downloads: _downloads,
+        catalog: _catalog,
+        onPlay: _playNew,
+        onModels: _openModels,
+      ),
+    );
   }
 
   /// Starts a game against [opponent].
@@ -295,6 +322,7 @@ class _GinAppState extends State<GinApp> {
       theme: buildTheme(),
       themeMode: ThemeMode.dark,
       home: HomeScreen(
+        key: _home,
         downloads: _downloads,
         catalog: _catalog,
         settings: _settings,
