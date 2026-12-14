@@ -122,11 +122,11 @@ void main() {
     }
     expect(after.groups.take(before.groups.length), before.groups);
     expect(find.text('New'), findsOneWidget);
+    expect(tester.getSemantics(find.bySemanticsLabel('K♦')).value, 'New');
     expect(
-      tester.getSemantics(find.bySemanticsLabel('K♦')).value,
-      'New',
+      find.byKey(const ValueKey('arranged-hand-new-ring')),
+      findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('arranged-hand-new-ring')), findsOneWidget);
   });
 
   testWidgets('a tap reports the card', (tester) async {

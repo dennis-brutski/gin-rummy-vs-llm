@@ -97,7 +97,7 @@ Future<GameController> _playToResult(WidgetTester tester, int seed) async {
         await tester.tap(find.bySemanticsLabel(RegExp(r'^Stock, \d+')));
       case Knock(:final discard):
         await _tapCard(tester, discard);
-        await tester.tap(find.text('Knock with $discard'));
+        await tester.tap(find.text('Knock'));
         knocked = true;
       case Discard(:final card):
         await _tapCard(tester, card);
@@ -145,7 +145,7 @@ void main() {
           await tester.tap(find.bySemanticsLabel(RegExp(r'^Stock, \d+')));
         case Knock(:final discard):
           await _tapCard(tester, discard);
-          await tester.tap(find.text('Knock with $discard'));
+          await tester.tap(find.text('Knock'));
           knocked = true;
         case Discard(:final card):
           await _tapCard(tester, card);

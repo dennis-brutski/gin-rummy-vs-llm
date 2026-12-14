@@ -8,12 +8,11 @@ import 'playing_card.dart';
 import 'theme.dart';
 
 /// Moves [card] next to [beside]: after it when [after], else before it.
-typedef CardMove =
-    void Function(
-      engine.Card card, {
-      required engine.Card beside,
-      required bool after,
-    });
+typedef CardMove = void Function(
+  engine.Card card, {
+  required engine.Card beside,
+  required bool after,
+});
 
 /// Your hand in your order: up to two rows of groups, each labelled `Set`,
 /// `Run` or `Loose`, the drawn card ringed and tagged `New`.
@@ -95,7 +94,8 @@ class _ArrangedHandState extends State<ArrangedHand> {
     }
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached) return;
-    _enterFrom[fresh] = box.globalToLocal(from.topLeft) - const Offset(0, _lift);
+    _enterFrom[fresh] =
+        box.globalToLocal(from.topLeft) - const Offset(0, _lift);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(_enterFrom.clear);
     });

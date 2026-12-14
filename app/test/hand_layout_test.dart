@@ -93,8 +93,11 @@ void main() {
           expect(layout.cards, hasLength(hand.length));
           for (final c in layout.cards) {
             expect(c.x, greaterThanOrEqualTo(0), reason: 'seed $seed');
-            expect(c.x + 72, lessThanOrEqualTo(width + 1e-9),
-                reason: 'seed $seed');
+            expect(
+              c.x + 72,
+              lessThanOrEqualTo(width + 1e-9),
+              reason: 'seed $seed',
+            );
           }
         }
       }
