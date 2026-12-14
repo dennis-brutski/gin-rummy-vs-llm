@@ -89,6 +89,10 @@ class PlayingCard extends StatelessWidget {
   }
 }
 
+/// The face: rank at the top left with the suit right below it, and a large
+/// suit at the bottom right, so the corner stays readable when the next card
+/// covers the rest. All sizes follow the card's [width] (72 is the reference)
+/// and ignore the system text size.
 class _Face extends StatelessWidget {
   const _Face({required this.card, required this.width});
 
@@ -99,16 +103,59 @@ class _Face extends StatelessWidget {
   Widget build(BuildContext context) {
     final red =
         card.suit == engine.Suit.diamonds || card.suit == engine.Suit.hearts;
-    return Text(
-      card.toString(),
+    final color = red ? AppColors.suitRed : AppColors.suitBlack;
+    final unit = width / 72;
+    final inset = 7 * unit;
+    final suit = card.suit.symbol;
+    final name = card.toString();
+    final rank = name.substring(0, name.length - suit.length);
+    final rankSize = 25 * unit;
+
+    Text text(Key key, String value, double size, {double spacing = 0}) => Text(
+      value,
+      key: key,
       maxLines: 1,
       softWrap: false,
       textScaler: TextScaler.noScaling,
       style: TextStyle(
         fontFamily: 'Space Grotesk',
         fontWeight: FontWeight.w700,
-        fontSize: width * 0.34,
-        color: red ? AppColors.suitRed : AppColors.suitBlack,
+        fontSize: size,
+        height: 1,
+        letterSpacing: spacing,
+        color: color,
+      ),
+    );
+
+    return SizedBox.expand(
+      child: Stack(
+        children: [
+          Positioned(
+            left: inset,
+            top: inset,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                text(
+                  const ValueKey('playing-card-rank'),
+                  rank,
+                  rankSize,
+                  spacing: -0.04 * rankSize,
+                ),
+                text(const ValueKey('playing-card-suit'), suit, 22 * unit),
+              ],
+            ),
+          ),
+          Positioned(
+            right: inset,
+            bottom: inset,
+            child: text(
+              const ValueKey('playing-card-big-suit'),
+              suit,
+              34 * unit,
+            ),
+          ),
+        ],
       ),
     );
   }
