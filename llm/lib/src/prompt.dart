@@ -107,14 +107,12 @@ List<Card> _sorted(Iterable<Card> cards) => List.of(cards)
         : a.rank - b.rank,
   );
 
-String _cards(List<Card> cards) =>
-    cards.isEmpty ? 'nothing' : cards.join(' ');
+String _cards(List<Card> cards) => cards.isEmpty ? 'nothing' : cards.join(' ');
 
 /// The cards the opponent discarded in this hand, in play order.
 List<Card> _opponentThrew(PlayerView view) => [
   for (final (:seat, :action) in view.history)
-    if (seat != view.seat)
-      if (_thrown(action) case final card?) card,
+    if (seat != view.seat) ?_thrown(action),
 ];
 
 /// The cards on offer to the opponent that it did not take, in play order:
