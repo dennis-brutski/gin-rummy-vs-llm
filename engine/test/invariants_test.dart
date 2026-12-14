@@ -152,6 +152,27 @@ void main() {
     final cheat = _AlwaysDrawStock();
     expect(() => playGame([cheat, RandomPlayer(1)], 5), throwsStateError);
   });
+
+  test('greedy self-play: no knock in legalActions has melds', () async {
+    for (var seed = 1; seed <= 20; seed++) {
+      var s = newGame(seed);
+      final players = [GreedyPlayer(), GreedyPlayer()];
+      while (s.phase != Phase.gameOver) {
+        if (s.phase == Phase.handOver) {
+          s = nextHand(s);
+          continue;
+        }
+        final legal = legalActions(s);
+        for (final k in legal.whereType<Knock>()) {
+          expect(k.melds, isNull, reason: k.id);
+        }
+        s = apply(
+          s,
+          (await players[s.turn].decide(viewFor(s, s.turn), legal)).action,
+        );
+      }
+    }
+  });
 }
 
 final _k = Card(13, Suit.diamonds);

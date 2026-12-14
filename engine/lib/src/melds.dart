@@ -26,6 +26,57 @@ MeldResult bestMelds(Iterable<Card> hand) {
   return best!;
 }
 
+/// Every way to group [hand] in which no loose card could still join a meld,
+/// lowest deadwood points first, then fewest deadwood cards. Each meld is
+/// sorted by rank, then suit. Never empty.
+///
+/// A grouping is left out when its loose cards hold a meld, a loose card
+/// extends a chosen meld, or two chosen melds form one run together.
+List<MeldResult> meldChoices(Iterable<Card> hand) {
+  final ways = <(int, MeldResult)>[];
+  var index = 0;
+  for (final r in allArrangements(hand)) {
+    final i = index++;
+    if (_candidateMelds(r.deadwood).isNotEmpty) continue;
+    if (r.deadwood.any((c) => r.melds.any((m) => isMeld([...m, c])))) {
+      continue;
+    }
+    var joined = false;
+    for (var a = 0; a < r.melds.length && !joined; a++) {
+      for (var b = a + 1; b < r.melds.length && !joined; b++) {
+        joined = isMeld([...r.melds[a], ...r.melds[b]]);
+      }
+    }
+    if (joined) continue;
+    ways.add((
+      i,
+      MeldResult(
+        List.unmodifiable([
+          for (final m in r.melds) List<Card>.unmodifiable(sortCards(m)),
+        ]),
+        r.deadwood,
+      ),
+    ));
+  }
+  ways.sort((x, y) {
+    final (i, a) = x;
+    final (j, b) = y;
+    var c = a.deadwoodPoints.compareTo(b.deadwoodPoints);
+    if (c == 0) c = a.deadwood.length.compareTo(b.deadwood.length);
+    return c != 0 ? c : i.compareTo(j);
+  });
+  return [for (final (_, r) in ways) r];
+}
+
+/// Orders [a] and [b] by rank, then suit.
+int compareCards(Card a, Card b) => a.rank != b.rank
+    ? a.rank.compareTo(b.rank)
+    : a.suit.index.compareTo(b.suit.index);
+
+/// [cards] sorted by rank, then suit.
+List<Card> sortCards(Iterable<Card> cards) =>
+    cards.toList()..sort(compareCards);
+
 /// Every arrangement of disjoint melds in [hand], the empty one included.
 Iterable<MeldResult> allArrangements(Iterable<Card> hand) sync* {
   final cards = hand.toList();

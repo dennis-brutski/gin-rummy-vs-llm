@@ -60,4 +60,51 @@ void main() {
       expect(isMeld(Card.parseAll(good)), isTrue, reason: good);
     }
   });
+
+  group('meldChoices', () {
+    List<String> texts(List<List<Card>> melds) => [
+      for (final meld in melds) meld.join(' '),
+    ];
+
+    test('hand A has two ways, lowest deadwood first', () {
+      final ways = meldChoices(Card.parseAll('A♠ 2♥ 3♥ 4♣ 4♥ 4♠ 7♦ 8♦ 9♦ 10♦'));
+      expect(ways, hasLength(2));
+      expect(ways[0].deadwoodPoints, 6);
+      expect(
+        texts(ways[0].melds),
+        unorderedEquals(['4♣ 4♥ 4♠', '7♦ 8♦ 9♦ 10♦']),
+      );
+      expect(ways[1].deadwoodPoints, 9);
+      expect(
+        texts(ways[1].melds),
+        unorderedEquals(['2♥ 3♥ 4♥', '7♦ 8♦ 9♦ 10♦']),
+      );
+    });
+
+    test('a long run counts once, not as two short ones', () {
+      final ways = meldChoices(Card.parseAll('3♥ 4♥ 5♥ 6♥ 7♥ 8♥'));
+      expect(ways, hasLength(1));
+      expect(texts(ways.single.melds), ['3♥ 4♥ 5♥ 6♥ 7♥ 8♥']);
+    });
+
+    test('a hand without melds has one way with no melds', () {
+      final ways = meldChoices(Card.parseAll('2♥ 5♣ 9♦'));
+      expect(ways, hasLength(1));
+      expect(ways.single.melds, isEmpty);
+      expect(ways.single.deadwoodPoints, 16);
+    });
+
+    test('dealt hands: first is the best, every card once in each', () {
+      for (var seed = 1; seed <= 200; seed++) {
+        final hand = newGame(seed).hands[0];
+        final ways = meldChoices(hand);
+        expect(ways.first.deadwoodPoints, bestMelds(hand).deadwoodPoints);
+        for (final w in ways) {
+          final used = [...w.melds.expand((m) => m), ...w.deadwood];
+          expect(used, unorderedEquals(hand), reason: 'seed $seed');
+          expect(w.melds.every(isMeld), isTrue);
+        }
+      }
+    });
+  });
 }

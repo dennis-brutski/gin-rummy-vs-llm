@@ -122,4 +122,41 @@ void main() {
       expect(HandResult.drawn.bonus, 0);
     });
   });
+
+  group('chosen knocker melds', () {
+    final handA = h('A♠ 2♥ 3♥ 4♣ 4♥ 4♠ 7♦ 8♦ 9♦ 10♦');
+    final fours = [h('4♣ 4♥ 4♠'), h('7♦ 8♦ 9♦ 10♦')];
+    final hearts = [h('2♥ 3♥ 4♥'), h('7♦ 8♦ 9♦ 10♦')];
+
+    HandResult score(String defender, List<List<Card>> melds) => scoreHand(
+      knocker: 0,
+      kind: EndKind.knock,
+      knockerHand: handA,
+      defenderHand: h(defender),
+      knockerMelds: melds,
+    );
+
+    test('laying down the 4s wins 2, the hearts run is undercut for 26', () {
+      const defender = '10♠ J♠ Q♠ K♣ K♦ K♥ 5♣ 5♦ 5♠ 8♣';
+      final withFours = score(defender, fours);
+      expect((withFours.winner, withFours.points), (0, 2));
+      expect(withFours.knockerMelds!.deadwoodPoints, 6);
+      final withHearts = score(defender, hearts);
+      expect(
+        (withHearts.winner, withHearts.points, withHearts.undercut),
+        (1, 26, true),
+      );
+      expect(withHearts.knockerMelds!.deadwood, unorderedEquals(h('A♠ 4♣ 4♠')));
+    });
+
+    test('lay-offs follow the chosen melds', () {
+      const defender = '10♠ J♠ Q♠ K♣ K♦ K♥ 6♣ 6♥ 6♠ 4♦';
+      final withFours = score(defender, fours);
+      expect(withFours.laidOff, h('4♦'));
+      expect((withFours.winner, withFours.points), (1, 31));
+      final withHearts = score(defender, hearts);
+      expect(withHearts.laidOff, isEmpty);
+      expect((withHearts.winner, withHearts.points), (1, 30));
+    });
+  });
 }

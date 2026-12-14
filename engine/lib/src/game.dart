@@ -239,11 +239,35 @@ List<Action> _knockOrGin(List<Card> hand, Card discard) {
   return const [];
 }
 
+/// Whether the seat to act may play [a] in [s]: [a] is in [legalActions],
+/// or it is a [Knock] with melds whose plain knock is, and whose melds are
+/// valid, share no card, come from the hand without the discard and leave
+/// 10 deadwood points or less.
+bool isLegal(GameState s, Action a) {
+  final legal = legalActions(s);
+  if (a case Knock(:final discard, melds: final melds?)) {
+    if (!legal.contains(Knock(discard)) || melds.isEmpty) return false;
+    if (!melds.every(isMeld)) return false;
+    final rest = [
+      for (final c in s.hands[s.turn])
+        if (c != discard) c,
+    ];
+    final used = [for (final m in melds) ...m];
+    if (used.toSet().length != used.length) return false;
+    if (!used.every(rest.contains)) return false;
+    final deadwood = rest
+        .where((c) => !used.contains(c))
+        .fold(0, (sum, c) => sum + c.points);
+    return deadwood <= 10;
+  }
+  return legal.contains(a);
+}
+
 /// [s] after the seat to act plays [a].
 ///
-/// Throws an [ArgumentError] if [a] is not in [legalActions].
+/// Throws an [ArgumentError] if [a] is not legal ([isLegal]).
 GameState apply(GameState s, Action a) {
-  if (!legalActions(s).contains(a)) {
+  if (!isLegal(s, a)) {
     throw ArgumentError.value(a.id, 'action', 'not legal in this position');
   }
   final seat = s.turn;
@@ -299,6 +323,7 @@ GameState apply(GameState s, Action a) {
         hands,
         discardPile,
         history,
+        knockerMelds: a is Knock ? a.melds : null,
       );
     case BigGin():
       return _endHand(s, EndKind.bigGin, hands, discardPile, history);
@@ -310,14 +335,16 @@ GameState _endHand(
   EndKind kind,
   List<List<Card>> hands,
   List<Card> discardPile,
-  List<({int seat, Action action})> history,
-) {
+  List<({int seat, Action action})> history, {
+  List<List<Card>>? knockerMelds,
+}) {
   final knocker = s.turn;
   final result = scoreHand(
     knocker: knocker,
     knockerHand: hands[knocker],
     defenderHand: hands[1 - knocker],
     kind: kind,
+    knockerMelds: knockerMelds,
   );
   final winner = result.winner!;
   final scores = List.of(s.scores)..[winner] += result.points;
