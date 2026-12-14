@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/ui/action_text.dart';
 import 'package:gin_app/src/ui/replay_screen.dart';
 import 'package:gin_app/src/ui/results_screen.dart';
@@ -12,9 +13,18 @@ import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 import 'support/fake_device_services.dart';
+import 'support/memory_added_models_file.dart';
 
 const _qwen = 'qwen3-0.6b';
 const _gemma = 'gemma-4-e2b';
+
+/// A model added by a link; removed in some tests.
+const _tiny = ModelInfo(
+  id: 'hf://someone/Tiny-GGUF/Tiny.gguf',
+  label: 'Tiny',
+  uri: 'hf://someone/Tiny-GGUF/Tiny.gguf',
+  approxMb: 100,
+);
 
 Map<String, Object?> _decision(
   String game,
@@ -101,7 +111,11 @@ void main() {
   );
 
   /// Opens Results and waits until the log, a real file, is read.
-  Future<void> open(WidgetTester tester, {double textScale = 1}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    double textScale = 1,
+    ModelCatalog? catalog,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildTheme(),
@@ -110,7 +124,11 @@ void main() {
               .copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
-        home: ResultsScreen(games: games, device: device),
+        home: ResultsScreen(
+          games: games,
+          device: device,
+          catalog: catalog ?? builtInCatalog(),
+        ),
       ),
     );
     final loading = find.byType(CircularProgressIndicator);
@@ -245,6 +263,49 @@ void main() {
     expect(find.text('Greedy bot vs Gemma 4 E2B'), findsOneWidget);
   });
 
+  testWidgets('an added model is named by its label', (tester) async {
+    _size(tester, const Size(390, 844));
+    final catalog = builtInCatalog();
+    await catalog.add(_tiny);
+    final (game, decisions) = await _played();
+    await games.addFinished(
+      SavedGame(seed: 2, players: ['human', _tiny.id], actions: game.actions),
+    );
+    writeLog([
+      ...decisions,
+      _game('2', ['You', _tiny.id], 1, scores: [35, 240]),
+    ]);
+    await open(tester, catalog: catalog);
+    expect(find.text('You vs Tiny'), findsOneWidget);
+    expect(find.text('Tiny won 240–35 · 5 hands'), findsOneWidget);
+  });
+
+  testWidgets('a game naming a model no longer in the catalog shows its id', (
+    tester,
+  ) async {
+    _size(tester, const Size(390, 844));
+    final (game, decisions) = await _played();
+    await games.addFinished(
+      SavedGame(seed: 2, players: ['human', _tiny.id], actions: game.actions),
+    );
+    writeLog([
+      ...decisions,
+      _game('2', ['You', _tiny.id], 1, scores: [35, 240]),
+    ]);
+    await open(tester);
+    expect(find.text('You vs ${_tiny.id}'), findsOneWidget);
+    expect(find.text('${_tiny.id} won 240–35 · 5 hands'), findsOneWidget);
+    expect(find.text(_tiny.id), findsOneWidget);
+
+    await tester.tap(find.text('You vs ${_tiny.id}'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReplayScreen), findsOneWidget);
+    expect(find.text(_tiny.id), findsWidgets);
+    await tester.tap(find.bySemanticsLabel('Step forward'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a move logged twice counts once in the totals', (tester) async {
     _size(tester, const Size(390, 844));
     final move = {'hand_no': 1, 'turn': 1};
@@ -340,6 +401,7 @@ void main() {
           home: ReplayScreen(
             game: game,
             decisions: log.whereType<LoggedDecision>().toList(),
+            catalog: builtInCatalog(),
           ),
         ),
       );

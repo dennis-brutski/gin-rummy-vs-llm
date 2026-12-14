@@ -26,6 +26,7 @@ import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
+import 'support/memory_added_models_file.dart';
 
 // Renders every screen at a phone size, in the app's own fonts. Regenerate
 // the README's screenshots, from the repo root, with
@@ -319,7 +320,11 @@ void main() {
   tearDown(() => device.dispose());
 
   Future<ModelDownloads> downloads(FakeModelStore store) async {
-    final d = ModelDownloads(store: store, device: device);
+    final d = ModelDownloads(
+      store: store,
+      catalog: builtInCatalog(),
+      device: device,
+    );
     addTearDown(d.dispose);
     await d.refresh();
     return d;
@@ -332,6 +337,7 @@ void main() {
         downloads: await downloads(
           FakeModelStore(installed: {_qwenSmall, _qwen}),
         ),
+        catalog: builtInCatalog(),
         settings: Settings(),
         onPlay: (_) {},
         onModels: () {},
@@ -359,8 +365,11 @@ void main() {
   testWidgets('models', (tester) async {
     final store = FakeModelStore(installed: {_qwenSmall, _qwen});
     final d = await downloads(store);
-    await _show(tester, ModelsScreen(downloads: d));
-    final gemma = modelById(_gemma)!;
+    await _show(
+      tester,
+      ModelsScreen(downloads: d, catalog: d.catalog),
+    );
+    final gemma = modelCatalog.firstWhere((m) => m.id == _gemma);
     d.download(gemma);
     store.progress(gemma, 0.4);
     await tester.pump();
@@ -392,7 +401,11 @@ void main() {
       store: MemoryGameStore(),
       replay: ids.sublist(0, at),
     );
-    await _show(tester, TableScreen(controller: c, showReasoningLive: true));
+    await _show(tester, TableScreen(
+        controller: c,
+        catalog: builtInCatalog(),
+        showReasoningLive: true,
+      ));
     await tester.pump(const Duration(seconds: 1));
     // Draw, then pick the card to discard.
     c.act(steps[at + 1].action!);
@@ -415,7 +428,12 @@ void main() {
     final c = await _finishHand(tester, seed, ids, _before(seed, ids, 2));
     await _show(
       tester,
-      HandResultScreen(controller: c, onNext: () {}, onHome: () {}),
+      HandResultScreen(
+        controller: c,
+        catalog: builtInCatalog(),
+        onNext: () {},
+        onHome: () {},
+      ),
     );
     expect(find.text('Next hand'), findsOneWidget);
     await _shoot(tester, 'hand-result');
@@ -428,7 +446,12 @@ void main() {
     final c = await _finishHand(tester, seed, ids, _before(seed, ids));
     await _show(
       tester,
-      HandResultScreen(controller: c, onNext: () {}, onHome: () {}),
+      HandResultScreen(
+        controller: c,
+        catalog: builtInCatalog(),
+        onNext: () {},
+        onHome: () {},
+      ),
     );
     expect(find.textContaining('Game over: '), findsOneWidget);
     await _shoot(tester, 'game-over');
@@ -447,7 +470,10 @@ void main() {
       store: MemoryGameStore(),
       replay: ids.sublist(0, _before(seed, ids, 2) + 1),
     );
-    await _show(tester, SpectatorScreen(controller: c));
+    await _show(
+      tester,
+      SpectatorScreen(controller: c, catalog: builtInCatalog()),
+    );
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 600));
     }
@@ -480,7 +506,10 @@ void main() {
     ];
     File('${device.dir.path}/decisions.jsonl')
         .writeAsStringSync([for (final l in lines) jsonEncode(l)].join('\n'));
-    await _show(tester, ResultsScreen(games: games, device: device));
+    await _show(
+      tester,
+      ResultsScreen(games: games, device: device, catalog: builtInCatalog()),
+    );
     // The log is a real file: let its reading finish.
     final loading = find.byType(CircularProgressIndicator);
     for (var i = 0; i < 1000 && loading.evaluate().isNotEmpty; i++) {
@@ -499,6 +528,7 @@ void main() {
       ReplayScreen(
         game: SavedGame(seed: seed, players: ['human', _qwen], actions: ids),
         decisions: _decisions(seed, ids),
+        catalog: builtInCatalog(),
       ),
     );
     final steps = replaySteps(seed, ids)!;

@@ -6,6 +6,8 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
+
+import 'support/memory_added_models_file.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 /// Greedy that explains itself, standing in for an LLM.
@@ -96,6 +98,7 @@ Future<void> _show(
       theme: buildTheme(),
       home: HandResultScreen(
         controller: c,
+        catalog: builtInCatalog(),
         onNext: onNext ?? () {},
         onHome: onHome ?? () {},
       ),

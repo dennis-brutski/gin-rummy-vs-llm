@@ -12,6 +12,8 @@ import 'package:gin_app/src/ui/seat_header.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
+
+import 'support/memory_added_models_file.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 /// A bot that passes the upcard, draws from the stock and discards its first
@@ -91,7 +93,11 @@ Future<void> _show(
             .copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
-      home: TableScreen(controller: c, showReasoningLive: showReasoningLive),
+      home: TableScreen(
+        controller: c,
+        catalog: builtInCatalog(),
+        showReasoningLive: showReasoningLive,
+      ),
     ),
   );
   await tester.pump();
@@ -409,7 +415,9 @@ void main() {
     );
     unawaited(
       nav.currentState!.push(
-        MaterialPageRoute<void>(builder: (_) => TableScreen(controller: c)),
+        MaterialPageRoute<void>(
+          builder: (_) => TableScreen(controller: c, catalog: builtInCatalog()),
+        ),
       ),
     );
     await tester.pumpAndSettle();

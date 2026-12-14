@@ -16,9 +16,17 @@ import 'theme.dart';
 /// Win rates, speed and legal moves per pair of players, from the decision
 /// log; the finished games to replay; and `Export log`.
 class ResultsScreen extends StatefulWidget {
-  const ResultsScreen({super.key, required this.games, required this.device});
+  const ResultsScreen({
+    super.key,
+    required this.games,
+    required this.device,
+    required this.catalog,
+  });
 
   final GameStore games;
+
+  /// Names the players; an id no longer in it is shown as is.
+  final ModelCatalog catalog;
   final DeviceServices device;
 
   @override
@@ -51,7 +59,11 @@ class _ResultsScreenState extends State<ResultsScreen> {
     unawaited(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => ReplayScreen(game: f.game, decisions: f.decisions),
+          builder: (_) => ReplayScreen(
+            game: f.game,
+            decisions: f.decisions,
+            catalog: widget.catalog,
+          ),
         ),
       ),
     );
@@ -94,6 +106,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       key: ValueKey(_vsYou),
                       tab: tab,
                       vsYou: _vsYou,
+                      label: widget.catalog.label,
                       onReplay: _replay,
                     );
                   },
@@ -205,11 +218,13 @@ class _TabBody extends StatelessWidget {
     super.key,
     required this.tab,
     required this.vsYou,
+    required this.label,
     required this.onReplay,
   });
 
   final ResultsTab tab;
   final bool vsYou;
+  final String Function(String name) label;
   final ValueChanged<FinishedGame> onReplay;
 
   @override
@@ -227,7 +242,7 @@ class _TabBody extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               for (final p in tab.pairs) ...[
-                _PairCard(pair: p, vsYou: vsYou),
+                _PairCard(pair: p, vsYou: vsYou, label: label),
                 const SizedBox(height: 12),
               ],
               _Totals(tab),
@@ -255,6 +270,7 @@ class _TabBody extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 8),
               child: _GameRow(
                 finished: tab.finished[i],
+                label: label,
                 onTap: () => onReplay(tab.finished[i]),
               ),
             ),
@@ -274,10 +290,15 @@ String _percent(double x) {
 /// A pair's win rate with its bar and interval, and how its models moved. On
 /// `vs you` the rate is your opponent's, otherwise the first player's.
 class _PairCard extends StatelessWidget {
-  const _PairCard({required this.pair, required this.vsYou});
+  const _PairCard({
+    required this.pair,
+    required this.vsYou,
+    required this.label,
+  });
 
   final PairResult pair;
   final bool vsYou;
+  final String Function(String name) label;
 
   @override
   Widget build(BuildContext context) {
@@ -302,8 +323,8 @@ class _PairCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   vsYou
-                      ? playerLabel(rated.name)
-                      : '${playerLabel(a.name)} vs ${playerLabel(b.name)}',
+                      ? label(rated.name)
+                      : '${label(a.name)} vs ${label(b.name)}',
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -345,7 +366,7 @@ class _PairCard extends StatelessWidget {
   }
 
   /// Says whose line it is where both sides may have some.
-  String _prefix(PairSide side) => vsYou ? '' : '${playerLabel(side.name)}: ';
+  String _prefix(PairSide side) => vsYou ? '' : '${label(side.name)}: ';
 
   static String _moves(MoveStats m) =>
       '${m.meanSeconds.toStringAsFixed(1)} s/move · '
@@ -482,16 +503,21 @@ class _Totals extends StatelessWidget {
 }
 
 class _GameRow extends StatelessWidget {
-  const _GameRow({required this.finished, required this.onTap});
+  const _GameRow({
+    required this.finished,
+    required this.label,
+    required this.onTap,
+  });
 
   final FinishedGame finished;
+  final String Function(String name) label;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(16);
     return Semantics(
-      label: 'Replay ${finished.title}, ${finished.detail}',
+      label: 'Replay ${finished.title(label)}, ${finished.detail(label)}',
       button: true,
       excludeSemantics: true,
       child: Material(
@@ -518,7 +544,7 @@ class _GameRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        finished.title,
+                        finished.title(label),
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -526,7 +552,7 @@ class _GameRow extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        finished.detail,
+                        finished.detail(label),
                         style: const TextStyle(
                           fontSize: 12,
                           color: AppColors.muted,

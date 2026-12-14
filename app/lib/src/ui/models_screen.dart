@@ -6,9 +6,16 @@ import 'theme.dart';
 
 /// One row per catalog model: size, state, and Download / Retry / Delete.
 class ModelsScreen extends StatelessWidget {
-  const ModelsScreen({super.key, required this.downloads});
+  const ModelsScreen({
+    super.key,
+    required this.downloads,
+    required this.catalog,
+  });
 
   final ModelDownloads downloads;
+
+  /// The models listed.
+  final ModelCatalog catalog;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +33,7 @@ class ModelsScreen extends StatelessWidget {
       ),
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: downloads,
+          listenable: Listenable.merge([downloads, catalog]),
           builder: (context, _) => SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             child: Column(
@@ -38,7 +45,7 @@ class ModelsScreen extends StatelessWidget {
                   style: TextStyle(fontSize: 14, color: AppColors.muted),
                 ),
                 const SizedBox(height: 16),
-                for (final m in modelCatalog) ...[
+                for (final m in catalog.models) ...[
                   _ModelRow(
                     model: m,
                     state: downloads.stateOf(m),

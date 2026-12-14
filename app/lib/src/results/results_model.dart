@@ -2,7 +2,6 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 
 import '../game/game_store.dart';
-import '../models/model_catalog.dart';
 
 /// What one tab of Results shows: the games you played, or those you watched.
 class ResultsTab {
@@ -76,15 +75,18 @@ class FinishedGame {
   final LoggedGame? logged;
   final List<LoggedDecision> decisions;
 
-  String get title => game.players.map(playerLabel).join(' vs ');
+  /// Who played, each named by [label].
+  String title(String Function(String name) label) =>
+      game.players.map(label).join(' vs ');
 
-  String get detail {
+  /// Who won and how, the winner named by [label]; or the number of moves.
+  String detail(String Function(String name) label) {
     if (logged case LoggedGame(
       :final winner?,
       finalScores: [_, _] && final scores,
       :final hands?,
     )) {
-      return '${playerLabel(game.players[winner])} won '
+      return '${label(game.players[winner])} won '
           '${scores[winner]}–${scores[1 - winner]} · '
           '$hands ${hands == 1 ? 'hand' : 'hands'}';
     }

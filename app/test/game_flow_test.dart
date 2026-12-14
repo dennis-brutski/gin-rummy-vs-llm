@@ -7,6 +7,8 @@ import 'package:gin_app/src/ui/game_flow.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
+
+import 'support/memory_added_models_file.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 const _seed = 1;
@@ -82,6 +84,7 @@ Future<void> _show(
       theme: buildTheme(),
       home: GameFlow(
         controller: c,
+        catalog: builtInCatalog(),
         autoContinue: autoContinue,
         screen: _screen,
       ),
@@ -100,7 +103,11 @@ Future<NavigatorState> _open(WidgetTester tester, GameController c) async {
   unawaited(
     nav.push(
       MaterialPageRoute<void>(
-        builder: (_) => GameFlow(controller: c, screen: _screen),
+        builder: (_) => GameFlow(
+          controller: c,
+          catalog: builtInCatalog(),
+          screen: _screen,
+        ),
       ),
     ),
   );

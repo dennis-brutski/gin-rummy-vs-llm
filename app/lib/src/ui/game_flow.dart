@@ -4,6 +4,7 @@ import 'package:gin_engine/gin_engine.dart' show Phase;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
+import '../models/model_catalog.dart';
 import 'hand_result_screen.dart';
 
 /// A game that is played or watched: [screen], the hand result pushed over it
@@ -13,11 +14,15 @@ class GameFlow extends StatefulWidget {
   const GameFlow({
     super.key,
     required this.controller,
+    required this.catalog,
     required this.screen,
     this.autoContinue,
   });
 
   final GameController controller;
+
+  /// Names the seats on the hand result.
+  final ModelCatalog catalog;
 
   /// Shows [controller]'s game while a hand is in play.
   final Widget screen;
@@ -97,6 +102,7 @@ class _GameFlowState extends State<GameFlow> {
             canPop: false,
             child: HandResultScreen(
               controller: c,
+              catalog: widget.catalog,
               onNext: () => _next(nav),
               onHome: () {
                 _resultOpen = false;

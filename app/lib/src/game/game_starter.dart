@@ -69,6 +69,7 @@ class ModelLoadFailed extends StartResult {
 class GameStarter {
   GameStarter({
     required this._models,
+    required this._catalog,
     required this._games,
     required this._device,
     required this._settings,
@@ -78,6 +79,9 @@ class GameStarter {
   });
 
   final ModelStore _models;
+
+  /// The models that can play, by id.
+  final ModelCatalog _catalog;
   final GameStore _games;
   final DeviceServices _device;
 
@@ -119,9 +123,9 @@ class GameStarter {
   Future<StartResult> startMatch(Opponent first, Opponent second) =>
       _start([first.id, second.id], _newSeed(), FinishedOnlyGameStore(_games));
 
-  static String _describe(SavedGame g, GameState s) {
+  String _describe(SavedGame g, GameState s) {
     final ai = g.players.indexWhere((p) => p != 'human');
-    final name = ai < 0 ? 'You' : playerLabel(g.players[ai]);
+    final name = ai < 0 ? 'You' : _catalog.label(g.players[ai]);
     final you = g.players.indexOf('human');
     final yours = you < 0 ? '' : ' · you ${s.scores[you]}';
     final theirs = ai < 0 ? '' : ', $name ${s.scores[ai]}';
@@ -141,10 +145,10 @@ class GameStarter {
     };
     final installed = ids.isEmpty
         ? const <String>{}
-        : await _models.installed();
+        : await _models.installed(_catalog.models);
     final models = <ModelInfo>[];
     for (final id in ids) {
-      final m = modelById(id);
+      final m = _catalog.byId(id);
       if (m == null || !installed.contains(id)) return ModelNotInstalled(id);
       models.add(m);
     }
@@ -193,7 +197,7 @@ class GameStarter {
         player: (bot == greedyBot ? _bot : null) ?? bot.newPlayer(),
       );
     }
-    final model = modelById(player)!;
+    final model = _catalog.byId(player)!;
     return SeatInfo(
       name: player,
       kind: 'llm',

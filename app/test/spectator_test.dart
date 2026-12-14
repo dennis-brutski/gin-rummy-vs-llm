@@ -24,9 +24,10 @@ import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
+import 'support/memory_added_models_file.dart';
 
-final _qwen = modelById('qwen3-0.6b')!;
-final _gemma = modelById('gemma-4-e2b')!;
+final _qwen = modelCatalog.firstWhere((m) => m.id == 'qwen3-0.6b');
+final _gemma = modelCatalog.firstWhere((m) => m.id == 'gemma-4-e2b');
 
 /// Holds every model load until [gate] completes; [opens] counts the loads.
 class _GatedModelStore extends ScriptedModelStore {
@@ -114,7 +115,10 @@ Future<GameController> _match(ScriptedModelStore store, {int seed = 1}) async {
 }
 
 Future<void> _show(WidgetTester tester, GameController c) =>
-    _showHome(tester, SpectatorScreen(controller: c));
+    _showHome(
+      tester,
+      SpectatorScreen(controller: c, catalog: builtInCatalog()),
+    );
 
 /// The screen inside its [GameFlow], as the app shows it: hand results come
 /// up, and unmounting disposes [c].
@@ -122,8 +126,9 @@ Future<void> _showFlow(WidgetTester tester, GameController c) => _showHome(
   tester,
   GameFlow(
     controller: c,
+    catalog: builtInCatalog(),
     autoContinue: const Duration(seconds: 3),
-    screen: SpectatorScreen(controller: c),
+    screen: SpectatorScreen(controller: c, catalog: builtInCatalog()),
   ),
 );
 
@@ -384,7 +389,8 @@ void main() {
           builder: (context) => TextButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => SpectatorScreen(controller: c),
+                builder: (_) =>
+                    SpectatorScreen(controller: c, catalog: builtInCatalog()),
               ),
             ),
             child: const Text('Watch'),
@@ -571,11 +577,17 @@ void main() {
       Set<String> installed, {
       List<String> taps = const [],
       VoidCallback? onModels,
+      List<ModelInfo> added = const [],
     }) async {
       final device = FakeDeviceServices();
       addTearDown(device.dispose);
+      final catalog = builtInCatalog();
+      for (final m in added) {
+        await tester.runAsync(() => catalog.add(m));
+      }
       final downloads = ModelDownloads(
         store: FakeModelStore(installed: installed),
+        catalog: catalog,
         device: device,
       );
       await tester.runAsync(downloads.refresh);
@@ -588,6 +600,7 @@ void main() {
           theme: buildTheme(),
           home: MatchSetup(
             downloads: downloads,
+            catalog: catalog,
             onStart: (a, b) => started = (a, b),
             onModels: onModels ?? () {},
           ),
@@ -619,6 +632,24 @@ void main() {
           taps: ['Seat 2: Gemma 4 E2B'],
         ),
         (_qwen, _gemma),
+      );
+    });
+
+    testWidgets('an installed added model can be picked', (tester) async {
+      const added = ModelInfo(
+        id: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
+        label: 'Tiny Q4_K_M',
+        uri: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
+        approxMb: 120,
+      );
+      expect(
+        await pick(
+          tester,
+          {_qwen.id, added.id},
+          added: [added],
+          taps: ['Seat 2: ${added.label}'],
+        ),
+        (_qwen, added),
       );
     });
 

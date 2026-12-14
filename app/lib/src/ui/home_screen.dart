@@ -16,6 +16,7 @@ class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
     required this.downloads,
+    required this.catalog,
     required this.settings,
     required this.onPlay,
     required this.onModels,
@@ -27,6 +28,9 @@ class HomeScreen extends StatelessWidget {
   });
 
   final ModelDownloads downloads;
+
+  /// The models offered as opponents.
+  final ModelCatalog catalog;
   final Settings settings;
 
   /// Called with the bot or installed model picked as the opponent.
@@ -69,7 +73,7 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              for (final Opponent o in [...builtInBots, ...modelCatalog]) ...[
+              for (final Opponent o in [...builtInBots, ...catalog.models]) ...[
                 const SizedBox(height: 10),
                 _OpponentTile(
                   name: o.label,
@@ -189,12 +193,12 @@ class HomeScreen extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: ListenableBuilder(
-                      listenable: downloads,
+                      listenable: Listenable.merge([downloads, catalog]),
                       builder: (context, _) => _SmallTile(
                         icon: Icons.memory_outlined,
                         iconColour: AppColors.teal,
                         title: 'Models',
-                        detail: _onDevice(downloads.installed),
+                        detail: _onDevice(catalog.models, downloads.installed),
                         onTap: onModels,
                       ),
                     ),
@@ -213,8 +217,8 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-String _onDevice(Set<String> installed) {
-  final models = modelCatalog.where((m) => installed.contains(m.id));
+String _onDevice(List<ModelInfo> all, Set<String> installed) {
+  final models = all.where((m) => installed.contains(m.id));
   if (models.isEmpty) return 'None on device';
   final mb = models.fold(0, (sum, m) => sum + m.approxMb);
   final size = mb >= 1000 ? '${(mb / 1000).toStringAsFixed(1)} GB' : '$mb MB';

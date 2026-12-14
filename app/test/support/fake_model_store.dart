@@ -28,7 +28,10 @@ class FakeModelStore implements ModelStore {
   final _loaded = <String, FakeAppLlmClient>{};
 
   @override
-  Future<Set<String>> installed() async => {...installedIds};
+  Future<Set<String>> installed(Iterable<ModelInfo> models) async => {
+    for (final m in models)
+      if (installedIds.contains(m.id)) m.id,
+  };
 
   @override
   Stream<double> download(ModelInfo m) {

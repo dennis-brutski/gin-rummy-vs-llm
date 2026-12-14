@@ -7,23 +7,29 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
+import 'support/memory_added_models_file.dart';
 
 ModelInfo _model(String id) => modelCatalog.firstWhere((m) => m.id == id);
 
 Future<ModelDownloads> _pump(
   WidgetTester tester,
   FakeModelStore store,
-  FakeDeviceServices device,
-) async {
+  FakeDeviceServices device, {
+  ModelCatalog? catalog,
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final downloads = ModelDownloads(store: store, device: device);
+  final downloads = ModelDownloads(
+    store: store,
+    catalog: catalog ?? builtInCatalog(),
+    device: device,
+  );
   await downloads.refresh();
   await tester.pumpWidget(
     MaterialApp(
       theme: buildTheme(),
-      home: ModelsScreen(downloads: downloads),
+      home: ModelsScreen(downloads: downloads, catalog: downloads.catalog),
     ),
   );
   await tester.pumpAndSettle();
@@ -75,6 +81,30 @@ void main() {
       find.bySemanticsLabel('Download ${modelCatalog[0].label}'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('an added model has its row after the built-in ones', (
+    tester,
+  ) async {
+    const added = ModelInfo(
+      id: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
+      label: 'Tiny Q4_K_M',
+      uri: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
+      approxMb: 120,
+    );
+    final catalog = builtInCatalog();
+    await catalog.add(added);
+    await _pump(
+      tester,
+      FakeModelStore(installed: {added.id}),
+      device,
+      catalog: catalog,
+    );
+
+    expect(find.text(added.label), findsOneWidget);
+    expect(find.text('~${added.approxMb} MB'), findsOneWidget);
+    expect(find.text('Installed'), findsOneWidget);
+    expect(find.bySemanticsLabel('Delete ${added.label}'), findsOneWidget);
   });
 
   testWidgets('download shows progress then Installed', (tester) async {

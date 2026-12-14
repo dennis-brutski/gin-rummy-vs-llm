@@ -15,9 +15,10 @@ import 'package:gin_llm/gin_llm.dart';
 
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
+import 'support/memory_added_models_file.dart';
 
-final _qwen = modelById('qwen3-0.6b')!;
-final _gemma = modelById('gemma-4-e2b')!;
+final _qwen = modelCatalog.firstWhere((m) => m.id == 'qwen3-0.6b');
+final _gemma = modelCatalog.firstWhere((m) => m.id == 'gemma-4-e2b');
 
 /// A [FakeModelStore] with every model installed that cannot load [broken].
 class _BrokenModelStore extends FakeModelStore {
@@ -71,8 +72,13 @@ void main() {
   });
   tearDown(() => device.dispose());
 
-  GameStarter starter({FakeModelStore? models, int seed = 5}) => GameStarter(
+  GameStarter starter({
+    FakeModelStore? models,
+    ModelCatalog? catalog,
+    int seed = 5,
+  }) => GameStarter(
     models: models ?? FakeModelStore(installed: {_qwen.id, _gemma.id}),
+    catalog: catalog ?? builtInCatalog(),
     games: games,
     device: device,
     settings: () => settings,
@@ -156,7 +162,7 @@ void main() {
     });
 
     test('a model with a fixed mode ignores the setting', () async {
-      final m = modelById('qwen3.5-0.8b')!;
+      final m = modelCatalog.firstWhere((x) => x.id == 'qwen3.5-0.8b');
       settings = Settings(mode: AnswerMode.jsonReason);
       final c = _ready(
         await starter(models: FakeModelStore(installed: {m.id})).startGame(m),
@@ -164,6 +170,41 @@ void main() {
       final player = c.seats[1].player as LlmPlayer;
       expect(player.mode, AnswerMode.score);
       expect(player.withRules, isFalse);
+    });
+
+    test('an added model plays with its own mode and rules', () async {
+      const added = ModelInfo(
+        id: 'hf://someone/Tiny-GGUF/Tiny.gguf',
+        label: 'Tiny',
+        uri: 'hf://someone/Tiny-GGUF/Tiny.gguf',
+        approxMb: 100,
+        mode: AnswerMode.score,
+        withRules: false,
+      );
+      final catalog = builtInCatalog();
+      await catalog.add(added);
+      final models = FakeModelStore(installed: {added.id});
+      final c = _ready(
+        await starter(models: models, catalog: catalog).startGame(added),
+      );
+      expect(models.opened, [added.id]);
+      final player = c.seats[1].player as LlmPlayer;
+      expect(player.mode, AnswerMode.score);
+      expect(player.withRules, isFalse);
+    });
+
+    test('a model no longer in the catalog is not loaded', () async {
+      final models = FakeModelStore(installed: {'hf://gone/Gone-GGUF/x.gguf'});
+      final result = await starter(models: models).startGame(
+        const ModelInfo(
+          id: 'hf://gone/Gone-GGUF/x.gguf',
+          label: 'Gone',
+          uri: 'hf://gone/Gone-GGUF/x.gguf',
+          approxMb: 1,
+        ),
+      );
+      expect(result, isA<ModelNotInstalled>());
+      expect(models.opened, isEmpty);
     });
 
     test('a model that is not installed is not loaded', () async {
