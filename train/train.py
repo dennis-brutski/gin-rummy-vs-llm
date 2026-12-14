@@ -30,6 +30,7 @@ import time
 from gin_train.data import (
     Position,
     decision_kind,
+    micro_batches,
     read_positions,
     target,
     value_lost,
@@ -59,7 +60,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     parser.add_argument('--values', choices=('cautious', 'raw'), default='cautious', help='value − 2 × std error, or the raw value (cautious)')
     parser.add_argument('--rules', choices=('no', 'yes'), default='no', help='include the rules as system message (no)')
     parser.add_argument('--batch', type=int, default=32, help='positions per optimizer step (32)')
-    parser.add_argument('--micro-batch', type=int, default=16, help='positions per forward and backward pass (16)')
+    parser.add_argument('--micro-batch', type=int, default=8, help='positions per forward and backward pass (8)')
     parser.add_argument('--rank', type=int, default=32, help='LoRA rank (32)')
     parser.add_argument('--alpha', type=float, default=32, help='LoRA alpha (32)')
     parser.add_argument('--epochs', type=int, default=1, help='passes over the training positions (1)')
@@ -220,10 +221,11 @@ def main(argv: list[str]) -> int:
             for p in chunk
         ]
 
-    def batch_log_probs(chunk: list[Position]):
-        return letter_log_probs(
-            model, [prompt_ids(tokenizer, p, with_rules) for p in chunk], [len(p.letters) for p in chunk]
-        )
+    def tokenized(chunk: list[Position]) -> list[list[int]]:
+        return [prompt_ids(tokenizer, p, with_rules) for p in chunk]
+
+    def batch_log_probs(chunk: list[Position], prompts: list[list[int]]):
+        return letter_log_probs(model, prompts, [len(p.letters) for p in chunk])
 
     def losses(log_probs, wanted: list[list[float]]):
         return [
@@ -315,13 +317,15 @@ def main(argv: list[str]) -> int:
         done_in_epoch = len(step_losses) - epoch * steps_per_epoch
         for start in range(done_in_epoch * args.batch, len(order), args.batch):
             chunk = [train[i] for i in order[start : start + args.batch]]
+            prompts = tokenized(chunk)
             optimizer.zero_grad()
             step_loss = 0.0
             # Each pass's loss is its sum over the step's positions, so the gradients
             # add up to those of the mean over the whole step.
-            for micro_start in range(0, len(chunk), args.micro_batch):
-                micro = chunk[micro_start : micro_start + args.micro_batch]
-                loss = torch.stack(losses(batch_log_probs(micro), targets(micro))).sum() / len(chunk)
+            for indices in micro_batches([len(ids) for ids in prompts], args.micro_batch):
+                micro = [chunk[i] for i in indices]
+                log_probs = batch_log_probs(micro, [prompts[i] for i in indices])
+                loss = torch.stack(losses(log_probs, targets(micro))).sum() / len(chunk)
                 loss.backward()
                 step_loss += loss.item()
             optimizer.step()
@@ -347,7 +351,7 @@ def main(argv: list[str]) -> int:
             for start in range(0, len(positions), EVAL_BATCH):
                 chunk = positions[start : start + EVAL_BATCH]
                 wanted = targets(chunk)
-                log_probs = batch_log_probs(chunk)
+                log_probs = batch_log_probs(chunk, tokenized(chunk))
                 for lp, t, loss in zip(log_probs, wanted, losses(log_probs, wanted)):
                     out.append((loss.item(), int(lp.argmax().item()), t.index(max(t))))
         return out
