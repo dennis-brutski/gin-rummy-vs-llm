@@ -9,12 +9,21 @@ import 'prompt.dart';
 /// Pass [onDecision] to `playGame` and call [onGameEnd] with its record.
 /// Decisions without a `model` in their meta (bots, humans) are not logged.
 final class DecisionLog {
-  DecisionLog({required this.write, required this.now, required this.gameId});
+  DecisionLog({
+    required this.write,
+    required this.now,
+    required this.gameId,
+    this.device,
+  });
 
   /// Receives each line, without a newline.
   final void Function(String line) write;
   final DateTime Function() now;
   final String gameId;
+
+  /// Where the model ran (`cpu`, `gpu`); when set, every line carries it as
+  /// `device`. Left out when null.
+  final String? device;
 
   /// The provider name of the llamadart adapter.
   static const _localProvider = 'llama.cpp';
@@ -54,6 +63,7 @@ final class DecisionLog {
         'cost_usd': null,
         'seed': before.seed,
         'position': _position(before),
+        'device': ?device,
       }),
     );
   }
@@ -70,6 +80,7 @@ final class DecisionLog {
         'winner': r.winner,
         'final_scores': r.finalScores,
         'hands': r.hands,
+        'device': ?device,
       }),
     );
   }

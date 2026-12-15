@@ -6,15 +6,20 @@
 //
 //   dart run bin/value_lost.dart --model hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf
 //       --positions positions.jsonl --rules yes
+//
+// --device gpu runs the model on a GPU backend (Vulkan): faster, but GPU
+// arithmetic can differ slightly from the CPU's, so a rare move may differ from
+// the phone's. Use it for speed (game tests, value lost), not exact replays.
 import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:gin_llm_llamadart/gin_llm_llamadart.dart';
+import 'package:llamadart/llamadart.dart' show LlamaUnsupportedException;
 
 const _usage =
     'usage: dart run bin/value_lost.dart --model <path|url|hf://owner/repo/file.gguf> '
-    '--positions file.jsonl [--rules yes|no]';
+    '--positions file.jsonl [--rules yes|no] [--device cpu|gpu]';
 
 Future<void> main(List<String> args) async {
   final Map<String, String> opts;
@@ -30,7 +35,9 @@ Future<void> main(List<String> args) async {
   final modelUri = opts['model'];
   final path = opts['positions'];
   final withRules = _rules[opts['rules'] ?? 'yes'];
-  if (modelUri == null || path == null || withRules == null) {
+  final device = opts['device'] ?? 'cpu';
+  final gpu = _devices[device];
+  if (modelUri == null || path == null || withRules == null || gpu == null) {
     stderr.writeln(_usage);
     exitCode = 64;
     return;
@@ -47,8 +54,15 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  stdout.writeln('loading $modelUri (the first run downloads it)');
-  final client = await LlamadartClient.load(modelUri);
+  stdout.writeln('loading $modelUri on $device (the first run downloads it)');
+  final LlamadartClient client;
+  try {
+    client = await LlamadartClient.load(modelUri, gpu: gpu);
+  } on LlamaUnsupportedException catch (e) {
+    stderr.writeln(e.message);
+    exitCode = 1;
+    return;
+  }
   final lost = <(DecisionKind, double)>[];
   final outcomes = <DecisionOutcome>[];
   try {
@@ -76,7 +90,7 @@ Future<void> main(List<String> args) async {
   stdout
     ..writeln(
       valueLostLine(
-        '${client.model} (${AnswerMode.score.wire}, prompt '
+        '${client.model} on $device (${AnswerMode.score.wire}, prompt '
         '${promptVersionFor(withRules: withRules)})',
         lost,
       ),
@@ -90,10 +104,12 @@ Future<void> main(List<String> args) async {
 
 const _rules = {'yes': true, 'no': false};
 
+const _devices = {'cpu': false, 'gpu': true};
+
 String _secs(double x) => x.toStringAsFixed(2);
 
 Map<String, String> _parse(List<String> args) {
-  const known = {'model', 'positions', 'rules'};
+  const known = {'model', 'positions', 'rules', 'device'};
   final opts = <String, String>{};
   for (var i = 0; i < args.length; i++) {
     final a = args[i];

@@ -5,16 +5,22 @@
 //
 //   dart run bin/probs.dart --model base-F16.gguf --positions choose.prompted.jsonl
 //       --rules no --count 100 --out llamadart.jsonl
+//
+// --device gpu runs the model on a GPU backend (Vulkan): faster, but GPU
+// arithmetic can differ slightly from the CPU's, so a rare move may differ from
+// the phone's. Use it for speed (game tests, value lost), not exact replays.
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:gin_llm_llamadart/gin_llm_llamadart.dart';
+import 'package:llamadart/llamadart.dart' show LlamaUnsupportedException;
 
 const _usage =
     'usage: dart run bin/probs.dart --model <path|url|hf://owner/repo/file.gguf> '
-    '--positions prompted.jsonl --rules yes|no [--count 100] --out probs.jsonl';
+    '--positions prompted.jsonl --rules yes|no [--count 100] --out probs.jsonl '
+    '[--device cpu|gpu]';
 
 Future<void> main(List<String> args) async {
   final Map<String, String> opts;
@@ -31,11 +37,14 @@ Future<void> main(List<String> args) async {
   final path = opts['positions'];
   final outPath = opts['out'];
   final withRules = _rules[opts['rules']];
+  final device = opts['device'] ?? 'cpu';
+  final gpu = _devices[device];
   final count = int.tryParse(opts['count'] ?? '100');
   if (modelUri == null ||
       path == null ||
       outPath == null ||
       withRules == null ||
+      gpu == null ||
       count == null ||
       count < 1) {
     stderr.writeln(_usage);
@@ -54,8 +63,15 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  stdout.writeln('loading $modelUri (the first run downloads it)');
-  final client = await LlamadartClient.load(modelUri);
+  stdout.writeln('loading $modelUri on $device (the first run downloads it)');
+  final LlamadartClient client;
+  try {
+    client = await LlamadartClient.load(modelUri, gpu: gpu);
+  } on LlamaUnsupportedException catch (e) {
+    stderr.writeln(e.message);
+    exitCode = 1;
+    return;
+  }
   final out = File(outPath).openWrite();
   try {
     for (final p in positions) {
@@ -87,6 +103,8 @@ Future<void> main(List<String> args) async {
 }
 
 const _rules = {'yes': true, 'no': false};
+
+const _devices = {'cpu': false, 'gpu': true};
 
 final class _Position {
   _Position(this.seed, this.system, this.user, this.letters);
@@ -139,7 +157,7 @@ List<_Position> _positionsFrom(String path, List<String> lines, int count) {
 }
 
 Map<String, String> _parse(List<String> args) {
-  const known = {'model', 'positions', 'rules', 'count', 'out'};
+  const known = {'model', 'positions', 'rules', 'count', 'out', 'device'};
   final opts = <String, String>{};
   for (var i = 0; i < args.length; i++) {
     final a = args[i];
