@@ -6,7 +6,11 @@ labelled positions, and one that writes its letter probabilities for the
 training check.
 
 The model runs on the CPU (`ComputeDevice.cpu`) with a 4096-token context and
-thinking turned off. Not covered by the repo's checks: llamadart needs native
+thinking turned off. Every command takes `--device gpu` to run it on a GPU
+backend (Vulkan on the PC) instead; GPU arithmetic can differ slightly from the
+CPU's, so a rare move may differ from the phone's: use it for speed (game
+tests, value lost), not for exact replays. Without a usable GPU the command
+stops with a message naming `--device gpu`; it never falls back to the CPU. Not covered by the repo's checks: llamadart needs native
 runtimes and model downloads, so this package is only analyzed there and run
 by hand.
 
@@ -27,6 +31,7 @@ dart run bin/match.dart --model hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.g
 | `--games` | number of games (to 100 points each) | `20` |
 | `--seed` | seed of the first game; game `g` uses `seed + g` | `1` |
 | `--out` | the decision log, overwritten | `decisions.jsonl` |
+| `--device` | `cpu` or `gpu`; printed with the model and written as `device` on every log line | `cpu` |
 
 **The first run downloads the model** (about 0.5 GB for Qwen3-0.6B Q4_K_M)
 and llamadart's native runtime; both are cached for later runs. Seats
@@ -53,7 +58,7 @@ One line per game while it runs, then a summary:
 ```
 game 1/20 seed 1: careful won 23–240
 ...
-Qwen3.5-0.8B-Q4_K_M (score, prompt v2-short) vs careful: wins 3/20  15.0% [5.2–36.0]
+Qwen3.5-0.8B-Q4_K_M on cpu (score, prompt v2-short) vs careful: wins 3/20  15.0% [5.2–36.0]
 points per game: model 41, careful 240  gin 0.0%  undercut 1.2%
 decisions 580  fallbacks 0  games with a fallback, never counted as wins: 0
 seconds per decision: mean 0.57  p95 0.70
@@ -103,7 +108,7 @@ Output:
 
 ```
 loading hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf (the first run downloads it)
-Qwen3.5-0.8B-Q4_K_M (score, prompt v2): value lost 3.41 over 2000 positions | draw 1.20 (812) | discard 4.10 (900) | knock or gin 6.00 (288)
+Qwen3.5-0.8B-Q4_K_M on cpu (score, prompt v2): value lost 3.41 over 2000 positions | draw 1.20 (812) | discard 4.10 (900) | knock or gin 6.00 (288)
 decisions 2000  fallbacks 0
 seconds per decision: mean 0.57  p95 0.70
 ```

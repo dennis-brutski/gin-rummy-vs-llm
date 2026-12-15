@@ -7,16 +7,21 @@
 //
 //   dart run bin/own_positions.dart --model <path|url|hf://…> --count N
 //       --seed S [--rules no|yes] --out positions.jsonl
+//
+// --device gpu runs the model on a GPU backend (Vulkan): faster, but GPU
+// arithmetic can differ slightly from the CPU's, so a rare move may differ from
+// the phone's. Use it for speed (game tests, value lost), not exact replays.
 import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:gin_llm_llamadart/gin_llm_llamadart.dart';
+import 'package:llamadart/llamadart.dart' show LlamaUnsupportedException;
 
 const _usage =
     'usage: dart run bin/own_positions.dart '
     '--model <path|url|hf://owner/repo/file.gguf> --count N --seed S '
-    '[--rules no|yes] --out positions.jsonl';
+    '[--rules no|yes] --out positions.jsonl [--device cpu|gpu]';
 
 Future<void> main(List<String> args) async {
   final Map<String, String> opts;
@@ -33,6 +38,8 @@ Future<void> main(List<String> args) async {
   final count = int.tryParse(opts['count'] ?? '');
   final seed = int.tryParse(opts['seed'] ?? '');
   final withRules = _rules[opts['rules'] ?? 'no'];
+  final device = opts['device'] ?? 'cpu';
+  final gpu = _devices[device];
   final outPath = opts['out'];
   if (modelUri == null ||
       count == null ||
@@ -40,6 +47,7 @@ Future<void> main(List<String> args) async {
       seed == null ||
       seed < 0 ||
       withRules == null ||
+      gpu == null ||
       outPath == null) {
     stderr.writeln(_usage);
     exitCode = 64;
@@ -54,8 +62,15 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  stderr.writeln('loading $modelUri (the first run downloads it)');
-  final client = await LlamadartClient.load(modelUri);
+  stderr.writeln('loading $modelUri on $device (the first run downloads it)');
+  final LlamadartClient client;
+  try {
+    client = await LlamadartClient.load(modelUri, gpu: gpu);
+  } on LlamaUnsupportedException catch (e) {
+    stderr.writeln(e.message);
+    exitCode = 1;
+    return;
+  }
   final candidates = <(GameState, List<Action>)>[];
   var kept = <(GameState, List<Action>)>[];
   final wins = {'careful': 0, 'patient': 0};
@@ -136,8 +151,10 @@ final class _Recording implements Player {
 
 const _rules = {'yes': true, 'no': false};
 
+const _devices = {'cpu': false, 'gpu': true};
+
 Map<String, String> _parse(List<String> args) {
-  const known = {'model', 'count', 'seed', 'rules', 'out'};
+  const known = {'model', 'count', 'seed', 'rules', 'out', 'device'};
   final opts = <String, String>{};
   for (var i = 0; i < args.length; i++) {
     final a = args[i];

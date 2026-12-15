@@ -6,16 +6,21 @@
 //   dart run bin/match.dart --model hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf
 //       --vs careful --mode json_action --rules yes --games 20 --seed 1
 //       --out decisions.jsonl
+//
+// --device gpu runs the model on a GPU backend (Vulkan): faster, but GPU
+// arithmetic can differ slightly from the CPU's, so a rare move may differ from
+// the phone's. Use it for speed (game tests, value lost), not exact replays.
 import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:gin_llm_llamadart/gin_llm_llamadart.dart';
+import 'package:llamadart/llamadart.dart' show LlamaUnsupportedException;
 
 const _usage =
     'usage: dart run bin/match.dart --model <path|url|hf://owner/repo/file.gguf> '
     '[--vs <bot>] [--mode json_action|json_reason|score] [--rules yes|no] '
-    '[--games N] [--seed S] [--out decisions.jsonl]';
+    '[--games N] [--seed S] [--out decisions.jsonl] [--device cpu|gpu]';
 
 Future<void> main(List<String> args) async {
   final Map<String, String> opts;
@@ -32,12 +37,15 @@ Future<void> main(List<String> args) async {
   final vs = opts['vs'] ?? 'greedy';
   final mode = _modes[opts['mode'] ?? AnswerMode.jsonAction.wire];
   final withRules = _rules[opts['rules'] ?? 'yes'];
+  final device = opts['device'] ?? 'cpu';
+  final gpu = _devices[device];
   final games = int.tryParse(opts['games'] ?? '20');
   final seed = int.tryParse(opts['seed'] ?? '1');
   final outPath = opts['out'] ?? 'decisions.jsonl';
   if (modelUri == null ||
       mode == null ||
       withRules == null ||
+      gpu == null ||
       games == null ||
       games < 1 ||
       seed == null) {
@@ -56,8 +64,15 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  stdout.writeln('loading $modelUri (the first run downloads it)');
-  final client = await LlamadartClient.load(modelUri);
+  stdout.writeln('loading $modelUri on $device (the first run downloads it)');
+  final LlamadartClient client;
+  try {
+    client = await LlamadartClient.load(modelUri, gpu: gpu);
+  } on LlamaUnsupportedException catch (e) {
+    stderr.writeln(e.message);
+    exitCode = 1;
+    return;
+  }
   final out = File(outPath).openWrite();
   final outcomes = <DecisionOutcome>[];
   final records = <GameRecord>[];
@@ -83,6 +98,7 @@ Future<void> main(List<String> args) async {
         write: out.writeln,
         now: DateTime.now,
         gameId: '${client.model}-$vs-${mode.wire}-s$gameSeed',
+        device: device,
       );
       final gameOutcomes = <DecisionOutcome>[];
       final record = await playGame(
@@ -138,7 +154,7 @@ Future<void> main(List<String> args) async {
   ).pairs.single;
   stdout
     ..writeln(
-      '${client.model} (${mode.wire}, prompt '
+      '${client.model} on $device (${mode.wire}, prompt '
       '${promptVersionFor(withRules: withRules)}) vs $vs: wins $wins/$games  '
       '${_pct(wins / games)}% [${_pct(w.lo)}–${_pct(w.hi)}]',
     )
@@ -162,12 +178,23 @@ final _modes = {for (final m in AnswerMode.values) m.wire: m};
 
 const _rules = {'yes': true, 'no': false};
 
+const _devices = {'cpu': false, 'gpu': true};
+
 String _pct(double x) => (x * 100).toStringAsFixed(1);
 
 String _secs(double x) => x.toStringAsFixed(2);
 
 Map<String, String> _parse(List<String> args) {
-  const known = {'model', 'vs', 'mode', 'rules', 'games', 'seed', 'out'};
+  const known = {
+    'model',
+    'vs',
+    'mode',
+    'rules',
+    'games',
+    'seed',
+    'out',
+    'device',
+  };
   final opts = <String, String>{};
   for (var i = 0; i < args.length; i++) {
     final a = args[i];
