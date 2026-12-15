@@ -169,7 +169,10 @@ void main() {
     });
 
     test('a model without a fixed mode follows the app setting', () {
-      expect(opponentDetail(model(null), AnswerMode.score), '~510 MB · No reasons');
+      expect(
+        opponentDetail(model(null), AnswerMode.score),
+        '~510 MB · No reasons',
+      );
       expect(opponentDetail(model(null), AnswerMode.jsonReason), '~510 MB');
     });
 

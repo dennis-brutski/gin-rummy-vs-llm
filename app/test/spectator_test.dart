@@ -794,9 +794,7 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
   });
 
-  testWidgets('Watch a match marks the models without reasons', (
-    tester,
-  ) async {
+  testWidgets('Watch a match marks the models without reasons', (tester) async {
     final device = FakeDeviceServices();
     addTearDown(device.dispose);
     tester.view.physicalSize = const Size(390, 844);
