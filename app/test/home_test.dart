@@ -329,6 +329,32 @@ void main() {
     });
   }
 
+  testWidgets('the table says a model plays without reasons under the app '
+      'mode', (tester) async {
+    final m = modelCatalog[1];
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      GinApp(
+        models: FakeModelStore(installed: {m.id}),
+        games: MemoryGameStore(),
+        device: device,
+        bot: GreedyPlayer(),
+        settings: Settings(showReasoningLive: true, mode: AnswerMode.score),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^${m.label}, ')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TableScreen), findsOneWidget);
+    expect(find.text('This model plays without reasons.'), findsOneWidget);
+    await _teardown(tester);
+  });
+
   testWidgets('Models opens from Home', (tester) async {
     await _pumpApp(
       tester,

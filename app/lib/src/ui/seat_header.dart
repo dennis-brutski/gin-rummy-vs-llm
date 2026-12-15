@@ -5,7 +5,7 @@ import 'theme.dart';
 
 /// A seat's name and score, its face-down cards (when given), a teal
 /// `Thinking 1.2s` chip in their place while it decides and (when given) its
-/// last reason.
+/// last reason, or else a muted [note] in its place.
 class SeatHeader extends StatelessWidget {
   const SeatHeader({
     super.key,
@@ -15,6 +15,7 @@ class SeatHeader extends StatelessWidget {
     this.accent,
     this.thinking,
     this.reason,
+    this.note,
     this.cards,
   });
 
@@ -31,6 +32,9 @@ class SeatHeader extends StatelessWidget {
   final Duration? thinking;
   final String? reason;
 
+  /// Said, muted, where the reason would be while there is none.
+  final String? note;
+
   /// How many face-down cards to show at the right; null shows none.
   final int? cards;
 
@@ -39,6 +43,7 @@ class SeatHeader extends StatelessWidget {
     final accent = this.accent ?? (isAi ? AppColors.teal : AppColors.amber);
     final thinking = this.thinking;
     final reason = this.reason;
+    final note = this.note;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -115,6 +120,16 @@ class SeatHeader extends StatelessWidget {
                   fontStyle: FontStyle.italic,
                   color: AppColors.teal,
                 ),
+              ),
+            )
+          else if (note != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                note,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: AppColors.muted),
               ),
             ),
         ],

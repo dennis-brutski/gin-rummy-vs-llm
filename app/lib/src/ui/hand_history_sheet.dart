@@ -9,13 +9,16 @@ import 'theme.dart';
 /// Shows the moves of [controller]'s current hand, newest first, in a tall
 /// sheet that follows the game while it is open. [you] is your seat,
 /// [opponent] the other seat's name. The opponent's reasons are shown only
-/// with [showReasons], as they may name the opponent's cards.
+/// with [showReasons], as they may name the opponent's cards; with
+/// [noReasons] as well, the opponent is a model that gives none, and the
+/// sheet says so once instead.
 Future<void> showHandHistory(
   BuildContext context, {
   required GameController controller,
   required int you,
   required String opponent,
   required bool showReasons,
+  bool noReasons = false,
 }) => showModalBottomSheet<void>(
   context: context,
   backgroundColor: AppColors.surface,
@@ -33,10 +36,15 @@ Future<void> showHandHistory(
         you: you,
         opponent: opponent,
         showReasons: showReasons,
+        noReasons: noReasons,
       ),
     ),
   ),
 );
+
+/// Said where an opponent's reasons would be shown when it is a model that
+/// plays without reasons.
+const noReasonsNote = 'This model plays without reasons.';
 
 class _HandHistorySheet extends StatelessWidget {
   const _HandHistorySheet({
@@ -45,6 +53,7 @@ class _HandHistorySheet extends StatelessWidget {
     required this.you,
     required this.opponent,
     required this.showReasons,
+    required this.noReasons,
   });
 
   final int handNo;
@@ -52,9 +61,11 @@ class _HandHistorySheet extends StatelessWidget {
   final int you;
   final String opponent;
   final bool showReasons;
+  final bool noReasons;
 
   @override
   Widget build(BuildContext context) {
+    final reasons = showReasons && !noReasons;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -87,7 +98,7 @@ class _HandHistorySheet extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      showReasons
+                      reasons
                           ? "Newest first · $opponent's reasons shown"
                           : 'Newest first',
                       style: const TextStyle(
@@ -95,6 +106,11 @@ class _HandHistorySheet extends StatelessWidget {
                         color: AppColors.muted,
                       ),
                     ),
+                    if (showReasons && noReasons)
+                      const Text(
+                        noReasonsNote,
+                        style: TextStyle(fontSize: 13, color: AppColors.muted),
+                      ),
                   ],
                 ),
               ),
@@ -132,7 +148,7 @@ class _HandHistorySheet extends StatelessWidget {
                       row: row,
                       who: mine ? 'You' : opponent,
                       mine: mine,
-                      reason: showReasons && !mine ? row.reason : null,
+                      reason: reasons && !mine ? row.reason : null,
                     );
                   },
                 ),

@@ -15,6 +15,7 @@ import 'package:gin_app/src/ui/seat_header.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 
 import 'support/memory_added_models_file.dart';
 
@@ -69,10 +70,11 @@ GameController _controller(
   Player bot, {
   int seed = 1,
   List<String> replay = const [],
+  String name = 'Greedy bot',
 }) => GameController(
   seats: [
     SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
-    SeatInfo(name: 'Greedy bot', kind: 'bot', player: bot),
+    SeatInfo(name: name, kind: 'bot', player: bot),
   ],
   seed: seed,
   store: MemoryGameStore(),
@@ -83,6 +85,7 @@ Future<void> _show(
   WidgetTester tester,
   GameController c, {
   bool showReasoningLive = false,
+  AnswerMode mode = AnswerMode.jsonReason,
   Size size = const Size(390, 844),
   double textScale = 1,
 }) async {
@@ -101,6 +104,7 @@ Future<void> _show(
         controller: c,
         catalog: builtInCatalog(),
         showReasoningLive: showReasoningLive,
+        mode: mode,
       ),
     ),
   );
@@ -441,6 +445,59 @@ void main() {
       await _close(tester, c);
     }
   });
+
+  // Qwen3.5 0.8B always plays in score mode; Qwen3 0.6B follows the app.
+  for (final (name, mode, live, shown) in [
+    ('qwen3.5-0.8b', AnswerMode.jsonReason, true, true),
+    ('qwen3-0.6b', AnswerMode.score, true, true),
+    ('qwen3.5-0.8b', AnswerMode.jsonReason, false, false),
+    ('qwen3-0.6b', AnswerMode.jsonReason, true, false),
+    ('Greedy bot', AnswerMode.score, true, false),
+  ]) {
+    testWidgets('the table says $name plays without reasons: $shown '
+        '(app mode ${mode.wire}, live $live)', (tester) async {
+      final c = _controller(_ScriptedBot(), name: name);
+      await _show(tester, c, showReasoningLive: live, mode: mode);
+      final note = find.descendant(
+        of: find.byType(SeatHeader),
+        matching: find.text('This model plays without reasons.'),
+      );
+      expect(note, shown ? findsOneWidget : findsNothing);
+      if (shown) {
+        expect(tester.widget<Text>(note).style!.color, AppColors.muted);
+      }
+      await tester.tap(find.text('Pass'));
+      await tester.pump();
+      expect(note, shown ? findsOneWidget : findsNothing);
+      await _close(tester, c);
+    });
+
+    testWidgets('the hand history says $name plays without reasons: $shown '
+        '(app mode ${mode.wire}, live $live)', (tester) async {
+      final c = _controller(_ScriptedBot(), name: name);
+      await _show(tester, c, showReasoningLive: live, mode: mode);
+      await tester.tap(find.text('Pass'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Hand history'));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.text('This model plays without reasons.'),
+        ),
+        shown ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.textContaining("reasons shown"),
+        ),
+        live && !shown ? findsOneWidget : findsNothing,
+      );
+      await _close(tester, c);
+    });
+  }
 
   testWidgets('fits 360x640 at text scale 1.3', (tester) async {
     final c = _controller(_ScriptedBot());

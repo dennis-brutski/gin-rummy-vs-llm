@@ -208,6 +208,7 @@ class _GinAppState extends State<GinApp> {
           controller: controller,
           catalog: _catalog,
           showReasoningLive: _settings.showReasoningLive,
+          mode: _settings.mode,
           onNewGame: () => _pickNext = true,
         ),
       ),
