@@ -80,6 +80,8 @@ final class DecisionLog {
         'winner': r.winner,
         'final_scores': r.finalScores,
         'hands': r.hands,
+        // The winning seat of every hand in order; null for a drawn hand.
+        'hand_winners': [for (final h in r.handResults) h.winner],
         'device': ?device,
       }),
     );

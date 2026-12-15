@@ -191,7 +191,34 @@ void main() {
       'winner': r.winner,
       'final_scores': r.finalScores,
       'hands': r.hands,
+      'hand_winners': [for (final h in r.handResults) h.winner],
     });
+  });
+
+  test('the game line lists the winner of every hand, null if drawn', () {
+    HandResult knock(int winner) => HandResult(
+      kind: EndKind.knock,
+      winner: winner,
+      points: 10,
+      undercut: false,
+      knocker: winner,
+      knockerMelds: null,
+      defenderMelds: null,
+      laidOff: const [],
+    );
+    final out = _log();
+    out.log.onGameEnd(
+      GameRecord(
+        seed: 4,
+        players: ['m', 'careful'],
+        winner: 1,
+        finalScores: [10, 120],
+        hands: 3,
+        handResults: [knock(1), HandResult.drawn, knock(0)],
+      ),
+      ['local_llm', 'bot'],
+    );
+    expect(_decoded(out.lines).single['hand_winners'], [1, null, 0]);
   });
 
   test('two llm seats log separately', () async {
