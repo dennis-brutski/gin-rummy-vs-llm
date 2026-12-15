@@ -1,8 +1,9 @@
 # Comparison runs: learning rate × temperature
 
-Status on 2026-12-14: the grid, the follow-ups, the seed checks, the raw-value runs and the prompt v3
-runs are done. Best so far: **lr 3e-4, T=2, raw values, prompt v2** (value lost 1.04, mean of 3
-seeds), learning from all move values, without the rules in the prompt (decided by the owner).
+Status on 2026-12-15: the grid, the follow-ups, the seed checks, the raw-value runs and the prompt v3
+runs are done. Lowest value lost: **lr 3e-4, T=2, raw values, prompt v2** (1.04, mean of 3 seeds). But
+in games the raw-value model lost clearly to Greedy (21.8%) and the cautious one did not (46.5%), so the
+big runs use **cautious values** (`2026-12-games-raw-vs-cautious.md`).
 
 ## Context
 
@@ -258,9 +259,9 @@ Loss by tenth:
 
 ## Chosen settings
 
-Prompt v2, lr 3e-4, T=2, `--target values`, `--values raw`, rank 32, alpha 32, batch 32, 1 epoch, no
-rules in the prompt. The rules may help (1.24, one run, against a mean of 1.31), but make training 2.2
-times slower.
+Prompt v2, lr 3e-4, T=2, `--target values`, `--values cautious` (raw values lost in games), rank 32,
+alpha 32, batch 32, 1 epoch, no rules in the prompt. The rules may help (1.24, one run, against a mean
+of 1.31), but make training 2.2 times slower.
 
 What our NotebookLM notebooks say about this (their summaries, not checked against the papers):
 
@@ -273,5 +274,6 @@ What our NotebookLM notebooks say about this (their summaries, not checked again
 
 ## Next
 
-The big runs, with prompt v2: 50,000, 100,000, 200,000 and up to 400,000 positions, stopping when
-doubling the data lowers value lost by less than 5%. At 100,000, one extra run with lr 1.5e-4.
+The big runs, with prompt v2 and cautious values, on `train-200k.prompted.jsonl`: first 100,000 positions
+with lr 3e-4 and 1.5e-4 (the owner skipped 50,000), then 200,000, stopping when doubling the data
+lowers value lost by less than 5%. Each candidate also plays 400 games against Greedy.
