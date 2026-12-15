@@ -228,4 +228,35 @@ void main() {
     final line = await _oneLine(_drawPhase(), now: () => _clock);
     expect(line['ts'], '2026-12-11T09:30:15.000Z');
   });
+
+  test('a device given to the log is on every line', () async {
+    final lines = <String>[];
+    final log = DecisionLog(
+      write: lines.add,
+      now: () => _clock,
+      gameId: 'g1',
+      device: 'gpu',
+    );
+    final r = await playGame(
+      [
+        LlmPlayer(
+          client: _FirstChoiceClient('m0'),
+          mode: AnswerMode.jsonAction,
+          gameSeed: 9,
+        ),
+        GreedyPlayer(),
+      ],
+      9,
+      maxHands: 1,
+      onDecision: log.onDecision,
+    );
+    log.onGameEnd(r, ['local_llm', 'bot']);
+
+    final decoded = _decoded(lines);
+    expect(decoded.where((l) => l['type'] == 'decision'), isNotEmpty);
+    expect(decoded.last['type'], 'game');
+    for (final l in decoded) {
+      expect(l['device'], 'gpu');
+    }
+  });
 }
