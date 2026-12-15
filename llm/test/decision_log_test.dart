@@ -83,6 +83,8 @@ Future<Map<String, Object?>> _oneLine(
 }
 
 void main() {
+  _roundTripTests();
+
   test("decision line has the spec's fields", () async {
     final s = _drawPhase();
     final line = await _oneLine(s);
@@ -284,6 +286,71 @@ void main() {
     expect(decoded.last['type'], 'game');
     for (final l in decoded) {
       expect(l['device'], 'gpu');
+    }
+  });
+}
+
+String _viewText(PlayerView v) => jsonEncode([
+  v.seat,
+  [for (final c in v.hand) '$c'],
+  [for (final c in v.discardPile) '$c'],
+  v.stockCount,
+  [for (final m in v.history) '${m.seat} ${m.action.id}'],
+  v.scores,
+  v.phase.name,
+  v.handNo,
+  v.takenThisTurn?.toString(),
+]);
+
+void _roundTripTests() {
+  test('the position logs hands_won', () async {
+    final s = _drawPhase();
+    final line = await _oneLine(s);
+    final position = line['position'] as Map<String, Object?>;
+    expect(position['hands_won'], s.handsWon);
+  });
+
+  test('a logged decision gives back its position line and view', () async {
+    final states = <GameState>[];
+    final out = _log();
+    await playGame(
+      [GreedyPlayer(), CarefulPlayer()],
+      4,
+      onDecision: (before, seat, legal, d) {
+        states.add(before);
+        out.log.onDecision(
+          before,
+          seat,
+          legal,
+          Decision(d.action, meta: const {'model': 'bot'}),
+        );
+      },
+    );
+    final records = _decoded(out.lines);
+    expect(records, hasLength(states.length));
+    expect(states.any((s) => s.takenThisTurn != null), isTrue);
+    expect(
+      states.any(
+        (s) =>
+            s.handNo > 1 &&
+            s.scores.any((n) => n > 0) &&
+            s.handsWon.any((n) => n > 0),
+      ),
+      isTrue,
+    );
+    for (var i = 0; i < states.length; i++) {
+      final s = states[i];
+      final legal = legalActions(s);
+      final (rebuilt, rebuiltLegal) = positionOfDecision(records[i]);
+      final line = positionJson(rebuilt, rebuiltLegal);
+      expect(line, positionJson(s, legal));
+      final back = stateFromPositionLine(
+        jsonDecode(line) as Map<String, Object?>,
+      );
+      expect(
+        _viewText(viewFor(back, back.turn)),
+        _viewText(viewFor(s, s.turn)),
+      );
     }
   });
 }

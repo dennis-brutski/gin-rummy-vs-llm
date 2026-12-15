@@ -13,6 +13,7 @@ export 'src/evaluation.dart';
 export 'src/game.dart';
 export 'src/known_cards.dart';
 export 'src/match.dart';
+export 'src/own_positions.dart';
 export 'src/melds.dart';
 export 'src/player.dart';
 export 'src/positions.dart';
