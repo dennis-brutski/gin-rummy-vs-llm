@@ -22,3 +22,14 @@ class UnreadableAddedModelsFile extends MemoryAddedModelsFile {
   Future<String?> read() async =>
       throw const FormatException('added_models.json cannot be read');
 }
+
+/// [LocalModels] in memory: [models] is what the folder holds now.
+class MemoryLocalModels implements LocalModels {
+  MemoryLocalModels([List<ModelInfo> models = const []])
+    : models = [...models];
+
+  List<ModelInfo> models;
+
+  @override
+  Future<List<ModelInfo>> list() async => [...models];
+}

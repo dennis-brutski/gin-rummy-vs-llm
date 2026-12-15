@@ -22,7 +22,8 @@ class ModelInfo implements Opponent {
   @override
   final String label;
 
-  /// Where llamadart fetches it (`hf://owner/repo/file`).
+  /// Where llamadart fetches it (`hf://owner/repo/file`), or the absolute
+  /// path of a file in the local models folder.
   final String uri;
 
   /// Download size, roughly, in megabytes.
@@ -36,6 +37,12 @@ class ModelInfo implements Opponent {
 
   @override
   String get detail => '~$approxMb MB';
+
+  /// The start of the id of a model in the local models folder.
+  static const localPrefix = 'local:';
+
+  /// Whether it is a file in the local models folder, not a download.
+  bool get isLocal => id.startsWith(localPrefix);
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -107,15 +114,25 @@ abstract interface class AddedModelsFile {
   Future<void> write(String json);
 }
 
+/// The model files put on the phone by hand, in a folder of their own.
+abstract interface class LocalModels {
+  /// The models in the folder now.
+  Future<List<ModelInfo>> list();
+}
+
 /// The models the app knows: the built-in [modelCatalog], then those added
-/// by the user, in the order added. Every change is saved to [AddedModelsFile].
+/// by the user, in the order added, then those in the [LocalModels] folder.
+/// Every change to the added ones is saved to [AddedModelsFile].
 class ModelCatalog extends ChangeNotifier {
-  ModelCatalog({required this._file});
+  ModelCatalog({required this._file, this._local});
 
   final AddedModelsFile _file;
+  final LocalModels? _local;
   final List<ModelInfo> _added = [];
+  List<ModelInfo> _inFolder = const [];
 
-  List<ModelInfo> get models => List.unmodifiable([...modelCatalog, ..._added]);
+  List<ModelInfo> get models =>
+      List.unmodifiable([...modelCatalog, ..._added, ..._inFolder]);
 
   /// Whether [m] was added by the user, not built in.
   bool isAdded(ModelInfo m) => _added.any((a) => a.id == m.id);
@@ -142,8 +159,8 @@ class ModelCatalog extends ChangeNotifier {
     _ => botById(name)?.label ?? byId(name)?.label ?? name,
   };
 
-  /// Reads the added models; a missing, empty, broken or unreadable file
-  /// leaves none.
+  /// Reads the added models, then the local ones ([loadLocal]); a missing,
+  /// empty, broken or unreadable file leaves no added models.
   Future<void> load() async {
     String? text;
     try {
@@ -154,6 +171,17 @@ class ModelCatalog extends ChangeNotifier {
     _added
       ..clear()
       ..addAll(_parse(text));
+    await loadLocal();
+  }
+
+  /// Lists the local models folder again; a folder that cannot be listed
+  /// leaves none.
+  Future<void> loadLocal() async {
+    try {
+      _inFolder = await _local?.list() ?? const [];
+    } on Object {
+      _inFolder = const [];
+    }
     notifyListeners();
   }
 

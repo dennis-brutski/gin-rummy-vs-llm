@@ -113,6 +113,47 @@ void main() {
     ]);
   });
 
+  group('a model in the local folder', () {
+    late Directory dir;
+    late File file;
+    late ModelInfo local;
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('gin_local_models');
+      file = File('${dir.path}/mine.gguf')..writeAsBytesSync([1, 2, 3]);
+      local = ModelInfo(
+        id: 'local:mine.gguf',
+        label: 'mine',
+        uri: file.path,
+        approxMb: 1,
+      );
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('is installed while its file exists', () async {
+      expect(await store.installed([local, _a]), {local.id});
+      file.deleteSync();
+      expect(await store.installed([local]), isEmpty);
+    });
+
+    test('opens by passing its path to the loader', () async {
+      await store.open(local);
+      expect(loader.events, ['load ${file.path}', 'loaded ${file.path}']);
+    });
+
+    test('delete unloads it and removes its file', () async {
+      await store.open(local);
+      await store.delete(local);
+      expect(loader.disposed, ['dispose ${file.path}']);
+      expect(file.existsSync(), isFalse);
+    });
+
+    test('delete of a file already gone does not fail', () async {
+      file.deleteSync();
+      await store.delete(local);
+      expect(file.existsSync(), isFalse);
+    });
+  });
+
   group('the download cache', () {
     late Directory cache;
     late HttpServer server;

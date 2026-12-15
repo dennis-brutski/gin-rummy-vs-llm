@@ -75,8 +75,10 @@ class ModelDownloads extends ChangeNotifier {
         : const NotDownloaded();
   }
 
-  /// Reads which models are installed from the store.
+  /// Lists the local models folder again, then reads which models are
+  /// installed from the store.
   Future<void> refresh() async {
+    await catalog.loadLocal();
     _installed = await store.installed(catalog.models);
     notifyListeners();
   }

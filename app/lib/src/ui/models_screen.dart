@@ -7,7 +7,8 @@ import 'add_model_dialog.dart';
 import 'theme.dart';
 
 /// One row per catalog model: size, state, and Download / Retry / Delete;
-/// below them, adding a model from a Hugging Face link.
+/// below them, adding a model from a Hugging Face link. Pulling down lists
+/// the local models folder again.
 class ModelsScreen extends StatelessWidget {
   const ModelsScreen({
     super.key,
@@ -41,33 +42,37 @@ class ModelsScreen extends StatelessWidget {
       body: SafeArea(
         child: ListenableBuilder(
           listenable: Listenable.merge([downloads, catalog]),
-          builder: (context, _) => SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Models run on this phone, on the CPU. Download one to play '
-                  'against it.',
-                  style: TextStyle(fontSize: 14, color: AppColors.muted),
-                ),
-                const SizedBox(height: 16),
-                for (final m in catalog.models) ...[
-                  _ModelRow(
-                    model: m,
-                    state: downloads.stateOf(m),
-                    added: catalog.isAdded(m),
-                    onDownload: () => downloads.download(m),
-                    onDelete: () => _confirmDelete(context, m),
+          builder: (context, _) => RefreshIndicator(
+            onRefresh: downloads.refresh,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Models run on this phone, on the CPU. Download one to '
+                    'play against it.',
+                    style: TextStyle(fontSize: 14, color: AppColors.muted),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
+                  for (final m in catalog.models) ...[
+                    _ModelRow(
+                      model: m,
+                      state: downloads.stateOf(m),
+                      added: catalog.isAdded(m) || m.isLocal,
+                      onDownload: () => downloads.download(m),
+                      onDelete: () => _confirmDelete(context, m),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  const SizedBox(height: 4),
+                  OutlinedButton(
+                    onPressed: () => _add(context),
+                    child: const Text('+ Add from Hugging Face'),
+                  ),
                 ],
-                const SizedBox(height: 4),
-                OutlinedButton(
-                  onPressed: () => _add(context),
-                  child: const Text('+ Add from Hugging Face'),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -92,7 +97,9 @@ class ModelsScreen extends StatelessWidget {
           style: const TextStyle(fontFamily: 'Space Grotesk', fontSize: 20),
         ),
         content: Text(
-          added
+          m.isLocal
+              ? 'The ~${m.approxMb} MB file is removed from this phone.'
+              : added
               ? 'The ~${m.approxMb} MB file is removed from this phone, and '
                     'the model from your list.'
               : 'The ~${m.approxMb} MB file is removed from this phone. You '
@@ -137,7 +144,8 @@ class _ModelRow extends StatelessWidget {
   final ModelInfo model;
   final ModelState state;
 
-  /// Added by the user: it can be deleted in any state but [Deleting].
+  /// Added by the user or in the local folder: it can be deleted in any
+  /// state but [Deleting].
   final bool added;
   final VoidCallback onDownload;
   final VoidCallback onDelete;
@@ -232,6 +240,8 @@ class _ModelRow extends StatelessWidget {
         ),
       ),
     ),
+    // A local model's file is put on the phone by hand, never downloaded.
+    Failed() || NotDownloaded() when model.isLocal => const SizedBox.shrink(),
     Failed() => _button('Retry', onDownload, filled: true),
     NotDownloaded() => _button('Download', onDownload, filled: true),
     Deleting() => const SizedBox.shrink(),

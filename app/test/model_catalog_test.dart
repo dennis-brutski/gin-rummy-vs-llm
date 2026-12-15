@@ -24,6 +24,15 @@ void _expectSameFields(ModelInfo a, ModelInfo b) {
   expect(a.withRules, b.withRules);
 }
 
+const _local = ModelInfo(
+  id: 'local:mine.gguf',
+  label: 'mine',
+  uri: '/models/mine.gguf',
+  approxMb: 535,
+  mode: AnswerMode.score,
+  withRules: false,
+);
+
 void main() {
   test('models are the built-in ones when nothing was added', () async {
     final catalog = ModelCatalog(file: MemoryAddedModelsFile());
@@ -155,4 +164,58 @@ void main() {
       expect(again.byId(_added.id)?.label, _added.label);
     });
   });
+
+  group('local models', () {
+    test('come after the built-in and added ones', () async {
+      final catalog = ModelCatalog(
+        file: MemoryAddedModelsFile(),
+        local: MemoryLocalModels([_local]),
+      );
+      await catalog.load();
+      await catalog.add(_added);
+      expect(catalog.models, [...modelCatalog, _added, _local]);
+      expect(catalog.byId(_local.id), _local);
+      expect(catalog.label(_local.id), _local.label);
+      expect(catalog.isAdded(_local), isFalse);
+    });
+
+    test('are read again on loadLocal, and a removed one is gone', () async {
+      final folder = MemoryLocalModels([_local]);
+      final catalog = ModelCatalog(
+        file: MemoryAddedModelsFile(),
+        local: folder,
+      );
+      await catalog.load();
+      var notified = 0;
+      catalog.addListener(() => notified++);
+
+      folder.models = [];
+      await catalog.loadLocal();
+
+      expect(notified, greaterThan(0));
+      expect(catalog.models, modelCatalog);
+      expect(catalog.label(_local.id), _local.id);
+    });
+
+    test('a folder that fails to list gives none', () async {
+      final catalog = ModelCatalog(
+        file: MemoryAddedModelsFile(),
+        local: _FailingLocalModels(),
+      );
+      await catalog.load();
+      expect(catalog.models, modelCatalog);
+    });
+
+    test('none without a folder', () async {
+      final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+      await catalog.loadLocal();
+      expect(catalog.models, modelCatalog);
+    });
+  });
+}
+
+class _FailingLocalModels implements LocalModels {
+  @override
+  Future<List<ModelInfo>> list() async =>
+      throw const FileSystemException('cannot list');
 }
