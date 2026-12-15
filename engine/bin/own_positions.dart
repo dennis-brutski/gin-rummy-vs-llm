@@ -22,6 +22,15 @@ const _usage =
     '--in takes one decision log or a comma-separated list of them.';
 
 Future<void> main(List<String> args) async {
+  // parseOptions keeps only the last value of a repeated option, so a second
+  // --in would silently drop the first file.
+  if (args.where((a) => a == '--in').length > 1) {
+    stderr
+      ..writeln('--in given more than once')
+      ..writeln(_usage);
+    exitCode = 64;
+    return;
+  }
   final Map<String, String> opts;
   try {
     opts = parseOptions(args, {'in', 'out'});

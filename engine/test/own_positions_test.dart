@@ -209,5 +209,20 @@ void main() {
       expect(r.exitCode, 64);
       expect(r.stderr, contains('usage'));
     });
+
+    test('a repeated --in stops the run with the usage and no file', () async {
+      final a = await _decisions(3);
+      final b = await _decisions(4);
+      final first = write('a.jsonl', [_record(a.first.$1, a.first.$2)]);
+      final second = write('b.jsonl', [_record(b.first.$1, b.first.$2)]);
+      final out = File('${dir.path}/out.jsonl');
+      final r = await run([
+        '--in', first.path, '--in', second.path, '--out', out.path, //
+      ]);
+      expect(r.exitCode, 64);
+      expect(r.stderr, contains('usage'));
+      expect(r.stderr, contains('comma-separated'));
+      expect(out.existsSync(), isFalse);
+    });
   });
 }
