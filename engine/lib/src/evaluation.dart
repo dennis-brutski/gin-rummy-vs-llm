@@ -12,7 +12,9 @@ final class SideResult {
       points += r.finalScores[seat];
       for (final hand in r.handResults) {
         hands++;
+        if (hand.kind == EndKind.draw) drawnHands++;
         if (hand.winner != seat) continue;
+        handWins++;
         if (hand.kind == EndKind.gin || hand.kind == EndKind.bigGin) ginHands++;
         if (hand.undercut) undercutHands++;
       }
@@ -30,6 +32,20 @@ final class SideResult {
 
   /// Hands played, won by either side or drawn.
   int hands = 0;
+
+  /// Hands this player won, by any end.
+  int handWins = 0;
+
+  /// Hands nobody won: the stock ran out.
+  int drawnHands = 0;
+
+  /// [handWins] as a share of the hands someone won.
+  double get handWinRate => _share(handWins, hands - drawnHands);
+
+  /// The 95% Wilson interval of [handWinRate]. Hands in the same game are not
+  /// independent, so this interval is a little too narrow.
+  ({double lo, double hi}) get handInterval =>
+      wilson(handWins, hands - drawnHands);
 
   /// Hands this player won by gin or big gin.
   int ginHands = 0;
