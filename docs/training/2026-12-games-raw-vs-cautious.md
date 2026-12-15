@@ -64,7 +64,7 @@ dart run bin/match.dart --model <file> --vs greedy --mode score --rules no --gam
 | Value lost (choosing positions) | 1.04 | 1.30 |
 | **Wins** | **21.8% [18.0–26.1]** (87) | **46.5% [41.7–51.4]** (186) |
 | Points per game, model – Greedy | 135 – 275 | 234 – 258 |
-| Gin / undercut (share of hands won) | 5.3% / 1.0% | 2.1% / 2.8% |
+| Gin / undercut (share of all hands) | 5.3% / 1.0% | 2.1% / 2.8% |
 | Hands per game | 6.1 | 9.1 |
 | Knocked when it could | 94% (959 of 1,015) | 85% (1,668 of 1,960) |
 | Decisions, fallbacks | 31,180, 0 | 46,829, 0 |
@@ -74,6 +74,8 @@ dart run bin/match.dart --model <file> --vs greedy --mode score --rules no --gam
 - **The cautious model is about level with Greedy**, the raw one loses clearly. The gap, 25 points, is
   far above chance.
 - Neither beats Greedy yet: the goal needs the lower end of the interval above 50%.
+  The cautious model trained on 100,000 positions does: 64.5% [59.7–69.0]
+  (`2026-12-comparison-runs.md`, "Games against Greedy").
 
 ## The raw model's own positions
 
