@@ -1,3 +1,4 @@
+import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/bot_catalog.dart';
@@ -16,6 +17,7 @@ class MatchSetup extends StatefulWidget {
     required this.catalog,
     required this.onStart,
     required this.onModels,
+    this.mode = AnswerMode.jsonReason,
     this.busy,
   });
 
@@ -23,6 +25,10 @@ class MatchSetup extends StatefulWidget {
 
   /// The models offered.
   final ModelCatalog catalog;
+
+  /// The app's answer mode: models that play without reasons under it say
+  /// so.
+  final AnswerMode mode;
 
   /// What the app is busy with (loading a model) after `Start`; shown above
   /// `Start`, which is disabled meanwhile.
@@ -85,6 +91,7 @@ class _MatchSetupState extends State<MatchSetup> {
                             _SeatPicker(
                               seat: seat,
                               models: installed,
+                              mode: widget.mode,
                               selected: players[seat],
                               onPick: (o) => setState(() => _picks[seat] = o),
                             ),
@@ -163,12 +170,14 @@ class _SeatPicker extends StatelessWidget {
   const _SeatPicker({
     required this.seat,
     required this.models,
+    required this.mode,
     required this.selected,
     required this.onPick,
   });
 
   final int seat;
   final List<ModelInfo> models;
+  final AnswerMode mode;
   final Opponent selected;
   final ValueChanged<Opponent> onPick;
 
@@ -202,7 +211,7 @@ class _SeatPicker extends StatelessWidget {
           _Choice(
             label: 'Seat ${seat + 1}: ${o.label}',
             name: o.label,
-            detail: o.detail,
+            detail: opponentDetail(o, mode),
             accent: accent,
             selected: o == selected,
             onTap: () => onPick(o),

@@ -239,6 +239,7 @@ class _GinAppState extends State<GinApp> {
         home,
         downloads: _downloads,
         catalog: _catalog,
+        mode: _settings.mode,
         onPlay: _playNew,
         onModels: _openModels,
       ),
@@ -263,6 +264,7 @@ class _GinAppState extends State<GinApp> {
             builder: (_, busy, _) => MatchSetup(
               downloads: _downloads,
               catalog: _catalog,
+              mode: _settings.mode,
               onStart: _startMatch,
               onModels: _openModels,
               busy: busy,

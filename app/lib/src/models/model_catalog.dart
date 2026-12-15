@@ -38,6 +38,11 @@ class ModelInfo implements Opponent {
   @override
   String get detail => '~$approxMb MB';
 
+  /// Whether it answers with a letter only, never a reason, when the app's
+  /// answer mode is [appMode]: its effective mode is [AnswerMode.score].
+  bool playsWithoutReasons(AnswerMode appMode) =>
+      (mode ?? appMode) == AnswerMode.score;
+
   /// The start of the id of a model in the local models folder.
   static const localPrefix = 'local:';
 
@@ -67,6 +72,13 @@ class ModelInfo implements Opponent {
     );
   }
 }
+
+/// [o]'s [Opponent.detail] where an opponent is picked, with `· No reasons`
+/// for a model that plays without reasons under the app's [appMode].
+String opponentDetail(Opponent o, AnswerMode appMode) =>
+    o is ModelInfo && o.playsWithoutReasons(appMode)
+    ? '${o.detail} · No reasons'
+    : o.detail;
 
 /// The models offered on the Models screen.
 const List<ModelInfo> modelCatalog = [
