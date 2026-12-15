@@ -109,7 +109,9 @@ void main() {
       ];
       final a = evaluate(
         ['a', 'b'],
-        [game(['a', 'b'], 0, [100, 0], hands)],
+        [
+          game(['a', 'b'], 0, [100, 0], hands),
+        ],
       ).pairs.single.a;
       expect(a.handWins, 50);
       expect(a.drawnHands, 20);
