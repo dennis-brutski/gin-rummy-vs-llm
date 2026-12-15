@@ -3,7 +3,8 @@
 Status on 2026-12-15: the grid, the follow-ups, the seed checks, the raw-value runs and the prompt v3
 runs are done. Lowest value lost: **lr 3e-4, T=2, raw values, prompt v2** (1.04, mean of 3 seeds). But
 in games the raw-value model lost clearly to Greedy (21.8%) and the cautious one did not (46.5%), so the
-big runs use **cautious values** (`2026-12-games-raw-vs-cautious.md`).
+big runs use **cautious values** (`2026-12-games-raw-vs-cautious.md`). With 100,000 positions,
+lr 3e-4: **1.03** (from 1.30 with 20,000); lr 1.5e-4 is not better (1.06).
 
 ## Context
 
@@ -257,6 +258,43 @@ Loss by tenth:
 - v3's prompts are longer: training is about 10% slower (12.3 against 13.6 positions/s).
 - Only tested with 20,000 positions. A larger set might teach the model to use the extra lines.
 
+## 100,000 positions
+
+The first two big runs: prompt v2, `--values cautious`, T=2, the first 100,000 positions of
+`train-200k.prompted.jsonl`, the same 2,000 choosing positions, seed 1 (2026-12-15, RTX 3080). The
+20,000-position run with the same settings (`lr3e-4-t2` above) for comparison:
+
+| Run | All | Draw | Discard | Knock or gin | Choosing loss | Pos/s |
+|---|---|---|---|---|---|---|
+| lr3e-4-t2, 20,000 | 1.30 | 0.69 | 1.89 | 2.23 | 1.1425 | 13.6 |
+| **c100k-lr3e-4-t2** | **1.03** | **0.42** | 1.74 | **0.89** | **1.0483** | 12.3 |
+| c100k-lr1.5e-4-t2 | 1.06 | 0.44 | **1.71** | 1.49 | 1.0579 | 12.4 |
+| *Greedy* | *1.34* | *0.45* | *2.26* | *2.21* | | |
+
+Loss by tenth:
+
+- c100k-lr3e-4-t2: 1.3646 1.1051 1.0121 1.0027 0.9695 0.9194 0.9089 0.8680 0.8854 0.8710
+- c100k-lr1.5e-4-t2: 1.3687 1.0988 1.0045 0.9933 0.9639 0.9179 0.9089 0.8713 0.8976 0.8827
+
+- **Five times the data lowers value lost by 21%** (1.30 to 1.03), far more than the 5% stop rule and
+  the seed spread (about 0.04). The model now beats Greedy on every kind of decision on this measure.
+  Draws (0.42) are better than every bot's; knock or gin fell the most (2.23 to 0.89).
+- **lr 1.5e-4 is not better:** 1.06 against 1.03, within the seed spread. It is a little better on
+  discards and worse on knocks, but knock or gin has only 117 positions. lr 3e-4 stays.
+- Discards have the most room left (1.74).
+- About 2 h 15 min per run, plus judging: 12.3 positions/s, a little below the 13.6 of the 20,000 runs.
+
+The lr 3e-4 model, merged and converted as in `2026-12-games-raw-vs-cautious.md`:
+
+| File | SHA-256 |
+|---|---|
+| `c100k-F16.gguf` | `c22296005bf0a9f21fae0690677adc439a4c54bde80531bf288f8e083350d997` |
+| `c100k-Q4_K_M.gguf` | `a67d9c6ec0d0cedcbebbecd7b83abd7b6fd58897cffa8d9099f1cccb5b023d3a` |
+
+On the owner's S24 Ultra (Q4_K_M, from the local models folder, #154) it takes about 1 s per move,
+the target, and plays promising games (the owner's impression from a few matches, not measured). Its
+400 games against Greedy on the main PC have not been played yet.
+
 ## Chosen settings
 
 Prompt v2, lr 3e-4, T=2, `--target values`, `--values cautious` (raw values lost in games), rank 32,
@@ -274,6 +312,6 @@ What our NotebookLM notebooks say about this (their summaries, not checked again
 
 ## Next
 
-The big runs, with prompt v2 and cautious values, on `train-200k.prompted.jsonl`: first 100,000 positions
-with lr 3e-4 and 1.5e-4 (the owner skipped 50,000), then 200,000, stopping when doubling the data
-lowers value lost by less than 5%. Each candidate also plays 400 games against Greedy.
+The 100,000 runs are done (lr 3e-4 kept). Next: 200,000 positions with lr 3e-4, stopping when doubling
+the data lowers value lost by less than 5% (below about 0.98). Each candidate also plays 400 games
+against Greedy, `c100k-Q4_K_M.gguf` first.
