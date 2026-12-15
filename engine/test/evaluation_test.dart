@@ -90,6 +90,34 @@ void main() {
       expect(pair.b.undercutShare, 0.1);
     });
 
+    test('counts the hands each side won and the drawn hands', () {
+      final pair = evaluate(['a', 'b'], games).pairs.single;
+
+      expect(pair.a.hands, 10);
+      expect(pair.a.drawnHands, 1);
+      expect(pair.a.handWins, 5); // 2 + 1 + 1 + 1
+      expect(pair.b.drawnHands, 1);
+      expect(pair.b.handWins, 4); // 0 + 1 + 2 + 1
+    });
+
+    test('gives the 95% Wilson interval of hands won over decided hands', () {
+      // a wins 50 hands, b wins 50, 20 are drawn: 50 of 100 decided.
+      final hands = [
+        for (var i = 0; i < 50; i++) hand(EndKind.knock, 0, 10),
+        for (var i = 0; i < 50; i++) hand(EndKind.knock, 1, 10),
+        for (var i = 0; i < 20; i++) HandResult.drawn,
+      ];
+      final a = evaluate(
+        ['a', 'b'],
+        [game(['a', 'b'], 0, [100, 0], hands)],
+      ).pairs.single.a;
+      expect(a.handWins, 50);
+      expect(a.drawnHands, 20);
+      expect(a.handWinRate, 0.5);
+      expect(a.handInterval.lo, closeTo(0.404, 0.001));
+      expect(a.handInterval.hi, closeTo(0.596, 0.001));
+    });
+
     test('gives the 95% Wilson interval of the win rate', () {
       final a = evaluate(['a', 'b'], score(50, 50)).pairs.single.a;
       expect(a.interval.lo, closeTo(0.404, 0.001));
