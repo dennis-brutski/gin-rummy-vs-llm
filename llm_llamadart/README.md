@@ -36,7 +36,7 @@ dart run bin/match.dart --model hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.g
 **The first run downloads the model** (about 0.5 GB for Qwen3-0.6B Q4_K_M)
 and llamadart's native runtime; both are cached for later runs. Seats
 alternate: the model sits in seat 0 in even games, seat 1 in odd games. A
-wrong `--vs` or `--rules` stops the command (exit code 64) before the model
+wrong `--vs`, `--rules` or `--device` stops the command (exit code 64) before the model
 is loaded.
 
 Answer modes:
@@ -97,17 +97,18 @@ dart run bin/value_lost.dart --model hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_
 | `--model` | GGUF model: a local path, a URL or `hf://owner/repo/file.gguf` | required |
 | `--positions` | labelled positions: a file from the engine's `positions.dart` with `--teacher` | required |
 | `--rules` | `yes`: the prompt includes the rules text; `no`: it leaves it out (prompt version `-short`) | `yes` |
+| `--device` | `cpu` or `gpu`; printed with the model | `cpu` |
 
 The model decides every position in `score` mode, as an `LlmPlayer` seeded
 with the line's game seed, the same as in a game, so the move letters match.
-A missing option, a wrong `--rules`, a missing file or a line without the
+A missing option, a wrong `--rules` or `--device`, a missing file or a line without the
 Teacher's `values` (the message names the line) stops the command (exit code
 64) before the model is loaded.
 
 Output:
 
 ```
-loading hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf (the first run downloads it)
+loading hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf on cpu (the first run downloads it)
 Qwen3.5-0.8B-Q4_K_M on cpu (score, prompt v2): value lost 3.41 over 2000 positions | draw 1.20 (812) | discard 4.10 (900) | knock or gin 6.00 (288)
 decisions 2000  fallbacks 0
 seconds per decision: mean 0.57  p95 0.70
@@ -140,13 +141,14 @@ dart run bin/probs.dart --model base-F16.gguf --positions choose.prompted.jsonl 
 | `--rules` | `yes`: the line's `system` text is the system message; `no`: there is none | required |
 | `--count` | the first N positions of the file | `100` |
 | `--out` | the output file, overwritten | required |
+| `--device` | `cpu` or `gpu`; printed with the model | `cpu` |
 
 Each position is scored in `score` mode with the line's own prompt and letter
 order (`letters`, letter `A` first), and written as one line
 `{"seed": …, "letters": [...], "probabilities": [...]}`, the probabilities in
 letter order. `train/probs.py` writes the same lines from Python, and
 `train/compare_probs.py` compares the two (see `train/README.md`, "Same
-numbers on both sides"). A missing option, a wrong `--rules` or `--count`, a
+numbers on both sides"). A missing option, a wrong `--rules`, `--count` or `--device`, a
 missing file or a line without `seed`, `system`, `user` or `letters` (the
 message names the line) stops the command (exit code 64) before the model is
 loaded.
@@ -157,13 +159,14 @@ loaded.
 
 - `"type": "decision"`: one line per model decision (bot moves are not
   logged), with the spec's fields: `game_id`, `hand_no`, `turn`, `phase`,
-  `seat`, `model`, `provider` (`llama.cpp`), `prompt_version`, `mode`,
+  `seat`, `model`, `provider` (`llama.cpp`), `device` (`cpu` or `gpu`), `prompt_version`, `mode`,
   `view` (what the model saw), `legal` and `legal_order` (the lettered order
   shown), `raw_output`, `reason`, `action`, `valid`, `retry`, `fallback`,
   `error`, `tokens`, `latency_ms` (`model` and `total`), `sampling`, `seed`
   and `position` (both hands, the stock with its top last, the discard pile).
 - `"type": "game"`: one line per game with `players`, `player_types`
-  (`local_llm`, `bot`), `winner` (a seat), `final_scores` and `hands`.
+  (`local_llm`, `bot`), `winner` (a seat), `final_scores`, `hands` and
+  `device` (`cpu` or `gpu`).
 
 Cards are written as text (`A♠`, `10♦`), moves as action ids
 (`draw stock`, `discard 7♥`).
