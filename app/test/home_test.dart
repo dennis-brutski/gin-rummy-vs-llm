@@ -297,6 +297,64 @@ void main() {
     await _teardown(tester);
   });
 
+  for (final mode in [AnswerMode.jsonReason, AnswerMode.score]) {
+    testWidgets('New game marks the models without reasons under the app '
+        'mode ${mode.wire}', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        GinApp(
+          models: FakeModelStore(),
+          games: MemoryGameStore(),
+          device: device,
+          bot: GreedyPlayer(),
+          settings: Settings(mode: mode),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New game'));
+      await tester.pumpAndSettle();
+      // Qwen3.5 0.8B always plays in score mode; Qwen3 0.6B has no fixed mode.
+      expect(find.text('~530 MB · No reasons'), findsOneWidget);
+      expect(
+        find.text('~400 MB · No reasons'),
+        mode == AnswerMode.score ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('~400 MB'),
+        mode == AnswerMode.score ? findsNothing : findsOneWidget,
+      );
+      expect(find.text(greedyBot.detail), findsOneWidget);
+    });
+  }
+
+  testWidgets('the table says a model plays without reasons under the app '
+      'mode', (tester) async {
+    final m = modelCatalog[1];
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      GinApp(
+        models: FakeModelStore(installed: {m.id}),
+        games: MemoryGameStore(),
+        device: device,
+        bot: GreedyPlayer(),
+        settings: Settings(showReasoningLive: true, mode: AnswerMode.score),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^${m.label}, ')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TableScreen), findsOneWidget);
+    expect(find.text('This model plays without reasons.'), findsOneWidget);
+    await _teardown(tester);
+  });
+
   testWidgets('Models opens from Home', (tester) async {
     await _pumpApp(
       tester,

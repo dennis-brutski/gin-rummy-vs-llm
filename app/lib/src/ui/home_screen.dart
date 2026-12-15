@@ -53,6 +53,7 @@ class HomeScreen extends StatelessWidget {
     context,
     downloads: downloads,
     catalog: catalog,
+    mode: settings.mode,
     onPlay: onPlay,
     onModels: onModels,
   );
@@ -179,11 +180,13 @@ class HomeScreen extends StatelessWidget {
 
 /// Home's `New game` sheet: asks for the opponent, then plays a bot or an
 /// installed model with [onPlay], or opens the models with [onModels] for a
-/// model not downloaded yet.
+/// model not downloaded yet. [mode] is the app's answer mode: models that
+/// play without reasons under it say so.
 Future<void> pickOpponent(
   BuildContext context, {
   required ModelDownloads downloads,
   required ModelCatalog catalog,
+  required AnswerMode mode,
   required ValueChanged<Opponent> onPlay,
   required VoidCallback onModels,
 }) async {
@@ -214,7 +217,7 @@ Future<void> pickOpponent(
               const SizedBox(height: 10),
               _OpponentTile(
                 name: o.label,
-                detail: o.detail,
+                detail: opponentDetail(o, mode),
                 badge: o is! ModelInfo
                     ? null
                     : downloads.installed.contains(o.id)

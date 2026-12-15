@@ -208,6 +208,7 @@ class _GinAppState extends State<GinApp> {
           controller: controller,
           catalog: _catalog,
           showReasoningLive: _settings.showReasoningLive,
+          mode: _settings.mode,
           onNewGame: () => _pickNext = true,
         ),
       ),
@@ -239,6 +240,7 @@ class _GinAppState extends State<GinApp> {
         home,
         downloads: _downloads,
         catalog: _catalog,
+        mode: _settings.mode,
         onPlay: _playNew,
         onModels: _openModels,
       ),
@@ -263,6 +265,7 @@ class _GinAppState extends State<GinApp> {
             builder: (_, busy, _) => MatchSetup(
               downloads: _downloads,
               catalog: _catalog,
+              mode: _settings.mode,
               onStart: _startMatch,
               onModels: _openModels,
               busy: busy,

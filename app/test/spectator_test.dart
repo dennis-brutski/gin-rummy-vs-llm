@@ -10,6 +10,7 @@ import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/models/opponent.dart';
+import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/action_text.dart';
 import 'package:gin_app/src/ui/game_flow.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
@@ -791,6 +792,31 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('Watch a match marks the models without reasons', (tester) async {
+    final device = FakeDeviceServices();
+    addTearDown(device.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final small = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
+    await tester.pumpWidget(
+      GinApp(
+        models: ScriptedModelStore(installed: {_qwen.id, small.id}),
+        games: MemoryGameStore(),
+        device: device,
+        seed: 3,
+        settings: Settings(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Watch a match'));
+    await tester.pumpAndSettle();
+    // One per seat.
+    expect(find.text('~530 MB · No reasons'), findsNWidgets(2));
+    expect(find.text('~400 MB'), findsNWidgets(2));
+    expect(find.text('~400 MB · No reasons'), findsNothing);
   });
 
   testWidgets('a watched match logs its end', (tester) async {

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/device/added_models_file.dart';
+import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_llm/gin_llm.dart';
 
@@ -141,6 +142,43 @@ void main() {
     _expectSameFields(ModelInfo.fromJson(_added.toJson()), _added);
     expect(scored.toJson()['mode'], AnswerMode.score.wire);
     expect(_added.toJson()['mode'], isNull);
+  });
+
+  group('opponentDetail', () {
+    ModelInfo model(AnswerMode? mode) => ModelInfo(
+      id: 'm',
+      label: 'M',
+      uri: 'hf://a/b/m.gguf',
+      approxMb: 510,
+      mode: mode,
+    );
+
+    test('a score-mode model plays without reasons', () {
+      for (final app in AnswerMode.values) {
+        expect(
+          opponentDetail(model(AnswerMode.score), app),
+          '~510 MB · No reasons',
+        );
+      }
+    });
+
+    test('a model in a reason mode gives its size only', () {
+      for (final app in AnswerMode.values) {
+        expect(opponentDetail(model(AnswerMode.jsonReason), app), '~510 MB');
+      }
+    });
+
+    test('a model without a fixed mode follows the app setting', () {
+      expect(
+        opponentDetail(model(null), AnswerMode.score),
+        '~510 MB · No reasons',
+      );
+      expect(opponentDetail(model(null), AnswerMode.jsonReason), '~510 MB');
+    });
+
+    test('a bot keeps its detail', () {
+      expect(opponentDetail(greedyBot, AnswerMode.score), greedyBot.detail);
+    });
   });
 
   group('on the phone', () {

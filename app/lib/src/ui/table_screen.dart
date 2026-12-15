@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:gin_engine/gin_engine.dart' as engine;
+import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
@@ -30,6 +31,7 @@ class TableScreen extends StatefulWidget {
     required this.controller,
     required this.catalog,
     this.showReasoningLive = false,
+    this.mode = AnswerMode.jsonReason,
     this.onNewGame,
   });
 
@@ -40,6 +42,10 @@ class TableScreen extends StatefulWidget {
 
   /// Shows the opponent's last reason during the hand.
   final bool showReasoningLive;
+
+  /// The app's answer mode: with [showReasoningLive], a model that plays
+  /// without reasons under it is said to.
+  final AnswerMode mode;
 
   /// Called after the menu's `New game` is confirmed and the table is left.
   final VoidCallback? onNewGame;
@@ -275,6 +281,10 @@ class _TableScreenState extends State<TableScreen> {
     final reason = widget.showReasoningLive
         ? _c.lastDecision[_ai]?.reason
         : null;
+    final noReasons =
+        widget.showReasoningLive &&
+        (widget.catalog.byId(ai.name)?.playsWithoutReasons(widget.mode) ??
+            false);
     final media = MediaQuery.of(context);
     final safeHeight =
         media.size.height - media.padding.top - media.padding.bottom;
@@ -297,6 +307,7 @@ class _TableScreenState extends State<TableScreen> {
                   you: _you,
                   opponent: widget.catalog.label(ai.name),
                   showReasons: widget.showReasoningLive,
+                  noReasons: noReasons,
                 ),
               ),
               const SizedBox(height: 10),
@@ -306,6 +317,7 @@ class _TableScreenState extends State<TableScreen> {
                 isAi: true,
                 thinking: _c.thinkingSeat == _ai ? _c.thinkingFor : null,
                 reason: reason,
+                note: noReasons ? noReasonsNote : null,
                 cards: s.hands[_ai].length,
               ),
               const SizedBox(height: 8),
