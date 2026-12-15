@@ -4,7 +4,8 @@ Status on 2026-12-15: the grid, the follow-ups, the seed checks, the raw-value r
 runs are done. Lowest value lost: **lr 3e-4, T=2, raw values, prompt v2** (1.04, mean of 3 seeds). But
 in games the raw-value model lost clearly to Greedy (21.8%) and the cautious one did not (46.5%), so the
 big runs use **cautious values** (`2026-12-games-raw-vs-cautious.md`). With 100,000 positions,
-lr 3e-4: **1.03** (from 1.30 with 20,000); lr 1.5e-4 is not better (1.06).
+lr 3e-4: **1.03** (from 1.30 with 20,000); lr 1.5e-4 is not better (1.06). The lr 3e-4 model wins
+**64.5% [59.7–69.0]** of 400 games against Greedy: the first model that beats it.
 
 ## Context
 
@@ -292,8 +293,42 @@ The lr 3e-4 model, merged and converted as in `2026-12-games-raw-vs-cautious.md`
 | `c100k-Q4_K_M.gguf` | `a67d9c6ec0d0cedcbebbecd7b83abd7b6fd58897cffa8d9099f1cccb5b023d3a` |
 
 On the owner's S24 Ultra (Q4_K_M, from the local models folder, #154) it takes about 1 s per move,
-the target, and plays promising games (the owner's impression from a few matches, not measured). Its
-400 games against Greedy on the main PC have not been played yet.
+the target, and plays promising games (the owner's impression from a few matches, not measured).
+
+### Games against Greedy
+
+400 games, seeds 9,400,000–9,400,399, Q4_K_M, as in `2026-12-games-raw-vs-cautious.md`, but on the GPU
+(Vulkan, `--device gpu`, #157); the 20,000-position models ran on the CPU. GPU and CPU arithmetic differ
+slightly, so a rare move differs (in a 4-game check, 3 games came out identical); that does not change
+a win rate.
+
+```
+dart run bin/match.dart --model ../train/c100k-Q4_K_M.gguf --vs greedy --mode score --rules no \
+  --games 400 --seed 9400000 --device gpu
+```
+
+| Model | Value lost | **Games won** | Hands won | Points per game, model – Greedy | Points per won hand, model – Greedy | Gin / undercut |
+|---|---|---|---|---|---|---|
+| Raw, 20,000 | 1.04 | 21.8% [18.0–26.1] | 39.4% [37.5–41.3] | 135 – 275 | | 5.3% / 1.0% |
+| Cautious, 20,000 | 1.30 | 46.5% [41.7–51.4] | 47.4% [45.8–49.0] | 234 – 258 | 17.2 – 16.2 | 2.1% / 2.8% |
+| **c100k** | **1.03** | **64.5% [59.7–69.0]** (258) | 50.1% [48.5–51.8] | **267 – 215** | **20.0 – 15.7** | 5.7% / 6.8% |
+
+- Hands won: the model's share of the hands someone won (one drawn hand in c100k), with a Wilson
+  interval that is a little too narrow, because hands in the same game are not independent. Counted from
+  the decision logs (each hand's start scores); `match.dart` prints it itself since #159.
+- Points per won hand: without each game's last hand, whose points the logs do not show.
+- Gin / undercut: as `match.dart` prints them, as a share of all hands.
+- c100k: 8.6 hands per game, 44,574 decisions, 0 fallbacks, 0.11 s per decision (p95 0.14), about
+  1 h 25 min.
+
+- **c100k beats Greedy:** the lower end of the interval (59.7%) is above 50%, the goal of step 4. The
+  first model that does.
+- **It wins bigger hands, not more:** hands are level (50.1%), but a won hand brings it 20.0 points
+  against Greedy's 15.7. It gins more than twice as often as the cautious 20,000 model and undercuts
+  Greedy more often (5.7% and 6.8% against 2.1% and 2.8%), in line with the biggest gain in value lost,
+  knock or gin (2.23 to 0.89).
+- **Value lost and games agree here:** with the same target, 1.30 gave 46.5% and 1.03 gives 64.5%.
+  Across targets they did not (raw: 1.04 and 21.8%), so games still decide.
 
 ## Chosen settings
 
@@ -314,4 +349,4 @@ What our NotebookLM notebooks say about this (their summaries, not checked again
 
 The 100,000 runs are done (lr 3e-4 kept). Next: 200,000 positions with lr 3e-4, stopping when doubling
 the data lowers value lost by less than 5% (below about 0.98). Each candidate also plays 400 games
-against Greedy, `c100k-Q4_K_M.gguf` first.
+against Greedy on the GPU, to beat c100k's 64.5%.
