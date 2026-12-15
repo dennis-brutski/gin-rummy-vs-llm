@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'src/device/added_models_file.dart';
 import 'src/device/device_services.dart';
 import 'src/device/llamadart_models.dart';
+import 'src/device/local_models_folder.dart';
 import 'src/device/shared_wakelock.dart';
 import 'src/game/game_controller.dart';
 import 'src/game/game_starter.dart';
@@ -78,9 +79,11 @@ class _GinAppState extends State<GinApp> {
   /// Shared by the open game and the downloads: the screen sleeps only when
   /// neither needs it.
   late final _device = SharedWakelock(widget.device);
-  /// The built-in models and those added, from `added_models.json`.
+  /// The built-in models, those added, from `added_models.json`, and those
+  /// put in the local models folder.
   late final _catalog = ModelCatalog(
     file: DocumentsAddedModelsFile(widget.device),
+    local: FolderLocalModels(externalModelsFolder),
   );
   late final _downloads = ModelDownloads(
     store: widget.models,
@@ -286,6 +289,7 @@ class _GinAppState extends State<GinApp> {
   );
 
   void _openModels() {
+    unawaited(_downloads.refresh());
     unawaited(
       _nav.currentState?.push(
         MaterialPageRoute<void>(

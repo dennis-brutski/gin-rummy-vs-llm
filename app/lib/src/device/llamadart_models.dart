@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:gin_llm/gin_llm.dart';
 import 'package:gin_llm_llamadart/gin_llm_llamadart.dart';
 
@@ -15,7 +17,8 @@ Future<LoadedModel> _loadLlamadart(String uri) async {
   return (client: client, dispose: client.dispose);
 }
 
-/// Models in llamadart's `hf://` cache; loaded on the CPU.
+/// Models in llamadart's `hf://` cache, and files in the local models folder
+/// ([ModelInfo.isLocal]); loaded on the CPU.
 ///
 /// Keeps loaded only the model opened last and those it was opened alongside.
 class LlamadartModelStore implements ModelStore {
@@ -27,12 +30,16 @@ class LlamadartModelStore implements ModelStore {
   /// The loaded models by model id.
   final _loaded = <String, LoadedModel>{};
 
+  /// A local model is installed while its file exists.
   @override
   Future<Set<String>> installed(Iterable<ModelInfo> models) async {
-    final cached = await cachedModels([for (final m in models) m.uri]);
+    final cached = await cachedModels([
+      for (final m in models)
+        if (!m.isLocal) m.uri,
+    ]);
     return {
       for (final m in models)
-        if (cached.contains(m.uri)) m.id,
+        if (m.isLocal ? File(m.uri).existsSync() : cached.contains(m.uri)) m.id,
     };
   }
 
@@ -42,7 +49,9 @@ class LlamadartModelStore implements ModelStore {
   @override
   Future<void> delete(ModelInfo m) async {
     await _unload(m.id);
-    await deleteModel(m.uri);
+    if (!m.isLocal) return deleteModel(m.uri);
+    final f = File(m.uri);
+    if (f.existsSync()) f.deleteSync();
   }
 
   /// Opens are run one after another, so two calls never load at once and

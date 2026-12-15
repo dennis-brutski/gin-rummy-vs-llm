@@ -6,6 +6,7 @@ import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/ui/models_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
+import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_device_services.dart';
@@ -404,6 +405,102 @@ void main() {
       expect(catalog.models, modelCatalog);
     });
   });
+
+  group('a model in the local folder', () {
+    const local = ModelInfo(
+      id: 'local:mine.gguf',
+      label: 'mine',
+      uri: '/models/mine.gguf',
+      approxMb: 535,
+      mode: AnswerMode.score,
+      withRules: false,
+    );
+
+    testWidgets('is listed last, installed, with Delete and no Download', (
+      tester,
+    ) async {
+      final catalog = ModelCatalog(
+        file: MemoryAddedModelsFile(),
+        local: MemoryLocalModels([local]),
+      );
+      final store = FakeModelStore(installed: {local.id});
+      await _pump(tester, store, device, catalog: catalog);
+
+      expect(catalog.models.last, local);
+      await tester.scrollUntilVisible(
+        find.text(local.label),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('~${local.approxMb} MB'), findsOneWidget);
+      expect(find.text('Installed'), findsOneWidget);
+      expect(find.bySemanticsLabel('Delete ${local.label}'), findsOneWidget);
+      expect(find.bySemanticsLabel('Download ${local.label}'), findsNothing);
+    });
+
+    testWidgets('whose file is gone offers no Download', (tester) async {
+      final catalog = ModelCatalog(
+        file: MemoryAddedModelsFile(),
+        local: MemoryLocalModels([local]),
+      );
+      await _pump(tester, FakeModelStore(), device, catalog: catalog);
+
+      await tester.scrollUntilVisible(
+        find.text(local.label),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.bySemanticsLabel('Download ${local.label}'), findsNothing);
+      expect(find.bySemanticsLabel('Delete ${local.label}'), findsOneWidget);
+    });
+
+    testWidgets('delete removes its file and its row', (tester) async {
+      final folder = MemoryLocalModels([local]);
+      final catalog = ModelCatalog(
+        file: MemoryAddedModelsFile(),
+        local: folder,
+      );
+      final store = _FolderStore(folder, installed: {local.id});
+      await _pump(tester, store, device, catalog: catalog);
+
+      await tester.scrollUntilVisible(
+        find.bySemanticsLabel('Delete ${local.label}'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.bySemanticsLabel('Delete ${local.label}'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Confirm delete'));
+      await tester.pumpAndSettle();
+
+      expect(store.deleted, [local.id]);
+      expect(catalog.byId(local.id), isNull);
+      expect(find.text(local.label), findsNothing);
+    });
+
+    testWidgets('a file put in the folder is listed after pulling to '
+        'refresh', (tester) async {
+      final folder = MemoryLocalModels();
+      final catalog = ModelCatalog(
+        file: MemoryAddedModelsFile(),
+        local: folder,
+      );
+      final store = FakeModelStore(installed: {local.id});
+      await _pump(tester, store, device, catalog: catalog);
+      expect(catalog.byId(local.id), isNull);
+
+      folder.models = [local];
+      await tester.fling(
+        find.byType(Scrollable).first,
+        const Offset(0, 400),
+        1000,
+      );
+      await tester.pumpAndSettle();
+
+      expect(catalog.byId(local.id), local);
+      expect(find.text(local.label, skipOffstage: false), findsOneWidget);
+    });
+  });
 }
 
 /// A store whose download takes until [stopped] completes to stop once
@@ -421,5 +518,19 @@ class _SlowCancelStore extends FakeModelStore {
       return stopped.future;
     };
     return c.stream;
+  }
+}
+
+/// A [FakeModelStore] whose delete also takes a model out of [folder], as
+/// deleting a local model's file does.
+class _FolderStore extends FakeModelStore {
+  _FolderStore(this.folder, {super.installed});
+
+  final MemoryLocalModels folder;
+
+  @override
+  Future<void> delete(ModelInfo m) async {
+    await super.delete(m);
+    folder.models.removeWhere((f) => f.id == m.id);
   }
 }
