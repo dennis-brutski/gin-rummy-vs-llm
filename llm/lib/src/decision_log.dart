@@ -113,4 +113,5 @@ Map<String, Object?> _position(GameState s) => {
   'dealer': s.dealer,
   'turn': s.turn,
   'scores': s.scores,
+  'hands_won': s.handsWon,
 };
