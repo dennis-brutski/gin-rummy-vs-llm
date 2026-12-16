@@ -128,10 +128,21 @@ At most three rounds.
 
 Not built yet. In the 400 games against Greedy, c100k and c200k played the same deals: each hand
 is dealt from the game seed and the hand number. As long as both choose the same, their games stay
-identical. On the first 23 deals they finished differently 8 times (c200k won 7, c100k 1). The
+identical. Over all 400 games, 51 were won only by c200k and 28 only by c100k. The
 place where two models first choose differently is the most informative position in a game: the
 same position, two answers. The game's result after that mixes better play with different cards,
 so the result is no label. The Teacher's values at that position are.
+
+What the 400 decision logs show (2026-12-16):
+
+- **The games split early:** 393 of 400 have a first disagreement, at decision 11 (median) of
+  about 106 per game. Up to that point both runs saw exactly the same view and legal moves every
+  time. After it, about 95 decisions follow with different cards, so a game's result says little
+  about the one choice.
+- **The disagreements are real:** score mode always plays the letter with the highest
+  probability, without sampling, so a different answer is a different model, not chance.
+- **Mostly discards:** first disagreements were 300 discards, 56 draws, 34 knock or gin and 3
+  upcards. Discards are also where value lost has the most room left.
 
 - **Where:** only training seeds (below 9,000,000; own games use blocks from 500,000). Test seeds
   never go into training, not even their disagreements.
@@ -143,10 +154,17 @@ so the result is no label. The Teacher's values at that position are.
   4. `label.dart` labels it as usual, so the Teacher says which of the two moves was better.
 - **How many:** at most one per game, so about 1,000 from 1,000 games. Too few to matter alone,
   so the training mix weights them more heavily (for example 3×). The right weight is measured.
-- **A larger variant:** let the second model only *score* every position of the first model's
+- **A larger variant (preferred, #174):** let the second model only *score* every position of the first model's
   own games (`value_lost.dart` already scores positions in score mode), and keep the positions
   where the two pick different moves. That finds every disagreement, not just the first per game,
   without playing extra games. It costs one scoring pass of about 0.1 s per position on the GPU.
+  A first split near decision 11 of 106 suggests disagreement on roughly 5–10% of decisions, so
+  several positions per game instead of one (an estimate, not measured).
+- **When:** after c400k is trained, with c200k and c400k as the two models.
+- **An analysis first (test seeds, never training):** let the Teacher label the 393 first
+  disagreements of the c100k and c200k games and count which model was right, by kind. It shows
+  where c200k's gain comes from. `own_positions.dart` refuses test seeds, so this needs its own
+  small script whose output stays out of the training files.
 - **Measure:** a round with disagreement positions against the same round without them, by value
   lost and 400 games against Greedy.
 
