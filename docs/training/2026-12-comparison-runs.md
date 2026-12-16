@@ -358,6 +358,13 @@ Loss by tenth: 1.2602 1.0284 0.9853 0.9431 0.9288 0.8909 0.8682 0.8439 0.8379 0.
   games (±4.7 points). c200k plays the own games because it is the best model on value lost.
 - About 4 h 20 min of training at 12.8 positions/s.
 
+The model, merged and converted as c100k (llama.cpp `v1.1.1`), for the own games and the phone:
+
+| File | SHA-256 |
+|---|---|
+| `c200k-F16.gguf` | `a78ed83fae6121ab5cec478d3caa382b945f148193403ebbca2481805b0b491e` |
+| `c200k-Q4_K_M.gguf` | `bd005022425bf6d024542ca64d06bd3f52c7689c2a074df106556e6142648d73` |
+
 ## Chosen settings
 
 Prompt v2, lr 3e-4, T=2, `--target values`, `--values cautious` (raw values lost in games), rank 32,
