@@ -1,11 +1,13 @@
 # Comparison runs: learning rate × temperature
 
-Status on 2026-12-15: the grid, the follow-ups, the seed checks, the raw-value runs and the prompt v3
+Status on 2026-12-16: the grid, the follow-ups, the seed checks, the raw-value runs and the prompt v3
 runs are done. Lowest value lost: **lr 3e-4, T=2, raw values, prompt v2** (1.04, mean of 3 seeds). But
 in games the raw-value model lost clearly to Greedy (21.8%) and the cautious one did not (46.5%), so the
 big runs use **cautious values** (`2026-12-games-raw-vs-cautious.md`). With 100,000 positions,
 lr 3e-4: **1.03** (from 1.30 with 20,000); lr 1.5e-4 is not better (1.06). The lr 3e-4 model wins
-**64.5% [59.7–69.0]** of 400 games against Greedy: the first model that beats it.
+**64.5% [59.7–69.0]** of 400 games against Greedy: the first model that beats it. With 200,000
+positions: **1.00**, only 2.9% lower, so the stop rule ends the growth of the Teacher data; next is
+the round on the model's own games.
 
 ## Context
 
@@ -330,6 +332,39 @@ dart run bin/match.dart --model ../train/c100k-Q4_K_M.gguf --vs greedy --mode sc
 - **Value lost and games agree here:** with the same target, 1.30 gave 46.5% and 1.03 gives 64.5%.
   Across targets they did not (raw: 1.04 and 21.8%), so games still decide.
 
+## 200,000 positions
+
+Same settings as c100k-lr3e-4-t2, on all 200,000 positions of `train-200k.prompted.jsonl`
+(2026-12-16, RTX 3080). The run was stopped by accident and went on with `--resume` from the
+checkpoint at step 4,600 of 6,250. The checkpoint holds the adapter, optimizer, schedule, data
+order and random states, so the result counts like an uninterrupted run.
+
+| Run | All | Draw | Discard | Knock or gin | Choosing loss | Pos/s |
+|---|---|---|---|---|---|---|
+| c100k-lr3e-4-t2 | 1.03 | 0.42 | 1.74 | 0.89 | 1.0483 | 12.3 |
+| **c200k-lr3e-4-t2** | **1.00** | 0.42 | **1.70** | **0.88** | **1.0290** | 12.8 |
+
+Loss by tenth: 1.2602 1.0284 0.9853 0.9431 0.9288 0.8909 0.8682 0.8439 0.8379 0.8280
+
+- **The stop rule ends the data growth:** twice the data lowers value lost by 2.9% (1.03 to 1.00),
+  less than the 5% the rule asks for (0.98 or below). The gap is also inside the seed spread (about
+  0.04), so it may be partly chance.
+- **Draws and knocks stay the same** (0.42; 0.89 to 0.88). Only discards improve a little
+  (1.74 to 1.70), and they still have the most room left.
+- The model now loses about 1 point per decision against the Teacher, and more of the same kind of
+  positions barely changes that. The next data comes from the model's own games (the design's step
+  4, `engine/bin/own_positions.dart`), where it meets the positions its own mistakes lead to.
+- No games against Greedy for c200k: a 0.03 gap in value lost is far too small to show up in 400
+  games (±4.7 points). c200k plays the own games because it is the best model on value lost.
+- About 4 h 20 min of training at 12.8 positions/s.
+
+The model, merged and converted as c100k (llama.cpp `v1.1.1`), for the own games and the phone:
+
+| File | SHA-256 |
+|---|---|
+| `c200k-F16.gguf` | `a78ed83fae6121ab5cec478d3caa382b945f148193403ebbca2481805b0b491e` |
+| `c200k-Q4_K_M.gguf` | `bd005022425bf6d024542ca64d06bd3f52c7689c2a074df106556e6142648d73` |
+
 ## Chosen settings
 
 Prompt v2, lr 3e-4, T=2, `--target values`, `--values cautious` (raw values lost in games), rank 32,
@@ -347,6 +382,13 @@ What our NotebookLM notebooks say about this (their summaries, not checked again
 
 ## Next
 
-The 100,000 runs are done (lr 3e-4 kept). Next: 200,000 positions with lr 3e-4, stopping when doubling
-the data lowers value lost by less than 5% (below about 0.98). Each candidate also plays 400 games
-against Greedy on the GPU, to beat c100k's 64.5%.
+The data runs are done: 200,000 positions gave 1.00, only 2.9% below 100,000, so no more Teacher
+positions of the same kind. Next:
+
+1. **Own-games round** with c200k: games against Careful and Patient on training seeds from 500,000,
+   `own_positions.dart`, labelling with 160 deals, then a new run from the base model on the Teacher
+   data plus the own positions. A 20-game trial gave 95 positions per game and 0.04 s of labelling
+   per position on 24 cores.
+2. **SmolLM2 in score mode** (draft design `docs/superpowers/specs/2026-12-16-smollm2-score-mode-design.md`):
+   135M and 360M on the same 100,000 positions, to see whether a much smaller model plays as well.
+3. Rank 64 is the other lever the notebooks name once more data stops helping; not planned yet.
