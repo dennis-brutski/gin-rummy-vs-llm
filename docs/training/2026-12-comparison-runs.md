@@ -7,7 +7,8 @@ big runs use **cautious values** (`2026-12-games-raw-vs-cautious.md`). With 100,
 lr 3e-4: **1.03** (from 1.30 with 20,000); lr 1.5e-4 is not better (1.06). The lr 3e-4 model wins
 **64.5% [59.7–69.0]** of 400 games against Greedy: the first model that beats it. With 200,000
 positions: **1.00**, only 2.9% lower, so the stop rule ends the growth of the Teacher data; next is
-the round on the model's own games.
+the round on the model's own games. Yet in games the 200,000 model wins **70.3% [65.6–74.5]** against
+Greedy, significantly more than c100k on the same seeds (sign test p = 0.013).
 
 ## Context
 
@@ -354,8 +355,8 @@ Loss by tenth: 1.2602 1.0284 0.9853 0.9431 0.9288 0.8909 0.8682 0.8439 0.8379 0.
 - The model now loses about 1 point per decision against the Teacher, and more of the same kind of
   positions barely changes that. The next data comes from the model's own games (the design's step
   4, `engine/bin/own_positions.dart`), where it meets the positions its own mistakes lead to.
-- No games against Greedy for c200k: a 0.03 gap in value lost is far too small to show up in 400
-  games (±4.7 points). c200k plays the own games because it is the best model on value lost.
+- c200k plays the own games because it is the best model on value lost. Its games against Greedy
+  (below) show a clear gain after all, although the gap in value lost is small.
 - About 4 h 20 min of training at 12.8 positions/s.
 
 The model, merged and converted as c100k (llama.cpp `v1.1.1`), for the own games and the phone:
@@ -364,6 +365,38 @@ The model, merged and converted as c100k (llama.cpp `v1.1.1`), for the own games
 |---|---|
 | `c200k-F16.gguf` | `a78ed83fae6121ab5cec478d3caa382b945f148193403ebbca2481805b0b491e` |
 | `c200k-Q4_K_M.gguf` | `bd005022425bf6d024542ca64d06bd3f52c7689c2a074df106556e6142648d73` |
+
+### Games against Greedy
+
+400 games, the same seeds and settings as c100k (2026-12-16, GPU):
+
+```
+dart run bin/match.dart --model ../train/c200k-Q4_K_M.gguf --vs greedy --mode score --rules no \
+  --games 400 --seed 9400000 --device gpu
+```
+
+| Model | Value lost | **Games won** | Hands won | Points per game, model – Greedy | Gin / undercut |
+|---|---|---|---|---|---|
+| c100k | 1.03 | 64.5% [59.7–69.0] (258) | 50.1% [48.5–51.8] | 267 – 215 | 5.7% / 6.8% |
+| **c200k** | **1.00** | **70.3% [65.6–74.5]** (281) | 51.1% [49.4–52.8] | **274 – 197** | 7.0% / 7.9% |
+
+- c200k: 8.2 hands per game (one drawn hand), 42,796 decisions, 0 fallbacks, 0.11 s per decision
+  (p95 0.13). Log: `train/runs/c200k-gpu-vs-greedy.jsonl` (not in git).
+
+Seed by seed (the same seed deals the same first hand in both runs):
+
+| | c200k won | c200k lost |
+|---|---|---|
+| **c100k won** | 230 | 28 |
+| **c100k lost** | 51 | 91 |
+
+- **c200k is stronger than c100k.** Of the 79 games only one of them won, c200k won 51. An exact sign
+  test gives p = 0.013. This paired test is stronger than the overlapping intervals.
+- **Games show more than value lost:** 2.9% less value lost, but 5.8 points more games won, and the
+  end margin against Greedy grows from +51 to +77 points per game. The stop rule looks at value lost
+  only; whether this gain reopens the data growth is the owner's decision, not made here.
+- **Hands are still about level** (51.1%): the gain again comes from bigger won hands and more gins.
+  It is undercut a little more often (7.9% against 6.8%).
 
 ## Chosen settings
 
