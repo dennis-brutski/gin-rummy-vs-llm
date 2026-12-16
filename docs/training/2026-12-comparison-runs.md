@@ -398,6 +398,31 @@ Seed by seed (the same seed deals the same first hand in both runs):
 - **Hands are still about level** (51.1%): the gain again comes from bigger won hands and more gins.
   It is undercut a little more often (7.9% against 6.8%).
 
+### Smoke test: c100k against c200k
+
+The two models against each other, 20 seeds, then the same 20 seeds with the seats swapped
+(2026-12-17, GPU, score mode, no rules). The seeds are the first 20 of the Greedy games: evaluation
+seeds (from 9,000,000 up), never used for training:
+
+```
+dart run bin/h2h.dart ../train/c100k-Q4_K_M.gguf ../train/c200k-Q4_K_M.gguf 9400000 20 \
+  ../train/runs/c100k-vs-c200k.jsonl
+```
+
+| | c100k | c200k |
+|---|---|---|
+| Games won of 40 | 19 | **21** |
+| Points per game | 218 | **229** |
+| Seeds won in both seats | 2 | **3** |
+
+- **The deal decides, not the model.** In 15 of 20 seeds the same seat won with either model in it
+  (seat 0 in 8, seat 1 in 7). Only 5 seeds say anything about the models, and c200k won 3 of them.
+- **No difference shown:** 3 to 2 is p = 1.0 in a sign test. Seat 0 won 21 of 40, so seat 0 does not
+  give an advantage of its own.
+- **Too small to test the gap from the Greedy games.** There the models differed on 79 of 400 seeds
+  (51 to 28). Here only 5 of 20 seeds were decisive, so a real test needs a few hundred seeds.
+- 0 fallbacks for both models. Log: `train/runs/c100k-vs-c200k.jsonl` (not in git).
+
 ## Chosen settings
 
 Prompt v2, lr 3e-4, T=2, `--target values`, `--values cautious` (raw values lost in games), rank 32,
