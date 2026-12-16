@@ -542,6 +542,63 @@ void main() {
     await _close(tester, k);
   });
 
+  testWidgets('Gin takes the pinned primary slot when gin is possible', (
+    tester,
+  ) async {
+    final (seed, replay) = await _ginPosition();
+    final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
+    await _show(tester, k);
+    final legal = legalActions(k.state);
+    final ginCard = legal.whereType<Gin>().first.discard;
+    final plain = legal
+        .whereType<Discard>()
+        .map((d) => d.card)
+        .firstWhere(
+          (card) =>
+              !legal.contains(Gin(card)) && card != k.state.takenThisTurn,
+        );
+
+    await _tapCard(tester, plain);
+    final pinnedSlot = tester.getRect(
+      find.ancestor(
+        of: find.text('Discard $plain'),
+        matching: find.byType(FilledButton),
+      ),
+    );
+
+    await _tapCard(tester, ginCard);
+    final gin = find.ancestor(
+      of: find.text('Gin'),
+      matching: find.byType(FilledButton),
+    );
+    final discard = find.ancestor(
+      of: find.text('Discard $ginCard'),
+      matching: find.byType(OutlinedButton),
+    );
+    expect(gin, findsOneWidget);
+    expect(discard, findsOneWidget);
+    expect(tester.getRect(gin), pinnedSlot);
+    expect(
+      tester.getRect(discard).center.dx,
+      lessThan(tester.getRect(gin).left),
+    );
+    await _close(tester, k);
+  });
+
+  testWidgets('Gin button goes gin', (tester) async {
+    final (seed, replay) = await _ginPosition();
+    final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
+    await _show(tester, k);
+    final ginCard = legalActions(k.state).whereType<Gin>().first.discard;
+
+    await _tapCard(tester, ginCard);
+    await tester.tap(find.text('Gin'));
+    await tester.pumpAndSettle();
+    expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
+    expect(k.state.history.where((h) => h.seat == 0).last.action, Gin(ginCard));
+    await _close(tester, k);
+  });
+
   testWidgets('Discard with only a knock possible does not warn', (
     tester,
   ) async {

@@ -405,23 +405,24 @@ class _TableScreenState extends State<TableScreen> {
           if (a case engine.Knock(:final discard) when discard == sel) end = a;
         }
       }
-      if (end != null) {
-        final a = end;
-        buttons.add(
-          _Button(
-            a is engine.Gin ? 'Gin' : 'Knock',
-            a is engine.Knock ? () => _knock(a) : () => _act(a),
-          ),
-        );
-      }
       final discard = engine.Discard(sel);
+      if (end is engine.Gin) {
+        // Gin is the move to make: it takes the primary pinned slot.
+        final gin = end;
+        return buttons
+          ..add(_Button('Discard $sel', () => _discard(discard, gin: gin)))
+          ..add(_Button('Gin', () => _act(gin), primary: true, pinned: true));
+      }
+      if (end case final engine.Knock knock) {
+        buttons.add(_Button('Knock', () => _knock(knock)));
+      }
       if (sel == s.takenThisTurn || !legal.contains(discard)) {
         buttons.add(const _Button('Keep it this turn', null, pinned: true));
       } else {
         buttons.add(
           _Button(
             'Discard $sel',
-            () => _discard(discard, gin: end is engine.Gin ? end : null),
+            () => _discard(discard),
             primary: true,
             pinned: true,
           ),
