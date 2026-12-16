@@ -10,6 +10,7 @@ import '../game/human_player.dart';
 import '../models/model_catalog.dart';
 import 'action_text.dart';
 import 'arranged_hand.dart';
+import 'gin_warning.dart';
 import 'hand_history_sheet.dart';
 import 'knock_sheet.dart';
 import 'playing_card.dart';
@@ -137,7 +138,8 @@ class _TableScreenState extends State<TableScreen> {
     });
   }
 
-  /// Whether the knock sheet is open, so a second tap opens no other.
+  /// Whether the knock sheet or the gin warning is open, so a second tap
+  /// opens no other.
   bool _asking = false;
 
   /// Knocks with [knock]'s discard. With more than one way to group the
@@ -237,7 +239,27 @@ class _TableScreenState extends State<TableScreen> {
 
   void _dropOnDiscard(engine.Card card) {
     final discard = engine.Discard(card);
-    if (_c.humanLegal.contains(discard)) _act(discard);
+    final legal = _c.humanLegal;
+    if (!legal.contains(discard)) return;
+    final gin = engine.Gin(card);
+    _discard(discard, gin: legal.contains(gin) ? gin : null);
+  }
+
+  /// Discards, but when [gin] is possible with the same card asks first
+  /// whether to go gin instead; closing the question changes nothing.
+  Future<void> _discard(engine.Discard discard, {engine.Gin? gin}) async {
+    if (gin == null) return _act(discard);
+    if (_asking) return;
+    final s = _c.state;
+    _asking = true;
+    final bool? goGin;
+    try {
+      goGin = await confirmPassGin(context);
+    } finally {
+      _asking = false;
+    }
+    if (goGin == null || !mounted || !identical(_c.state, s)) return;
+    _act(goGin ? gin : discard);
   }
 
   void _sort() => setState(() {
@@ -383,21 +405,25 @@ class _TableScreenState extends State<TableScreen> {
           if (a case engine.Knock(:final discard) when discard == sel) end = a;
         }
       }
-      final discard = engine.Discard(sel);
-      if (sel == s.takenThisTurn || !legal.contains(discard)) {
-        buttons.add(const _Button('Keep it this turn', null));
-      } else {
-        buttons.add(
-          _Button('Discard $sel', () => _act(discard), primary: end == null),
-        );
-      }
       if (end != null) {
         final a = end;
         buttons.add(
           _Button(
             a is engine.Gin ? 'Gin' : 'Knock',
             a is engine.Knock ? () => _knock(a) : () => _act(a),
+          ),
+        );
+      }
+      final discard = engine.Discard(sel);
+      if (sel == s.takenThisTurn || !legal.contains(discard)) {
+        buttons.add(const _Button('Keep it this turn', null, pinned: true));
+      } else {
+        buttons.add(
+          _Button(
+            'Discard $sel',
+            () => _discard(discard, gin: end is engine.Gin ? end : null),
             primary: true,
+            pinned: true,
           ),
         );
       }
@@ -773,11 +799,20 @@ class _HandBar extends StatelessWidget {
 
 /// A button of the action bar; disabled when [onPressed] is null.
 class _Button {
-  const _Button(this.text, this.onPressed, {this.primary = false});
+  const _Button(
+    this.text,
+    this.onPressed, {
+    this.primary = false,
+    this.pinned = false,
+  });
 
   final String text;
   final VoidCallback? onPressed;
   final bool primary;
+
+  /// Takes the right half of the bar, whatever the other buttons are, so it
+  /// never moves when one more button shows up.
+  final bool pinned;
 }
 
 /// The buttons for what you may do now, or a hint.
@@ -802,16 +837,29 @@ class _ActionBar extends StatelessWidget {
         ),
       );
     }
+    final pinned = buttons.last.pinned ? buttons.last : null;
+    final rest = pinned == null
+        ? buttons
+        : buttons.sublist(0, buttons.length - 1);
+    final row = Row(
+      children: [
+        for (var i = 0; i < rest.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(child: _button(rest[i])),
+        ],
+      ],
+    );
     return SizedBox(
       height: 52,
-      child: Row(
-        children: [
-          for (var i = 0; i < buttons.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            Expanded(child: _button(buttons[i])),
-          ],
-        ],
-      ),
+      child: pinned == null
+          ? row
+          : Row(
+              children: [
+                Expanded(child: row),
+                const SizedBox(width: 8),
+                Expanded(child: _button(pinned)),
+              ],
+            ),
     );
   }
 

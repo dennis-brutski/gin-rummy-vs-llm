@@ -213,6 +213,31 @@ Future<(int, List<String>)> _knockPosition() async {
   throw StateError('no knock position found');
 }
 
+/// A position from Greedy self-play where seat 0 is to discard and may go
+/// gin (not big gin) by discarding a card it did not take this turn.
+Future<(int, List<String>)> _ginPosition() async {
+  for (var seed = 1; seed < 5000; seed++) {
+    var s = newGame(seed);
+    final bots = [GreedyPlayer(), GreedyPlayer()];
+    while (s.phase != Phase.handOver && s.phase != Phase.gameOver) {
+      final legal = legalActions(s);
+      if (s.turn == 0 && s.phase == Phase.discard) {
+        final gin = legal.whereType<Gin>().where(
+          (g) =>
+              g.discard != s.takenThisTurn &&
+              legal.contains(Discard(g.discard)),
+        );
+        if (gin.isNotEmpty && !legal.any((a) => a is BigGin)) {
+          return (seed, [for (final h in s.history) h.action.id]);
+        }
+      }
+      final d = await bots[s.turn].decide(viewFor(s, s.turn), legal);
+      s = apply(s, d.action);
+    }
+  }
+  throw StateError('no gin position found');
+}
+
 /// Your arrangement as the screen shows it.
 HandArrangement _shown(WidgetTester tester) =>
     tester.widget<ArrangedHand>(find.byType(ArrangedHand)).arrangement;
@@ -394,6 +419,114 @@ void main() {
     await tester.pump();
     await _confirmKnockSheet(tester);
     expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
+    await _close(tester, k);
+  });
+
+  testWidgets('Discard keeps its place when a knock is possible', (
+    tester,
+  ) async {
+    final (seed, replay) = await _knockPosition();
+    final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
+    await _show(tester, k);
+    final legal = legalActions(k.state);
+    final knockCard = legal.whereType<Knock>().first.discard;
+    final plain = legal
+        .whereType<Discard>()
+        .map((d) => d.card)
+        .firstWhere(
+          (card) =>
+              !legal.contains(Knock(card)) && card != k.state.takenThisTurn,
+        );
+
+    await _tapCard(tester, plain);
+    final without = tester.getRect(find.text('Discard $plain'));
+    await _tapCard(tester, knockCard);
+    expect(find.text('Knock'), findsOneWidget);
+    final withKnock = tester.getRect(find.text('Discard $knockCard'));
+    expect(withKnock.center, without.center);
+    expect(
+      tester.getRect(find.text('Knock')).center.dx,
+      lessThan(withKnock.left),
+    );
+    await _close(tester, k);
+  });
+
+  testWidgets('Discard with a gin possible warns and waits for a choice', (
+    tester,
+  ) async {
+    final (seed, replay) = await _ginPosition();
+    final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
+    await _show(tester, k);
+    final ginCard = legalActions(k.state).whereType<Gin>().first.discard;
+    final before = k.state;
+
+    await _tapCard(tester, ginCard);
+    await tester.tap(find.text('Discard $ginCard'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('You can go gin with this card. Discard anyway?'),
+      findsOneWidget,
+    );
+    expect(identical(k.state, before), isTrue);
+    final dialog = find.byType(AlertDialog);
+    expect(
+      find.descendant(of: dialog, matching: find.text('Gin')),
+      findsOneWidget,
+    );
+
+    // Closing the warning without a choice discards nothing.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    expect(identical(k.state, before), isTrue);
+
+    await tester.tap(find.text('Discard $ginCard'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('Discard')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      k.state.history.where((h) => h.seat == 0).last.action,
+      Discard(ginCard),
+    );
+    await _close(tester, k);
+  });
+
+  testWidgets('Gin in the warning goes gin', (tester) async {
+    final (seed, replay) = await _ginPosition();
+    final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
+    await _show(tester, k);
+    final ginCard = legalActions(k.state).whereType<Gin>().first.discard;
+
+    await _tapCard(tester, ginCard);
+    await tester.tap(find.text('Discard $ginCard'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('Gin')),
+    );
+    await tester.pumpAndSettle();
+    expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
+    expect(k.state.history.where((h) => h.seat == 0).last.action, Gin(ginCard));
+    await _close(tester, k);
+  });
+
+  testWidgets('Discard with only a knock possible does not warn', (
+    tester,
+  ) async {
+    final (seed, replay) = await _knockPosition();
+    final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
+    await _show(tester, k);
+    final knockCard = legalActions(k.state).whereType<Knock>().first.discard;
+
+    await _tapCard(tester, knockCard);
+    await tester.tap(find.text('Discard $knockCard'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      k.state.history.where((h) => h.seat == 0).last.action,
+      Discard(knockCard),
+    );
     await _close(tester, k);
   });
 
