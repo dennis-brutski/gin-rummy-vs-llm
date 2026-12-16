@@ -554,8 +554,7 @@ void main() {
         .whereType<Discard>()
         .map((d) => d.card)
         .firstWhere(
-          (card) =>
-              !legal.contains(Gin(card)) && card != k.state.takenThisTurn,
+          (card) => !legal.contains(Gin(card)) && card != k.state.takenThisTurn,
         );
 
     await _tapCard(tester, plain);
