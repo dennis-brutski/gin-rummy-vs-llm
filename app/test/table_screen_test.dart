@@ -582,17 +582,8 @@ void main() {
       tester.getRect(discard).center.dx,
       lessThan(tester.getRect(gin).left),
     );
-    await _close(tester, k);
-  });
 
-  testWidgets('Gin button goes gin', (tester) async {
-    final (seed, replay) = await _ginPosition();
-    final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
-    await _show(tester, k);
-    final ginCard = legalActions(k.state).whereType<Gin>().first.discard;
-
-    await _tapCard(tester, ginCard);
-    await tester.tap(find.text('Gin'));
+    await tester.tap(gin);
     await tester.pumpAndSettle();
     expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
     expect(k.state.history.where((h) => h.seat == 0).last.action, Gin(ginCard));
