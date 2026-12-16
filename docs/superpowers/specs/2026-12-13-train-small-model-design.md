@@ -124,6 +124,32 @@ A model that only saw tidy bot games meets unfamiliar positions after its first 
 
 At most three rounds.
 
+#### Planned addition: disagreement positions (owner's idea, 2026-12-16)
+
+Not built yet. In the 400 games against Greedy, c100k and c200k played the same deals: each hand
+is dealt from the game seed and the hand number. As long as both choose the same, their games stay
+identical. On the first 23 deals they finished differently 8 times (c200k won 7, c100k 1). The
+place where two models first choose differently is the most informative position in a game: the
+same position, two answers. The game's result after that mixes better play with different cards,
+so the result is no label. The Teacher's values at that position are.
+
+- **Where:** only training seeds (below 9,000,000; own games use blocks from 500,000). Test seeds
+  never go into training, not even their disagreements.
+- **How:**
+  1. Two models play the same training seeds against the same bot, each with its own decision log.
+  2. A new engine tool walks both logs per game and finds the first decision where the position
+     is the same but the moves differ. It checks that the positions really match.
+  3. It writes that position as a position line, like `own_positions.dart`.
+  4. `label.dart` labels it as usual, so the Teacher says which of the two moves was better.
+- **How many:** at most one per game, so about 1,000 from 1,000 games. Too few to matter alone,
+  so the training mix weights them more heavily (for example 3×). The right weight is measured.
+- **A larger variant:** let the second model only *score* every position of the first model's
+  own games (`value_lost.dart` already scores positions in score mode), and keep the positions
+  where the two pick different moves. That finds every disagreement, not just the first per game,
+  without playing extra games. It costs one scoring pass of about 0.1 s per position on the GPU.
+- **Measure:** a round with disagreement positions against the same round without them, by value
+  lost and 400 games against Greedy.
+
 ### 5. Measuring
 
 **Value lost** is the main number while training: the Teacher's highest value minus the value of the move played, in points, averaged over the positions. It is also reported separately for drawing, discarding, and decisions where a knock or gin was possible. Greedy and Careful are measured on the same positions for comparison.
