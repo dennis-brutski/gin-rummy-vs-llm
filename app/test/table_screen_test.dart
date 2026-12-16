@@ -493,6 +493,37 @@ void main() {
     await _close(tester, k);
   });
 
+  testWidgets('a gin card dropped on the discard pile warns first', (
+    tester,
+  ) async {
+    final (seed, replay) = await _ginPosition();
+    final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
+    await _show(tester, k);
+    final ginCard = legalActions(k.state).whereType<Gin>().first.discard;
+    final before = k.state;
+
+    // Selecting first rebuilds the screen, so the hand knows where the pile is.
+    await _tapCard(tester, ginCard);
+    await _dragCardTo(tester, ginCard, tester.getCenter(_discardPile));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('You can go gin with this card. Discard anyway?'),
+      findsOneWidget,
+    );
+    expect(identical(k.state, before), isTrue);
+
+    final dialog = find.byType(AlertDialog);
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('Discard')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      k.state.history.where((h) => h.seat == 0).last.action,
+      Discard(ginCard),
+    );
+    await _close(tester, k);
+  });
+
   testWidgets('Gin in the warning goes gin', (tester) async {
     final (seed, replay) = await _ginPosition();
     final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
