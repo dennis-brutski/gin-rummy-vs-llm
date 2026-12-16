@@ -1,9 +1,10 @@
 // Two local GGUF models head to head on the GPU (score mode, no rules): GAMES
-// seeds from SEED with A in seat 0, then the same seeds with B in seat 0. Logs
+// seeds from SEED (or the GAMES seeds of a comma list) with A in seat 0, then the same seeds with B in seat 0. Logs
 // every decision and prints games won, points per game and, seed by seed,
 // which model won in both seats.
 //
 //   dart run bin/h2h.dart A.gguf B.gguf SEED GAMES OUT.jsonl
+//   dart run bin/h2h.dart A.gguf B.gguf 9400006,9400010 2 OUT.jsonl
 import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
@@ -11,18 +12,23 @@ import 'package:gin_llm/gin_llm.dart';
 import 'package:gin_llm_llamadart/gin_llm_llamadart.dart';
 
 Future<void> main(List<String> args) async {
-  if (args.length != 5 ||
-      int.tryParse(args[2]) == null ||
-      (int.tryParse(args[3]) ?? 0) < 1) {
+  final listed = args.length == 5
+      ? args[2].split(',').map(int.tryParse).toList()
+      : const <int?>[null];
+  final games = args.length == 5 ? int.tryParse(args[3]) ?? 0 : 0;
+  if (listed.contains(null) ||
+      games < 1 ||
+      (listed.length > 1 && listed.length != games)) {
     stderr.writeln(
-      'usage: dart run bin/h2h.dart A.gguf B.gguf SEED GAMES OUT.jsonl',
+      'usage: dart run bin/h2h.dart A.gguf B.gguf SEED|S1,S2,… GAMES OUT.jsonl',
     );
     exitCode = 64;
     return;
   }
   final names = [args[0], args[1]];
-  final seed = int.parse(args[2]);
-  final games = int.parse(args[3]);
+  final seeds = listed.length > 1
+      ? listed.cast<int>()
+      : [for (var g = 0; g < games; g++) listed.single! + g];
   final out = File(args[4]).openWrite();
   final clients = [
     for (final n in names) await LlamadartClient.load(n, gpu: true),
@@ -33,7 +39,7 @@ Future<void> main(List<String> args) async {
   final perSeed = <int, List<int?>>{};
   for (var round = 0; round < 2; round++) {
     for (var g = 0; g < games; g++) {
-      final s = seed + g;
+      final s = seeds[g];
       final order = round == 0 ? [0, 1] : [1, 0]; // seat -> model index
       final players = [
         for (final m in order)
