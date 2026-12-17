@@ -158,7 +158,8 @@ void main() {
     expect(
       find.bySemanticsLabel(RegExp(r'^Continue game, Hand 1 vs Greedy bot')),
       findsOneWidget,
-    );  });
+    );
+  });
 
   testWidgets('Menu, New game, confirmed: Home asks for the opponent', (
     tester,
@@ -174,7 +175,8 @@ void main() {
     expect(find.text('Choose opponent'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Greedy bot'));
     await tester.pumpAndSettle();
-    expect(find.byType(TableScreen), findsOneWidget);  });
+    expect(find.byType(TableScreen), findsOneWidget);
+  });
 
   testWidgets('GinApp builds with only its services', (tester) async {
     await tester.pumpWidget(_app());

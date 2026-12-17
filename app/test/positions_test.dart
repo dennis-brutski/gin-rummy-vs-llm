@@ -42,7 +42,10 @@ void main() {
   });
 
   test('knockChoicePosition: seat 1 moves as Greedy', () async {
-    for (final step in replaySteps(knockChoicePosition.seed, knockChoicePosition.actions)!) {
+    for (final step in replaySteps(
+      knockChoicePosition.seed,
+      knockChoicePosition.actions,
+    )!) {
       final before = step.before;
       if (before == null || before.turn != 1) continue;
       final d = await GreedyPlayer().decide(

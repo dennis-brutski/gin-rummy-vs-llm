@@ -60,11 +60,7 @@ engine.Action? drawBeforeLastMove(List<ReplayStep> steps, int seat) {
 }
 
 /// ` Hand to You, 25 points.` after the last move of a hand, otherwise nothing.
-String _ending(
-  engine.GameState s,
-  List<String> players,
-  ModelCatalog catalog,
-) {
+String _ending(engine.GameState s, List<String> players, ModelCatalog catalog) {
   if (s.phase != engine.Phase.handOver && s.phase != engine.Phase.gameOver) {
     return '';
   }

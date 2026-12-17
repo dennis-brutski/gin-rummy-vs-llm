@@ -50,10 +50,7 @@ final ginPosition = Position(
 const twoWaysSeed = 108;
 
 /// A first hand that ended with a knock, without an undercut.
-final knockedHand = Position(
-  100,
-  'pass; take upcard J♣; knock, discarding 9♦',
-);
+final knockedHand = Position(100, 'pass; take upcard J♣; knock, discarding 9♦');
 
 /// A first hand that ended with an undercut, not a tie.
 final undercutHand = Position(
@@ -116,9 +113,9 @@ List<MeldResult> knockWays(GameState s, Card discard) => [
 
 /// The first knock in [s] with more than one way, the second with other
 /// deadwood than the first.
-Knock choiceKnock(GameState s) =>
-    legalActions(s).whereType<Knock>().firstWhere((k) {
-      final ways = knockWays(s, k.discard);
-      return ways.length > 1 &&
-          ways[1].deadwoodPoints != ways[0].deadwoodPoints;
-    });
+Knock choiceKnock(GameState s) => legalActions(s).whereType<Knock>().firstWhere(
+  (k) {
+    final ways = knockWays(s, k.discard);
+    return ways.length > 1 && ways[1].deadwoodPoints != ways[0].deadwoodPoints;
+  },
+);

@@ -160,11 +160,10 @@ void main() {
 
     test('a bot is named and asked for no reasons', () {
       for (final s in steps) {
-        final (:move, :reason) = describeStep(
-          s,
-          const ['human', 'careful'],
-          catalog,
-        );
+        final (:move, :reason) = describeStep(s, const [
+          'human',
+          'careful',
+        ], catalog);
         expect(reason, isNull);
         expect(move.startsWith('Careful bot: '), s.seat == 1);
       }

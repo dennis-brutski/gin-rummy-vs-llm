@@ -93,11 +93,8 @@ GameController _controller(
 }
 
 /// [_controller] at [position].
-GameController _at(Position position) => _controller(
-  _ScriptedBot(),
-  seed: position.seed,
-  replay: position.actions,
-);
+GameController _at(Position position) =>
+    _controller(_ScriptedBot(), seed: position.seed, replay: position.actions);
 
 Future<void> _show(
   WidgetTester tester,
