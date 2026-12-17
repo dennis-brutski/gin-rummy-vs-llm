@@ -21,6 +21,7 @@ Future<List<(GameState, List<Action>)>> selectedFromSeed1(int count) async {
   final candidates = <(GameState, List<Action>)>[];
   for (var seed = 1; ; seed++) {
     candidates.addAll(await trainingCandidates(seed));
+    if (candidates.length < count) continue;
     final kept = selectTraining(candidates, count);
     if (kept.length == count) return kept;
   }

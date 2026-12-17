@@ -21,8 +21,8 @@ Future<CommandResult> run(String script, List<String> args) async {
 }
 
 void main() {
-  // Four scripts with the Teacher take about 140 CPU seconds (20 s alone);
-  // beside the other test files they need more than the default 30 s.
+  // Three of the four commands run the Teacher on 40 positions; beside
+  // the other test files they can need more than the default 30 s.
   test(
     'the same labels as positions.dart, for any number of jobs',
     timeout: const Timeout(Duration(minutes: 3)),
@@ -31,7 +31,10 @@ void main() {
       addTearDown(() => dir.delete(recursive: true));
       final plain = '${dir.path}/plain.jsonl';
       final taught = '${dir.path}/taught.jsonl';
-      const train = ['--set', 'train', '--count', '40', '--seed', '1'];
+      // Every job plays 16 games per batch: 4 jobs play enough for 40.
+      const train = [
+        '--set', 'train', '--count', '40', '--seed', '1', '--jobs', '4', //
+      ];
       for (final (args, out) in [
         (<String>[], plain),
         (['--teacher', '2'], taught),
@@ -65,7 +68,8 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final plain = '${dir.path}/plain.jsonl';
     final r0 = await run('positions.dart', [
-      '--set', 'train', '--count', '3', '--seed', '1', '--out', plain, //
+      '--set', 'train', '--count', '3', '--seed', '1', '--jobs', '1', //
+      '--out', plain,
     ]);
     expect(r0.exitCode, 0, reason: r0.stderr);
     final first = (await File(plain).readAsLines()).first;
@@ -85,7 +89,8 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final plain = '${dir.path}/plain.jsonl';
     final r0 = await run('positions.dart', [
-      '--set', 'train', '--count', '3', '--seed', '1', '--out', plain, //
+      '--set', 'train', '--count', '3', '--seed', '1', '--jobs', '1', //
+      '--out', plain,
     ]);
     expect(r0.exitCode, 0, reason: r0.stderr);
     final lines = await File(plain).readAsLines();

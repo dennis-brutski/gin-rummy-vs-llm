@@ -110,10 +110,7 @@ void main() {
     }
     final lines = outputs.first.trim().split('\n');
     expect(lines, hasLength(2));
-    expect(
-      lines[0],
-      startsWith('teacher:5:0: value lost 0.00 over 5 positions'),
-    );
+    expect(lines[0], startsWith('teacher:5:0: value lost 0.00 over 5 positions'));
     expect(lines[1], startsWith('greedy: value lost '));
     expect(outputs[1], outputs[0]);
   });
