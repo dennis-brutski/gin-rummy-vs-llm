@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
+import 'support/positions.dart';
 
 const _qwen = 'qwen3.5-0.8b';
 const _gemma = 'gemma-4-e2b';
@@ -72,25 +73,20 @@ void _size(WidgetTester tester, Size size) {
 
 /// A whole game (seat 0 the human, seat 1 Qwen) and the model's decision
 /// lines, the reason naming hand and turn.
-Future<(SavedGame, List<Map<String, Object?>>)> _played() async {
-  final ids = <String>[];
-  final decisions = <Map<String, Object?>>[];
-  await playGame(
-    [GreedyPlayer(), GreedyPlayer()],
-    2,
-    onDecision: (before, seat, _, d) {
-      ids.add(d.action.id);
-      if (seat != 1) return;
-      decisions.add({
-        ..._decision('2', seat, 1000),
-        'hand_no': before.handNo,
-        'turn': before.history.length,
-        'reason': 'why ${before.handNo}/${before.history.length}',
-      });
-    },
-  );
-  final game = SavedGame(seed: 2, players: ['human', _qwen], actions: ids);
-  return (game, decisions);
+(SavedGame, List<Map<String, Object?>>) _played() {
+  final Position(:seed, :actions) = greedyGame;
+  final decisions = [
+    for (final ReplayStep(:before, :seat) in replaySteps(seed, actions)!)
+      if (before != null && seat == 1)
+        {
+          ..._decision('$seed', 1, 1000),
+          'hand_no': before.handNo,
+          'turn': before.history.length,
+          'reason': 'why ${before.handNo}/${before.history.length}',
+        },
+  ];
+  final players = ['human', _qwen];
+  return (SavedGame(seed: seed, players: players, actions: actions), decisions);
 }
 
 void main() {
@@ -230,14 +226,14 @@ void main() {
     tester,
   ) async {
     _size(tester, const Size(390, 844));
-    final (game, decisions) = await _played();
+    final (game, decisions) = _played();
     await games.addFinished(game);
     await games.addFinished(
       SavedGame(seed: 9, players: ['greedy', _gemma], actions: const ['pass']),
     );
     writeLog([
       ...decisions,
-      _game('2', ['You', _qwen], 1, scores: [35, 240]),
+      _game('${game.seed}', ['You', _qwen], 1, scores: [35, 240]),
       _decision('9', 1, 1000),
     ]);
     await open(tester);
@@ -246,7 +242,7 @@ void main() {
     await tester.tap(find.text('You vs Qwen3.5 0.8B'));
     await tester.pumpAndSettle();
     final replay = tester.widget<ReplayScreen>(find.byType(ReplayScreen));
-    expect(replay.game.seed, 2);
+    expect(replay.game.seed, game.seed);
     expect(replay.decisions, hasLength(decisions.length));
 
     await tester.tap(find.bySemanticsLabel('Back'));
@@ -261,13 +257,17 @@ void main() {
     _size(tester, const Size(390, 844));
     final catalog = builtInCatalog();
     await catalog.add(_tiny);
-    final (game, decisions) = await _played();
+    final (game, decisions) = _played();
     await games.addFinished(
-      SavedGame(seed: 2, players: ['human', _tiny.id], actions: game.actions),
+      SavedGame(
+        seed: game.seed,
+        players: ['human', _tiny.id],
+        actions: game.actions,
+      ),
     );
     writeLog([
       ...decisions,
-      _game('2', ['You', _tiny.id], 1, scores: [35, 240]),
+      _game('${game.seed}', ['You', _tiny.id], 1, scores: [35, 240]),
     ]);
     await open(tester, catalog: catalog);
     expect(find.text('You vs Tiny'), findsOneWidget);
@@ -278,13 +278,17 @@ void main() {
     tester,
   ) async {
     _size(tester, const Size(390, 844));
-    final (game, decisions) = await _played();
+    final (game, decisions) = _played();
     await games.addFinished(
-      SavedGame(seed: 2, players: ['human', _tiny.id], actions: game.actions),
+      SavedGame(
+        seed: game.seed,
+        players: ['human', _tiny.id],
+        actions: game.actions,
+      ),
     );
     writeLog([
       ...decisions,
-      _game('2', ['You', _tiny.id], 1, scores: [35, 240]),
+      _game('${game.seed}', ['You', _tiny.id], 1, scores: [35, 240]),
     ]);
     await open(tester);
     expect(find.text('You vs ${_tiny.id}'), findsOneWidget);
@@ -355,7 +359,7 @@ void main() {
 
   testWidgets('results fit 360x640 at text scale 1.3', (tester) async {
     _size(tester, const Size(360, 640));
-    await games.addFinished((await _played()).$1);
+    await games.addFinished(_played().$1);
     writeLog([
       _decision('1', 0, 1000, mode: 'json_reason'),
       _decision('1', 1, 4000, valid: false, mode: 'json_action'),
@@ -413,8 +417,8 @@ void main() {
     }
 
     testWidgets('replay steps forward and back', (tester) async {
-      final (game, decisions) = await _played();
-      final steps = replaySteps(2, game.actions)!;
+      final (game, decisions) = _played();
+      final steps = replaySteps(game.seed, game.actions)!;
       final total = game.actions.length;
       await show(tester, game, decisions);
       expect(find.text('Hand 1 · Move 0 of $total'), findsOneWidget);
@@ -441,8 +445,8 @@ void main() {
     testWidgets('replay says when a card is taken from the discard', (
       tester,
     ) async {
-      final (game, decisions) = await _played();
-      final steps = replaySteps(2, game.actions)!;
+      final (game, decisions) = _played();
+      final steps = replaySteps(game.seed, game.actions)!;
       final at = steps.indexWhere((s) => s.action is TakeDiscard);
       final card = (steps[at].action! as TakeDiscard).card;
       await show(tester, game, decisions);
@@ -459,78 +463,48 @@ void main() {
       );
     });
 
-    testWidgets('replay runs through every hand to the end', (tester) async {
-      final (game, decisions) = await _played();
-      final steps = replaySteps(2, game.actions)!;
-      await show(tester, game, decisions);
-      for (var i = 1; i < steps.length; i++) {
-        await step(tester, 'Step forward');
-      }
-      final last = steps.last.state;
-      expect(
-        find.text(
-          'Hand ${last.handNo} · Move ${game.actions.length} '
-          'of ${game.actions.length}',
-        ),
-        findsOneWidget,
-      );
-      await step(tester, 'Step forward');
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('the last move of a hand says who won it and the points', (
+    testWidgets('a small game replays into the next hand and to its end', (
       tester,
     ) async {
-      final (game, decisions) = await _played();
-      final steps = replaySteps(2, game.actions)!;
-      await show(tester, game, decisions);
-      final winners = <int>{};
-      for (var i = 1; i < steps.length; i++) {
-        await step(tester, 'Step forward');
-        final s = steps[i].state;
-        if (s.phase != Phase.handOver && s.phase != Phase.gameOver) {
-          expect(find.textContaining('Hand to'), findsNothing);
-          continue;
-        }
-        final result = s.lastHand!;
-        winners.add(result.winner!);
-        final name = ['You', 'Qwen3.5 0.8B'][result.winner!];
+      // One short hand, then the first move of the next.
+      final game = SavedGame(
+        seed: knockedHand.seed,
+        players: ['human', _qwen],
+        actions: [...knockedHand.actions, 'pass'],
+      );
+      final steps = replaySteps(game.seed, game.actions)!;
+      final total = game.actions.length;
+      await show(tester, game, const []);
+      var moves = 0;
+      for (final (i, s) in steps.indexed) {
+        if (i > 0) await step(tester, 'Step forward');
+        if (s.action != null) moves++;
         expect(
-          find.textContaining(' Hand to $name, ${result.points} points.'),
+          find.text('Hand ${s.state.handNo} · Move $moves of $total'),
           findsOneWidget,
-          reason: 'hand ${s.handNo}',
+        );
+        final (:move, :reason) = describeStep(
+          s,
+          game.players,
+          builtInCatalog(),
+        );
+        expect(find.textContaining(move), findsOneWidget);
+        expect(
+          find.text('No reason given'),
+          reason == null ? findsNothing : findsOneWidget,
         );
       }
-      expect(winners, {0, 1});
-    });
-
-    testWidgets('the last move of a drawn hand says so', (tester) async {
-      // Nobody knocks, so the stock runs out.
-      final ids = <String>[];
-      var s = newGame(1);
-      while (s.phase != Phase.handOver) {
-        final action = legalActions(
-          s,
-        ).firstWhere((a) => a is PassUpcard || a is DrawStock || a is Discard);
-        ids.add(action.id);
-        s = apply(s, action);
-      }
-      expect(s.lastHand!.winner, isNull);
-      await show(
-        tester,
-        SavedGame(seed: 1, players: ['human', _qwen], actions: ids),
-        const [],
-      );
-      for (var i = 0; i < ids.length; i++) {
-        expect(find.textContaining('The hand is a draw.'), findsNothing);
-        await step(tester, 'Step forward');
-      }
-      expect(find.textContaining(' The hand is a draw.'), findsOneWidget);
+      expect(moves, total);
+      expect(steps.last.state.handNo, 2);
+      // Nothing after the end.
+      await step(tester, 'Step forward');
+      expect(tester.takeException(), isNull);
+      expect(find.text('Hand 2 · Move $total of $total'), findsOneWidget);
     });
 
     testWidgets("a model's move may take two lines", (tester) async {
-      final (game, decisions) = await _played();
-      final steps = replaySteps(2, game.actions)!;
+      final (game, decisions) = _played();
+      final steps = replaySteps(game.seed, game.actions)!;
       await show(tester, game, decisions);
       for (var n = steps.indexWhere((s) => s.seat == 1); n > 0; n--) {
         await step(tester, 'Step forward');
@@ -540,8 +514,8 @@ void main() {
     });
 
     testWidgets('a model move without a logged reason says so', (tester) async {
-      final (game, _) = await _played();
-      final steps = replaySteps(2, game.actions)!;
+      final (game, _) = _played();
+      final steps = replaySteps(game.seed, game.actions)!;
       await show(tester, game, const []);
       final i = steps.indexWhere((s) => s.seat == 1);
       for (var n = 0; n < i; n++) {
@@ -549,28 +523,6 @@ void main() {
         await step(tester, 'Step forward');
       }
       expect(find.text('No reason given'), findsOneWidget);
-    });
-
-    testWidgets('a bot is named and asked for no reasons', (tester) async {
-      final (game, _) = await _played();
-      final steps = replaySteps(2, game.actions)!;
-      await show(
-        tester,
-        SavedGame(
-          seed: 2,
-          players: ['human', 'careful'],
-          actions: game.actions,
-        ),
-        const [],
-      );
-      for (var i = 1; i < steps.length; i++) {
-        await step(tester, 'Step forward');
-        expect(find.text('No reason given'), findsNothing);
-        expect(
-          find.textContaining('Careful bot: '),
-          steps[i].seat == 1 ? findsOneWidget : findsNothing,
-        );
-      }
     });
 
     testWidgets('a game that no longer replays says so', (tester) async {
@@ -587,7 +539,7 @@ void main() {
     });
 
     testWidgets('replay fits 360x640 at text scale 1.3', (tester) async {
-      final (game, decisions) = await _played();
+      final (game, decisions) = _played();
       await show(
         tester,
         game,

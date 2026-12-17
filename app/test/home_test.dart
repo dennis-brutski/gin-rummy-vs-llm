@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
 import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/models/background_teacher.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
@@ -20,7 +21,9 @@ import 'package:material_ui/material_ui.dart' hide Action, Card;
 import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
+import 'support/fake_pacing.dart';
 import 'support/memory_decision_log.dart';
+import 'support/positions.dart';
 
 Future<void> _pumpApp(
   WidgetTester tester, {
@@ -29,6 +32,7 @@ Future<void> _pumpApp(
   required FakeDeviceServices device,
   MemoryDecisionLog? log,
   int? seed,
+  Pacing pacing = const InstantPacing(),
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -41,16 +45,11 @@ Future<void> _pumpApp(
         log: log,
         device: device,
         seed: seed,
+        pacing: pacing,
       ),
     ),
   );
   await tester.pumpAndSettle();
-}
-
-/// Leaves the table so no timers outlive the test.
-Future<void> _teardown(WidgetTester tester) async {
-  await tester.pumpWidget(const SizedBox());
-  await tester.pump(const Duration(seconds: 1));
 }
 
 /// A [FakeModelStore] whose [open] waits until [gate] completes.
@@ -79,7 +78,7 @@ Future<void> _playUntilLogged(
   final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
   for (var i = 0; i < 40 && log.entries.length <= count; i++) {
     if (c.humanLegal.isNotEmpty) c.act(c.humanLegal.first);
-    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
   }
   expect(log.entries.length, greaterThan(count));
 }
@@ -142,7 +141,6 @@ void main() {
     expect(c.state.seed, 7);
     expect(c.state.history.length, 1);
     expect(c.seats[1].kind, 'bot');
-    await _teardown(tester);
   });
 
   for (final (bot, engine) in [
@@ -173,9 +171,34 @@ void main() {
       expect(c.seats[1].player, engine);
       expect(find.text(bot.label), findsOneWidget);
       expect(device.isAwake, isTrue);
-      await _teardown(tester);
     });
   }
+
+  testWidgets('the games wait with the pacing of the app', (tester) async {
+    final pacing = SteppedPacing();
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(),
+      games: MemoryGameStore(),
+      device: device,
+      seed: 3,
+      pacing: pacing,
+    );
+    await _playBot(tester);
+    final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
+    // The bot's whole turn after two passes: a draw, a wait, a discard.
+    c.act(const PassUpcard());
+    await tester.pump();
+    c.act(const DrawStock());
+    await tester.pump();
+    c.act(c.humanLegal.whereType<Discard>().first);
+    await tester.pump();
+    expect(c.state.phase, Phase.discard);
+    expect(pacing.waits, [const Duration(milliseconds: 600)]);
+    pacing.next();
+    await tester.pump();
+    expect(c.humanLegal, isNotEmpty);
+  });
 
   testWidgets('opponent picker shows each model with its badge', (
     tester,
@@ -282,7 +305,7 @@ void main() {
 
     for (var i = 0; i < 40 && log.entries.isEmpty; i++) {
       if (c.humanLegal.isNotEmpty) c.act(c.humanLegal.first);
-      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump();
     }
     expect(log.entries, isNotEmpty);
     final line = log.entries.first;
@@ -290,7 +313,6 @@ void main() {
     expect(line['model'], m.id);
     expect(line['reason'], 'fake reason');
     expect(line['seed'], 5);
-    await _teardown(tester);
   });
 
   for (final mode in [AnswerMode.jsonReason, AnswerMode.score]) {
@@ -344,7 +366,6 @@ void main() {
 
     expect(find.byType(TableScreen), findsOneWidget);
     expect(find.text('This model plays without reasons.'), findsOneWidget);
-    await _teardown(tester);
   });
 
   testWidgets('Models opens from Home', (tester) async {
@@ -502,14 +523,12 @@ void main() {
     final before = log.entries.length;
 
     await _back(tester);
-    await tester.pump(const Duration(seconds: 2));
     await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
     await tester.pumpAndSettle();
     await _playUntilLogged(tester, log, before);
 
     final ids = {for (final l in log.entries) l['game_id']};
     expect(ids, hasLength(1));
-    await _teardown(tester);
   });
 
   testWidgets("a continued hand's result lists the reasons from before it was "
@@ -540,7 +559,7 @@ void main() {
             break;
           }
         }
-        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pump();
       }
       expect(done(c.state), isTrue);
     }
@@ -551,7 +570,6 @@ void main() {
     await tester.pumpAndSettle();
     await play((s) => client.requests >= 5);
     await _back(tester);
-    await tester.pump(const Duration(seconds: 2));
     final before = client.requests;
 
     await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
@@ -587,7 +605,6 @@ void main() {
       ],
       [for (var n = 0; n < client.requests; n++) 'why $n'],
     );
-    await _teardown(tester);
   });
 
   testWidgets('continue against an installed model loads it and replays', (
@@ -612,7 +629,6 @@ void main() {
     expect(c.state.history.length, 1);
     expect(c.seats[1].kind, 'llm');
     expect(c.seats[1].name, m.id);
-    await _teardown(tester);
   });
 
   testWidgets('continue against a model no longer installed opens Models', (
@@ -655,7 +671,6 @@ void main() {
 
     expect(models.opened, [m.id]);
     expect(find.byType(TableScreen), findsOneWidget);
-    await _teardown(tester);
   });
 
   testWidgets('New game while a model loads is ignored', (tester) async {
@@ -685,7 +700,6 @@ void main() {
 
     expect(models.opened, [m.id]);
     expect(find.byType(TableScreen), findsOneWidget);
-    await _teardown(tester);
   });
 
   testWidgets('the end of a game is logged with its players and winner', (
@@ -693,18 +707,14 @@ void main() {
   ) async {
     final log = MemoryDecisionLog();
     final m = modelCatalog[0];
-    final ids = <String>[];
-    final record = await playGame(
-      [GreedyPlayer(), GreedyPlayer()],
-      2,
-      onDecision: (_, _, _, d) => ids.add(d.action.id),
-    );
     // Saved one move before the end, with the human to make it.
-    final human = replaySteps(2, ids)!.last.seat!;
+    final Position(:seed, actions: ids) = greedyGame;
+    final end = greedyGame.state;
+    final human = replaySteps(seed, ids)!.last.seat!;
     final games = MemoryGameStore();
     await games.save(
       SavedGame(
-        seed: 2,
+        seed: seed,
         players: human == 0 ? ['human', m.id] : [m.id, 'human'],
         actions: ids.sublist(0, ids.length - 1),
       ),
@@ -720,18 +730,17 @@ void main() {
     await tester.pumpAndSettle();
     final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
     c.act(c.humanLegal.firstWhere((a) => a.id == ids.last));
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
 
     final line = log.ofType('game').single;
-    expect(line['game_id'], '2');
+    expect(line['game_id'], '$seed');
     expect(line['players'], human == 0 ? ['You', m.id] : [m.id, 'You']);
     expect(
       line['player_types'],
       human == 0 ? ['human', 'local_llm'] : ['local_llm', 'human'],
     );
-    expect(line['winner'], record.winner);
-    expect(line['final_scores'], record.finalScores);
-    await _teardown(tester);
+    expect(line['winner'], end.lastHand!.winner);
+    expect(line['final_scores'], end.finalScores);
   });
 
   testWidgets('the app on the phone keeps its files in the documents folder', (
@@ -756,7 +765,6 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Export log'));
     await tester.pump();
     expect(device.shared.single.path, log.path);
-    await _teardown(tester);
   });
 
   testWidgets('Results opens from Home', (tester) async {
@@ -770,7 +778,6 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(ResultsScreen), findsOneWidget);
-    await _teardown(tester);
   });
 
   testWidgets('screens show the model label, not its id', (tester) async {
@@ -789,7 +796,6 @@ void main() {
     expect(find.byType(TableScreen), findsOneWidget);
     expect(find.text(m.label), findsWidgets);
     expect(find.textContaining(m.id), findsNothing);
-    await _teardown(tester);
   });
 
   test('settings default to reasons hidden and json_reason', () {

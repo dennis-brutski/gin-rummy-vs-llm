@@ -1,10 +1,8 @@
-import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/decision_log_store.dart';
 import '../game/game_store.dart';
-import '../models/bot_catalog.dart';
 import '../models/model_catalog.dart';
 import 'action_text.dart';
 import 'hand_view.dart';
@@ -144,38 +142,16 @@ class _ReplayScreenState extends State<ReplayScreen> {
 
   /// What happened in [step], with the reason when a model moved.
   Widget _move(ReplayStep step) {
-    final ReplayStep(:action, :seat, :decision) = step;
-    if (action == null || seat == null) {
-      return _MoveText('Hand ${step.state.handNo} is dealt.');
-    }
-    final player = widget.game.players[seat];
-    final name = widget.catalog.label(player);
-    final text = '$name: ${describeAction(action)}';
-    if (player == 'human' || botById(player) != null) {
-      return _MoveText('$text${_ending(step.state)}');
-    }
-    final reason = decision?.reason;
+    final players = widget.game.players;
+    final (:move, :reason) = describeStep(step, players, widget.catalog);
+    if (reason == null) return _MoveText(move);
     return ReasonBubble(
-      name: name,
-      text: reason != null && reason.isNotEmpty
-          ? '“$reason”'
-          : 'No reason given',
-      move: '$text${_ending(step.state)}',
+      name: widget.catalog.label(players[step.seat!]),
+      text: reason,
+      move: move,
       maxLines: null,
       moveMaxLines: 2,
     );
-  }
-
-  /// ` Hand to You, 25 points.` after the last move of a hand, otherwise nothing.
-  String _ending(engine.GameState s) {
-    if (s.phase != engine.Phase.handOver && s.phase != engine.Phase.gameOver) {
-      return '';
-    }
-    final result = s.lastHand!;
-    final winner = result.winner;
-    if (winner == null) return ' The hand is a draw.';
-    final name = widget.catalog.label(widget.game.players[winner]);
-    return ' Hand to $name, ${result.points} points.';
   }
 }
 

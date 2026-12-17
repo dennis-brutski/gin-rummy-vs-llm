@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
-import 'package:gin_app/src/game/game_controller.dart';
+import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_engine/gin_engine.dart';
@@ -8,51 +8,22 @@ import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
+import 'support/fake_pacing.dart';
+import 'support/positions.dart';
 
-/// The app with in-memory fakes, the deal fixed by [seed].
-GinApp _app({int? seed}) {
+/// The app with in-memory fakes, the deal fixed by [seed] and no waits between
+/// the bot's moves.
+GinApp _app({int? seed, GameStore? games}) {
   final device = FakeDeviceServices();
   addTearDown(device.dispose);
-  return GinApp(session: fakeSession(device: device, seed: seed));
-}
-
-/// What the human does: pass the upcard, draw from the stock, knock as soon
-/// as a knock is legal, otherwise discard Greedy's choice.
-Future<Action?> _humanMove(GameState s, List<Action> legal) async {
-  if (legal.contains(const PassUpcard())) return const PassUpcard();
-  if (legal.contains(const DrawStock())) return const DrawStock();
-  final knocks = legal.whereType<Knock>();
-  if (knocks.isNotEmpty) return knocks.first;
-  final d = await GreedyPlayer().decide(viewFor(s, 0), legal);
-  return d.action is Discard ? d.action : null;
-}
-
-/// A seed where the human (seat 0), playing as [_humanMove] against Greedy,
-/// can knock within 10 turns and the bot never ends the hand first.
-Future<int> _knockSeed() async {
-  final bot = GreedyPlayer();
-  for (var seed = 1; seed < 1000; seed++) {
-    var s = newGame(seed);
-    var turns = 0;
-    var ok = false;
-    while (s.phase != Phase.handOver && s.phase != Phase.gameOver) {
-      final legal = legalActions(s);
-      final Action? a;
-      if (s.turn == 0) {
-        if (legal.any((a) => a is Gin || a is BigGin)) break;
-        a = await _humanMove(s, legal);
-        if (a == null) break;
-        if (a is Discard || a is Knock) turns++;
-        if (a is Knock) ok = true;
-      } else {
-        a = (await bot.decide(viewFor(s, 1), legal)).action;
-      }
-      s = apply(s, a);
-      if (ok || turns >= 10) break;
-    }
-    if (ok && s.phase == Phase.handOver) return seed;
-  }
-  throw StateError('no seed where the human knocks');
+  return GinApp(
+    session: fakeSession(
+      device: device,
+      games: games,
+      seed: seed,
+      pacing: const InstantPacing(),
+    ),
+  );
 }
 
 /// Taps the visible left edge of a card in the (overlapping) hand.
@@ -63,57 +34,18 @@ Future<void> _tapCard(WidgetTester tester, Card card) async {
   await tester.pump();
 }
 
-/// Confirms the knock sheet's preselected choice when it is open.
-Future<void> _confirmKnockSheet(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 500));
+/// Selects [card], taps Knock and confirms the knock sheet's preselected
+/// choice when it opens, then waits for the hand result.
+Future<void> _knock(WidgetTester tester, Card card) async {
+  await _tapCard(tester, card);
+  await tester.tap(find.text('Knock'));
+  await tester.pumpAndSettle();
   final confirm = find.textContaining(RegExp(r'^Knock with \d+$'));
-  if (confirm.evaluate().isEmpty) return;
-  await tester.tap(confirm);
-  await tester.pump();
-}
-
-/// Starts a game against the Greedy bot on [seed] and plays until the human
-/// knocks and the hand result is shown. Returns the table's controller.
-Future<GameController> _playToResult(WidgetTester tester, int seed) async {
-  tester.view.physicalSize = const Size(390, 844);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  await tester.pumpWidget(_app(seed: seed));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('New game'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.bySemanticsLabel('Greedy bot'));
-  await tester.pumpAndSettle();
-  final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
-  var knocked = false;
-  for (var i = 0; i < 200 && !knocked; i++) {
-    await tester.pump(const Duration(milliseconds: 700));
-    final legal = c.humanLegal;
-    if (legal.isEmpty) continue;
-    final a = await _humanMove(c.state, legal);
-    switch (a) {
-      case PassUpcard():
-        await tester.tap(find.text('Pass'));
-      case DrawStock():
-        await tester.tap(find.bySemanticsLabel(RegExp(r'^Stock, \d+')));
-      case Knock(:final discard):
-        await _tapCard(tester, discard);
-        await tester.tap(find.text('Knock'));
-        await _confirmKnockSheet(tester);
-        knocked = true;
-      case Discard(:final card):
-        await _tapCard(tester, card);
-        await tester.tap(find.text('Discard $card'));
-      default:
-        fail('unexpected move $a');
-    }
-    await tester.pump();
+  if (confirm.evaluate().isNotEmpty) {
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
   }
-  expect(knocked, isTrue);
-  await tester.pumpAndSettle();
   expect(find.byType(HandResultScreen), findsOneWidget);
-  return c;
 }
 
 /// Starts a game against the Greedy bot and waits for the table.
@@ -134,7 +66,7 @@ void main() {
   testWidgets('home, new game against a bot, knock, result, next hand', (
     tester,
   ) async {
-    final seed = await _knockSeed();
+    final Position(:seed, :actions) = knockChoicePosition;
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -149,34 +81,25 @@ void main() {
     final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
     expect(c.state.seed, seed);
 
-    var knocked = false;
-    for (var i = 0; i < 200 && !knocked; i++) {
-      await tester.pump(const Duration(milliseconds: 700));
-      final legal = c.humanLegal;
-      if (legal.isEmpty) continue;
-      final a = await _humanMove(c.state, legal);
-      switch (a) {
+    // You make the fixture's moves by hand, the bot decides its own.
+    for (final ReplayStep(:action, :seat) in replaySteps(seed, actions)!) {
+      if (seat != 0) continue;
+      switch (action) {
         case PassUpcard():
           await tester.tap(find.text('Pass'));
         case DrawStock():
           await tester.tap(find.bySemanticsLabel(RegExp(r'^Stock, \d+')));
-        case Knock(:final discard):
-          await _tapCard(tester, discard);
-          await tester.tap(find.text('Knock'));
-          await _confirmKnockSheet(tester);
-          knocked = true;
         case Discard(:final card):
           await _tapCard(tester, card);
           await tester.tap(find.text('Discard $card'));
         default:
-          fail('unexpected move $a');
+          fail('unexpected move $action');
       }
       await tester.pump();
     }
-    expect(knocked, isTrue);
-    await tester.pumpAndSettle();
+    expect([for (final h in c.state.history) h.action.id], actions);
+    await _knock(tester, choiceKnock(c.state).discard);
 
-    expect(find.byType(HandResultScreen), findsOneWidget);
     expect(
       find.textContaining(RegExp(r'^(Knock|Undercut!) \+\d+$')),
       findsOneWidget,
@@ -187,16 +110,28 @@ void main() {
     expect(find.byType(TableScreen), findsOneWidget);
     expect(c.state.handNo, 2);
     expect(find.bySemanticsLabel(RegExp(r'^Stock, \d+')), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('system back on the hand result does not strand the game', (
     tester,
   ) async {
-    final seed = await _knockSeed();
-    final c = await _playToResult(tester, seed);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final games = MemoryGameStore();
+    await games.save(
+      SavedGame(
+        seed: knockChoicePosition.seed,
+        players: ['human', 'greedy'],
+        actions: knockChoicePosition.actions,
+      ),
+    );
+    await tester.pumpWidget(_app(games: games));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
+    await tester.pumpAndSettle();
+    final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
+    await _knock(tester, choiceKnock(c.state).discard);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -207,9 +142,6 @@ void main() {
     expect(find.byType(HandResultScreen), findsNothing);
     expect(find.byType(TableScreen), findsOneWidget);
     expect(c.state.handNo, 2);
-
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('Menu, Back to home: Home offers to continue this game', (
@@ -227,8 +159,6 @@ void main() {
       find.bySemanticsLabel(RegExp(r'^Continue game, Hand 1 vs Greedy bot')),
       findsOneWidget,
     );
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('Menu, New game, confirmed: Home asks for the opponent', (
@@ -246,8 +176,6 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Greedy bot'));
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('GinApp builds with only its session', (tester) async {

@@ -7,6 +7,7 @@ import 'package:gin_engine/gin_engine.dart' as engine show nextHand;
 
 import 'game_store.dart';
 import 'human_player.dart';
+import 'pacing.dart';
 
 /// Who plays a seat.
 class SeatInfo {
@@ -34,7 +35,8 @@ class SeatInfo {
 /// saves after every action and tells listeners what changed.
 class GameController extends ChangeNotifier {
   /// [replay] are the actions of a saved game to continue, [reasons] what is
-  /// known of why they were made, as [replaySteps] takes them.
+  /// known of why they were made, as [replaySteps] takes them. [pacing] is how
+  /// it waits between bot moves and counts a bot's thinking time.
   GameController({
     required List<SeatInfo> seats,
     required int seed,
@@ -43,6 +45,7 @@ class GameController extends ChangeNotifier {
     Map<(int, int), String?> reasons = const {},
     this._onDecision,
     this._onGameEnd,
+    this._pacing = const TimedPacing(),
   }) : seats = List.unmodifiable(seats),
        _seed = seed,
        _store = store {
@@ -58,6 +61,7 @@ class GameController extends ChangeNotifier {
   final List<SeatInfo> seats;
   final int _seed;
   final GameStore _store;
+  final Pacing _pacing;
   final void Function(
     GameState before,
     int seat,
@@ -80,8 +84,8 @@ class GameController extends ChangeNotifier {
 
   int? _thinkingSeat;
   Duration _thinkingFor = Duration.zero;
-  Timer? _thinkingTimer;
-  Timer? _waitTimer;
+  void Function()? _stopThinking;
+  void Function()? _cancelWait;
   Completer<void>? _waitDone;
   List<Action> _humanLegal = const [];
   Future<Decision>? _humanAsk;
@@ -233,7 +237,7 @@ class GameController extends ChangeNotifier {
     final legal = legalActions(before);
     _thinkingSeat = seat;
     _thinkingFor = Duration.zero;
-    _thinkingTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+    _stopThinking = _pacing.every(const Duration(milliseconds: 100), () {
       _thinkingFor += const Duration(milliseconds: 100);
       _notify();
     });
@@ -242,8 +246,8 @@ class GameController extends ChangeNotifier {
     try {
       d = await seats[seat].player.decide(viewFor(before, seat), legal);
     } finally {
-      _thinkingTimer?.cancel();
-      _thinkingTimer = null;
+      _stopThinking?.call();
+      _stopThinking = null;
       _thinkingSeat = null;
     }
     if (_disposed) return;
@@ -301,8 +305,11 @@ class GameController extends ChangeNotifier {
   /// A wait that [dispose] cuts short, so no timer outlives the controller.
   Future<void> _wait(Duration d) {
     final done = Completer<void>();
-    _waitTimer = Timer(d, done.complete);
     _waitDone = done;
+    _cancelWait = _pacing.after(d, () {
+      _cancelWait = null;
+      if (!done.isCompleted) done.complete();
+    });
     return done.future;
   }
 
@@ -313,8 +320,10 @@ class GameController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _thinkingTimer?.cancel();
-    _waitTimer?.cancel();
+    _stopThinking?.call();
+    _stopThinking = null;
+    _cancelWait?.call();
+    _cancelWait = null;
     final waiting = _waitDone;
     if (waiting != null && !waiting.isCompleted) waiting.complete();
     final ask = _humanAsk;

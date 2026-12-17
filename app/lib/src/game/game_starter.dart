@@ -10,6 +10,7 @@ import 'decision_log_store.dart';
 import 'game_controller.dart';
 import 'game_store.dart';
 import 'human_player.dart';
+import 'pacing.dart';
 
 /// What [GameStarter.loadSaved] found.
 sealed class SavedGameStatus {
@@ -74,6 +75,7 @@ class GameStarter {
     required this._settings,
     required this._newSeed,
     required this._onLoading,
+    this._pacing = const TimedPacing(),
   });
 
   final ModelStore _models;
@@ -92,6 +94,9 @@ class GameStarter {
   /// Called with each model as it starts to load, and with null when that
   /// load is over.
   final void Function(ModelInfo? model) _onLoading;
+
+  /// How its games wait between bot moves.
+  final Pacing _pacing;
 
   /// The game to continue, if any. One that no longer replays is removed.
   Future<SavedGameStatus> loadSaved() async {
@@ -174,6 +179,7 @@ class GameStarter {
         onGameEnd: (record) => log.onGameEnd(record, [
           for (final s in seats) s.kind == 'llm' ? 'local_llm' : s.kind,
         ]),
+        pacing: _pacing,
       ),
     );
   }

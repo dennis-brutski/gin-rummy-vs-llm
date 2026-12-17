@@ -8,6 +8,7 @@ import 'device/shared_wakelock.dart';
 import 'game/decision_log_store.dart';
 import 'game/game_starter.dart';
 import 'game/game_store.dart';
+import 'game/pacing.dart';
 import 'models/hugging_face.dart';
 import 'models/model_catalog.dart';
 import 'models/model_downloads.dart';
@@ -28,7 +29,8 @@ typedef AfterGame = ({
 /// to continue, and what comes after a game. Tells its listeners when [saved]
 /// or [busy] changes.
 class AppSession extends ChangeNotifier {
-  /// [newSeed] gives the deal of each new game, random by default.
+  /// [newSeed] gives the deal of each new game, random by default; [pacing] is
+  /// how games wait between bot moves, real time by default.
   AppSession({
     required ModelStore models,
     required this.games,
@@ -39,6 +41,7 @@ class AppSession extends ChangeNotifier {
     required Wakelock wakelock,
     required this.settings,
     int Function()? newSeed,
+    Pacing pacing = const TimedPacing(),
   }) : catalog = ModelCatalog(file: addedModels, local: localModels),
        _wakelock = SharedWakelock(wakelock) {
     downloads = ModelDownloads(
@@ -57,6 +60,7 @@ class AppSession extends ChangeNotifier {
         _busy = m == null ? null : 'Loading ${m.label}…';
         _changed();
       },
+      pacing: pacing,
     );
   }
 

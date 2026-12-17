@@ -11,7 +11,9 @@ import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
+import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/positions.dart';
 
 const _title = 'Which melds do you lay down?';
 
@@ -20,70 +22,21 @@ List<Card> _cards(String text) => Card.parseAll(text);
 /// Hand A of the plan: `2♥ 3♥ 4♥` or `4♣ 4♥ 4♠`, and `7♦ 8♦ 9♦ 10♦`.
 final _handA = _cards('A♠ 2♥ 3♥ 4♣ 4♥ 4♠ 7♦ 8♦ 9♦ 10♦');
 
-/// The ways to knock when seat 0 discards [discard] in [s]: the groupings
-/// of the other cards with 10 points or less.
-List<MeldResult> _ways(GameState s, Card discard) => [
-  for (final w in meldChoices([
-    for (final c in s.hands[0])
-      if (c != discard) c,
-  ]))
-    if (w.deadwoodPoints <= 10) w,
-];
-
-typedef _Position = ({int seed, List<String> ids, Action end});
-
-/// A position from Greedy self-play where seat 0 is to discard and [pick]
-/// accepts one of its legal actions; that action is [_Position.end].
-Future<_Position> _position(
-  Action? Function(GameState s, List<Action> legal) pick,
-) async {
-  for (var seed = 1; seed < 5000; seed++) {
-    var s = newGame(seed);
-    final bots = [GreedyPlayer(), GreedyPlayer()];
-    while (s.phase != Phase.handOver && s.phase != Phase.gameOver) {
-      final legal = legalActions(s);
-      if (s.turn == 0 && s.phase == Phase.discard) {
-        final end = pick(s, legal);
-        if (end != null) {
-          return (
-            seed: seed,
-            ids: [for (final h in s.history) h.action.id],
-            end: end,
-          );
-        }
-      }
-      final d = await bots[s.turn].decide(viewFor(s, s.turn), legal);
-      s = apply(s, d.action);
-    }
-  }
-  throw StateError('no such position');
+/// You, to move at [p], against the Greedy bot; disposed after the test.
+GameController _controller(Position p) {
+  final c = GameController(
+    seats: [
+      SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
+      SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
+    ],
+    seed: p.seed,
+    store: MemoryGameStore(),
+    replay: p.actions,
+    pacing: const InstantPacing(),
+  );
+  addTearDown(c.dispose);
+  return c;
 }
-
-/// A knock with [n] ways (two meaning: more than one, the second with other
-/// deadwood than the first), and no gin.
-Future<_Position> _knockWith({required bool choice}) => _position((s, legal) {
-  if (legal.any((a) => a is Gin || a is BigGin)) return null;
-  for (final k in legal.whereType<Knock>()) {
-    final ways = _ways(s, k.discard);
-    if (!choice && ways.length == 1) return k;
-    if (choice &&
-        ways.length > 1 &&
-        ways[1].deadwoodPoints != ways[0].deadwoodPoints) {
-      return k;
-    }
-  }
-  return null;
-});
-
-GameController _controller(_Position p) => GameController(
-  seats: [
-    SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
-    SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
-  ],
-  seed: p.seed,
-  store: MemoryGameStore(),
-  replay: p.ids,
-);
 
 Future<void> _show(
   WidgetTester tester,
@@ -106,12 +59,6 @@ Future<void> _show(
     ),
   );
   await tester.pump();
-}
-
-Future<void> _close(WidgetTester tester, GameController c) async {
-  await tester.pumpWidget(const SizedBox());
-  c.dispose();
-  await tester.pump(const Duration(seconds: 1));
 }
 
 /// Taps the visible left edge of a card in the hand.
@@ -162,11 +109,10 @@ void main() {
 
   testWidgets('a knock with a choice opens the sheet; the second way scores '
       'and replays the same', (tester) async {
-    final p = await _knockWith(choice: true);
-    final knock = p.end as Knock;
-    final c = _controller(p);
+    final c = _controller(knockChoicePosition);
+    final knock = choiceKnock(c.state);
     await _show(tester, c);
-    final ways = _ways(c.state, knock.discard);
+    final ways = knockWays(c.state, knock.discard);
     final seen = {...c.state.hands[0], ...c.state.discardPile};
 
     await _pressKnock(tester, knock);
@@ -206,7 +152,7 @@ void main() {
     final ids = [for (final h in c.state.history) h.action.id];
     expect(ids.last, Knock(knock.discard, melds: ways[1].melds).id);
 
-    final replayed = replaySteps(p.seed, ids)!.last.state;
+    final replayed = replaySteps(knockChoicePosition.seed, ids)!.last.state;
     final again = replayed.lastHand!;
     expect(again.knockerMelds!.melds, unorderedEquals(ways[1].melds));
     expect(
@@ -214,15 +160,13 @@ void main() {
       (hand.winner, hand.points, hand.undercut),
     );
     expect(replayed.scores, c.state.scores);
-    await _close(tester, c);
   });
 
   testWidgets('confirming the first way sends its melds', (tester) async {
-    final p = await _knockWith(choice: true);
-    final knock = p.end as Knock;
-    final c = _controller(p);
+    final c = _controller(knockChoicePosition);
+    final knock = choiceKnock(c.state);
     await _show(tester, c);
-    final ways = _ways(c.state, knock.discard);
+    final ways = knockWays(c.state, knock.discard);
     await _pressKnock(tester, knock);
     await tester.tap(find.text('Knock with ${ways[0].deadwoodPoints}'));
     await tester.pumpAndSettle();
@@ -230,27 +174,23 @@ void main() {
       c.state.history.last.action.id,
       Knock(knock.discard, melds: ways[0].melds).id,
     );
-    await _close(tester, c);
   });
 
   testWidgets('with one way, Knock ends the hand without a sheet', (
     tester,
   ) async {
-    final p = await _knockWith(choice: false);
-    final knock = p.end as Knock;
-    final c = _controller(p);
+    final c = _controller(knockPosition);
+    final knock = legalActions(c.state).whereType<Knock>().first;
     await _show(tester, c);
     await _pressKnock(tester, knock);
     expect(find.text(_title), findsNothing);
     expect(_over(c.state), isTrue);
     expect(c.state.history.last.action.id, knock.id);
-    await _close(tester, c);
   });
 
   testWidgets('gin ends the hand without a sheet', (tester) async {
-    final p = await _position((s, legal) => legal.whereType<Gin>().firstOrNull);
-    final gin = p.end as Gin;
-    final c = _controller(p);
+    final c = _controller(ginPosition);
+    final gin = legalActions(c.state).whereType<Gin>().first;
     await _show(tester, c);
     await _tapCard(tester, gin.discard);
     await tester.tap(find.text('Gin'));
@@ -258,13 +198,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text(_title), findsNothing);
     expect(_over(c.state), isTrue);
-    await _close(tester, c);
   });
 
   testWidgets('Back closes the sheet and changes nothing', (tester) async {
-    final p = await _knockWith(choice: true);
-    final knock = p.end as Knock;
-    final c = _controller(p);
+    final c = _controller(knockChoicePosition);
+    final knock = choiceKnock(c.state);
     await _show(tester, c);
     await _pressKnock(tester, knock);
     final state = c.state;
@@ -279,15 +217,13 @@ void main() {
     expect(_shown(tester), shown);
     expect(c.humanLegal, isNotEmpty);
     expect(find.text('Knock'), findsOneWidget);
-    await _close(tester, c);
   });
 
   testWidgets('the system back button closes the sheet and changes nothing', (
     tester,
   ) async {
-    final p = await _knockWith(choice: true);
-    final knock = p.end as Knock;
-    final c = _controller(p);
+    final c = _controller(knockChoicePosition);
+    final knock = choiceKnock(c.state);
     await _show(tester, c);
     await _pressKnock(tester, knock);
     final state = c.state;
@@ -300,15 +236,13 @@ void main() {
     expect(identical(c.state, state), isTrue);
     expect(_shown(tester), shown);
     expect(c.humanLegal, isNotEmpty);
-    await _close(tester, c);
   });
 
   testWidgets('two fast taps on the confirm button knock once', (tester) async {
-    final p = await _knockWith(choice: true);
-    final knock = p.end as Knock;
-    final c = _controller(p);
+    final c = _controller(knockChoicePosition);
+    final knock = choiceKnock(c.state);
     await _show(tester, c);
-    final ways = _ways(c.state, knock.discard);
+    final ways = knockWays(c.state, knock.discard);
     final before = c.state.history.length;
     await _pressKnock(tester, knock);
     final confirm = find.text('Knock with ${ways[0].deadwoodPoints}');
@@ -319,7 +253,6 @@ void main() {
     expect(c.state.history, hasLength(before + 1));
     expect(c.state.history.last.action, isA<Knock>());
     expect(find.byType(TableScreen), findsOneWidget);
-    await _close(tester, c);
   });
 
   testWidgets('the sheet fits 360x640 at text scale 1.3', (tester) async {
@@ -333,11 +266,10 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     });
     await tester.pump();
-    final p = await _knockWith(choice: true);
-    final knock = p.end as Knock;
-    final c = _controller(p);
+    final c = _controller(knockChoicePosition);
+    final knock = choiceKnock(c.state);
     await _show(tester, c, size: const Size(360, 640), textScale: 1.3);
-    final ways = _ways(c.state, knock.discard);
+    final ways = knockWays(c.state, knock.discard);
     await _pressKnock(tester, knock);
     expect(tester.takeException(), isNull);
     expect(find.text(_title), findsOneWidget);
@@ -348,7 +280,6 @@ void main() {
       expect(r.left, greaterThanOrEqualTo(0));
       expect(r.right, lessThanOrEqualTo(360));
     }
-    await _close(tester, c);
   });
 
   testWidgets('showKnockSheet marks the way on your table', (tester) async {

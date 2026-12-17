@@ -7,6 +7,7 @@ import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/hand_arrangement.dart';
 import 'package:gin_app/src/game/human_player.dart';
+import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/hand_view.dart';
 import 'package:gin_app/src/ui/playing_card.dart';
@@ -17,7 +18,9 @@ import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 
+import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/positions.dart';
 
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
@@ -59,20 +62,32 @@ class _TakingBot implements Player {
       );
 }
 
+/// You against [bot], who moves without waits; disposed after the test.
 GameController _controller(
   Player bot, {
   int seed = 1,
   List<String> replay = const [],
   String name = 'Greedy bot',
-}) => GameController(
-  seats: [
-    SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
-    SeatInfo(name: name, kind: 'bot', player: bot),
-  ],
-  seed: seed,
-  store: MemoryGameStore(),
-  replay: replay,
-);
+  String kind = 'bot',
+  Pacing pacing = const InstantPacing(),
+}) {
+  final c = GameController(
+    seats: [
+      SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
+      SeatInfo(name: name, kind: kind, player: bot),
+    ],
+    seed: seed,
+    store: MemoryGameStore(),
+    replay: replay,
+    pacing: pacing,
+  );
+  addTearDown(c.dispose);
+  return c;
+}
+
+/// [_controller] at [position].
+GameController _at(Position position) =>
+    _controller(_ScriptedBot(), seed: position.seed, replay: position.actions);
 
 Future<void> _show(
   WidgetTester tester,
@@ -151,17 +166,9 @@ Future<Card> _playTurn(WidgetTester tester, GameController c) async {
   await _tapCard(tester, card);
   await tester.tap(find.text('Discard $card'));
   await tester.pump();
-  await tester.pump(const Duration(seconds: 1));
   expect(c.state.turn, 0);
   expect(c.state.phase, Phase.draw);
   return card;
-}
-
-/// Unmounts the screen and stops the controller so no timer is left.
-Future<void> _close(WidgetTester tester, GameController c) async {
-  await tester.pumpWidget(const SizedBox());
-  c.dispose();
-  await tester.pump(const Duration(seconds: 1));
 }
 
 /// Taps the visible left edge of a card in the (overlapping) hand.
@@ -173,54 +180,6 @@ Future<void> _tapCard(WidgetTester tester, Card card) async {
 }
 
 final _stock = find.bySemanticsLabel(RegExp(r'^Stock, \d+ cards$'));
-
-/// A position from Greedy self-play where seat 0 is to discard, may knock
-/// with some cards but not others, and cannot go gin.
-Future<(int, List<String>)> _knockPosition() async {
-  for (var seed = 1; seed < 500; seed++) {
-    var s = newGame(seed);
-    final bots = [GreedyPlayer(), GreedyPlayer()];
-    while (s.phase != Phase.handOver && s.phase != Phase.gameOver) {
-      final legal = legalActions(s);
-      if (s.turn == 0 && s.phase == Phase.discard) {
-        final knocks = legal.whereType<Knock>().length;
-        final discards = legal.whereType<Discard>().length;
-        final gin = legal.any((a) => a is Gin || a is BigGin);
-        if (!gin && knocks > 0 && knocks < discards) {
-          return (seed, [for (final h in s.history) h.action.id]);
-        }
-      }
-      final d = await bots[s.turn].decide(viewFor(s, s.turn), legal);
-      s = apply(s, d.action);
-    }
-  }
-  throw StateError('no knock position found');
-}
-
-/// A position from Greedy self-play where seat 0 is to discard and may go
-/// gin (not big gin) by discarding a card it did not take this turn.
-Future<(int, List<String>)> _ginPosition() async {
-  for (var seed = 1; seed < 5000; seed++) {
-    var s = newGame(seed);
-    final bots = [GreedyPlayer(), GreedyPlayer()];
-    while (s.phase != Phase.handOver && s.phase != Phase.gameOver) {
-      final legal = legalActions(s);
-      if (s.turn == 0 && s.phase == Phase.discard) {
-        final gin = legal.whereType<Gin>().where(
-          (g) =>
-              g.discard != s.takenThisTurn &&
-              legal.contains(Discard(g.discard)),
-        );
-        if (gin.isNotEmpty && !legal.any((a) => a is BigGin)) {
-          return (seed, [for (final h in s.history) h.action.id]);
-        }
-      }
-      final d = await bots[s.turn].decide(viewFor(s, s.turn), legal);
-      s = apply(s, d.action);
-    }
-  }
-  throw StateError('no gin position found');
-}
 
 /// Your arrangement as the screen shows it.
 HandArrangement _shown(WidgetTester tester) =>
@@ -241,14 +200,6 @@ Future<void> _dragCardTo(WidgetTester tester, Card card, Offset to) async {
 }
 
 final _discardPile = find.bySemanticsLabel(RegExp(r'^Discard pile'));
-
-/// A seed whose first hand for seat 0 has more than one way to group it.
-int _twoWaysSeed() {
-  for (var seed = 1; seed < 5000; seed++) {
-    if (meldChoices(newGame(seed).hands[0]).length > 1) return seed;
-  }
-  throw StateError('no hand with two ways');
-}
 
 void main() {
   testWidgets('draw from stock, select, discard', (tester) async {
@@ -277,7 +228,6 @@ void main() {
       c.state.history.where((h) => h.seat == 0).last.action,
       Discard(card),
     );
-    await _close(tester, c);
   });
 
   testWidgets('upcard offers take and pass', (tester) async {
@@ -293,7 +243,6 @@ void main() {
     expect(c.state.hands[0], contains(upcard));
     expect(c.state.phase, Phase.discard);
     expect(find.text('Pass'), findsNothing);
-    await _close(tester, c);
   });
 
   testWidgets('status is not cut off at 360x640 and text scale 1.3', (
@@ -308,14 +257,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     });
     await tester.pump();
-    final c = GameController(
-      seats: [
-        SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
-        SeatInfo(name: 'gemma-4-e2b', kind: 'llm', player: _TakingBot()),
-      ],
-      seed: 1,
-      store: MemoryGameStore(),
-    );
+    final c = _controller(_TakingBot(), name: 'gemma-4-e2b', kind: 'llm');
     await _show(tester, c, size: const Size(360, 640), textScale: 1.3);
     await _playTurn(tester, c);
     final status = find.textContaining('Your turn: draw a card.');
@@ -324,14 +266,12 @@ void main() {
       isFalse,
     );
     expect(tester.takeException(), isNull);
-    await _close(tester, c);
   });
 
   testWidgets('the actions are buttons: primary filled, pinned on the right', (
     tester,
   ) async {
-    final (seed, replay) = await _knockPosition();
-    final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
+    final k = _at(knockPosition);
     await _show(tester, k);
     final knockCard = legalActions(k.state).whereType<Knock>().first.discard;
 
@@ -346,14 +286,12 @@ void main() {
     expect(tester.getRect(discard).left, greaterThan(bar.center.dx));
     expect(tester.getRect(knock).right, lessThan(bar.center.dx));
     expect(tester.getRect(move).right, lessThan(tester.getRect(knock).left));
-    await _close(tester, k);
   });
 
   testWidgets('Discard with a gin possible warns and waits for a choice', (
     tester,
   ) async {
-    final (seed, replay) = await _ginPosition();
-    final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
+    final k = _at(ginPosition);
     await _show(tester, k);
     final ginCard = legalActions(k.state).whereType<Gin>().first.discard;
     final before = k.state;
@@ -388,14 +326,12 @@ void main() {
       k.state.history.where((h) => h.seat == 0).last.action,
       Discard(ginCard),
     );
-    await _close(tester, k);
   });
 
   testWidgets('a gin card dropped on the discard pile warns first', (
     tester,
   ) async {
-    final (seed, replay) = await _ginPosition();
-    final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
+    final k = _at(ginPosition);
     await _show(tester, k);
     final ginCard = legalActions(k.state).whereType<Gin>().first.discard;
     final before = k.state;
@@ -419,12 +355,10 @@ void main() {
       k.state.history.where((h) => h.seat == 0).last.action,
       Discard(ginCard),
     );
-    await _close(tester, k);
   });
 
   testWidgets('Gin in the warning goes gin', (tester) async {
-    final (seed, replay) = await _ginPosition();
-    final k = _controller(_ScriptedBot(), seed: seed, replay: replay);
+    final k = _at(ginPosition);
     await _show(tester, k);
     final ginCard = legalActions(k.state).whereType<Gin>().first.discard;
 
@@ -437,12 +371,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
     expect(k.state.history.where((h) => h.seat == 0).last.action, Gin(ginCard));
-    await _close(tester, k);
   });
 
   testWidgets('taps while the AI thinks do nothing', (tester) async {
     final bot = _ScriptedBot()..gate = Completer();
-    final c = _controller(bot);
+    final pacing = SteppedPacing();
+    final c = _controller(bot, pacing: pacing);
     await _show(tester, c);
     // Two fast taps: only the first counts.
     await tester.tap(find.text('Pass'));
@@ -451,7 +385,10 @@ void main() {
     expect(c.state.history, hasLength(1));
     expect(c.thinkingSeat, 1);
 
-    await tester.pump(const Duration(milliseconds: 1250));
+    for (var i = 0; i < 12; i++) {
+      pacing.tick();
+    }
+    await tester.pump();
     expect(find.text('Thinking 1.2s'), findsOneWidget);
 
     final before = c.state;
@@ -471,7 +408,6 @@ void main() {
     expect(c.thinkingSeat, isNull);
     expect(find.textContaining('Thinking'), findsNothing);
     expect(c.humanLegal, isNotEmpty);
-    await _close(tester, c);
   });
 
   testWidgets('reason hidden unless showReasoningLive', (tester) async {
@@ -485,7 +421,7 @@ void main() {
         find.textContaining('Keeping my spades'),
         live ? findsOneWidget : findsNothing,
       );
-      await _close(tester, c);
+      await tester.pumpWidget(const SizedBox());
     }
   });
 
@@ -512,7 +448,6 @@ void main() {
       await tester.tap(find.text('Pass'));
       await tester.pump();
       expect(note, shown ? findsOneWidget : findsNothing);
-      await _close(tester, c);
     });
 
     testWidgets('the hand history says $name plays without reasons: $shown '
@@ -538,7 +473,6 @@ void main() {
         ),
         live && !shown ? findsOneWidget : findsNothing,
       );
-      await _close(tester, c);
     });
   }
 
@@ -557,7 +491,6 @@ void main() {
     }
     expect(find.bySemanticsLabel('Face-down card'), findsNWidgets(10));
     expect(find.text('Discard ${hand.first}'), findsOneWidget);
-    await _close(tester, c);
   });
 
   testWidgets('a new controller is started', (tester) async {
@@ -572,8 +505,6 @@ void main() {
     await tester.pump();
     expect(c2.state.history.first.seat, 0);
     expect(c2.state.history.first.action, const PassUpcard());
-    c1.dispose();
-    await _close(tester, c2);
   });
 
   testWidgets('top bar has menu and hand history and does not leave', (
@@ -605,7 +536,6 @@ void main() {
     await tester.tap(find.byTooltip('Menu'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsOneWidget);
-    await _close(tester, c);
   });
 
   testWidgets('Menu opens a sheet with the hand, scores and three rows', (
@@ -630,7 +560,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Back to home'), findsNothing);
     expect(find.byType(TableScreen), findsOneWidget);
-    await _close(tester, c);
   });
 
   testWidgets('Back to home pops the table', (tester) async {
@@ -641,7 +570,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsNothing);
     expect(find.text('home'), findsOneWidget);
-    await _close(tester, c);
   });
 
   testWidgets('Rules opens the Rules screen, and back returns to the table', (
@@ -657,7 +585,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(RulesScreen), findsNothing);
     expect(find.byType(TableScreen), findsOneWidget);
-    await _close(tester, c);
   });
 
   testWidgets('New game, then Cancel, keeps the table and the game', (
@@ -677,7 +604,6 @@ void main() {
     expect(find.byType(TableScreen), findsOneWidget);
     expect(identical(c.state, before), isTrue);
     expect(asked, 0);
-    await _close(tester, c);
   });
 
   testWidgets('New game, confirmed, leaves the table and asks for a game', (
@@ -694,7 +620,6 @@ void main() {
     expect(find.byType(TableScreen), findsNothing);
     expect(find.text('home'), findsOneWidget);
     expect(asked, 1);
-    await _close(tester, c);
   });
 
   testWidgets('opponent cards are 28 wide, 10 apart', (tester) async {
@@ -706,7 +631,6 @@ void main() {
     final second = tester.getRect(backs.at(1));
     expect(first.width, 28);
     expect((second.left - first.left).abs(), 10);
-    await _close(tester, c);
   });
 
   testWidgets('opponent cards sit in the name bar, right of the name', (
@@ -721,7 +645,6 @@ void main() {
     expect(backs, findsNWidgets(10));
     final name = tester.getRect(find.text('Greedy bot'));
     expect(tester.getRect(backs.first).left, greaterThan(name.left));
-    await _close(tester, c);
   });
 
   testWidgets('the thinking chip takes the place of the opponent cards', (
@@ -837,7 +760,6 @@ void main() {
       if ((r.top - last.top).abs() < 1) expect(r.left, lessThan(last.left));
     }
     expect(find.text('Tap a card to discard or move it'), findsOneWidget);
-    await _close(tester, c);
   });
 
   testWidgets('a drop on the discard pile discards the card', (tester) async {
@@ -854,7 +776,6 @@ void main() {
       c.state.history.where((h) => h.seat == 0).last.action,
       Discard(card),
     );
-    await _close(tester, c);
   });
 
   testWidgets('the card taken this turn stays: no discard, by tap', (
@@ -874,7 +795,6 @@ void main() {
     expect(keep, findsOneWidget);
     expect(tester.widget<OutlinedButton>(keep).onPressed, isNull);
     expect(find.text('Discard $upcard'), findsNothing);
-    await _close(tester, c);
   });
 
   testWidgets('a drop in the middle of the table puts the card back', (
@@ -894,14 +814,12 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(c.state, same(before));
     expect(_shown(tester), shown);
-    await _close(tester, c);
   });
 
   testWidgets('Sort · 2 ways switches the grouping and the deadwood follows', (
     tester,
   ) async {
-    final seed = _twoWaysSeed();
-    final c = _controller(_ScriptedBot(), seed: seed);
+    final c = _controller(_ScriptedBot(), seed: twoWaysSeed);
     await _show(tester, c);
     final ways = meldChoices(c.state.hands[0]);
     final sort = find.text('Sort · ${ways.length} ways');
@@ -936,7 +854,6 @@ void main() {
     await tester.pump();
     expect(_shown(tester), HandArrangement.sorted(c.state.hands[0]));
     expect(deadwood(ways[0].deadwoodPoints), findsOneWidget);
-    await _close(tester, c);
   });
 
   testWidgets('you can rearrange while the opponent thinks', (tester) async {
@@ -960,7 +877,6 @@ void main() {
     expect(c.state.history, hasLength(1));
     bot.gate!.complete();
     await tester.pump();
-    await _close(tester, c);
   });
 
   testWidgets('a drag goes on when the opponent moves meanwhile', (
@@ -993,7 +909,6 @@ void main() {
     await tester.pump();
     expect(_after(tester, cards.last), card);
     expect(_shown(tester).cards.toSet(), c.state.hands[0].toSet());
-    await _close(tester, c);
   });
 
   testWidgets('a new controller while a card is selected starts sorted', (
@@ -1022,8 +937,6 @@ void main() {
       if (c2.state.hands[0].contains(card)) continue;
       expect(find.bySemanticsLabel('$card'), findsNothing);
     }
-    c1.dispose();
-    await _close(tester, c2);
   });
 
   testWidgets('11 cards and one selected fit 360x640 at text scale 1.3', (
@@ -1060,7 +973,6 @@ void main() {
     );
     expect(find.text('Move'), findsOneWidget);
     expect(find.text('Discard ${hand[4]}'), findsOneWidget);
-    await _close(tester, c);
   });
 
   testWidgets('Hand history lists this hand newest first, stock card hidden', (
@@ -1092,7 +1004,6 @@ void main() {
         greaterThan(tester.getTopLeft(rows[i - 1]).dy),
       );
     }
-    await _close(tester, c);
   });
 
   testWidgets('Hand history shows a card taken from the discard', (
@@ -1110,7 +1021,6 @@ void main() {
       ),
       findsOneWidget,
     );
-    await _close(tester, c);
   });
 
   testWidgets('Hand history shows reasons only with showReasoningLive', (
@@ -1138,7 +1048,7 @@ void main() {
         ),
         live ? findsOneWidget : findsNothing,
       );
-      await _close(tester, c);
+      await tester.pumpWidget(const SizedBox());
     }
   });
 
@@ -1162,7 +1072,6 @@ void main() {
       find.bySemanticsLabel('1. You: Passed on the upcard $upcard'),
       findsOneWidget,
     );
-    await _close(tester, c);
   });
 
   testWidgets('Hand history shows the moves of a continued game', (
@@ -1182,7 +1091,6 @@ void main() {
       find.bySemanticsLabel('2. Greedy bot: Passed on the upcard $upcard'),
       findsOneWidget,
     );
-    await _close(tester, c);
   });
 
   testWidgets('Hand history closes with Close, a swipe down or a tap outside', (
@@ -1213,6 +1121,5 @@ void main() {
     await tester.tapAt(const Offset(195, 40));
     await tester.pumpAndSettle();
     expect(find.text('Hand 1 so far'), findsNothing);
-    await _close(tester, c);
   });
 }

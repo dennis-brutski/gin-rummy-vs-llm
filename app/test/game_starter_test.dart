@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_starter.dart';
@@ -11,6 +13,7 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 
 import 'support/fake_model_store.dart';
+import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
 
@@ -215,6 +218,25 @@ void main() {
     });
   });
 
+  test('its games wait with its pacing', () async {
+    final pacing = SteppedPacing();
+    final s = GameStarter(
+      models: FakeModelStore(),
+      catalog: builtInCatalog(),
+      games: games,
+      log: log,
+      settings: () => settings,
+      newSeed: () => 5,
+      onLoading: (_) {},
+      pacing: pacing,
+    );
+    final c = _ready(await s.startMatch(greedyBot, greedyBot));
+    unawaited(c.start());
+    await pumpEventQueue();
+    expect(c.state.history, hasLength(1));
+    expect(pacing.waits, [const Duration(milliseconds: 600)]);
+  });
+
   test('the built-in bots', () {
     expect(
       [for (final b in builtInBots) (b.id, b.label, b.detail)],
@@ -270,6 +292,8 @@ void main() {
         await _playOut(c);
         expect((await games.finished()).single.players, [_qwen.id, id]);
         final end = logged('game').single;
+        expect(end['game_id'], '5');
+        expect(end['winner'], c.state.lastHand!.winner);
         expect(end['players'], [_qwen.id, label]);
         expect(end['player_types'], ['local_llm', 'bot']);
         // Only the model's moves are decisions.
