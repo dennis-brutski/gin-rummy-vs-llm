@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,6 +16,7 @@ import 'package:gin_llm/gin_llm.dart';
 
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
+import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
 
 final _qwen = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
@@ -225,6 +227,26 @@ void main() {
       expect('${result.error}', contains('out of memory'));
       expect(loading, [_qwen.id, null]);
     });
+  });
+
+  test('its games wait with its pacing', () async {
+    final pacing = SteppedPacing();
+    final s = GameStarter(
+      models: FakeModelStore(),
+      catalog: builtInCatalog(),
+      games: games,
+      device: device,
+      settings: () => settings,
+      bot: bot,
+      newSeed: () => 5,
+      onLoading: (_) {},
+      pacing: pacing,
+    );
+    final c = _ready(await s.startMatch(greedyBot, greedyBot));
+    unawaited(c.start());
+    await pumpEventQueue();
+    expect(c.state.history, hasLength(1));
+    expect(pacing.waits, [const Duration(milliseconds: 600)]);
   });
 
   test('the built-in bots', () {
