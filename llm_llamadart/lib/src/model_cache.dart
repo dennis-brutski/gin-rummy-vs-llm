@@ -3,8 +3,30 @@ import 'dart:io';
 
 import 'package:llamadart/llamadart.dart';
 
-/// The cache [LlamadartClient.load] reads from: llamadart's default.
-final DefaultModelDownloadManager _manager = DefaultModelDownloadManager();
+/// The manager of llamadart's default cache directory.
+///
+/// On a phone only the app can write that directory, so llamadart may trust
+/// its own note that a file was verified. Otherwise it hashes a file that has
+/// a SHA-256, up to 3 GB, every time it is loaded. On a PC other programs
+/// share the directory, so the note is not trusted there.
+final DefaultModelDownloadManager _defaultManager = () {
+  final manager = DefaultModelDownloadManager();
+  return Platform.isAndroid || Platform.isIOS
+      ? DefaultModelDownloadManager.appPrivate(
+          cacheDirectory: manager.defaultCacheDirectory,
+        )
+      : manager;
+}();
+
+/// The manager that downloads, loads, lists and deletes the models in
+/// [cacheDirectory], by default llamadart's own.
+///
+/// Give llamadart the directory only through this: with
+/// `ModelLoadOptions.cacheDirectory` it hashes the file on every load.
+DefaultModelDownloadManager modelManager([String? cacheDirectory]) =>
+    cacheDirectory == null
+    ? _defaultManager
+    : DefaultModelDownloadManager.appPrivate(cacheDirectory: cacheDirectory);
 
 /// A download whose content does not have the SHA-256 it must have.
 class UnexpectedModelFileException implements Exception {
@@ -34,13 +56,12 @@ Stream<double> downloadModel(
   final out = StreamController<double>();
   // Must not wait for `out.close()`: that completes only after `onCancel`,
   // which also runs when the stream ends and waits for this.
-  final done = _manager
+  final done = modelManager(cacheDirectory)
       .ensureModel(
         ModelSource.parse(modelUri),
         options: ModelLoadOptions(
           sha256: sha256,
           cancelToken: cancel,
-          cacheDirectory: cacheDirectory,
         ),
         onProgress: (p) {
           final f = p.fraction;
@@ -80,7 +101,7 @@ Future<Set<String>> cachedModels(
   Iterable<String> modelUris, {
   String? cacheDirectory,
 }) async {
-  final entries = await _manager.list(cacheDirectory: cacheDirectory);
+  final entries = await modelManager(cacheDirectory).list();
   final complete = {
     for (final e in entries)
       if (await File(e.filePath).exists()) e.cacheKey,
@@ -97,10 +118,12 @@ Future<Set<String>> cachedModels(
 /// [cacheDirectory] is for tests; the default is llamadart's own.
 Future<void> deleteModel(String modelUri, {String? cacheDirectory}) async {
   final source = ModelSource.parse(modelUri);
-  await _manager.remove(source.cacheKey, cacheDirectory: cacheDirectory);
+  final manager = modelManager(cacheDirectory);
+  await manager.remove(source.cacheKey);
   // `remove` skips a directory without metadata, which llamadart writes only
   // once a download is complete.
-  final root = cacheDirectory ?? _manager.defaultCacheDirectory;
-  final left = Directory('$root/${source.cacheDirectoryName}');
+  final left = Directory(
+    '${manager.defaultCacheDirectory}/${source.cacheDirectoryName}',
+  );
   if (await left.exists()) await left.delete(recursive: true);
 }

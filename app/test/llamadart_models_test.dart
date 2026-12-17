@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -257,6 +258,43 @@ void main() {
         serve([1, 2, 3, 4]);
         expect((await download(m)).last, 1);
         expect(await store.installed([m]), {m.id});
+      });
+
+      test('opening a model with a SHA-256 does not hash its file again',
+          () async {
+        var requests = 0;
+        serve([1, 2, 3, 4]);
+        final right = answer;
+        answer = (r) {
+          requests++;
+          return right(r);
+        };
+        await download(model(sha256: rightSha256));
+        final downloadRequests = requests;
+
+        // Other content of the same size, with a marker that calls it
+        // verified: only hashing the file can tell, and would replace it.
+        final file = File(
+          cachedFiles().singleWhere((f) => f.endsWith('tiny.gguf')),
+        )..writeAsBytesSync([4, 3, 2, 1]);
+        final marker = File('${file.path}.verified.json');
+        expect(marker.existsSync(), isTrue);
+        final stat = file.statSync();
+        marker.writeAsStringSync(
+          jsonEncode({
+            ...jsonDecode(marker.readAsStringSync()) as Map<String, Object?>,
+            'modified_ms': stat.modified.millisecondsSinceEpoch,
+            'changed_ms': stat.changed.millisecondsSinceEpoch,
+          }),
+        );
+
+        // Four bytes are no model, so loading fails once it has the file.
+        await expectLater(
+          LlamadartClient.load(uri, cacheDirectory: cache.path),
+          throwsA(anything),
+        );
+        expect(file.readAsBytesSync(), [4, 3, 2, 1]);
+        expect(requests, downloadRequests);
       });
 
       test('a model without a SHA-256 is installed whatever its content',

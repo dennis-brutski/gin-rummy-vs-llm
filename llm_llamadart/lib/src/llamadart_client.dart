@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:llamadart/llamadart.dart';
 
+import 'model_cache.dart';
+
 /// An [LlmClient] that runs a local GGUF model through llamadart, on the CPU
 /// unless loaded with `gpu: true`.
 ///
@@ -28,15 +30,19 @@ final class LlamadartClient implements LlmClient {
   /// phone's: use it for speed, not for exact replays. Without a GPU backend
   /// or device it throws [LlamaUnsupportedException]; it never falls back to
   /// the CPU.
+  ///
+  /// [cacheDirectory] is for tests; the default is llamadart's own.
   static Future<LlamadartClient> load(
     String modelUri, {
     bool gpu = false,
+    String? cacheDirectory,
   }) async {
     final source = ModelSource.parse(modelUri);
     final LlamaEngine engine;
     try {
       engine = await LlamaEngine.load(
         LlamaModel(source),
+        store: ModelFileStore(downloadManager: modelManager(cacheDirectory)),
         params: ModelParams(
           contextSize: 4096,
           device: gpu ? ComputeDevice.gpu : ComputeDevice.cpu,
