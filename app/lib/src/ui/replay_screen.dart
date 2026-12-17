@@ -169,19 +169,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
       discard: s.discardPile.lastOrNull,
       move: move,
       reason: reason,
-      moveMaxLines: _moveMaxLines(step),
     );
-  }
-
-  /// Two lines hold a move of a player with a short name. A long name, large
-  /// text or the end of a hand, with who won it, may take more.
-  int? _moveMaxLines(ReplayStep step) {
-    final seat = step.seat;
-    final long =
-        seat != null && widget.catalog.label(_players[seat]).length > 16;
-    final large = MediaQuery.textScalerOf(context).scale(1) > 1;
-    final ended = _at == _hands[_hand].end;
-    return long || large || ended ? null : 2;
   }
 
   Widget _controls(List<ReplayStep> steps) {

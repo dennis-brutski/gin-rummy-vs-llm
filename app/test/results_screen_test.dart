@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
@@ -502,7 +503,9 @@ void main() {
       expect(find.text('Move $total of $total'), findsOneWidget);
     });
 
-    testWidgets("a model's move may take two lines", (tester) async {
+    testWidgets("a model's move may take all the lines it needs", (
+      tester,
+    ) async {
       final (game, decisions) = _played();
       final steps = replaySteps(game.seed, game.actions)!;
       await show(tester, game, decisions);
@@ -510,7 +513,7 @@ void main() {
         await step(tester, 'Step forward');
       }
       final move = tester.widget<Text>(find.textContaining('Qwen3.5 0.8B: '));
-      expect(move.maxLines, 2);
+      expect(move.maxLines, isNull);
     });
 
     testWidgets('a model move without a logged reason says so', (tester) async {
@@ -771,6 +774,28 @@ void main() {
         final name = builtInCatalog().label(model);
         final move = tester.widget<Text>(find.textContaining('$name: '));
         expect(move.maxLines, isNull, reason: model);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a taken upcard is told in full on a narrow phone', (
+      tester,
+    ) async {
+      final steps = replaySteps(greedyGame.seed, greedyGame.actions)!;
+      final at = steps.indexWhere((s) => s.action is TakeUpcard);
+      final seat = steps[at].seat!;
+      for (final model in [_qwen, _gemma, 'careful']) {
+        final game = SavedGame(
+          seed: greedyGame.seed,
+          players: [for (var i = 0; i < 2; i++) i == seat ? model : 'human'],
+          actions: greedyGame.actions,
+        );
+        await showAt(tester, game, at, size: const Size(360, 780));
+        final move = tester.renderObject<RenderParagraph>(
+          find.textContaining(' from the discard.'),
+        );
+        expect(move.didExceedMaxLines, isFalse, reason: model);
+        expect(tester.takeException(), isNull, reason: model);
         await tester.pumpWidget(const SizedBox());
       }
     });

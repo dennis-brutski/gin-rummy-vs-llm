@@ -14,7 +14,6 @@ class ReplayPanel extends StatelessWidget {
     required this.discard,
     required this.move,
     required this.reason,
-    required this.moveMaxLines,
   });
 
   final int stock;
@@ -23,9 +22,6 @@ class ReplayPanel extends StatelessWidget {
 
   /// Null when nobody is asked for one.
   final String? reason;
-
-  /// Cuts [move] off after this many lines; null shows all of it.
-  final int? moveMaxLines;
 
   static const double _cardWidth = 52;
   static const double _cardHeight = _cardWidth * 74 / 52;
@@ -96,10 +92,6 @@ class ReplayPanel extends StatelessWidget {
                 children: [
                   Text(
                     move,
-                    maxLines: moveMaxLines,
-                    overflow: moveMaxLines == null
-                        ? null
-                        : TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 13,
                       height: 1.35,
