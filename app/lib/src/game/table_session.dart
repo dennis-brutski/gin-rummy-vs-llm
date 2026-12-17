@@ -252,7 +252,8 @@ class TableSession extends ChangeNotifier {
     final s = _c.state;
     final legal = _c.humanLegal;
     final sel = _selected;
-    Future<void> Function() sync(void Function() f) => () async => f();
+    Future<void> Function() sync(void Function() f) =>
+        () async => f();
     if (sel != null && _moving) {
       return [
         TableAction('Cancel', sync(() => _update(() => _moving = false))),

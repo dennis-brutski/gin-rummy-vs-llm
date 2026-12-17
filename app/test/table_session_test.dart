@@ -219,7 +219,10 @@ void main() {
       await c.start();
       expect(s.arrangement, HandArrangement.sorted(c.state.hands[1]));
       expect(_labels(s), ['Take ${c.state.discardPile.last}', 'Pass']);
-      expect(s.status, 'Greedy bot passed. Your turn: take the upcard or pass.');
+      expect(
+        s.status,
+        'Greedy bot passed. Your turn: take the upcard or pass.',
+      );
     });
 
     test('a tap selects a card, a second tap on it lets go', () async {
@@ -303,9 +306,8 @@ void main() {
       s.move(cards[2], beside: cards[1], after: true);
       expect(
         s.arrangement,
-        HandArrangement.sorted(
-          c.state.hands[0],
-        ).move(cards[2], beside: cards[1], after: true),
+        HandArrangement.sorted(c.state.hands[0])
+            .move(cards[2], beside: cards[1], after: true),
       );
       expect(s.moving, isFalse);
     });
@@ -521,17 +523,20 @@ void main() {
       expect(c.humanLegal, isNotEmpty);
     });
 
-    test('choosing Discard plays the discard, and the opponent moves', () async {
-      final p = await _ginPosition();
-      final asks = _Asks()..ginAnswer = false;
-      final (c, s) = await _at(p, asks);
-      final gin = p.end as Gin;
-      s.tap(gin.discard);
-      await _action(s, 'Discard ${gin.discard}').run!();
-      await pumpEventQueue();
-      expect(_lastOf(c, 0), Discard(gin.discard));
-      expect(c.state.history.last.seat, 1);
-    });
+    test(
+      'choosing Discard plays the discard, and the opponent moves',
+      () async {
+        final p = await _ginPosition();
+        final asks = _Asks()..ginAnswer = false;
+        final (c, s) = await _at(p, asks);
+        final gin = p.end as Gin;
+        s.tap(gin.discard);
+        await _action(s, 'Discard ${gin.discard}').run!();
+        await pumpEventQueue();
+        expect(_lastOf(c, 0), Discard(gin.discard));
+        expect(c.state.history.last.seat, 1);
+      },
+    );
 
     test('choosing Gin goes gin', () async {
       final p = await _ginPosition();
@@ -632,32 +637,34 @@ void main() {
       expect(c.state.history.last.action.id, knock.id);
     });
 
-    test('with a choice asks with the ways, the table and the cards seen', () async {
-      final p = await _choiceKnock();
-      final asks = _Asks();
-      final (c, s) = await _at(p, asks);
-      final knock = p.end as Knock;
-      final before = c.state;
-      s.tap(knock.discard);
-      await _action(s, 'Knock').run!();
-      expect(asks.knocks, hasLength(1));
-      final q = asks.knocks.single;
-      String text(List<MeldResult> ways) => [
-        for (final w in ways) '${w.melds} ${w.deadwood}',
-      ].join(' / ');
-      expect(text(q.choices), text(_ways(before, knock.discard)));
-      expect(q.seen, {...before.hands[0], ...before.discardPile});
-      expect(q.onTable, [
-        for (final g in s.arrangement.groups)
-          if (g.where((x) => x != knock.discard).toList() case final m
-              when isMeld(m))
-            m,
-      ]);
-      // No answer changes nothing.
-      await pumpEventQueue();
-      expect(c.state, same(before));
-      expect(c.humanLegal, isNotEmpty);
-    });
+    test(
+      'with a choice asks with the ways, the table and the cards seen',
+      () async {
+        final p = await _choiceKnock();
+        final asks = _Asks();
+        final (c, s) = await _at(p, asks);
+        final knock = p.end as Knock;
+        final before = c.state;
+        s.tap(knock.discard);
+        await _action(s, 'Knock').run!();
+        expect(asks.knocks, hasLength(1));
+        final q = asks.knocks.single;
+        String text(List<MeldResult> ways) =>
+            [for (final w in ways) '${w.melds} ${w.deadwood}'].join(' / ');
+        expect(text(q.choices), text(_ways(before, knock.discard)));
+        expect(q.seen, {...before.hands[0], ...before.discardPile});
+        expect(q.onTable, [
+          for (final g in s.arrangement.groups)
+            if (g.where((x) => x != knock.discard).toList() case final m
+                when isMeld(m))
+              m,
+        ]);
+        // No answer changes nothing.
+        await pumpEventQueue();
+        expect(c.state, same(before));
+        expect(c.humanLegal, isNotEmpty);
+      },
+    );
 
     test('the chosen way is laid down', () async {
       final p = await _choiceKnock();
