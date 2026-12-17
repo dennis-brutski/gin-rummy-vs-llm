@@ -459,16 +459,20 @@ The model, merged and converted like c200k (llama.cpp `v1.1.1`):
 |---|---|
 | `c400k-F16.gguf` | `0077526991d344018647d114ba468bca8c704e735ffd0f69f17f9c253d5c77d1` |
 | `c400k-Q4_K_M.gguf` | `2655c7bc68fe5b510a945f3e3c1e6f3d9edbe3371e87bffde6386a777fee339b` |
+| `c400k-Q8_0.gguf` | `95f920e51d4b0013937f147fce674ee27e33f017bd3f92c6473e948ddba82c5b` |
+| `c200k-Q8_0.gguf` | `c1172bae232cb9b4aeac061c75dbbb67498f68fa040060690727356be814e9aa` |
 
 ### Quantization
 
 The 2,000 choosing positions with `bin/value_lost.dart --rules no --device gpu` (2026-12-17), with
-c200k's Q4_K_M for comparison:
+c200k's files for comparison (sizes: F16 1.5 GB, Q8_0 0.81 GB, Q4_K_M 0.53 GB):
 
 | File | All | Draw | Discard | Knock or gin | s per decision |
 |---|---|---|---|---|---|
 | c400k F16 | 0.97 | 0.43 | 1.64 | 0.73 | 0.13 |
+| c400k Q8_0 | 0.98 | 0.43 | 1.64 | 0.79 | 0.10 |
 | c400k Q4_K_M | 0.99 | 0.43 | 1.64 | **0.95** | 0.10 |
+| c200k Q8_0 | 1.00 | 0.42 | 1.69 | 0.88 | 0.11 |
 | c200k Q4_K_M | 1.01 | 0.42 | 1.70 | **0.95** | 0.10 |
 
 - **F16 gives the training run's numbers exactly,** so the conversion and llamadart agree with Python.
@@ -477,8 +481,10 @@ c200k's Q4_K_M for comparison:
   c200k's Q4_K_M (its 0.88 grows by 8%). Draw and discard do not change. On 117 positions, 0.22 per
   position is about 26 points in total, perhaps one to three knock decisions.
 - **As Q4_K_M files, c400k beats c200k only on discard** (1.64 against 1.70): 0.99 against 1.01 in
-  all. Games against Greedy with the Q4_K_M file may show little gain; a Q8_0 file may keep the
-  knock-or-gin gain, and is to be checked the same way.
+  all. c200k's 70.3% against Greedy was played with its Q4_K_M file, so it carried this loss too.
+- **Q8_0 keeps most of it:** c400k's knock or gin 0.79 (F16 0.73), c200k's 0.88, the same as without
+  quantization. As Q8_0 files, c400k is better on knock or gin (0.79 against 0.88) and discard (1.64
+  against 1.69). On the PC's GPU Q8_0 is as fast as Q4_K_M; on the phone it is not measured.
 
 ## Chosen settings
 
