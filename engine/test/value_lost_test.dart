@@ -3,8 +3,23 @@ import 'dart:io';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:test/test.dart';
 
-Future<ProcessResult> run(String command, List<String> args) =>
-    Process.run(Platform.resolvedExecutable, ['bin/$command.dart', ...args]);
+import '../bin/src/positions_command.dart';
+import '../bin/src/value_lost_command.dart';
+
+const commands = {
+  'positions': positionsCommand,
+  'value_lost': valueLostCommand,
+};
+
+/// What a command wrote and its exit code.
+typedef CommandResult = ({int exitCode, String stdout, String stderr});
+
+Future<CommandResult> run(String command, List<String> args) async {
+  final out = StringBuffer();
+  final err = StringBuffer();
+  final code = await commands[command]!(args, out, err);
+  return (exitCode: code, stdout: '$out', stderr: '$err');
+}
 
 void main() {
   late Directory dir;
@@ -83,19 +98,22 @@ void main() {
     final made = await run('positions', [
       '--count', '5', '--seed', '9000000', '--teacher', '5', '--out', file, //
     ]);
-    expect(made.exitCode, 0, reason: '${made.stderr}');
+    expect(made.exitCode, 0, reason: made.stderr);
     final outputs = <String>[];
     for (final jobs in ['1', '3']) {
       final r = await run('value_lost', [
         '--positions', file, '--players', 'teacher:5:0,greedy', //
         '--jobs', jobs,
       ]);
-      expect(r.exitCode, 0, reason: '${r.stderr}');
-      outputs.add(r.stdout as String);
+      expect(r.exitCode, 0, reason: r.stderr);
+      outputs.add(r.stdout);
     }
     final lines = outputs.first.trim().split('\n');
     expect(lines, hasLength(2));
-    expect(lines[0], startsWith('teacher:5:0: value lost 0.00 over 5 positions'));
+    expect(
+      lines[0],
+      startsWith('teacher:5:0: value lost 0.00 over 5 positions'),
+    );
     expect(lines[1], startsWith('greedy: value lost '));
     expect(outputs[1], outputs[0]);
   });
@@ -105,7 +123,7 @@ void main() {
     final made = await run('positions', [
       '--count', '2', '--seed', '9000000', '--out', file, //
     ]);
-    expect(made.exitCode, 0, reason: '${made.stderr}');
+    expect(made.exitCode, 0, reason: made.stderr);
 
     final noValues = await run('value_lost', [
       '--positions', file, '--players', 'greedy', //

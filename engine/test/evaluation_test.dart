@@ -4,6 +4,10 @@ import 'dart:io';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:test/test.dart';
 
+import '../bin/src/evaluate_command.dart';
+import '../bin/src/positions_command.dart';
+import '../bin/src/simulate_command.dart';
+
 HandResult hand(
   EndKind kind,
   int winner,
@@ -40,8 +44,21 @@ List<GameRecord> score(int wins, int losses) => [
     game(['a', 'b'], i < wins ? 0 : 1, [0, 0], const []),
 ];
 
-Future<ProcessResult> run(String command, List<String> args) =>
-    Process.run(Platform.resolvedExecutable, ['bin/$command.dart', ...args]);
+const commands = {
+  'evaluate': evaluateCommand,
+  'positions': positionsCommand,
+  'simulate': simulateCommand,
+};
+
+/// What a command wrote and its exit code.
+typedef CommandResult = ({int exitCode, String stdout, String stderr});
+
+Future<CommandResult> run(String command, List<String> args) async {
+  final out = StringBuffer();
+  final err = StringBuffer();
+  final code = await commands[command]!(args, out, err);
+  return (exitCode: code, stdout: '$out', stderr: '$err');
+}
 
 void main() {
   group('evaluate', () {
@@ -239,14 +256,37 @@ void main() {
   });
 
   group('commands', () {
+    // The one test that starts a script: main hands its arguments to the
+    // command and passes its output and exit code through.
+    test('the evaluate script runs the command', () async {
+      const args = [
+        '--players', 'greedy,random', '--games', '2', '--seed', '1', //
+        '--jobs', '2',
+      ];
+      const wrong = ['--players', 'greedy'];
+      final [ok, bad] = await Future.wait([
+        for (final a in [args, wrong])
+          Process.run(Platform.resolvedExecutable, ['bin/evaluate.dart', ...a]),
+      ]);
+      final expected = await run('evaluate', args);
+      expect(ok.exitCode, 0, reason: '${ok.stderr}');
+      expect(expected.stdout, contains('greedy – random, 2 games'));
+      expect(ok.stdout, expected.stdout);
+      expect(ok.stderr, '');
+      expect(bad.exitCode, 64);
+      expect(bad.stdout, '');
+      expect(bad.stderr, (await run('evaluate', wrong)).stderr);
+      expect(bad.stderr, contains('usage: dart run bin/evaluate.dart'));
+    });
+
     test('evaluate prints the same for any number of jobs', () async {
       Future<String> output(int jobs) async {
         final r = await run('evaluate', [
           '--players', 'greedy,careful,random', '--games', '5', //
           '--seed', '1', '--jobs', '$jobs',
         ]);
-        expect(r.exitCode, 0, reason: '${r.stderr}');
-        return r.stdout as String;
+        expect(r.exitCode, 0, reason: r.stderr);
+        return r.stdout;
       }
 
       final one = await output(1);
@@ -258,7 +298,7 @@ void main() {
       final r = await run('evaluate', [
         '--players', 'teacher:2,teacher:3:1,random', '--games', '1', //
       ]);
-      expect(r.exitCode, 0, reason: '${r.stderr}');
+      expect(r.exitCode, 0, reason: r.stderr);
       expect(r.stdout, contains('teacher:2 – teacher:3:1, 1 games'));
       expect(r.stdout, contains('teacher:3:1 – random, 1 games'));
     });
@@ -272,7 +312,7 @@ void main() {
           '--count', '10', '--seed', '9000000', '--teacher', '5', //
           '--jobs', '$jobs', '--out', file.path,
         ]);
-        expect(r.exitCode, 0, reason: '${r.stderr}');
+        expect(r.exitCode, 0, reason: r.stderr);
         expect(await file.readAsLines(), [
           for (var i = 0; i < 10; i++)
             await positionLine(9000000 + i, teacherDeals: 5),
@@ -320,7 +360,7 @@ void main() {
       final r = await run('positions', [
         '--count', '3', '--seed', '9000000', '--out', file.path, //
       ]);
-      expect(r.exitCode, 0, reason: '${r.stderr}');
+      expect(r.exitCode, 0, reason: r.stderr);
       expect(await file.readAsLines(), [
         for (var i = 0; i < 3; i++) await positionLine(9000000 + i),
       ]);

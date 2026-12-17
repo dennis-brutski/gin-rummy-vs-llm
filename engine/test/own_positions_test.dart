@@ -4,10 +4,17 @@ import 'dart:io';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:test/test.dart';
 
-Future<ProcessResult> run(List<String> args) => Process.run(
-  Platform.resolvedExecutable,
-  ['bin/own_positions.dart', ...args],
-);
+import '../bin/src/own_positions_command.dart';
+
+/// What the command wrote and its exit code.
+typedef CommandResult = ({int exitCode, String stdout, String stderr});
+
+Future<CommandResult> run(List<String> args) async {
+  final out = StringBuffer();
+  final err = StringBuffer();
+  final code = await ownPositionsCommand(args, out, err);
+  return (exitCode: code, stdout: '$out', stderr: '$err');
+}
 
 List<String> _cards(List<Card> cards) => [for (final c in cards) '$c'];
 
@@ -133,7 +140,7 @@ void main() {
       final r = await run([
         '--in', '${first.path},${second.path}', '--out', out.path, //
       ]);
-      expect(r.exitCode, 0, reason: '${r.stderr}');
+      expect(r.exitCode, 0, reason: r.stderr);
 
       final expected = <String>[];
       var single = 0;
