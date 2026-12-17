@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../game/hand_arrangement.dart';
 import 'hand_layout.dart';
+import 'hand_parts.dart';
 import 'playing_card.dart';
-import 'theme.dart';
 
 /// Moves [card] next to [beside]: after it when [after], else before it.
 typedef CardMove = void Function(
@@ -54,9 +54,6 @@ class ArrangedHand extends StatefulWidget {
   State<ArrangedHand> createState() => _ArrangedHandState();
 }
 
-/// The space above a card that [PlayingCard] keeps for lifting it.
-const double _lift = 10;
-
 /// How long a card takes to its new place.
 const Duration _slide = Duration(milliseconds: 380);
 
@@ -73,13 +70,6 @@ class _ArrangedHandState extends State<ArrangedHand> {
   final Map<engine.Card, Offset> _enterFrom = {};
 
   double get _cardHeight => widget.cardWidth * 74 / 52;
-  double get _slotHeight => _cardHeight + _lift;
-
-  double _labelHeight(BuildContext context) =>
-      4 + MediaQuery.textScalerOf(context).scale(11) * 1.3;
-
-  double _rowHeight(BuildContext context) =>
-      _slotHeight + _labelHeight(context) + 6;
 
   @override
   void didUpdateWidget(ArrangedHand old) {
@@ -97,7 +87,7 @@ class _ArrangedHandState extends State<ArrangedHand> {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached) return;
     _enterFrom[fresh] =
-        box.globalToLocal(from.topLeft) - const Offset(0, _lift);
+        box.globalToLocal(from.topLeft) - const Offset(0, cardLift);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(_enterFrom.clear);
     });
@@ -106,7 +96,7 @@ class _ArrangedHandState extends State<ArrangedHand> {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final rowHeight = _rowHeight(context);
+    final rowHeight = handRowHeight(context, widget.cardWidth);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -160,9 +150,9 @@ class _ArrangedHandState extends State<ArrangedHand> {
                 Positioned(
                   key: ValueKey('label-${l.group}-${l.row}'),
                   left: l.x,
-                  top: l.row * rowHeight + _slotHeight + 3,
+                  top: l.row * rowHeight + _cardHeight + cardLift + 3,
                   width: l.width,
-                  child: _GroupLabel(group: a.groups[l.group]),
+                  child: GroupLabel(group: a.groups[l.group]),
                 ),
               ...cards,
               ?dragged,
@@ -195,7 +185,7 @@ class _ArrangedHandState extends State<ArrangedHand> {
     setState(() => _dragged = null);
     final w = widget.cardWidth;
     final h = _cardHeight;
-    final centre = _dragAt + Offset(w / 2, _lift + h / 2);
+    final centre = _dragAt + Offset(w / 2, cardLift + h / 2);
 
     final box = context.findRenderObject();
     final pile = widget.discardPile;
@@ -218,7 +208,7 @@ class _ArrangedHandState extends State<ArrangedHand> {
     for (final c in layout.cards) {
       if (c.card == card) continue;
       final cx = c.x + w / 2;
-      final cy = c.row * rowHeight + _lift + h / 2;
+      final cy = c.row * rowHeight + cardLift + h / 2;
       final d = (cx - centre.dx).abs() + 3 * (cy - centre.dy).abs();
       if (d < dist) {
         dist = d;
@@ -258,7 +248,7 @@ class _HandCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final height = width * 74 / 52;
-    final top = selected ? 0.0 : _lift;
+    final top = selected ? 0.0 : cardLift;
     return Semantics(
       label: card.toString(),
       value: fresh ? 'New' : null,
@@ -276,102 +266,19 @@ class _HandCard extends StatelessWidget {
         onPanCancel: onDragCancel,
         child: SizedBox(
           width: width,
-          height: height + _lift,
+          height: height + cardLift,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
               PlayingCard(card: card, width: width, selected: selected),
-              if (fresh) ...[
+              if (fresh)
                 Positioned(
                   left: 0,
                   top: top,
-                  child: IgnorePointer(
-                    child: Container(
-                      key: const ValueKey('arranged-hand-new-ring'),
-                      width: width,
-                      height: height,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(width * 0.15),
-                        border: Border.all(color: AppColors.amber, width: 3),
-                      ),
-                    ),
-                  ),
+                  child: NewCardMark(width: width),
                 ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: top - 9,
-                  child: const IgnorePointer(child: Center(child: _NewTag())),
-                ),
-              ],
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NewTag extends StatelessWidget {
-  const _NewTag();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-      decoration: BoxDecoration(
-        color: AppColors.amber,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: const Text(
-        'New',
-        maxLines: 1,
-        textScaler: TextScaler.noScaling,
-        style: TextStyle(
-          fontSize: 12,
-          height: 1.3,
-          fontWeight: FontWeight.w600,
-          color: AppColors.onAmber,
-        ),
-      ),
-    );
-  }
-}
-
-/// `Set` or `Run` in green, or `Loose`, under a line.
-class _GroupLabel extends StatelessWidget {
-  const _GroupLabel({required this.group});
-
-  final List<engine.Card> group;
-
-  @override
-  Widget build(BuildContext context) {
-    final meld = engine.isMeld(group);
-    final run = meld && group.every((c) => c.suit == group.first.suit);
-    return Container(
-      padding: const EdgeInsets.only(top: 1),
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(
-            color: meld ? AppColors.meldLine : AppColors.looseLine,
-            width: 3,
-          ),
-        ),
-      ),
-      child: Text(
-        meld
-            ? run
-                  ? 'Run'
-                  : 'Set'
-            : 'Loose',
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.clip,
-        style: TextStyle(
-          fontSize: 11,
-          height: 1.2,
-          letterSpacing: 0.4,
-          color: meld ? AppColors.meldLabel : AppColors.muted,
         ),
       ),
     );
