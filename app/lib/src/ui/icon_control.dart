@@ -24,6 +24,7 @@ class IconControl extends StatelessWidget {
       button: true,
       enabled: onPressed != null,
       excludeSemantics: true,
+      onTap: onPressed,
       child: SizedBox(
         width: 52,
         height: 48,

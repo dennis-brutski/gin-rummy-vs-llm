@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,16 +7,16 @@ import '../game/decision_log_store.dart';
 import '../game/game_store.dart';
 import '../models/model_catalog.dart';
 import 'action_text.dart';
-import 'hand_view.dart';
 import 'icon_control.dart';
-import 'piles.dart';
-import 'reason_bubble.dart';
+import 'replay_hand.dart';
+import 'replay_hand_list.dart';
+import 'replay_hands.dart';
+import 'replay_panel.dart';
 import 'screen_header.dart';
-import 'seat_header.dart';
 import 'theme.dart';
 
-/// A finished game, move by move: both hands face up, the move just made and,
-/// for a model's move, its reason.
+/// A finished game, move by move: both hands face up, and between them the
+/// piles, the move just made and, for a model's move, its reason.
 ///
 /// [decisions] are this game's decisions in the decision log.
 class ReplayScreen extends StatefulWidget {
@@ -41,7 +43,18 @@ class _ReplayScreenState extends State<ReplayScreen> {
     widget.game.actions,
     reasons: reasonsByMove(widget.decisions),
   );
+  late final _hands = replayHands(_steps ?? const []);
   int _at = 0;
+
+  /// The index in [_hands] of the hand shown.
+  int get _hand => _hands.lastIndexWhere((h) => h.start <= _at);
+
+  List<String> get _players => widget.game.players;
+
+  /// The seats from the top of the screen: the human is at the bottom.
+  List<int> get _seats => _players[0] == 'human' ? [1, 0] : [0, 1];
+
+  void _goTo(int step) => setState(() => _at = step);
 
   @override
   Widget build(BuildContext context) {
@@ -53,8 +66,16 @@ class _ReplayScreenState extends State<ReplayScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const ScreenHeader('Replay'),
-              const SizedBox(height: 12),
+              ScreenHeader(
+                'Replay',
+                trailing: steps == null
+                    ? null
+                    : _HandButton(
+                        'Hand ${_hands[_hand].number} of ${_hands.length}',
+                        onPressed: _chooseHand,
+                      ),
+              ),
+              const SizedBox(height: 8),
               if (steps == null)
                 const Expanded(
                   child: Center(
@@ -64,8 +85,11 @@ class _ReplayScreenState extends State<ReplayScreen> {
                     ),
                   ),
                 )
-              else
-                ..._replay(steps),
+              else ...[
+                Expanded(child: _table(steps[_at])),
+                const SizedBox(height: 8),
+                _controls(steps),
+              ],
             ],
           ),
         ),
@@ -73,105 +97,183 @@ class _ReplayScreenState extends State<ReplayScreen> {
     );
   }
 
-  List<Widget> _replay(List<ReplayStep> steps) {
-    final step = steps[_at];
-    final s = step.state;
-    final players = widget.game.players;
-    final human = players.contains('human');
-    final move = steps.take(_at + 1).where((s) => s.action != null).length;
-    return [
-      Text(
-        'Hand ${s.handNo} · Move $move of ${widget.game.actions.length}',
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 13, color: AppColors.muted),
-      ),
-      const SizedBox(height: 12),
-      Expanded(
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _move(step),
-              const SizedBox(height: 12),
-              for (final seat in [0, 1]) ...[
-                SeatHeader(
-                  name: widget.catalog.label(players[seat]),
-                  score: s.scores[seat],
-                  isAi: players[seat] != 'human',
-                  // Two AIs are told apart as on the spectator screen.
-                  accent: human
-                      ? null
-                      : seat == 0
-                      ? AppColors.amber
-                      : AppColors.teal,
-                ),
-                const SizedBox(height: 8),
-                HandView(cards: s.hands[seat], title: 'Hand'),
-                const SizedBox(height: 12),
-              ],
-              Piles(
-                stock: s.stock.length,
-                discard: s.discardPile.isEmpty ? null : s.discardPile.last,
-              ),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(height: 12),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          IconControl(
-            label: 'Step back',
-            icon: Icons.skip_previous_rounded,
-            onPressed: _at == 0 ? null : () => setState(() => _at--),
-          ),
-          const SizedBox(width: 12),
-          IconControl(
-            label: 'Step forward',
-            icon: Icons.skip_next_rounded,
-            primary: _at < steps.length - 1,
-            onPressed: _at == steps.length - 1
-                ? null
-                : () => setState(() => _at++),
-          ),
-        ],
-      ),
-    ];
+  Future<void> _chooseHand() async {
+    final hand = await showHandList(
+      context,
+      hands: _hands,
+      shown: _hand,
+      names: [for (final p in _players) widget.catalog.label(p)],
+      // You first, as in the table's menu.
+      seats: _players.contains('human') ? _seats.reversed.toList() : _seats,
+    );
+    if (hand != null && mounted) _goTo(hand.start);
   }
 
-  /// What happened in [step], with the reason when a model moved.
-  Widget _move(ReplayStep step) {
-    final players = widget.game.players;
-    final (:move, :reason) = describeStep(step, players, widget.catalog);
-    if (reason == null) return _MoveText(move);
-    return ReasonBubble(
-      name: widget.catalog.label(players[step.seat!]),
-      text: reason,
+  /// Both hands and the panel between them: the widest cards that leave the
+  /// panel room for the piles, and scrolling when none do.
+  Widget _table(ReplayStep step) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final least = ReplayPanel.minHeight(context);
+        double left(double cardWidth) =>
+            constraints.maxHeight -
+            2 * ReplayHandView.heightOf(context, cardWidth) -
+            _gap;
+        final cardWidth = _cardWidths.firstWhere(
+          (w) => left(w) >= least,
+          orElse: () => _cardWidths.last,
+        );
+        final content = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _handOf(_seats.first, step, cardWidth),
+            SizedBox(
+              height: math.max(least, left(cardWidth)),
+              child: _panel(step),
+            ),
+            const SizedBox(height: _gap),
+            _handOf(_seats.last, step, cardWidth),
+          ],
+        );
+        return left(cardWidth) >= least
+            ? content
+            : SingleChildScrollView(child: content);
+      },
+    );
+  }
+
+  Widget _handOf(int seat, ReplayStep step, double cardWidth) {
+    final s = step.state;
+    final player = _players[seat];
+    return ReplayHandView(
+      name: widget.catalog.label(player),
+      isAi: player != 'human',
+      // Two AIs are told apart as on the spectator screen.
+      accent: _players.contains('human')
+          ? null
+          : seat == 0
+          ? AppColors.amber
+          : AppColors.teal,
+      score: s.scores[seat],
+      cards: s.hands[seat],
+      cardWidth: cardWidth,
+      fresh: step.seat == seat ? drawnCard(step) : null,
+    );
+  }
+
+  Widget _panel(ReplayStep step) {
+    final s = step.state;
+    final (:move, :reason) = describeStep(step, _players, widget.catalog);
+    return ReplayPanel(
+      stock: s.stock.length,
+      discard: s.discardPile.lastOrNull,
       move: move,
-      maxLines: null,
-      moveMaxLines: 2,
+      reason: reason,
+      moveMaxLines: _moveMaxLines(step),
+    );
+  }
+
+  /// Two lines hold a move of a player with a short name. A long name, large
+  /// text or the end of a hand, with who won it, may take more.
+  int? _moveMaxLines(ReplayStep step) {
+    final seat = step.seat;
+    final long =
+        seat != null && widget.catalog.label(_players[seat]).length > 16;
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1;
+    final ended = _at == _hands[_hand].end;
+    return long || large || ended ? null : 2;
+  }
+
+  Widget _controls(List<ReplayStep> steps) {
+    final hand = _hand;
+    final ReplayHand(:start, :end) = _hands[hand];
+    final last = steps.length - 1;
+    final move = steps.take(_at + 1).where((s) => s.action != null).length;
+    return Row(
+      children: [
+        IconControl(
+          label: 'Start of hand',
+          icon: Icons.skip_previous_rounded,
+          onPressed: _at == 0
+              ? null
+              : () => _goTo(_at > start ? start : _hands[hand - 1].start),
+        ),
+        const SizedBox(width: 8),
+        IconControl(
+          label: 'Step back',
+          icon: Icons.chevron_left_rounded,
+          onPressed: _at == 0 ? null : () => _goTo(_at - 1),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: SizedBox(
+            height: 48,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'Move $move of ${widget.game.actions.length}',
+                maxLines: 1,
+                style: const TextStyle(fontSize: 13, color: AppColors.muted),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconControl(
+          label: 'Step forward',
+          icon: Icons.chevron_right_rounded,
+          primary: _at < last,
+          onPressed: _at == last ? null : () => _goTo(_at + 1),
+        ),
+        const SizedBox(width: 8),
+        IconControl(
+          label: 'End of hand',
+          icon: Icons.skip_next_rounded,
+          onPressed: _at == last
+              ? null
+              : () => _goTo(_at < end ? end : _hands[hand + 1].end),
+        ),
+      ],
     );
   }
 }
 
-class _MoveText extends StatelessWidget {
-  const _MoveText(this.text);
+/// The widths the cards may have, the first that fits is used.
+const _cardWidths = [52.0, 46.0, 40.0];
+
+/// The space between the panel and the hand below it.
+const double _gap = 4;
+
+/// Says which hand is shown and opens the list of hands.
+class _HandButton extends StatelessWidget {
+  const _HandButton(this.text, {required this.onPressed});
 
   final String text;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(44, 44),
+        padding: const EdgeInsets.only(left: 14, right: 8),
+        backgroundColor: AppColors.surface,
       ),
-      child: Text(
-        text,
-        style: const TextStyle(fontSize: 13, color: AppColors.text),
+      onPressed: onPressed,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              text,
+              maxLines: 1,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(width: 4),
+            const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
+          ],
+        ),
       ),
     );
   }
