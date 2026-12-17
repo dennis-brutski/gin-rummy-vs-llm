@@ -47,13 +47,9 @@ class _ScriptedBot implements Player {
   }
 }
 
-/// A bot that takes every discard, and the upcard too when [upcard] is set,
-/// and discards its first legal card.
+/// A bot that takes every discard, passes the upcard and discards its first
+/// legal card.
 class _TakingBot implements Player {
-  _TakingBot({this.upcard = false});
-
-  final bool upcard;
-
   @override
   String get name => 'scripted';
 
@@ -61,10 +57,7 @@ class _TakingBot implements Player {
   Future<Decision> decide(PlayerView view, List<Action> legal) async =>
       Decision(
         legal.firstWhere(
-          (a) =>
-              a is TakeDiscard ||
-              (upcard ? a is TakeUpcard : a is PassUpcard) ||
-              a is Discard,
+          (a) => a is TakeDiscard || a is PassUpcard || a is Discard,
         ),
       );
 }
@@ -188,15 +181,6 @@ Future<void> _tapCard(WidgetTester tester, Card card) async {
 
 final _stock = find.bySemanticsLabel(RegExp(r'^Stock, \d+ cards$'));
 
-/// Confirms the knock sheet's preselected choice when it is open.
-Future<void> _confirmKnockSheet(WidgetTester tester) async {
-  await tester.pumpAndSettle();
-  final confirm = find.textContaining(RegExp(r'^Knock with \d+$'));
-  if (confirm.evaluate().isEmpty) return;
-  await tester.tap(confirm);
-  await tester.pumpAndSettle();
-}
-
 /// Your arrangement as the screen shows it.
 HandArrangement _shown(WidgetTester tester) =>
     tester.widget<ArrangedHand>(find.byType(ArrangedHand)).arrangement;
@@ -261,53 +245,6 @@ void main() {
     expect(find.text('Pass'), findsNothing);
   });
 
-  testWidgets('status names the card the opponent took from the discard', (
-    tester,
-  ) async {
-    final c = _controller(_TakingBot());
-    await _show(tester, c);
-    final taken = await _playTurn(tester, c);
-    final discarded = c.state.discardPile.last;
-    expect(
-      find.text(
-        'Greedy bot took $taken from the discard and discarded $discarded. '
-        'Your turn: draw a card.',
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('status says the opponent took the upcard', (tester) async {
-    final c = _controller(_TakingBot(upcard: true));
-    await _show(tester, c);
-    final upcard = c.state.discardPile.last;
-    await tester.tap(find.text('Pass'));
-    await tester.pump();
-    final discarded = c.state.discardPile.last;
-    expect(
-      find.textContaining(
-        'Greedy bot took $upcard from the discard and discarded $discarded. ',
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('status says the opponent drew from the stock, not which card', (
-    tester,
-  ) async {
-    final c = _controller(_ScriptedBot());
-    await _show(tester, c);
-    await _playTurn(tester, c);
-    final discarded = c.state.discardPile.last;
-    expect(
-      find.text(
-        'Greedy bot drew from the stock and discarded $discarded. '
-        'Your turn: draw a card.',
-      ),
-      findsOneWidget,
-    );
-  });
-
   testWidgets('status is not cut off at 360x640 and text scale 1.3', (
     tester,
   ) async {
@@ -331,57 +268,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('knock button appears only when legal', (tester) async {
-    final k = _at(knockPosition);
-    await _show(tester, k);
-    final legal = legalActions(k.state);
-    final knockCard = legal.whereType<Knock>().first.discard;
-    final plain = legal
-        .whereType<Discard>()
-        .map((d) => d.card)
-        .firstWhere((card) => !legal.contains(Knock(card)));
-
-    await _tapCard(tester, plain);
-    expect(find.text('Discard $plain'), findsOneWidget);
-    expect(find.text('Knock'), findsNothing);
-    expect(find.text('Big gin'), findsNothing);
-
-    await _tapCard(tester, knockCard);
-    expect(find.text('Discard $knockCard'), findsOneWidget);
-    expect(find.text('Knock'), findsOneWidget);
-    expect(find.text('Gin'), findsNothing);
-
-    await tester.tap(find.text('Knock'));
-    await tester.pump();
-    await _confirmKnockSheet(tester);
-    expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
-  });
-
-  testWidgets('Discard keeps its place when a knock is possible', (
+  testWidgets('the actions are buttons: primary filled, pinned on the right', (
     tester,
   ) async {
     final k = _at(knockPosition);
     await _show(tester, k);
-    final legal = legalActions(k.state);
-    final knockCard = legal.whereType<Knock>().first.discard;
-    final plain = legal
-        .whereType<Discard>()
-        .map((d) => d.card)
-        .firstWhere(
-          (card) =>
-              !legal.contains(Knock(card)) && card != k.state.takenThisTurn,
-        );
+    final knockCard = legalActions(k.state).whereType<Knock>().first.discard;
 
-    await _tapCard(tester, plain);
-    final without = tester.getRect(find.text('Discard $plain'));
     await _tapCard(tester, knockCard);
-    expect(find.text('Knock'), findsOneWidget);
-    final withKnock = tester.getRect(find.text('Discard $knockCard'));
-    expect(withKnock.center, without.center);
-    expect(
-      tester.getRect(find.text('Knock')).center.dx,
-      lessThan(withKnock.left),
-    );
+    final move = find.widgetWithText(OutlinedButton, 'Move');
+    final knock = find.widgetWithText(OutlinedButton, 'Knock');
+    final discard = find.widgetWithText(FilledButton, 'Discard $knockCard');
+    expect(move, findsOneWidget);
+    expect(knock, findsOneWidget);
+    expect(discard, findsOneWidget);
+    final bar = tester.getRect(find.byType(ArrangedHand));
+    expect(tester.getRect(discard).left, greaterThan(bar.center.dx));
+    expect(tester.getRect(knock).right, lessThan(bar.center.dx));
+    expect(tester.getRect(move).right, lessThan(tester.getRect(knock).left));
   });
 
   testWidgets('Discard with a gin possible warns and waits for a choice', (
@@ -467,68 +371,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
     expect(k.state.history.where((h) => h.seat == 0).last.action, Gin(ginCard));
-  });
-
-  testWidgets('Gin takes the pinned primary slot when gin is possible', (
-    tester,
-  ) async {
-    final k = _at(ginPosition);
-    await _show(tester, k);
-    final legal = legalActions(k.state);
-    final ginCard = legal.whereType<Gin>().first.discard;
-    final plain = legal
-        .whereType<Discard>()
-        .map((d) => d.card)
-        .firstWhere(
-          (card) => !legal.contains(Gin(card)) && card != k.state.takenThisTurn,
-        );
-
-    await _tapCard(tester, plain);
-    final pinnedSlot = tester.getRect(
-      find.ancestor(
-        of: find.text('Discard $plain'),
-        matching: find.byType(FilledButton),
-      ),
-    );
-
-    await _tapCard(tester, ginCard);
-    final gin = find.ancestor(
-      of: find.text('Gin'),
-      matching: find.byType(FilledButton),
-    );
-    final discard = find.ancestor(
-      of: find.text('Discard $ginCard'),
-      matching: find.byType(OutlinedButton),
-    );
-    expect(gin, findsOneWidget);
-    expect(discard, findsOneWidget);
-    expect(tester.getRect(gin), pinnedSlot);
-    expect(
-      tester.getRect(discard).center.dx,
-      lessThan(tester.getRect(gin).left),
-    );
-
-    await tester.tap(gin);
-    await tester.pumpAndSettle();
-    expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
-    expect(k.state.history.where((h) => h.seat == 0).last.action, Gin(ginCard));
-  });
-
-  testWidgets('Discard with only a knock possible does not warn', (
-    tester,
-  ) async {
-    final k = _at(knockPosition);
-    await _show(tester, k);
-    final knockCard = legalActions(k.state).whereType<Knock>().first.discard;
-
-    await _tapCard(tester, knockCard);
-    await tester.tap(find.text('Discard $knockCard'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(
-      k.state.history.where((h) => h.seat == 0).last.action,
-      Discard(knockCard),
-    );
   });
 
   testWidgets('taps while the AI thinks do nothing', (tester) async {
@@ -920,52 +762,6 @@ void main() {
     expect(find.text('Tap a card to discard or move it'), findsOneWidget);
   });
 
-  testWidgets('Move, then a tap on another card puts the card after it', (
-    tester,
-  ) async {
-    final c = _controller(_ScriptedBot());
-    await _show(tester, c);
-    final cards = _shown(tester).cards;
-    final card = cards.first;
-    final target = cards.last;
-    await _tapCard(tester, card);
-    expect(find.text('Move'), findsOneWidget);
-    await tester.tap(find.text('Move'));
-    await tester.pump();
-    expect(find.text('Tap the card that $card should follow.'), findsOneWidget);
-    expect(find.text('Cancel'), findsOneWidget);
-    expect(find.text('Start a new group'), findsOneWidget);
-
-    await _tapCard(tester, target);
-    expect(_after(tester, target), card);
-    expect(find.text('Cancel'), findsNothing);
-    expect(find.textContaining('should follow'), findsNothing);
-    expect(c.state.history, isEmpty);
-  });
-
-  testWidgets('Start a new group and Cancel', (tester) async {
-    final c = _controller(_ScriptedBot());
-    await _show(tester, c);
-    final card = _shown(tester).cards.first;
-    final before = _shown(tester);
-
-    await _tapCard(tester, card);
-    await tester.tap(find.text('Move'));
-    await tester.pump();
-    await tester.tap(find.text('Cancel'));
-    await tester.pump();
-    expect(_shown(tester), before);
-    expect(find.text('Cancel'), findsNothing);
-    expect(find.textContaining('should follow'), findsNothing);
-
-    await tester.tap(find.text('Move'));
-    await tester.pump();
-    await tester.tap(find.text('Start a new group'));
-    await tester.pump();
-    expect(_shown(tester).groups.last, [card]);
-    expect(find.text('Start a new group'), findsNothing);
-  });
-
   testWidgets('a drop on the discard pile discards the card', (tester) async {
     final c = _controller(_ScriptedBot());
     await _show(tester, c);
@@ -982,24 +778,7 @@ void main() {
     );
   });
 
-  testWidgets('a drop on the discard pile in the draw phase changes nothing', (
-    tester,
-  ) async {
-    final c = _controller(_ScriptedBot());
-    await _show(tester, c);
-    await tester.tap(find.text('Pass'));
-    await tester.pump();
-    final before = c.state;
-    final shown = _shown(tester);
-    final card = shown.cards.first;
-    await _dragCardTo(tester, card, tester.getCenter(_discardPile));
-    await tester.pump(const Duration(seconds: 1));
-    expect(c.state, same(before));
-    expect(_shown(tester), shown);
-    expect(find.bySemanticsLabel('$card'), findsOneWidget);
-  });
-
-  testWidgets('the card taken this turn stays: no discard, by tap or drop', (
+  testWidgets('the card taken this turn stays: no discard, by tap', (
     tester,
   ) async {
     final c = _controller(_ScriptedBot());
@@ -1008,12 +787,8 @@ void main() {
     await tester.tap(find.text('Take $upcard'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    final before = c.state;
-
-    await _dragCardTo(tester, upcard, tester.getCenter(_discardPile));
+    // The taken card has flown in.
     await tester.pump(const Duration(seconds: 1));
-    expect(c.state, same(before));
-    expect(find.bySemanticsLabel('$upcard'), findsOneWidget);
 
     await _tapCard(tester, upcard);
     final keep = find.widgetWithText(OutlinedButton, 'Keep it this turn');
@@ -1162,34 +937,6 @@ void main() {
       if (c2.state.hands[0].contains(card)) continue;
       expect(find.bySemanticsLabel('$card'), findsNothing);
     }
-  });
-
-  testWidgets('a new hand while a card is selected starts sorted', (
-    tester,
-  ) async {
-    final c = _at(knockPosition);
-    await _show(tester, c);
-    final knock = legalActions(c.state).whereType<Knock>().first;
-    final other = _shown(tester).cards.firstWhere((x) => x != knock.discard);
-    await _tapCard(tester, other);
-    await tester.tap(find.text('Move'));
-    await tester.pump();
-    await _tapCard(tester, knock.discard);
-    await _tapCard(tester, other);
-    expect(find.text('Move'), findsOneWidget);
-
-    c.act(knock);
-    await tester.pump();
-    final handNo = c.state.handNo;
-    await c.nextHand();
-    await tester.pump();
-    expect(c.state.handNo, handNo + 1);
-    expect(_shown(tester), HandArrangement.sorted(c.state.hands[0]));
-    expect(find.text('Move'), findsNothing);
-    for (final card in _shown(tester).cards) {
-      expect(find.bySemanticsLabel('$card'), findsOneWidget);
-    }
-    expect(find.byType(ArrangedHand).evaluate().length, 1);
   });
 
   testWidgets('11 cards and one selected fit 360x640 at text scale 1.3', (

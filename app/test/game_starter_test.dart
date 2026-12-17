@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
@@ -14,10 +12,10 @@ import 'package:gin_app/src/settings.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 
-import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
 import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/memory_decision_log.dart';
 
 final _qwen = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
 final _gemma = modelCatalog.firstWhere((m) => m.id == 'gemma-4-e2b');
@@ -60,19 +58,17 @@ final _bots = [
 ];
 
 void main() {
-  late FakeDeviceServices device;
+  late MemoryDecisionLog log;
   late MemoryGameStore games;
   late Settings settings;
   late List<String?> loading;
-  final bot = GreedyPlayer();
 
   setUp(() {
-    device = FakeDeviceServices();
+    log = MemoryDecisionLog();
     games = MemoryGameStore();
     settings = Settings();
     loading = [];
   });
-  tearDown(() => device.dispose());
 
   GameStarter starter({
     FakeModelStore? models,
@@ -82,21 +78,14 @@ void main() {
     models: models ?? FakeModelStore(installed: {_qwen.id, _gemma.id}),
     catalog: catalog ?? builtInCatalog(),
     games: games,
-    device: device,
+    log: log,
     settings: () => settings,
-    bot: bot,
     newSeed: () => seed,
     onLoading: (m) => loading.add(m?.id),
   );
 
   /// The decision log's lines of [type].
-  List<Map<String, Object?>> logged(String type) {
-    final log = File('${device.dir.path}/decisions.jsonl');
-    return [
-      for (final l in log.readAsLinesSync())
-        jsonDecode(l) as Map<String, Object?>,
-    ].where((l) => l['type'] == type).toList();
-  }
+  List<Map<String, Object?>> logged(String type) => log.ofType(type);
 
   group('saved game', () {
     test('none', () async {
@@ -130,7 +119,7 @@ void main() {
       expect([for (final s in c.seats) s.name], ['You', 'Greedy bot']);
       expect([for (final s in c.seats) s.kind], ['human', 'bot']);
       expect(c.seats[0].player, isA<HumanPlayer>());
-      expect(c.seats[1].player, same(bot));
+      expect(c.seats[1].player, isA<GreedyPlayer>());
       expect(c.state.seed, 3);
       expect(loading, isEmpty);
 
@@ -235,9 +224,8 @@ void main() {
       models: FakeModelStore(),
       catalog: builtInCatalog(),
       games: games,
-      device: device,
+      log: log,
       settings: () => settings,
-      bot: bot,
       newSeed: () => 5,
       onLoading: (_) {},
       pacing: pacing,
@@ -409,7 +397,7 @@ void main() {
         SavedGame(seed: 9, players: ['human', 'greedy'], actions: const []),
       );
       final c = _ready(await starter().startMatch(greedyBot, _qwen));
-      expect(c.seats[0].player, same(bot));
+      expect(c.seats[0].player, isA<GreedyPlayer>());
       c.pause();
       await c.step();
       expect((await games.load())?.seed, 9);

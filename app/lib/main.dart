@@ -1,26 +1,22 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
-import 'package:gin_engine/gin_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'src/app_session.dart';
 import 'src/device/added_models_file.dart';
 import 'src/device/device_services.dart';
 import 'src/device/llamadart_models.dart';
 import 'src/device/local_models_folder.dart';
-import 'src/device/shared_wakelock.dart';
+import 'src/game/decision_log_file.dart';
 import 'src/game/game_controller.dart';
 import 'src/game/game_starter.dart';
 import 'src/game/game_store.dart';
-import 'src/game/pacing.dart';
 import 'src/models/hugging_face.dart';
-import 'src/models/model_catalog.dart';
-import 'src/models/model_downloads.dart';
-import 'src/models/model_store.dart';
 import 'src/models/opponent.dart';
 import 'src/settings.dart';
 import 'src/ui/game_flow.dart';
+import 'src/ui/hand_result_screen.dart';
 import 'src/ui/home_screen.dart';
 import 'src/ui/match_setup.dart';
 import 'src/ui/models_screen.dart';
@@ -32,41 +28,32 @@ import 'src/ui/theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final device = PlatformDeviceServices();
-  final docs = await device.documents();
-  runApp(
-    GinApp(
-      models: LlamadartModelStore(),
-      games: FileGameStore(docs),
-      device: device,
-    ),
-  );
+  runApp(GinApp.onPhone(device, documents: await device.documents()));
 }
 
 /// The app: Home, games against a built-in bot or an on-device model, Models.
-///
-/// [settings] defaults to `settings.json` in [device]'s documents folder.
-/// [bot] replaces the Greedy bot's player, and no other bot's; [seed] fixes the
-/// deal of every new game (default random); [pacing] is how games wait between
-/// bot moves (default real time). All three are for tests.
+/// Shows what [session] gives as screens and messages.
 class GinApp extends StatefulWidget {
-  const GinApp({
-    super.key,
-    required this.models,
-    required this.games,
-    required this.device,
-    this.settings,
-    this.bot,
-    this.seed,
-    this.pacing = const TimedPacing(),
-  });
+  const GinApp({super.key, required this.session});
 
-  final ModelStore models;
-  final GameStore games;
-  final DeviceServices device;
-  final Settings? settings;
-  final Player? bot;
-  final int? seed;
-  final Pacing pacing;
+  /// The app over the phone's own models and network, with everything it
+  /// keeps in [device]'s [documents] folder.
+  factory GinApp.onPhone(DeviceServices device, {required Directory documents}) =>
+      GinApp(
+        session: AppSession(
+          models: LlamadartModelStore(),
+          games: FileGameStore(documents),
+          log: FileDecisionLog(documents, share: device.share),
+          addedModels: DocumentsAddedModelsFile(device),
+          localModels: FolderLocalModels(externalModelsFolder),
+          hf: HttpHuggingFace(),
+          wakelock: device,
+          settings: Settings.load(File('${documents.path}/settings.json')),
+        ),
+      );
+
+  /// Disposed with the app.
+  final AppSession session;
 
   @override
   State<GinApp> createState() => _GinAppState();
@@ -78,163 +65,79 @@ class _GinAppState extends State<GinApp> {
 
   /// Home's place under the navigator, where the opponent picker opens.
   final _home = GlobalKey();
-  late Settings _settings = widget.settings ?? Settings();
-
-  /// Shared by the open game and the downloads: the screen sleeps only when
-  /// neither needs it.
-  late final _device = SharedWakelock(widget.device);
-  /// The built-in models, those added, from `added_models.json`, and those
-  /// put in the local models folder.
-  late final _catalog = ModelCatalog(
-    file: DocumentsAddedModelsFile(widget.device),
-    local: FolderLocalModels(externalModelsFolder),
-  );
-  late final _downloads = ModelDownloads(
-    store: widget.models,
-    catalog: _catalog,
-    device: _device,
-  );
-  /// Where the Models screen looks up models to add.
-  final _hf = HttpHuggingFace();
-  late final _starter = GameStarter(
-    models: widget.models,
-    catalog: _catalog,
-    games: widget.games,
-    device: _device,
-    settings: () => _settings,
-    bot: widget.bot,
-    newSeed: () => widget.seed ?? Random().nextInt(1 << 31),
-    onLoading: (m) => _setBusy(m == null ? null : 'Loading ${m.label}…'),
-    pacing: widget.pacing,
-  );
-
-  /// The game Home offers to continue.
-  ContinuableGame? _saved;
-  String? _busy;
-
-  /// [_busy] for the match setup, which is pushed once and so does not
-  /// rebuild with this state.
-  final _busyNote = ValueNotifier<String?>(null);
-
-  /// True from a New game or Continue tap until its game is left; further
-  /// taps meanwhile are ignored, so a model is never loaded twice.
-  bool _starting = false;
-
-  /// Set by the table's `New game`: Home asks for the opponent once the
-  /// table is left.
-  bool _pickNext = false;
+  late final _session = widget.session;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_loadModels());
-    unawaited(_loadSaved());
-    if (widget.settings == null) unawaited(_loadSettings());
+    unawaited(_load());
   }
 
-  /// Reads the added models, then which models are installed.
-  Future<void> _loadModels() async {
-    await _catalog.load();
-    await _downloads.refresh();
+  Future<void> _load() async {
+    final saved = await _session.load();
+    if (saved is BrokenSavedGame) _tellGameDropped();
   }
 
-  Future<void> _loadSettings() async {
-    final docs = await widget.device.documents();
-    if (!mounted) return;
-    setState(
-      () => _settings = Settings.load(File('${docs.path}/settings.json')),
-    );
-  }
-
-  Future<void> _loadSaved() async {
-    final status = await _starter.loadSaved();
-    if (!mounted) return;
-    if (status is BrokenSavedGame) {
+  void _tellGameDropped() =>
       _showMessage('The saved game no longer replays and was dropped');
-    }
-    setState(() => _saved = status is ContinuableGame ? status : null);
-  }
 
   void _showMessage(String text) =>
       _messenger.currentState?.showSnackBar(SnackBar(content: Text(text)));
 
-  void _setBusy(String? busy) {
-    if (!mounted) return;
-    setState(() => _busy = busy);
-    _busyNote.value = busy;
-  }
-
   @override
   void dispose() {
-    _busyNote.dispose();
-    _catalog.dispose();
+    _session.dispose();
     super.dispose();
   }
 
-  /// Opens the game [result] holds on the screen [build] makes and waits until
-  /// it is left; [replace] puts it in place of the screen on top. Without a
-  /// game, tells the player why. Returns whether a game was opened.
-  Future<bool> _openGame(
-    StartResult result,
-    Widget Function(GameController controller) build, {
+  /// Opens the game [result] holds on [screen] and waits until it is left;
+  /// [replace] puts it in place of the screen on top. Without a game, tells
+  /// the player why.
+  Future<void> _openGame(
+    StartResult? result,
+    Widget Function(GameController controller) screen, {
+    Duration? autoContinue,
     bool replace = false,
   }) async {
     final GameController controller;
     switch (result) {
+      case null:
+        return;
       case GameReady():
         controller = result.controller;
       case ModelNotInstalled():
-        _openModels();
-        return false;
+        return _openModels();
       case ModelLoadFailed(:final model, :final error):
-        _showMessage('Could not load ${model.label}: $error');
-        return false;
+        return _showMessage('Could not load ${model.label}: $error');
     }
     final nav = _nav.currentState;
-    if (nav == null || !mounted) {
-      controller.dispose();
-      return false;
-    }
-    final route = MaterialPageRoute<void>(builder: (_) => build(controller));
-    unawaited(_device.keepAwake(true));
-    await (replace ? nav.pushReplacement(route) : nav.push(route));
-    unawaited(_device.keepAwake(false));
-    return true;
-  }
-
-  /// Plays the game of [result] on the table.
-  Future<void> _play(StartResult result) async {
-    final opened = await _openGame(
-      result,
-      (controller) => GameFlow(
+    if (nav == null) return controller.dispose();
+    final route = MaterialPageRoute<void>(
+      builder: (_) => GameFlow(
         controller: controller,
-        catalog: _catalog,
-        screen: TableScreen(
+        autoContinue: autoContinue,
+        screen: screen(controller),
+        handResult: (onNext, onHome) => HandResultScreen(
           controller: controller,
-          catalog: _catalog,
-          showReasoningLive: _settings.showReasoningLive,
-          mode: _settings.mode,
-          onNewGame: () => _pickNext = true,
+          catalog: _session.catalog,
+          onNext: onNext,
+          onHome: onHome,
         ),
       ),
     );
-    if (opened) await _loadSaved();
+    await (replace ? nav.pushReplacement(route) : nav.push(route));
+    final after = await _session.leave();
+    if (after.savedGameDropped) _tellGameDropped();
+    if (after.pickNextOpponent) _pickOpponent();
   }
 
-  /// Runs [start] unless another start is still under way.
-  Future<void> _once(Future<void> Function() start) async {
-    if (_starting) return;
-    _starting = true;
-    try {
-      await start();
-    } finally {
-      _starting = false;
-    }
-    if (_pickNext) {
-      _pickNext = false;
-      _pickOpponent();
-    }
-  }
+  Widget _table(GameController controller) => TableScreen(
+    controller: controller,
+    catalog: _session.catalog,
+    showReasoningLive: _session.settings.showReasoningLive,
+    mode: _session.settings.mode,
+    onNewGame: _session.pickNextOpponent,
+  );
 
   /// Opens Home's opponent picker, as its `New game` does.
   void _pickOpponent() {
@@ -243,87 +146,67 @@ class _GinAppState extends State<GinApp> {
     unawaited(
       pickOpponent(
         home,
-        downloads: _downloads,
-        catalog: _catalog,
-        mode: _settings.mode,
+        downloads: _session.downloads,
+        catalog: _session.catalog,
+        mode: _session.settings.mode,
         onPlay: _playNew,
         onModels: _openModels,
       ),
     );
   }
 
-  /// Starts a game against [opponent].
-  void _playNew(Opponent opponent) =>
-      _once(() async => _play(await _starter.startGame(opponent)));
+  Future<void> _playNew(Opponent opponent) async =>
+      _openGame(await _session.playNew(opponent), _table);
 
-  void _continue() => _once(() async {
-    final saved = _saved;
-    if (saved != null) await _play(await _starter.continueGame(saved.game));
-  });
-
-  void _watch() {
-    unawaited(
-      _nav.currentState?.push(
-        MaterialPageRoute<void>(
-          builder: (_) => ValueListenableBuilder(
-            valueListenable: _busyNote,
-            builder: (_, busy, _) => MatchSetup(
-              downloads: _downloads,
-              catalog: _catalog,
-              mode: _settings.mode,
-              onStart: _startMatch,
-              onModels: _openModels,
-              busy: busy,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Future<void> _continue() async =>
+      _openGame(await _session.continueGame(), _table);
 
   /// Plays [first] against [second] on the spectator screen, in place of the
   /// match setup.
-  void _startMatch(Opponent first, Opponent second) => _once(
-    () async => _openGame(
-      await _starter.startMatch(first, second),
-      (controller) => GameFlow(
-        controller: controller,
-        catalog: _catalog,
-        autoContinue: const Duration(seconds: 3),
-        screen: SpectatorScreen(controller: controller, catalog: _catalog),
+  Future<void> _startMatch(Opponent first, Opponent second) async => _openGame(
+    await _session.watch(first, second),
+    (controller) =>
+        SpectatorScreen(controller: controller, catalog: _session.catalog),
+    autoContinue: const Duration(seconds: 3),
+    replace: true,
+  );
+
+  void _open(Widget Function() screen) => unawaited(
+    _nav.currentState?.push(MaterialPageRoute<void>(builder: (_) => screen())),
+  );
+
+  void _openMatchSetup() => _open(
+    () => ListenableBuilder(
+      listenable: _session,
+      builder: (_, _) => MatchSetup(
+        downloads: _session.downloads,
+        catalog: _session.catalog,
+        mode: _session.settings.mode,
+        onStart: _startMatch,
+        onModels: _openModels,
+        busy: _session.busy,
       ),
-      replace: true,
     ),
   );
 
   void _openModels() {
-    unawaited(_downloads.refresh());
-    unawaited(
-      _nav.currentState?.push(
-        MaterialPageRoute<void>(
-          builder: (_) => ModelsScreen(
-            downloads: _downloads,
-            catalog: _catalog,
-            hf: _hf,
-          ),
-        ),
+    unawaited(_session.downloads.refresh());
+    _open(
+      () => ModelsScreen(
+        downloads: _session.downloads,
+        catalog: _session.catalog,
+        hf: _session.hf,
       ),
     );
   }
 
-  void _openResults() {
-    unawaited(
-      _nav.currentState?.push(
-        MaterialPageRoute<void>(
-          builder: (_) => ResultsScreen(
-            games: widget.games,
-            device: _device,
-            catalog: _catalog,
-          ),
-        ),
-      ),
-    );
-  }
+  void _openResults() => _open(
+    () => ResultsScreen(
+      games: _session.games,
+      log: _session.log,
+      catalog: _session.catalog,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -333,18 +216,21 @@ class _GinAppState extends State<GinApp> {
       scaffoldMessengerKey: _messenger,
       theme: buildTheme(),
       themeMode: ThemeMode.dark,
-      home: HomeScreen(
-        key: _home,
-        downloads: _downloads,
-        catalog: _catalog,
-        settings: _settings,
-        onPlay: _playNew,
-        onModels: _openModels,
-        onResults: _openResults,
-        onWatch: _watch,
-        continueDetail: _saved?.detail,
-        onContinue: _continue,
-        busy: _busy,
+      home: ListenableBuilder(
+        listenable: _session,
+        builder: (_, _) => HomeScreen(
+          key: _home,
+          downloads: _session.downloads,
+          catalog: _session.catalog,
+          settings: _session.settings,
+          onPlay: _playNew,
+          onModels: _openModels,
+          onResults: _openResults,
+          onWatch: _openMatchSetup,
+          continueDetail: _session.saved?.detail,
+          onContinue: _continue,
+          busy: _session.busy,
+        ),
       ),
     );
   }

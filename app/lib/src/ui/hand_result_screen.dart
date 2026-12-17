@@ -32,7 +32,7 @@ class HandResultScreen extends StatelessWidget {
     final c = controller;
     final s = c.state;
     final r = c.lastHandResult ?? engine.HandResult.drawn;
-    final you = _humanSeat(c);
+    final you = c.humanSeat;
     final names = [for (final seat in c.seats) catalog.label(seat.name)];
     return Scaffold(
       body: SafeArea(
@@ -80,12 +80,6 @@ class HandResultScreen extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  /// The human's seat; null in a match between two non-human players.
-  static int? _humanSeat(GameController c) {
-    final i = c.seats.indexWhere((s) => s.kind == 'human');
-    return i < 0 ? null : i;
   }
 
   /// Teal for the AI against a human; in a match, seat 1 is amber and seat

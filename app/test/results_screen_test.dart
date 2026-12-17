@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_store.dart';
@@ -12,8 +11,8 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
-import 'support/fake_device_services.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/memory_decision_log.dart';
 import 'support/positions.dart';
 
 const _qwen = 'qwen3.5-0.8b';
@@ -91,22 +90,17 @@ void _size(WidgetTester tester, Size size) {
 }
 
 void main() {
-  late FakeDeviceServices device;
+  late MemoryDecisionLog log;
   late MemoryGameStore games;
 
   setUp(() {
-    device = FakeDeviceServices();
+    log = MemoryDecisionLog();
     games = MemoryGameStore();
   });
-  tearDown(() => device.dispose());
 
-  File log() => File('${device.dir.path}/decisions.jsonl');
+  void writeLog(List<Map<String, Object?>> lines) => log.addAll(lines);
 
-  void writeLog(List<Map<String, Object?>> lines) => log().writeAsStringSync(
-    [for (final l in lines) jsonEncode(l)].join('\n'),
-  );
-
-  /// Opens Results and waits until the log, a real file, is read.
+  /// Opens Results and waits until the log is read.
   Future<void> open(
     WidgetTester tester, {
     double textScale = 1,
@@ -122,7 +116,7 @@ void main() {
         ),
         home: ResultsScreen(
           games: games,
-          device: device,
+          log: log,
           catalog: catalog ?? builtInCatalog(),
         ),
       ),
@@ -145,7 +139,7 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Export log'));
     await tester.pump();
-    expect(device.shared, isEmpty);
+    expect(log.exports, 0);
     expect(find.text('There is no log to export yet'), findsOneWidget);
   });
 
@@ -225,7 +219,7 @@ void main() {
     await open(tester);
     await tester.tap(find.bySemanticsLabel('Export log'));
     await tester.pump();
-    expect(device.shared.single.path, log().path);
+    expect(log.exports, 1);
   });
 
   testWidgets('a finished game opens its replay with its own reasons', (

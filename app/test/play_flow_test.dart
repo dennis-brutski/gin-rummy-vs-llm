@@ -6,23 +6,23 @@ import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
+import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
-import 'support/fake_model_store.dart';
 import 'support/fake_pacing.dart';
 import 'support/positions.dart';
 
-/// The app with in-memory fakes, the Greedy bot as [bot], the deal fixed by
-/// [seed] and no waits between the bot's moves.
-GinApp _app({Player? bot, int? seed, GameStore? games}) {
+/// The app with in-memory fakes, the deal fixed by [seed] and no waits between
+/// the bot's moves.
+GinApp _app({int? seed, GameStore? games}) {
   final device = FakeDeviceServices();
   addTearDown(device.dispose);
   return GinApp(
-    models: FakeModelStore(),
-    games: games ?? MemoryGameStore(),
-    device: device,
-    bot: bot,
-    seed: seed,
-    pacing: const InstantPacing(),
+    session: fakeSession(
+      device: device,
+      games: games,
+      seed: seed,
+      pacing: const InstantPacing(),
+    ),
   );
 }
 
@@ -53,7 +53,7 @@ Future<void> _openTable(WidgetTester tester) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(_app(bot: GreedyPlayer(), seed: 1));
+  await tester.pumpWidget(_app(seed: 1));
   await tester.pumpAndSettle();
   await tester.tap(find.text('New game'));
   await tester.pumpAndSettle();
@@ -70,7 +70,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(_app(bot: GreedyPlayer(), seed: seed));
+    await tester.pumpWidget(_app(seed: seed));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('New game'));
@@ -126,7 +126,7 @@ void main() {
         actions: knockChoicePosition.actions,
       ),
     );
-    await tester.pumpWidget(_app(bot: GreedyPlayer(), games: games));
+    await tester.pumpWidget(_app(games: games));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
     await tester.pumpAndSettle();
@@ -178,7 +178,7 @@ void main() {
     expect(find.byType(TableScreen), findsOneWidget);
   });
 
-  testWidgets('GinApp builds with only its services', (tester) async {
+  testWidgets('GinApp builds with only its session', (tester) async {
     await tester.pumpWidget(_app());
     expect(find.text('Gin Rummy\nvs Local AI'), findsWidgets);
     expect(find.text('New game'), findsOneWidget);

@@ -1,13 +1,12 @@
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 
-import '../device/device_services.dart';
 import '../models/bot_catalog.dart';
 import '../models/model_catalog.dart';
 import '../models/model_store.dart';
 import '../models/opponent.dart';
 import '../settings.dart';
-import 'decision_log_file.dart';
+import 'decision_log_store.dart';
 import 'game_controller.dart';
 import 'game_store.dart';
 import 'human_player.dart';
@@ -72,9 +71,8 @@ class GameStarter {
     required this._models,
     required this._catalog,
     required this._games,
-    required this._device,
+    required this._log,
     required this._settings,
-    this._bot,
     required this._newSeed,
     required this._onLoading,
     this._pacing = const TimedPacing(),
@@ -85,13 +83,10 @@ class GameStarter {
   /// The models that can play, by id.
   final ModelCatalog _catalog;
   final GameStore _games;
-  final DeviceServices _device;
+  final DecisionLogStore _log;
 
   /// The settings as they are now.
   final Settings Function() _settings;
-
-  /// Plays the Greedy bot's seats in place of its own player, for tests.
-  final Player? _bot;
 
   /// The seed of the next new game.
   final int Function() _newSeed;
@@ -169,9 +164,8 @@ class GameStarter {
       }
     }
     final seats = [for (final p in players) _seat(p, seed, clients)];
-    final docs = await _device.documents();
     final gameId = '$seed';
-    final log = decisionLogFile(docs, gameId: gameId);
+    final log = _log.ofGame(gameId);
     return GameReady(
       GameController(
         seats: seats,
@@ -180,7 +174,7 @@ class GameStarter {
         replay: replay,
         reasons: replay.isEmpty
             ? const {}
-            : await readReasons(docs, gameId: gameId),
+            : reasonsByMove(await _log.decisions(gameId)),
         onDecision: log.onDecision,
         onGameEnd: (record) => log.onGameEnd(record, [
           for (final s in seats) s.kind == 'llm' ? 'local_llm' : s.kind,
@@ -200,7 +194,7 @@ class GameStarter {
         name: bot.label,
         id: bot.id,
         kind: 'bot',
-        player: (bot == greedyBot ? _bot : null) ?? bot.newPlayer(),
+        player: bot.newPlayer(),
       );
     }
     final model = _catalog.byId(player)!;

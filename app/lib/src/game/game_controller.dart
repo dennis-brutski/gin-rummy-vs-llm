@@ -128,7 +128,15 @@ class GameController extends ChangeNotifier {
   static bool _isOver(GameState s) =>
       s.phase == Phase.handOver || s.phase == Phase.gameOver;
 
+  /// Whether [seat]'s moves come from [act].
   bool _isHuman(int seat) => seats[seat].player is HumanPlayer;
+
+  /// The seat of the person holding the phone; null in a match between two
+  /// non-human players.
+  late final int? humanSeat = () {
+    final i = seats.indexWhere((s) => s.kind == 'human');
+    return i < 0 ? null : i;
+  }();
 
   /// Plays until the hand is over, the game is paused or the human is asked.
   Future<void> start() async {

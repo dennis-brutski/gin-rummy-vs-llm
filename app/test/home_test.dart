@@ -18,9 +18,11 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
+import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
 import 'support/fake_pacing.dart';
+import 'support/memory_decision_log.dart';
 import 'support/positions.dart';
 
 Future<void> _pumpApp(
@@ -28,6 +30,7 @@ Future<void> _pumpApp(
   required FakeModelStore models,
   required GameStore games,
   required FakeDeviceServices device,
+  MemoryDecisionLog? log,
   int? seed,
   Pacing pacing = const InstantPacing(),
 }) async {
@@ -36,12 +39,14 @@ Future<void> _pumpApp(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     GinApp(
-      models: models,
-      games: games,
-      device: device,
-      bot: GreedyPlayer(),
-      seed: seed,
-      pacing: pacing,
+      session: fakeSession(
+        models: models,
+        games: games,
+        log: log,
+        device: device,
+        seed: seed,
+        pacing: pacing,
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -63,29 +68,19 @@ class _SlowModelStore extends FakeModelStore {
   }
 }
 
-/// The decision log lines written so far.
-List<Map<String, Object?>> _logLines(FakeDeviceServices device) {
-  final log = File('${device.dir.path}/decisions.jsonl');
-  if (!log.existsSync()) return [];
-  return [
-    for (final l in log.readAsLinesSync())
-      jsonDecode(l) as Map<String, Object?>,
-  ];
-}
-
-/// Plays the human's first legal action until the log has more than [count]
-/// lines.
+/// Plays the human's first legal action until [log] has more than [count]
+/// entries.
 Future<void> _playUntilLogged(
   WidgetTester tester,
-  FakeDeviceServices device,
+  MemoryDecisionLog log,
   int count,
 ) async {
   final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
-  for (var i = 0; i < 40 && _logLines(device).length <= count; i++) {
+  for (var i = 0; i < 40 && log.entries.length <= count; i++) {
     if (c.humanLegal.isNotEmpty) c.act(c.humanLegal.first);
     await tester.pump();
   }
-  expect(_logLines(device).length, greaterThan(count));
+  expect(log.entries.length, greaterThan(count));
 }
 
 /// Leaves the screen on top as the phone's back button does.
@@ -286,6 +281,7 @@ void main() {
   testWidgets('installed model plays as the LLM and logs its decisions', (
     tester,
   ) async {
+    final log = MemoryDecisionLog();
     // Gemma 4 E2B gives reasons; Qwen3.5 0.8B plays in score mode.
     final models = FakeModelStore(installed: {modelCatalog[0].id});
     final m = modelCatalog[0];
@@ -294,6 +290,7 @@ void main() {
       models: models,
       games: MemoryGameStore(),
       device: device,
+      log: log,
       seed: 5,
     );
     await tester.tap(find.text('New game'));
@@ -306,14 +303,12 @@ void main() {
     expect(c.seats[1].kind, 'llm');
     expect(c.seats[1].name, m.id);
 
-    final log = File('${device.dir.path}/decisions.jsonl');
-    for (var i = 0; i < 40 && !log.existsSync(); i++) {
+    for (var i = 0; i < 40 && log.entries.isEmpty; i++) {
       if (c.humanLegal.isNotEmpty) c.act(c.humanLegal.first);
       await tester.pump();
     }
-    expect(log.existsSync(), isTrue);
-    final line =
-        jsonDecode(log.readAsLinesSync().first) as Map<String, Object?>;
+    expect(log.entries, isNotEmpty);
+    final line = log.entries.first;
     expect(line['type'], 'decision');
     expect(line['model'], m.id);
     expect(line['reason'], 'fake reason');
@@ -328,11 +323,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         GinApp(
-          models: FakeModelStore(),
-          games: MemoryGameStore(),
-          device: device,
-          bot: GreedyPlayer(),
-          settings: Settings(mode: mode),
+          session: fakeSession(device: device, settings: Settings(mode: mode)),
         ),
       );
       await tester.pumpAndSettle();
@@ -360,11 +351,11 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       GinApp(
-        models: FakeModelStore(installed: {m.id}),
-        games: MemoryGameStore(),
-        device: device,
-        bot: GreedyPlayer(),
-        settings: Settings(showReasoningLive: true, mode: AnswerMode.score),
+        session: fakeSession(
+          models: FakeModelStore(installed: {m.id}),
+          device: device,
+          settings: Settings(showReasoningLive: true, mode: AnswerMode.score),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -513,6 +504,7 @@ void main() {
   testWidgets('a continued game keeps its game id in the decision log', (
     tester,
   ) async {
+    final log = MemoryDecisionLog();
     final m = modelCatalog[1];
     final games = MemoryGameStore();
     await _pumpApp(
@@ -520,21 +512,22 @@ void main() {
       models: FakeModelStore(installed: {m.id}),
       games: games,
       device: device,
+      log: log,
       seed: 5,
     );
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('${m.label}, Installed'));
     await tester.pumpAndSettle();
-    await _playUntilLogged(tester, device, 0);
-    final before = _logLines(device).length;
+    await _playUntilLogged(tester, log, 0);
+    final before = log.entries.length;
 
     await _back(tester);
     await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
     await tester.pumpAndSettle();
-    await _playUntilLogged(tester, device, before);
+    await _playUntilLogged(tester, log, before);
 
-    final ids = {for (final l in _logLines(device)) l['game_id']};
+    final ids = {for (final l in log.entries) l['game_id']};
     expect(ids, hasLength(1));
   });
 
@@ -712,6 +705,7 @@ void main() {
   testWidgets('the end of a game is logged with its players and winner', (
     tester,
   ) async {
+    final log = MemoryDecisionLog();
     final m = modelCatalog[0];
     // Saved one move before the end, with the human to make it.
     final Position(:seed, actions: ids) = greedyGame;
@@ -730,6 +724,7 @@ void main() {
       models: FakeModelStore(installed: {m.id}),
       games: games,
       device: device,
+      log: log,
     );
     await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
     await tester.pumpAndSettle();
@@ -737,7 +732,7 @@ void main() {
     c.act(c.humanLegal.firstWhere((a) => a.id == ids.last));
     await tester.pump();
 
-    final line = _logLines(device).singleWhere((l) => l['type'] == 'game');
+    final line = log.ofType('game').single;
     expect(line['game_id'], '$seed');
     expect(line['players'], human == 0 ? ['You', m.id] : [m.id, 'You']);
     expect(
@@ -746,6 +741,30 @@ void main() {
     );
     expect(line['winner'], end.lastHand!.winner);
     expect(line['final_scores'], end.finalScores);
+  });
+
+  testWidgets('the app on the phone keeps its files in the documents folder', (
+    tester,
+  ) async {
+    final log = File('${device.dir.path}/decisions.jsonl')
+      ..writeAsStringSync('{"type":"game"}\n');
+    File(
+      '${device.dir.path}/settings.json',
+    ).writeAsStringSync('{"show_reasoning_live":true}');
+    await tester.pumpWidget(GinApp.onPhone(device, documents: device.dir));
+    await tester.pump();
+
+    await tester.tap(find.bySemanticsLabel('Settings'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    await _back(tester);
+
+    await tester.tap(find.bySemanticsLabel(RegExp('^Results')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.bySemanticsLabel('Export log'));
+    await tester.pump();
+    expect(device.shared.single.path, log.path);
   });
 
   testWidgets('Results opens from Home', (tester) async {

@@ -4,14 +4,24 @@ import 'dart:io';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:test/test.dart';
 
-Future<ProcessResult> run(List<String> args) =>
-    Process.run(Platform.resolvedExecutable, ['bin/positions.dart', ...args]);
+import '../bin/src/positions_command.dart';
+
+/// What the command wrote and its exit code.
+typedef CommandResult = ({int exitCode, String stdout, String stderr});
+
+Future<CommandResult> run(List<String> args) async {
+  final out = StringBuffer();
+  final err = StringBuffer();
+  final code = await positionsCommand(args, out, err);
+  return (exitCode: code, stdout: '$out', stderr: '$err');
+}
 
 /// `selectTraining` over the candidates of seeds 1 on, until [count] are kept.
 Future<List<(GameState, List<Action>)>> selectedFromSeed1(int count) async {
   final candidates = <(GameState, List<Action>)>[];
   for (var seed = 1; ; seed++) {
     candidates.addAll(await trainingCandidates(seed));
+    if (candidates.length < count) continue;
     final kept = selectTraining(candidates, count);
     if (kept.length == count) return kept;
   }
@@ -233,7 +243,7 @@ void main() {
         '--set', 'train', '--count', '40', '--seed', '1', '--teacher', '2', //
         '--jobs', '$jobs', '--out', file.path,
       ]);
-      expect(r.exitCode, 0, reason: '${r.stderr}');
+      expect(r.exitCode, 0, reason: r.stderr);
       expect(await file.readAsLines(), expected);
       expect(r.stderr, contains('40 positions'));
     }

@@ -5,6 +5,7 @@ import '../models/bot_catalog.dart';
 import '../models/model_catalog.dart';
 import '../models/model_downloads.dart';
 import '../models/opponent.dart';
+import '../models/opponent_roster.dart';
 import 'screen_back_button.dart';
 import 'theme.dart';
 
@@ -47,20 +48,22 @@ class MatchSetup extends StatefulWidget {
 class _MatchSetupState extends State<MatchSetup> {
   final _picks = <Opponent?>[null, null];
 
-  List<ModelInfo> get _installed => [
-    for (final m in widget.catalog.models)
-      if (widget.downloads.installed.contains(m.id)) m,
+  /// Who can play now, as the roster lists them: the bots first.
+  List<Opponent> get _installed => [
+    for (final (:opponent, :installed) in opponentRoster(
+      widget.catalog,
+      widget.downloads.installed,
+    ))
+      if (installed) opponent,
   ];
 
   /// The seat's player: the user's pick unless it is a model no longer
   /// installed, else the first installed model for seat 1 and the second for
   /// seat 2, or the Greedy bot without one.
-  Opponent _player(int seat, List<ModelInfo> installed) {
+  Opponent _player(int seat, List<Opponent> installed) {
     final pick = _picks[seat];
-    if (pick != null && (pick is! ModelInfo || installed.contains(pick))) {
-      return pick;
-    }
-    return installed.elementAtOrNull(seat) ?? greedyBot;
+    if (pick != null && installed.contains(pick)) return pick;
+    return installed.whereType<ModelInfo>().elementAtOrNull(seat) ?? greedyBot;
   }
 
   @override
@@ -71,6 +74,7 @@ class _MatchSetupState extends State<MatchSetup> {
           listenable: Listenable.merge([widget.downloads, widget.catalog]),
           builder: (context, _) {
             final installed = _installed;
+            final models = installed.whereType<ModelInfo>();
             final players = [_player(0, installed), _player(1, installed)];
             final busy = widget.busy;
             final canStart = busy == null;
@@ -81,7 +85,7 @@ class _MatchSetupState extends State<MatchSetup> {
                 children: [
                   const _Header(),
                   const SizedBox(height: 16),
-                  if (installed.isEmpty)
+                  if (models.isEmpty)
                     Expanded(child: _NoModels(onModels: widget.onModels))
                   else ...[
                     Expanded(
@@ -90,7 +94,10 @@ class _MatchSetupState extends State<MatchSetup> {
                           for (final seat in [0, 1]) ...[
                             _SeatPicker(
                               seat: seat,
-                              models: installed,
+                              opponents: [
+                                ...models,
+                                ...installed.where((o) => o is! ModelInfo),
+                              ],
                               mode: widget.mode,
                               selected: players[seat],
                               onPick: (o) => setState(() => _picks[seat] = o),
@@ -169,14 +176,16 @@ class _Header extends StatelessWidget {
 class _SeatPicker extends StatelessWidget {
   const _SeatPicker({
     required this.seat,
-    required this.models,
+    required this.opponents,
     required this.mode,
     required this.selected,
     required this.onPick,
   });
 
   final int seat;
-  final List<ModelInfo> models;
+
+  /// Who can be picked, in this order.
+  final List<Opponent> opponents;
   final AnswerMode mode;
   final Opponent selected;
   final ValueChanged<Opponent> onPick;
@@ -207,7 +216,7 @@ class _SeatPicker extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        for (final Opponent o in [...models, ...builtInBots]) ...[
+        for (final o in opponents) ...[
           _Choice(
             label: 'Seat ${seat + 1}: ${o.label}',
             name: o.label,
