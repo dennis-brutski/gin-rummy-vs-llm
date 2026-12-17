@@ -8,6 +8,8 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_engine/gin_engine.dart';
 
+import 'support/fake_pacing.dart';
+
 /// A bot that waits for [gate] (when set) before answering like Greedy.
 class _GatedPlayer implements Player {
   final _greedy = GreedyPlayer();
@@ -617,6 +619,90 @@ void main() {
     expect(c.decisions, hasLength(1));
     expect(c.lastDecision.keys, [c.steps.last.seat]);
     c.dispose();
+  });
+
+  group('pacing', () {
+    test('bots wait 600 ms divided by the speed between their moves', () async {
+      final pacing = SteppedPacing();
+      final c = GameController(
+        seats: [_bot(), _bot()],
+        seed: 1,
+        store: MemoryGameStore(),
+        pacing: pacing,
+      );
+      unawaited(c.start());
+      await pumpEventQueue();
+      expect(c.state.history, hasLength(1));
+      expect(pacing.waits, [const Duration(milliseconds: 600)]);
+
+      c.setSpeed(2);
+      pacing.next();
+      await pumpEventQueue();
+      expect(c.state.history, hasLength(2));
+      expect(pacing.waits, [const Duration(milliseconds: 300)]);
+
+      c.setSpeed(4);
+      pacing.next();
+      await pumpEventQueue();
+      expect(c.state.history, hasLength(3));
+      expect(pacing.waits, [const Duration(milliseconds: 150)]);
+      c.dispose();
+      expect(pacing.waits, isEmpty);
+    });
+
+    test('thinking time counts the pacing\'s 100 ms ticks', () async {
+      final pacing = SteppedPacing();
+      final gated = _GatedPlayer()..gate = Completer();
+      final c = GameController(
+        seats: [_bot(gated), _human()],
+        seed: 1,
+        store: MemoryGameStore(),
+        pacing: pacing,
+      );
+      unawaited(c.start());
+      await pumpEventQueue();
+      expect(c.thinkingSeat, 0);
+      expect(pacing.periods, [const Duration(milliseconds: 100)]);
+      for (var i = 0; i < 3; i++) {
+        pacing.tick();
+      }
+      expect(c.thinkingFor, const Duration(milliseconds: 300));
+      gated.gate!.complete();
+      await pumpEventQueue();
+      expect(c.thinkingSeat, isNull);
+      expect(pacing.periods, isEmpty);
+      c.dispose();
+    });
+
+    test('instant pacing plays a bot hand to the end at once', () async {
+      final c = GameController(
+        seats: [_bot(), _bot()],
+        seed: 1,
+        store: MemoryGameStore(),
+        pacing: const InstantPacing(),
+      );
+      await c.start();
+      expect(_over(c.state), isTrue);
+      c.dispose();
+    });
+
+    test('dispose ends a wait in progress', () async {
+      final pacing = SteppedPacing();
+      final c = GameController(
+        seats: [_bot(), _bot()],
+        seed: 1,
+        store: MemoryGameStore(),
+        pacing: pacing,
+      );
+      var done = false;
+      unawaited(c.start().whenComplete(() => done = true));
+      await pumpEventQueue();
+      expect(pacing.waits, hasLength(1));
+      c.dispose();
+      await pumpEventQueue();
+      expect(done, isTrue);
+      expect(c.state.history, hasLength(1));
+    });
   });
 
   test('a match store keeps finished games but no game in progress', () async {
