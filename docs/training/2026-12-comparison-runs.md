@@ -460,6 +460,26 @@ The model, merged and converted like c200k (llama.cpp `v1.1.1`):
 | `c400k-F16.gguf` | `0077526991d344018647d114ba468bca8c704e735ffd0f69f17f9c253d5c77d1` |
 | `c400k-Q4_K_M.gguf` | `2655c7bc68fe5b510a945f3e3c1e6f3d9edbe3371e87bffde6386a777fee339b` |
 
+### Quantization
+
+The 2,000 choosing positions with `bin/value_lost.dart --rules no --device gpu` (2026-12-17), with
+c200k's Q4_K_M for comparison:
+
+| File | All | Draw | Discard | Knock or gin | s per decision |
+|---|---|---|---|---|---|
+| c400k F16 | 0.97 | 0.43 | 1.64 | 0.73 | 0.13 |
+| c400k Q4_K_M | 0.99 | 0.43 | 1.64 | **0.95** | 0.10 |
+| c200k Q4_K_M | 1.01 | 0.42 | 1.70 | **0.95** | 0.10 |
+
+- **F16 gives the training run's numbers exactly,** so the conversion and llamadart agree with Python.
+- **Q4_K_M passes the 5% rule:** 2.1% more value lost than F16 (c200k: 1%, against its 1.00).
+- **But quantizing loses c400k's knock-or-gin gain:** 0.73 to 0.95 (+30%), the same 0.95 as
+  c200k's Q4_K_M (its 0.88 grows by 8%). Draw and discard do not change. On 117 positions, 0.22 per
+  position is about 26 points in total, perhaps one to three knock decisions.
+- **As Q4_K_M files, c400k beats c200k only on discard** (1.64 against 1.70): 0.99 against 1.01 in
+  all. Games against Greedy with the Q4_K_M file may show little gain; a Q8_0 file may keep the
+  knock-or-gin gain, and is to be checked the same way.
+
 ## Chosen settings
 
 Prompt v2, lr 3e-4, T=2, `--target values`, `--values cautious` (raw values lost in games), rank 32,
