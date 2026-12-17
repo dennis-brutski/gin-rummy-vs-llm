@@ -52,6 +52,7 @@ const _names = [
   'spectator',
   'results',
   'replay',
+  'replay-hands',
 ];
 
 final bool _write = Platform.environment['SCREENSHOTS'] == '1';
@@ -508,7 +509,8 @@ void main() {
     await _shoot(tester, 'results');
   });
 
-  testWidgets('replay', (tester) async {
+  /// Shows the replay of a game against a model.
+  Future<List<ReplayStep>> showReplay(WidgetTester tester) async {
     const seed = 2;
     final ids = await _ids(seed);
     await _show(
@@ -519,14 +521,31 @@ void main() {
         catalog: builtInCatalog(),
       ),
     );
-    final steps = replaySteps(seed, ids)!;
-    final at = steps.indexWhere((s) => s.seat == 1 && s.action is Discard, 8);
+    return replaySteps(seed, ids)!;
+  }
+
+  testWidgets('replay', (tester) async {
+    final steps = await showReplay(tester);
+    final at = steps.indexWhere((s) => s.seat == 1 && s.action is DrawStock, 8);
     for (var i = 0; i < at; i++) {
       await tester.tap(find.bySemanticsLabel('Step forward'));
       await tester.pump();
     }
     await tester.pump(const Duration(seconds: 1));
+    expect(find.text('New'), findsOneWidget);
     await _shoot(tester, 'replay');
+  });
+
+  testWidgets('replay, the list of hands', (tester) async {
+    await showReplay(tester);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.bySemanticsLabel('End of hand'));
+      await tester.pump();
+    }
+    await tester.tap(find.textContaining('Hand 2 of '));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a hand'), findsOneWidget);
+    await _shoot(tester, 'replay-hands');
   });
 
   test('the README shows every screenshot and how to regenerate them', () {

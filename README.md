@@ -18,6 +18,8 @@ strongest, which plays each move out over many deals and takes up to ten seconds
 | <img src="screenshots/play.png" width="240" alt="Play"> | <img src="screenshots/hand-result.png" width="240" alt="Hand result"> | <img src="screenshots/game-over.png" width="240" alt="Game over"> |
 | **Watch a match** | **Results** | **Replay** |
 | <img src="screenshots/spectator.png" width="240" alt="Watch a match"> | <img src="screenshots/results.png" width="240" alt="Results"> | <img src="screenshots/replay.png" width="240" alt="Replay"> |
+| **Replay: choose a hand** | | |
+| <img src="screenshots/replay-hands.png" width="240" alt="Replay: choose a hand"> | | |
 
 The screenshots are rendered by a test, with made-up games and results. After a UI change,
 regenerate them with:
