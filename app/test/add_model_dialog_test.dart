@@ -614,6 +614,98 @@ void main() {
     expect(_enabled(tester), isFalse);
   });
 
+  group('the warning to trust the publisher', () {
+    final warning = _inDialog(
+      find.text(
+        'Only add models from publishers you trust. A harmful file could '
+        'misuse this app.',
+      ),
+    );
+    const twoFiles = [
+      (path: 'gin-0.8b-Q4_K_M.gguf', bytes: 530000000),
+      (path: 'gin-0.8b-Q8_0.gguf', bytes: 900000000),
+    ];
+
+    testWidgets('shows above the buttons with gin-rummy.json', (tester) async {
+      await _pump(
+        tester,
+        FakeHuggingFace(files: twoFiles, json: _validJson),
+        device,
+      );
+      await _paste(tester, _repo);
+
+      expect(_enabled(tester), isTrue);
+      expect(warning, findsOneWidget);
+      expect(
+        tester.getBottomLeft(warning).dy,
+        lessThanOrEqualTo(tester.getTopLeft(_downloadButton).dy),
+      );
+    });
+
+    testWidgets('without gin-rummy.json, shows once a file is picked', (
+      tester,
+    ) async {
+      await _pump(tester, FakeHuggingFace(files: twoFiles), device);
+      await _paste(tester, _repo);
+      expect(_enabled(tester), isFalse);
+      expect(warning, findsNothing);
+
+      await _tapIn(tester, 'gin-0.8b-Q8_0.gguf · ~900 MB');
+      expect(_enabled(tester), isTrue);
+      expect(warning, findsOneWidget);
+    });
+
+    testWidgets('does not show while the link is empty or wrong', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        FakeHuggingFace(files: twoFiles, json: _validJson),
+        device,
+      );
+      await _paste(tester, _repo);
+      expect(warning, findsOneWidget);
+
+      for (final link in ['', 'https://example.com/x']) {
+        await tester.enterText(_inDialog(find.byType(TextField)), link);
+        await tester.pumpAndSettle();
+        expect(warning, findsNothing, reason: "'$link'");
+      }
+    });
+
+    for (final (name, json) in [('with', _validJson), ('without', null)]) {
+      for (final keyboard in [0.0, 260.0]) {
+        testWidgets('fits a small phone with large text $name gin-rummy.json, '
+            'keyboard $keyboard high', (tester) async {
+          await _pump(
+            tester,
+            FakeHuggingFace(files: [twoFiles.first], json: json),
+            device,
+          );
+          tester.view.physicalSize = const Size(360, 640);
+          tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+          addTearDown(tester.platformDispatcher.clearAllTestValues);
+          await tester.pumpAndSettle();
+          await _paste(tester, _repo);
+          tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          // The keyboard leaves too little room to show it without scrolling.
+          if (keyboard > 0) {
+            await Scrollable.ensureVisible(
+              tester.element(warning),
+              alignment: 0.5,
+            );
+          }
+          await tester.pumpAndSettle();
+          expect(warning.hitTestable(), findsOneWidget);
+          expect(_downloadButton.hitTestable(), findsOneWidget);
+        });
+      }
+    }
+  });
+
   testWidgets('Cancel closes the dialog and adds nothing', (tester) async {
     final s = await _pump(
       tester,

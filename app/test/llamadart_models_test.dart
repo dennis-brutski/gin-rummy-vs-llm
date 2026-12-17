@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -193,6 +194,129 @@ void main() {
 
       await deleteModel(uri, cacheDirectory: cache.path);
       expect(cachedFiles(), isEmpty);
+    });
+
+    group('through the store', () {
+      // The SHA-256 of the bytes 1, 2, 3, 4.
+      const rightSha256 =
+          '9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a';
+
+      late LlamadartModelStore store;
+      setUp(
+        () => store = LlamadartModelStore(
+          load: loader.load,
+          cacheDirectory: cache.path,
+        ),
+      );
+
+      ModelInfo model({String? sha256}) => ModelInfo(
+        id: 'tiny',
+        label: 'Tiny',
+        uri: uri,
+        approxMb: 1,
+        sha256: sha256,
+      );
+
+      /// Answers with [bytes], resumable as Hugging Face's files are.
+      void serve(List<int> bytes) => answer = (r) async {
+        r.headers.set(HttpHeaders.etagHeader, '"v1"');
+        r.contentLength = bytes.length;
+        r.add(bytes);
+        await r.close();
+      };
+
+      Future<List<double>> download(ModelInfo m) =>
+          store.download(m).toList().timeout(const Duration(seconds: 10));
+
+      test('a file that matches its SHA-256 is installed', () async {
+        serve([1, 2, 3, 4]);
+        final m = model(sha256: rightSha256);
+        expect((await download(m)).last, 1);
+        expect(await store.installed([m]), {m.id});
+
+        await store.delete(m);
+        expect(await store.installed([m]), isEmpty);
+      });
+
+      test('a file that does not match is an error in plain words and not '
+          'installed; trying again gets the right one', () async {
+        serve([4, 3, 2, 1]);
+        final m = model(sha256: rightSha256);
+        await expectLater(
+          download(m),
+          throwsA(
+            isA<UnexpectedModelFileException>().having(
+              (e) => '$e',
+              'text',
+              'the downloaded file is not the expected one',
+            ),
+          ),
+        );
+        expect(await store.installed([m]), isEmpty);
+        expect(cachedFiles(), isEmpty);
+
+        serve([1, 2, 3, 4]);
+        expect((await download(m)).last, 1);
+        expect(await store.installed([m]), {m.id});
+      });
+
+      test('opening a model with a SHA-256 does not hash its file again',
+          () async {
+        var requests = 0;
+        serve([1, 2, 3, 4]);
+        final right = answer;
+        answer = (r) {
+          requests++;
+          return right(r);
+        };
+        await download(model(sha256: rightSha256));
+        final downloadRequests = requests;
+
+        // Other content of the same size, with a marker that calls it
+        // verified: only hashing the file can tell, and would replace it.
+        final file = File(
+          cachedFiles().singleWhere((f) => f.endsWith('tiny.gguf')),
+        )..writeAsBytesSync([4, 3, 2, 1]);
+        final marker = File('${file.path}.verified.json');
+        expect(marker.existsSync(), isTrue);
+        final stat = file.statSync();
+        marker.writeAsStringSync(
+          jsonEncode({
+            ...jsonDecode(marker.readAsStringSync()) as Map<String, Object?>,
+            'modified_ms': stat.modified.millisecondsSinceEpoch,
+            'changed_ms': stat.changed.millisecondsSinceEpoch,
+          }),
+        );
+
+        // Four bytes are no model, so loading fails once it has the file.
+        await expectLater(
+          LlamadartClient.load(uri, cacheDirectory: cache.path),
+          throwsA(anything),
+        );
+        expect(file.readAsBytesSync(), [4, 3, 2, 1]);
+        expect(requests, downloadRequests);
+      });
+
+      test('a model without a SHA-256 is installed whatever its content',
+          () async {
+        serve([4, 3, 2, 1]);
+        final m = model();
+        expect((await download(m)).last, 1);
+        expect(await store.installed([m]), {m.id});
+      });
+
+      test('another error of a model with a SHA-256 stays as it is', () async {
+        answer = (r) async {
+          r.statusCode = HttpStatus.notFound;
+          await r.close();
+        };
+        await expectLater(
+          download(model(sha256: rightSha256)),
+          throwsA(
+            isA<Exception>().having((e) => '$e', 'text', contains('HTTP 404')),
+          ),
+        );
+      });
     });
 
     test('a failed download gives its error and ends its stream', () async {

@@ -89,6 +89,20 @@ void main() {
     expect(catalog.hasUri(_added.uri.toLowerCase()), isTrue);
   });
 
+  for (final (link, known) in [
+    ('hf://unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf', true),
+    ('HF://UNSLOTH/qwen3.5-0.8b-gguf/qwen3.5-0.8b-q4_k_m.GGUF', true),
+    ('hf://unsloth/Qwen3.5-0.8B-GGUF@other/Qwen3.5-0.8B-Q4_K_M.gguf', true),
+    ('hf://unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q8_0.gguf', false),
+    ('hf://unsloth/Qwen3.5-0.8B-GGUF/@x/Qwen3.5-0.8B-Q4_K_M.gguf', false),
+  ]) {
+    test('hasUri, whatever the commit: $link is '
+        '${known ? 'built in' : 'unknown'}', () {
+      final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+      expect(catalog.hasUri(link), known);
+    });
+  }
+
   test('remove drops an added model and saves that', () async {
     final file = MemoryAddedModelsFile();
     final catalog = ModelCatalog(file: file);

@@ -2,4 +2,4 @@
 library;
 
 export 'src/llamadart_client.dart';
-export 'src/model_cache.dart';
+export 'src/model_cache.dart' hide modelManager;
