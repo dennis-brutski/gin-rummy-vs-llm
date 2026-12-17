@@ -657,12 +657,12 @@ void main() {
     }
   });
 
-  // Qwen3.5 0.8B always plays in score mode; Qwen3 0.6B follows the app.
+  // Qwen3.5 0.8B always plays in score mode; Gemma 4 E2B follows the app.
   for (final (name, mode, live, shown) in [
     ('qwen3.5-0.8b', AnswerMode.jsonReason, true, true),
-    ('qwen3-0.6b', AnswerMode.score, true, true),
+    ('gemma-4-e2b', AnswerMode.score, true, true),
     ('qwen3.5-0.8b', AnswerMode.jsonReason, false, false),
-    ('qwen3-0.6b', AnswerMode.jsonReason, true, false),
+    ('gemma-4-e2b', AnswerMode.jsonReason, true, false),
     ('Greedy bot', AnswerMode.score, true, false),
   ]) {
     testWidgets('the table says $name plays without reasons: $shown '

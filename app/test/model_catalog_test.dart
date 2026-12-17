@@ -111,7 +111,7 @@ void main() {
     expect(catalog.label('greedy'), 'Greedy bot');
     expect(catalog.label(modelCatalog[0].id), modelCatalog[0].label);
     expect(catalog.label('gone-model'), 'gone-model');
-    expect(catalog.byId(modelCatalog[3].id), modelCatalog[3]);
+    expect(catalog.byId(modelCatalog[1].id), modelCatalog[1]);
   });
 
   for (final text in [null, '', 'not json']) {

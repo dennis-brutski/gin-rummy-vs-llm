@@ -16,7 +16,7 @@ class _Explaining implements Player {
   var _n = 0;
 
   @override
-  String get name => 'Qwen3 1.7B';
+  String get name => 'Gemma 4 E2B';
 
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async {
@@ -197,7 +197,7 @@ void main() {
     final c = GameController(
       seats: [
         SeatInfo(name: 'You', kind: 'human', player: GreedyPlayer()),
-        SeatInfo(name: 'Qwen3 1.7B', kind: 'llm', player: _Explaining()),
+        SeatInfo(name: 'Gemma 4 E2B', kind: 'llm', player: _Explaining()),
       ],
       seed: 3,
       store: MemoryGameStore(),
@@ -209,7 +209,7 @@ void main() {
     expect(c.lastHandResult, isNotNull);
     await _show(tester, c);
 
-    expect(find.text('How Qwen3 1.7B played the hand'), findsOneWidget);
+    expect(find.text('How Gemma 4 E2B played the hand'), findsOneWidget);
     final aiMoves = c.state.history.where((h) => h.seat == 1).length;
     expect(aiMoves, greaterThan(0));
     for (var n = 1; n <= aiMoves; n++) {
@@ -232,7 +232,7 @@ void main() {
   ) async {
     final c = GameController(
       seats: [
-        SeatInfo(name: 'qwen3-0.6b', kind: 'llm', player: _Saying('Qwen')),
+        SeatInfo(name: 'qwen3.5-0.8b', kind: 'llm', player: _Saying('Qwen')),
         SeatInfo(name: 'gemma-4-e2b', kind: 'llm', player: _Saying('Gemma')),
       ],
       seed: 3,
@@ -245,7 +245,7 @@ void main() {
     expect(c.lastHandResult, isNotNull);
     await _show(tester, c);
 
-    expect(find.text('How Qwen3 0.6B played the hand'), findsOneWidget);
+    expect(find.text('How Qwen3.5 0.8B played the hand'), findsOneWidget);
     expect(find.text('How Gemma 4 E2B played the hand'), findsOneWidget);
     for (final (seat, who) in [(0, 'Qwen'), (1, 'Gemma')]) {
       final moves = c.state.history.where((h) => h.seat == seat).length;
@@ -263,7 +263,7 @@ void main() {
   ) async {
     final c = GameController(
       seats: [
-        SeatInfo(name: 'qwen3-0.6b', kind: 'llm', player: _Saying('Qwen')),
+        SeatInfo(name: 'qwen3.5-0.8b', kind: 'llm', player: _Saying('Qwen')),
         SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
       ],
       seed: 3,
@@ -276,7 +276,7 @@ void main() {
     expect(c.lastHandResult, isNotNull);
     await _show(tester, c);
 
-    expect(find.text('How Qwen3 0.6B played the hand'), findsOneWidget);
+    expect(find.text('How Qwen3.5 0.8B played the hand'), findsOneWidget);
     expect(find.text('How Greedy bot played the hand'), findsNothing);
     expect(find.textContaining('“Qwen 1”'), findsOneWidget);
     c.dispose();
@@ -287,7 +287,7 @@ void main() {
     final (seed, ids) = await _play(gameOver: true);
     final c = GameController(
       seats: [
-        SeatInfo(name: 'qwen3-0.6b', kind: 'llm', player: GreedyPlayer()),
+        SeatInfo(name: 'qwen3.5-0.8b', kind: 'llm', player: GreedyPlayer()),
         SeatInfo(name: 'gemma-4-e2b', kind: 'llm', player: GreedyPlayer()),
       ],
       seed: seed,
@@ -298,7 +298,7 @@ void main() {
     final w = c.lastHandResult!.winner!;
     final f = c.state.finalScores!;
     await _show(tester, c);
-    final who = w == 0 ? 'Qwen3 0.6B wins' : 'Gemma 4 E2B wins';
+    final who = w == 0 ? 'Qwen3.5 0.8B wins' : 'Gemma 4 E2B wins';
     expect(find.text('Game over: $who ${f[w]}–${f[1 - w]}'), findsOneWidget);
     c.dispose();
   });

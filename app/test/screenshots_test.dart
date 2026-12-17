@@ -58,8 +58,7 @@ final bool _write = Platform.environment['SCREENSHOTS'] == '1';
 /// Tests run in `app/`.
 final _out = Directory('../screenshots');
 
-const _qwenSmall = 'qwen3-0.6b';
-const _qwen = 'qwen3-1.7b';
+const _qwen = 'qwen3.5-0.8b';
 const _gemma = 'gemma-4-e2b';
 
 /// The family of the card suits, which the app's own fonts lack.
@@ -336,7 +335,7 @@ void main() {
       tester,
       HomeScreen(
         downloads: await downloads(
-          FakeModelStore(installed: {_qwenSmall, _qwen}),
+          FakeModelStore(installed: {_gemma, _qwen}),
         ),
         catalog: builtInCatalog(),
         settings: Settings(),
@@ -344,7 +343,7 @@ void main() {
         onModels: () {},
         onResults: () {},
         onWatch: () {},
-        continueDetail: 'Hand 3 vs Qwen3 1.7B · you 42, Qwen3 1.7B 31',
+        continueDetail: 'Hand 3 vs Qwen3.5 0.8B · you 42, Qwen3.5 0.8B 31',
         onContinue: () {},
       ),
     );
@@ -364,7 +363,7 @@ void main() {
   });
 
   testWidgets('models', (tester) async {
-    final store = FakeModelStore(installed: {_qwenSmall, _qwen});
+    final store = FakeModelStore(installed: {_qwen});
     final d = await downloads(store);
     await _show(
       tester,
@@ -497,7 +496,7 @@ void main() {
     final lines = [
       ..._log(
         'a',
-        ['You', _qwenSmall],
+        ['You', _gemma],
         [0, 0, 1, 0, 0, 0],
         ms: 900,
         illegal: 4,
