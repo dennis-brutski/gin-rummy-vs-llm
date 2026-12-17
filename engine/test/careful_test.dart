@@ -212,27 +212,127 @@ void main() {
     },
   );
 
-  test('draws as greedy on 200 positions', () async {
-    var compared = 0;
-    for (var seed = 0; compared < 200; seed++) {
-      final positions = <(PlayerView, List<Action>)>[];
-      await playGame(
-        [GreedyPlayer(), RandomPlayer(seed)],
-        seed,
-        onDecision: (s, seat, legal, _) {
-          if (s.phase != Phase.discard) {
-            positions.add((viewFor(s, seat), legal));
-          }
-        },
+  group('taking the face-up card', () {
+    // Deadwood 22. The 8♣ fits nothing, but could replace the K♦.
+    const fives = '5♣ 5♥ 5♠ 10♦ 10♥ 10♠ 3♣ 6♦ K♦ 6♠';
+
+    /// What [player] does when [card] lies face up beside [hand].
+    Action answer(
+      Player Function() player,
+      String hand,
+      String card, {
+      bool upcard = false,
+    }) {
+      final view = PlayerView(
+        seat: 0,
+        hand: h(hand),
+        discardPile: [c(card)],
+        stockCount: 20,
+        history: const [],
+        scores: const [0, 0],
+        phase: upcard ? Phase.upcard : Phase.draw,
+        handNo: 1,
+        takenThisTurn: null,
       );
-      for (final (view, legal) in positions.take(200 - compared)) {
+      final legal = upcard
+          ? [TakeUpcard(c(card)), const PassUpcard()]
+          : [const DrawStock(), TakeDiscard(c(card))];
+      return switch (player()) {
+        final CarefulPlayer p => p.decideNow(view, legal).action,
+        final GreedyPlayer p => p.decideNow(view, legal).action,
+        final p => throw ArgumentError.value(p),
+      };
+    }
+
+    /// Checks that Careful, reading or not, takes [card] or leaves it, both
+    /// from the discard pile and as the upcard.
+    void expectTakes(String hand, String card, bool takes) {
+      for (final reads in [true, false]) {
+        CarefulPlayer careful() => CarefulPlayer(readsOpponent: reads);
         expect(
-          (await CarefulPlayer().decide(view, legal)).action,
-          (await GreedyPlayer().decide(view, legal)).action,
+          answer(careful, hand, card),
+          takes ? TakeDiscard(c(card)) : const DrawStock(),
         );
-        compared++;
+        expect(
+          answer(careful, hand, card, upcard: true),
+          takes ? TakeUpcard(c(card)) : const PassUpcard(),
+        );
       }
     }
+
+    test('not one that only replaces a higher card; Greedy does', () {
+      const run = '5♣ 8♣ 4♦ 7♦ 8♦ 10♦ 5♥ 6♥ A♠ 6♠';
+      for (final (hand, card) in [(fives, '8♣'), (run, '9♥')]) {
+        expectTakes(hand, card, false);
+        expect(answer(GreedyPlayer.new, hand, card), TakeDiscard(c(card)));
+        expect(
+          answer(GreedyPlayer.new, hand, card, upcard: true),
+          TakeUpcard(c(card)),
+        );
+      }
+    });
+
+    test('one that makes a new set', () => expectTakes(fives, '6♥', true));
+
+    test('one that makes a new run', () {
+      expectTakes('5♣ 5♥ 5♠ 10♦ 10♥ 10♠ 3♣ 6♦ K♦ 7♦', '8♦', true);
+    });
+
+    test('one that extends a set or a run', () {
+      expectTakes(fives, '10♣', true);
+      expectTakes('5♣ 6♣ 7♣ 10♦ 10♥ 10♠ 3♣ 6♦ K♦ 2♠', '8♣', true);
+    });
+
+    test('not one that joins a meld without lowering the deadwood', () {
+      // The 5♣ makes a set only by breaking both runs.
+      expectTakes('5♥ 6♥ 7♥ 5♠ 6♠ 7♠ A♦ 2♣ A♣ 4♦', '5♣', false);
+    });
+
+    test('exactly when it joins a meld and lowers the deadwood', () async {
+      final counts = <({bool joins, bool lowers}), int>{};
+      for (var seed = 0; seed < 20; seed++) {
+        final positions = <(PlayerView, List<Action>)>[];
+        await playGame(
+          [GreedyPlayer(), RandomPlayer(seed)],
+          seed,
+          onDecision: (s, seat, legal, _) {
+            if (legal.any((a) => a is TakeUpcard || a is TakeDiscard)) {
+              positions.add((viewFor(s, seat), legal));
+            }
+          },
+        );
+        for (final (view, legal) in positions.take(20)) {
+          final hand = view.hand;
+          final card = view.discardPile.last;
+          final joins = [
+            for (final (i, a) in hand.indexed)
+              for (final b in hand.skip(i + 1)) isMeld([a, b, card]),
+          ].contains(true);
+          final deadwood = bestMelds(hand).deadwoodPoints;
+          final lowers = hand.any(
+            (thrown) =>
+                bestMelds([
+                  card,
+                  for (final x in hand)
+                    if (x != thrown) x,
+                ]).deadwoodPoints <
+                deadwood,
+          );
+          final action = CarefulPlayer().decideNow(view, legal).action;
+          expect(
+            action is TakeUpcard || action is TakeDiscard,
+            joins && lowers,
+            reason: 'seed $seed, $hand, $card',
+          );
+          final kind = (joins: joins, lowers: lowers);
+          counts[kind] = (counts[kind] ?? 0) + 1;
+        }
+      }
+      expect(counts.values.fold(0, (a, b) => a + b), greaterThanOrEqualTo(200));
+      expect(counts[(joins: true, lowers: true)], greaterThan(10));
+      expect(counts[(joins: false, lowers: true)], greaterThan(10));
+      expect(counts[(joins: false, lowers: false)], greaterThan(10));
+    });
   });
 
   group('reading the opponent', () {

@@ -128,8 +128,7 @@ final class HandInPlay {
     return seat == 0 ? _points! : -_points!;
   }
 
-  /// Greedy's rule for taking a card, which Careful shares.
-  bool _wantsTop() => lowersDeadwood(_hands[_turn], _top);
+  bool _wantsTop() => carefulTakes(_hands[_turn], _top);
 
   void _throwAsCareful() {
     final (:move, :card) = carefulThrow(
