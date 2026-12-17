@@ -304,6 +304,8 @@ void main() {
         await _playOut(c);
         expect((await games.finished()).single.players, [_qwen.id, id]);
         final end = logged('game').single;
+        expect(end['game_id'], '5');
+        expect(end['winner'], c.state.lastHand!.winner);
         expect(end['players'], [_qwen.id, label]);
         expect(end['player_types'], ['local_llm', 'bot']);
         // Only the model's moves are decisions.

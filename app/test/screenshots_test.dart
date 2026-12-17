@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -27,6 +26,7 @@ import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
+import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
 
 // Renders every screen at a phone size, in the app's own fonts. Regenerate
@@ -251,12 +251,7 @@ int _before(int seed, List<String> ids, [int? handNo]) {
 
 /// Plays from [at] moves into the game [ids] until the hand is over, so the
 /// model's reasons are there to show; seat 0 is you.
-Future<GameController> _finishHand(
-  WidgetTester tester,
-  int seed,
-  List<String> ids,
-  int at,
-) async {
+Future<GameController> _finishHand(int seed, List<String> ids, int at) async {
   final c = GameController(
     seats: [
       SeatInfo(name: 'You', kind: 'human', player: GreedyPlayer()),
@@ -265,20 +260,12 @@ Future<GameController> _finishHand(
     seed: seed,
     store: MemoryGameStore(),
     replay: ids.sublist(0, at + 1),
+    pacing: const InstantPacing(),
   );
-  unawaited(c.start());
-  for (var i = 0; i < 400 && c.lastHandResult == null; i++) {
-    await tester.pump(const Duration(seconds: 1));
-  }
+  addTearDown(c.dispose);
+  await c.start();
   expect(c.lastHandResult, isNotNull);
   return c;
-}
-
-/// Unmounts the screen and stops [c] so no timer is left.
-Future<void> _close(WidgetTester tester, [GameController? c]) async {
-  await tester.pumpWidget(const SizedBox());
-  c?.dispose();
-  await tester.pump(const Duration(seconds: 4));
 }
 
 /// A decision log of [games] finished games: [players], who won each, and
@@ -376,7 +363,6 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await _shoot(tester, 'models');
     await store.finish(gemma);
-    await _close(tester);
   });
 
   testWidgets('play', (tester) async {
@@ -400,7 +386,9 @@ void main() {
       seed: seed,
       store: MemoryGameStore(),
       replay: ids.sublist(0, at),
+      pacing: const InstantPacing(),
     );
+    addTearDown(c.dispose);
     await _show(tester, TableScreen(
         controller: c,
         catalog: builtInCatalog(),
@@ -419,13 +407,12 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Discard $card'), findsOneWidget);
     await _shoot(tester, 'play');
-    await _close(tester, c);
   });
 
   testWidgets('hand result', (tester) async {
     const seed = 2;
     final ids = await _ids(seed);
-    final c = await _finishHand(tester, seed, ids, _before(seed, ids, 2));
+    final c = await _finishHand(seed, ids, _before(seed, ids, 2));
     await _show(
       tester,
       HandResultScreen(
@@ -437,13 +424,12 @@ void main() {
     );
     expect(find.text('Next hand'), findsOneWidget);
     await _shoot(tester, 'hand-result');
-    await _close(tester, c);
   });
 
   testWidgets('game over', (tester) async {
     const seed = 2;
     final ids = await _ids(seed);
-    final c = await _finishHand(tester, seed, ids, _before(seed, ids));
+    final c = await _finishHand(seed, ids, _before(seed, ids));
     await _show(
       tester,
       HandResultScreen(
@@ -455,12 +441,12 @@ void main() {
     );
     expect(find.textContaining('Game over: '), findsOneWidget);
     await _shoot(tester, 'game-over');
-    await _close(tester, c);
   });
 
   testWidgets('spectator', (tester) async {
     const seed = 2;
     final ids = await _ids(seed);
+    final pacing = SteppedPacing();
     final c = GameController(
       seats: [
         SeatInfo(name: _qwen, kind: 'llm', player: _Model()),
@@ -469,18 +455,20 @@ void main() {
       seed: seed,
       store: MemoryGameStore(),
       replay: ids.sublist(0, _before(seed, ids, 2) + 1),
+      pacing: pacing,
     );
+    addTearDown(c.dispose);
     await _show(
       tester,
       SpectatorScreen(controller: c, catalog: builtInCatalog()),
     );
     for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 600));
+      pacing.next();
+      await tester.pump();
     }
     expect(c.lastDecision.keys, containsAll([0, 1]));
     expect(c.lastHandResult, isNull);
     await _shoot(tester, 'spectator');
-    await _close(tester, c);
   });
 
   testWidgets('results', (tester) async {
