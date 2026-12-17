@@ -51,7 +51,9 @@ class ModelDownloads extends ChangeNotifier {
 
   /// The models whose states are kept.
   final ModelCatalog catalog;
-  final DeviceServices device;
+
+  /// Kept awake while a download runs.
+  final Wakelock device;
 
   Set<String> _installed = {};
   final _downloading = <String, double>{};

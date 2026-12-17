@@ -4,8 +4,6 @@ import 'package:gin_engine/gin_engine.dart' show Phase;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
-import '../models/model_catalog.dart';
-import 'hand_result_screen.dart';
 
 /// A game that is played or watched: [screen], the hand result pushed over it
 /// when a hand ends, and back. Owns [controller] and disposes it when the game
@@ -14,18 +12,19 @@ class GameFlow extends StatefulWidget {
   const GameFlow({
     super.key,
     required this.controller,
-    required this.catalog,
     required this.screen,
+    required this.handResult,
     this.autoContinue,
   });
 
   final GameController controller;
 
-  /// Names the seats on the hand result.
-  final ModelCatalog catalog;
-
   /// Shows [controller]'s game while a hand is in play.
   final Widget screen;
+
+  /// Makes the hand result shown when a hand ends. `onNext` goes on with the
+  /// next hand, `onHome` leaves the game.
+  final Widget Function(VoidCallback onNext, VoidCallback onHome) handResult;
 
   /// Deals the next hand by itself after this time, unless the game is over,
   /// or is paused when the hand ends or when the time is up. Null waits for
@@ -100,16 +99,11 @@ class _GameFlowState extends State<GameFlow> {
           // hand: the result is left only through its own buttons.
           builder: (_) => PopScope(
             canPop: false,
-            child: HandResultScreen(
-              controller: c,
-              catalog: widget.catalog,
-              onNext: () => _next(nav),
-              onHome: () {
-                _resultOpen = false;
-                _autoTimer?.cancel();
-                nav.popUntil((r) => r.isFirst);
-              },
-            ),
+            child: widget.handResult(() => _next(nav), () {
+              _resultOpen = false;
+              _autoTimer?.cancel();
+              nav.popUntil((r) => r.isFirst);
+            }),
           ),
         ),
       ),

@@ -3,62 +3,63 @@ import 'dart:io';
 
 import 'package:gin_llm/gin_llm.dart';
 
-/// The decision log's file name in the documents folder.
-const decisionLogName = 'decisions.jsonl';
+import 'decision_log_store.dart';
 
-/// A [DecisionLog] appending to `decisions.jsonl` in [documents].
-DecisionLog decisionLogFile(Directory documents, {required String gameId}) {
-  final file = File('${documents.path}/$decisionLogName');
-  return DecisionLog(
+/// The decision log as `decisions.jsonl` in a documents folder, one JSON
+/// object per line.
+class FileDecisionLog implements DecisionLogStore {
+  FileDecisionLog(Directory documents, {required this._share})
+    : _file = File('${documents.path}/decisions.jsonl');
+
+  final File _file;
+
+  /// Opens the share sheet for a file.
+  final Future<void> Function(File f) _share;
+
+  @override
+  DecisionLog ofGame(String gameId) => DecisionLog(
     write: (line) {
-      file.parent.createSync(recursive: true);
-      file.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
+      _file.parent.createSync(recursive: true);
+      _file.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
     },
     now: DateTime.now,
     gameId: gameId,
   );
-}
 
-/// The reasons of one game's [decisions] by hand number and turn, as
-/// `replaySteps` takes them.
-Map<(int, int), String?> reasonsByMove(Iterable<LoggedDecision> decisions) => {
-  for (final d in decisions)
-    if (d case LoggedDecision(:final handNo?, :final turn?))
-      (handNo, turn): d.reason,
-};
+  /// Decodes only the lines that name the game: most are of other games. Reads
+  /// the file synchronously, so Continue also works on a widget test's fake
+  /// clock.
+  @override
+  Future<List<LoggedDecision>> decisions(String gameId) async {
+    if (!_file.existsSync()) return const [];
+    final text = utf8.decode(_file.readAsBytesSync(), allowMalformed: true);
+    final id = jsonEncode(gameId);
+    final records = await parseDecisionLog(
+      Stream.fromIterable(
+        LineSplitter.split(text).where((line) => line.contains(id)),
+      ),
+    );
+    return [
+      for (final r in records)
+        if (r is LoggedDecision && r.gameId == gameId) r,
+    ];
+  }
 
-/// The games and decisions of `decisions.jsonl` in [documents], as
-/// [parseDecisionLog] gives them; empty when there is no log yet.
-Future<List<LogRecord>> readDecisionLog(Directory documents) async {
-  final file = File('${documents.path}/$decisionLogName');
-  if (!file.existsSync()) return [];
-  return parseDecisionLog(
-    file
-        .openRead()
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .transform(const LineSplitter()),
-  );
-}
+  @override
+  Future<List<LogRecord>> records() async {
+    if (!_file.existsSync()) return const [];
+    return parseDecisionLog(
+      _file
+          .openRead()
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter()),
+    );
+  }
 
-/// The logged reasons of the game [gameId], as [reasonsByMove] gives them;
-/// empty when there is no log yet or the game is not in it.
-///
-/// Decodes only the lines that name the game: most are of other games. Reads
-/// the file synchronously, so Continue also works on a widget test's fake clock.
-Future<Map<(int, int), String?>> readReasons(
-  Directory documents, {
-  required String gameId,
-}) async {
-  final file = File('${documents.path}/$decisionLogName');
-  if (!file.existsSync()) return const {};
-  final text = utf8.decode(file.readAsBytesSync(), allowMalformed: true);
-  final id = jsonEncode(gameId);
-  final records = await parseDecisionLog(
-    Stream.fromIterable(
-      LineSplitter.split(text).where((line) => line.contains(id)),
-    ),
-  );
-  return reasonsByMove(
-    records.whereType<LoggedDecision>().where((d) => d.gameId == gameId),
-  );
+  @override
+  Future<bool> export() async {
+    if (!_file.existsSync()) return false;
+    await _share(_file);
+    return true;
+  }
 }

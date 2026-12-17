@@ -1,27 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
 import 'package:gin_app/src/game/game_controller.dart';
-import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
+import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
-import 'support/fake_model_store.dart';
 
-/// The app with in-memory fakes, the Greedy bot as [bot] and the deal fixed by
-/// [seed].
-GinApp _app({Player? bot, int? seed}) {
+/// The app with in-memory fakes, the deal fixed by [seed].
+GinApp _app({int? seed}) {
   final device = FakeDeviceServices();
   addTearDown(device.dispose);
-  return GinApp(
-    models: FakeModelStore(),
-    games: MemoryGameStore(),
-    device: device,
-    bot: bot,
-    seed: seed,
-  );
+  return GinApp(session: fakeSession(device: device, seed: seed));
 }
 
 /// What the human does: pass the upcard, draw from the stock, knock as soon
@@ -87,7 +79,7 @@ Future<GameController> _playToResult(WidgetTester tester, int seed) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(_app(bot: GreedyPlayer(), seed: seed));
+  await tester.pumpWidget(_app(seed: seed));
   await tester.pumpAndSettle();
   await tester.tap(find.text('New game'));
   await tester.pumpAndSettle();
@@ -129,7 +121,7 @@ Future<void> _openTable(WidgetTester tester) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(_app(bot: GreedyPlayer(), seed: 1));
+  await tester.pumpWidget(_app(seed: 1));
   await tester.pumpAndSettle();
   await tester.tap(find.text('New game'));
   await tester.pumpAndSettle();
@@ -146,7 +138,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(_app(bot: GreedyPlayer(), seed: seed));
+    await tester.pumpWidget(_app(seed: seed));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('New game'));
@@ -258,7 +250,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('GinApp builds with only its services', (tester) async {
+  testWidgets('GinApp builds with only its session', (tester) async {
     await tester.pumpWidget(_app());
     expect(find.text('Gin Rummy\nvs Local AI'), findsWidgets);
     expect(find.text('New game'), findsOneWidget);

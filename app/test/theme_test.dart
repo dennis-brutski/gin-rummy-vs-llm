@@ -1,11 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
-import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
-import 'support/fake_model_store.dart';
 
 void main() {
   test('colours match the spec', () {
@@ -56,11 +55,7 @@ void main() {
     final device = FakeDeviceServices();
     addTearDown(device.dispose);
     await tester.pumpWidget(
-      GinApp(
-        models: FakeModelStore(),
-        games: MemoryGameStore(),
-        device: device,
-      ),
+      GinApp(session: fakeSession(device: device)),
     );
     expect(find.text('Gin Rummy\nvs Local AI'), findsOneWidget);
   });

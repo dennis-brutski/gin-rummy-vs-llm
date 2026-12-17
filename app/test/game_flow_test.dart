@@ -67,6 +67,15 @@ Future<_Controller> _ended() async => _Controller(await _ids());
 /// Any screen will do: the flow notices the end of a hand by itself.
 const _screen = Scaffold(body: Text('The screen'));
 
+/// The hand result of [c]'s game, as the app shows it.
+Widget Function(VoidCallback, VoidCallback) _result(GameController c) =>
+    (onNext, onHome) => HandResultScreen(
+      controller: c,
+      catalog: builtInCatalog(),
+      onNext: onNext,
+      onHome: onHome,
+    );
+
 void _phone(WidgetTester tester) {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -84,7 +93,7 @@ Future<void> _show(
       theme: buildTheme(),
       home: GameFlow(
         controller: c,
-        catalog: builtInCatalog(),
+        handResult: _result(c),
         autoContinue: autoContinue,
         screen: _screen,
       ),
@@ -105,7 +114,7 @@ Future<NavigatorState> _open(WidgetTester tester, GameController c) async {
       MaterialPageRoute<void>(
         builder: (_) => GameFlow(
           controller: c,
-          catalog: builtInCatalog(),
+          handResult: _result(c),
           screen: _screen,
         ),
       ),

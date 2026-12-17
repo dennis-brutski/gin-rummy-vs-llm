@@ -2,7 +2,7 @@ import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../game/decision_log_file.dart';
+import '../game/decision_log_store.dart';
 import '../game/game_store.dart';
 import '../models/bot_catalog.dart';
 import '../models/model_catalog.dart';

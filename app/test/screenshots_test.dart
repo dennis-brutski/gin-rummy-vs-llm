@@ -28,6 +28,7 @@ import 'package:material_ui/material_ui.dart' hide Action, Card;
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/memory_decision_log.dart';
 
 // Renders every screen at a phone size, in the app's own fonts. Regenerate
 // the README's screenshots, from the repo root, with
@@ -504,13 +505,12 @@ void main() {
       ..._log('b', ['You', _qwen], [0, 1, 0, 1, 0], ms: 2000, illegal: 1),
       ..._log('c', ['You', 'Greedy bot'], [1, 0, 1, 1]),
     ];
-    File('${device.dir.path}/decisions.jsonl')
-        .writeAsStringSync([for (final l in lines) jsonEncode(l)].join('\n'));
+    final log = MemoryDecisionLog()..addAll(lines);
     await _show(
       tester,
-      ResultsScreen(games: games, device: device, catalog: builtInCatalog()),
+      ResultsScreen(games: games, log: log, catalog: builtInCatalog()),
     );
-    // The log is a real file: let its reading finish.
+    // Let the reading of the log finish.
     final loading = find.byType(CircularProgressIndicator);
     for (var i = 0; i < 1000 && loading.evaluate().isNotEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
