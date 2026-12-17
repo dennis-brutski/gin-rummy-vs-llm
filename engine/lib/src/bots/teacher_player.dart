@@ -9,17 +9,32 @@ import '../opponent_reading.dart';
 import '../player.dart';
 import '../rollout.dart';
 import '../view.dart';
+import '../win_chances.dart';
 import 'careful_player.dart';
 
-/// Gives every legal action a value: the average points over [deals] imagined
-/// deals of the unseen cards, each hand played out by Careful's rules. Plays
-/// what Careful would (without reading the opponent), unless another action is
-/// better by more than [margin] standard errors.
+/// What a [TeacherPlayer] values a hand by.
+enum TeacherGoal {
+  /// The points the hand brings.
+  points,
+
+  /// The chance to win the game from the score after the hand, in percent.
+  winChance,
+}
+
+/// Gives every legal action a value: the average of its [goal] over [deals]
+/// imagined deals of the unseen cards, each hand played out by Careful's rules.
+/// Plays what Careful would (without reading the opponent), unless another
+/// action is better by more than [margin] standard errors.
 ///
 /// `Decision.meta` has `values` and `std_errors` by action id, `base` and
 /// `deals`. The same seed and position always give the same.
 final class TeacherPlayer implements Player {
-  TeacherPlayer({required this.seed, this.deals = 160, this.margin = 2}) {
+  TeacherPlayer({
+    required this.seed,
+    this.deals = 160,
+    this.margin = 2,
+    this.goal = TeacherGoal.points,
+  }) {
     if (deals < 2) {
       throw ArgumentError.value(deals, 'deals', 'a standard error needs 2');
     }
@@ -28,11 +43,15 @@ final class TeacherPlayer implements Player {
   final int seed;
   final int deals;
   final double margin;
+  final TeacherGoal goal;
 
   final _base = CarefulPlayer(readsOpponent: false);
 
   @override
-  String get name => 'teacher';
+  String get name => switch (goal) {
+    TeacherGoal.points => 'teacher',
+    TeacherGoal.winChance => 'teacher-win',
+  };
 
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async =>
@@ -43,13 +62,18 @@ final class TeacherPlayer implements Player {
     if (legal.length == 1) return Decision(legal.single);
 
     final base = _base.decideNow(view, legal).action;
-    final points = _pointsPerDeal(view, legal);
-    final basePoints = points[legal.indexOf(base)];
+    final results = _resultsPerDeal(view, legal);
+    final baseResults = results[legal.indexOf(base)];
+    // How many of the whole numbers in the results make 1 in the values.
+    final unit = switch (goal) {
+      TeacherGoal.points => 1,
+      TeacherGoal.winChance => WinChances.certain ~/ 100,
+    };
     final values = <String, double>{};
     final errors = <String, double>{};
     for (final (i, action) in legal.indexed) {
-      values[action.id] = _sum(points[i]) / deals;
-      errors[action.id] = _errorOfDifference(points[i], basePoints);
+      values[action.id] = _sum(results[i]) / deals / unit;
+      errors[action.id] = _errorOfDifference(results[i], baseResults) / unit;
     }
 
     var best = base;
@@ -71,8 +95,9 @@ final class TeacherPlayer implements Player {
     );
   }
 
-  /// For each action of [legal], its points on each of the same deals.
-  List<List<int>> _pointsPerDeal(PlayerView view, List<Action> legal) {
+  /// For each action of [legal], its result ([_resultOf]) on each of the same
+  /// deals.
+  List<List<int>> _resultsPerDeal(PlayerView view, List<Action> legal) {
     final random = Random(
       seed * 100003 + view.handNo * 1009 + view.history.length,
     );
@@ -84,7 +109,7 @@ final class TeacherPlayer implements Player {
     final turns = opponentTurns(view);
     final thrown = view.history.where((m) => m.action is Discard).length;
 
-    final points = [for (final _ in legal) <int>[]];
+    final results = [for (final _ in legal) <int>[]];
     for (var deal = 0; deal < deals; deal++) {
       final opponent = imagineHand(
         known: known,
@@ -104,10 +129,24 @@ final class TeacherPlayer implements Player {
         taken: view.takenThisTurn == null ? 0 : _bit(view.takenThisTurn!),
       );
       for (final (i, action) in legal.indexed) {
-        points[i].add((start.copy()..play(action)).playOut(view.seat));
+        final points = (start.copy()..play(action)).playOut(view.seat);
+        results[i].add(_resultOf(points, view));
       }
     }
-    return points;
+    return results;
+  }
+
+  /// What a hand that brings the player of [view] these [points] counts as, in
+  /// whole numbers: the points, or the steps of [WinChances] after it.
+  int _resultOf(int points, PlayerView view) {
+    if (goal == TeacherGoal.points) return points;
+    // Seat 1 deals hand 1, and the deal alternates.
+    final nextDealer = view.handNo.isOdd ? 0 : 1;
+    return WinChances.careful.steps(
+      mine: view.scores[view.seat] + max(points, 0),
+      theirs: view.scores[1 - view.seat] + max(-points, 0),
+      dealing: view.seat == nextDealer,
+    );
   }
 
   static void _checkCount(
@@ -133,13 +172,13 @@ final class TeacherPlayer implements Player {
         _ => TurnPoint.discard,
       };
 
-  /// The standard error of the average of [points] minus [basePoints].
-  static double _errorOfDifference(List<int> points, List<int> basePoints) {
-    final n = points.length;
+  /// The standard error of the average of [results] minus [baseResults].
+  static double _errorOfDifference(List<int> results, List<int> baseResults) {
+    final n = results.length;
     var sum = 0;
     var squares = 0;
     for (var i = 0; i < n; i++) {
-      final difference = points[i] - basePoints[i];
+      final difference = results[i] - baseResults[i];
       sum += difference;
       squares += difference * difference;
     }
@@ -147,7 +186,7 @@ final class TeacherPlayer implements Player {
     return sqrt((n * squares - sum * sum) / (n - 1)) / n;
   }
 
-  static int _sum(List<int> points) => points.fold(0, (a, b) => a + b);
+  static int _sum(List<int> results) => results.fold(0, (a, b) => a + b);
 
   static int _bit(Card card) => cardsToBits([card]);
 }

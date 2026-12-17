@@ -76,5 +76,36 @@ void main() {
         expect(() => botByName(name, 1), throwsArgumentError, reason: name);
       }
     });
+
+    test('that values the chance to win, with the same settings', () {
+      for (final (name, deals, margin) in [
+        ('teacher-win', 160, 2.0),
+        ('teacher-win:40', 40, 2.0),
+        ('teacher-win:40:1.5', 40, 1.5),
+      ]) {
+        expect(isBotName(name), isTrue, reason: name);
+        expect(
+          botByName(name, 7),
+          isA<TeacherPlayer>()
+              .having((t) => t.name, 'name', 'teacher-win')
+              .having((t) => t.seed, 'seed', 7)
+              .having((t) => t.deals, 'deals', deals)
+              .having((t) => t.margin, 'margin', margin),
+        );
+      }
+      expect(botByName('teacher:40', 7).name, 'teacher');
+      expect(botNamesHelp, contains('teacher-win[:deals[:margin]]'));
+    });
+
+    test('that values the chance to win, with bad settings is no bot', () {
+      for (final name in [
+        'teacher-win:', 'teacher-win:x', 'teacher-win:1', //
+        'teacher-win:40:', 'teacher-win:40:-1', 'teacher-win:40:NaN',
+        'teacher-win:40:2:1', 'teacher-wins', 'teacher-',
+      ]) {
+        expect(isBotName(name), isFalse, reason: name);
+        expect(() => botByName(name, 1), throwsArgumentError, reason: name);
+      }
+    });
   });
 }
