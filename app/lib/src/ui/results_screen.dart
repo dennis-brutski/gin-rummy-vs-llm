@@ -1,11 +1,9 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../device/device_services.dart';
-import '../game/decision_log_file.dart';
+import '../game/decision_log_store.dart';
 import '../game/game_store.dart';
 import '../models/model_catalog.dart';
 import '../results/results_model.dart';
@@ -19,15 +17,15 @@ class ResultsScreen extends StatefulWidget {
   const ResultsScreen({
     super.key,
     required this.games,
-    required this.device,
+    required this.log,
     required this.catalog,
   });
 
   final GameStore games;
+  final DecisionLogStore log;
 
   /// Names the players; an id no longer in it is shown as is.
   final ModelCatalog catalog;
-  final DeviceServices device;
 
   @override
   State<ResultsScreen> createState() => _ResultsScreenState();
@@ -38,21 +36,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
   bool _vsYou = true;
 
   Future<({ResultsTab vsYou, ResultsTab roundRobin})> _load() async =>
-      resultTabs(
-        await readDecisionLog(await widget.device.documents()),
-        await widget.games.finished(),
-      );
+      resultTabs(await widget.log.records(), await widget.games.finished());
 
   Future<void> _export() async {
-    final docs = await widget.device.documents();
-    final log = File('${docs.path}/$decisionLogName');
-    if (log.existsSync()) {
-      await widget.device.share(log);
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('There is no log to export yet')),
-      );
-    }
+    final exported = await widget.log.export();
+    if (exported || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('There is no log to export yet')),
+    );
   }
 
   void _replay(FinishedGame f) {

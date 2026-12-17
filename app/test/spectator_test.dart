@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
@@ -23,9 +22,11 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
+import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/memory_decision_log.dart';
 
 final _qwen = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
 final _gemma = modelCatalog.firstWhere((m) => m.id == 'gemma-4-e2b');
@@ -127,7 +128,12 @@ Future<void> _showFlow(WidgetTester tester, GameController c) => _showHome(
   tester,
   GameFlow(
     controller: c,
-    catalog: builtInCatalog(),
+    handResult: (onNext, onHome) => HandResultScreen(
+      controller: c,
+      catalog: builtInCatalog(),
+      onNext: onNext,
+      onHome: onHome,
+    ),
     autoContinue: const Duration(seconds: 3),
     screen: SpectatorScreen(controller: c, catalog: builtInCatalog()),
   ),
@@ -711,7 +717,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      GinApp(models: models, games: MemoryGameStore(), device: device, seed: 3),
+      GinApp(
+        session: fakeSession(models: models, device: device, seed: 3),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Watch a match'));
@@ -745,6 +753,7 @@ void main() {
   ) async {
     final models = ScriptedModelStore(installed: {_qwen.id, _gemma.id});
     final games = MemoryGameStore();
+    final log = MemoryDecisionLog();
     await games.save(
       SavedGame(seed: 5, players: ['human', 'greedy'], actions: const []),
     );
@@ -754,7 +763,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      GinApp(models: models, games: games, device: device, seed: 3),
+      GinApp(
+        session: fakeSession(
+          models: models,
+          games: games,
+          log: log,
+          device: device,
+          seed: 3,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -774,13 +791,7 @@ void main() {
     expect(device.isAwake, isTrue);
     await tester.pump(const Duration(seconds: 3));
 
-    final log = File('${device.dir.path}/decisions.jsonl');
-    expect(log.existsSync(), isTrue);
-    expect(log.readAsStringSync(), contains(_gemma.id));
-    final decisions = [
-      for (final l in log.readAsLinesSync())
-        jsonDecode(l) as Map<String, Object?>,
-    ].where((l) => l['type'] == 'decision').toList();
+    final decisions = log.ofType('decision');
     expect({for (final d in decisions) d['model']}, {_qwen.id, _gemma.id});
     expect([for (final d in decisions) d['fallback']], everyElement(isFalse));
 
@@ -805,11 +816,12 @@ void main() {
     final small = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
     await tester.pumpWidget(
       GinApp(
-        models: ScriptedModelStore(installed: {_gemma.id, small.id}),
-        games: MemoryGameStore(),
-        device: device,
-        seed: 3,
-        settings: Settings(),
+        session: fakeSession(
+          models: ScriptedModelStore(installed: {_gemma.id, small.id}),
+          device: device,
+          seed: 3,
+          settings: Settings(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -822,6 +834,7 @@ void main() {
   });
 
   testWidgets('a watched match logs its end', (tester) async {
+    final log = MemoryDecisionLog();
     final device = FakeDeviceServices();
     addTearDown(device.dispose);
     tester.view.physicalSize = const Size(390, 844);
@@ -829,10 +842,12 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       GinApp(
-        models: ScriptedModelStore(installed: {_qwen.id}),
-        games: MemoryGameStore(),
-        device: device,
-        seed: 3,
+        session: fakeSession(
+          models: ScriptedModelStore(installed: {_qwen.id}),
+          log: log,
+          device: device,
+          seed: 3,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -851,11 +866,7 @@ void main() {
     }
     expect(c.state.phase, Phase.gameOver);
 
-    final log = File('${device.dir.path}/decisions.jsonl');
-    final line = [
-      for (final l in log.readAsLinesSync())
-        jsonDecode(l) as Map<String, Object?>,
-    ].singleWhere((l) => l['type'] == 'game');
+    final line = log.ofType('game').single;
     expect(line['game_id'], '3');
     expect(line['players'], [_qwen.id, 'Greedy bot']);
     expect(line['player_types'], ['local_llm', 'bot']);

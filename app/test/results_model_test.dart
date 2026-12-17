@@ -330,21 +330,23 @@ $_threeGames
     });
   });
 
-  group('readDecisionLog', () {
+  group('FileDecisionLog.records', () {
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('gin_log_'));
     tearDown(() => dir.deleteSync(recursive: true));
+    Future<List<LogRecord>> read() =>
+        FileDecisionLog(dir, share: (_) async {}).records();
 
     test('is empty without a file', () async {
-      expect(await readDecisionLog(dir), isEmpty);
+      expect(await read(), isEmpty);
     });
 
     test('skips a damaged line and keeps the rest', () async {
-      File('${dir.path}/$decisionLogName').writeAsStringSync(
+      File('${dir.path}/decisions.jsonl').writeAsStringSync(
         '{"type":"game","game_id":"1","players":["a","b"]}\n{"type":"deci\n'
         '{"type":"game","game_id":"2","players":["a","b"]}\n',
       );
-      final records = await readDecisionLog(dir);
+      final records = await read();
       expect([for (final r in records) r.gameId], ['1', '2']);
     });
   });

@@ -2,10 +2,10 @@ import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/bot_catalog.dart';
 import '../models/model_catalog.dart';
 import '../models/model_downloads.dart';
 import '../models/opponent.dart';
+import '../models/opponent_roster.dart';
 import '../settings.dart';
 import 'playing_card.dart';
 import 'theme.dart';
@@ -158,7 +158,9 @@ class HomeScreen extends StatelessWidget {
                           icon: Icons.memory_outlined,
                           iconColour: AppColors.teal,
                           title: 'Models',
-                          detail: _onDevice(catalog.models, downloads.installed),
+                          detail: _onDevice(
+                            opponentRoster(catalog, downloads.installed),
+                          ),
                           onTap: onModels,
                         ),
                       ),
@@ -190,6 +192,7 @@ Future<void> pickOpponent(
   required ValueChanged<Opponent> onPlay,
   required VoidCallback onModels,
 }) async {
+  List<RosterEntry> roster() => opponentRoster(catalog, downloads.installed);
   final picked = await showModalBottomSheet<Opponent>(
     context: context,
     backgroundColor: AppColors.surface,
@@ -213,14 +216,14 @@ Future<void> pickOpponent(
               ),
             ),
             const SizedBox(height: 2),
-            for (final Opponent o in [...builtInBots, ...catalog.models]) ...[
+            for (final (opponent: o, :installed) in roster()) ...[
               const SizedBox(height: 10),
               _OpponentTile(
                 name: o.label,
                 detail: opponentDetail(o, mode),
                 badge: o is! ModelInfo
                     ? null
-                    : downloads.installed.contains(o.id)
+                    : installed
                     ? 'Installed'
                     : 'Not downloaded',
                 onTap: () => Navigator.of(sheet).pop(o),
@@ -232,15 +235,19 @@ Future<void> pickOpponent(
     ),
   );
   if (picked == null) return;
-  if (picked is ModelInfo && !downloads.installed.contains(picked.id)) {
-    onModels();
-  } else {
+  // Asked again: a download may have ended while the sheet was open.
+  if (roster().any((e) => e.installed && e.opponent.id == picked.id)) {
     onPlay(picked);
+  } else {
+    onModels();
   }
 }
 
-String _onDevice(List<ModelInfo> all, Set<String> installed) {
-  final models = all.where((m) => installed.contains(m.id));
+String _onDevice(List<RosterEntry> roster) {
+  final models = [
+    for (final (:opponent, :installed) in roster)
+      if (installed && opponent is ModelInfo) opponent,
+  ];
   if (models.isEmpty) return 'None on device';
   final mb = models.fold(0, (sum, m) => sum + m.approxMb);
   final size = mb >= 1000 ? '${(mb / 1000).toStringAsFixed(1)} GB' : '$mb MB';

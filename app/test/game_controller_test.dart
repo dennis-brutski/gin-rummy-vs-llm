@@ -3,10 +3,15 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/decision_log_file.dart';
+import 'package:gin_app/src/game/decision_log_store.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_engine/gin_engine.dart';
+
+/// The decision log in [dir]; it is not exported here.
+FileDecisionLog _log(Directory dir) =>
+    FileDecisionLog(dir, share: (_) async {});
 
 /// A bot that waits for [gate] (when set) before answering like Greedy.
 class _GatedPlayer implements Player {
@@ -740,14 +745,16 @@ void main() {
     });
   });
 
-  group('readReasons', () {
+  group('reasonsByMove', () {
     late Directory dir;
+    Future<Map<(int, int), String?>> reasons(String id) async =>
+        reasonsByMove(await _log(dir).decisions(id));
     setUp(() async => dir = await Directory.systemTemp.createTemp('log'));
     tearDown(() async => dir.delete(recursive: true));
 
     test('has only the reasons of its game', () async {
       for (final id in ['5', '55']) {
-        decisionLogFile(dir, gameId: id).onDecision(
+        _log(dir).ofGame(id).onDecision(
           newGame(5),
           newGame(5).turn,
           const [PassUpcard()],
@@ -758,12 +765,12 @@ void main() {
           ),
         );
       }
-      expect(await readReasons(dir, gameId: '5'), {(1, 0): 'game 5'});
-      expect(await readReasons(dir, gameId: '1'), isEmpty);
+      expect(await reasons('5'), {(1, 0): 'game 5'});
+      expect(await reasons('1'), isEmpty);
     });
 
     test('is empty without a log', () async {
-      expect(await readReasons(dir, gameId: '5'), isEmpty);
+      expect(await reasons('5'), isEmpty);
     });
   });
 

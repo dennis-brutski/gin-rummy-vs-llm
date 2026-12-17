@@ -4,13 +4,16 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-/// What the app needs from the phone besides models.
-abstract interface class DeviceServices {
-  /// The app documents folder (settings, saved games, decision log).
-  Future<Directory> documents();
-
+/// What keeps the phone's screen on.
+abstract interface class Wakelock {
   /// Keeps the screen on while [on].
   Future<void> keepAwake(bool on);
+}
+
+/// What the app needs from the phone besides models.
+abstract interface class DeviceServices implements Wakelock {
+  /// The app documents folder (settings, saved games, decision log).
+  Future<Directory> documents();
 
   /// Opens the share sheet for [f].
   Future<void> share(File f);
