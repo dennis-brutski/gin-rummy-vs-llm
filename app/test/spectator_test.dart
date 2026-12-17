@@ -27,7 +27,7 @@ import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
 import 'support/memory_added_models_file.dart';
 
-final _qwen = modelCatalog.firstWhere((m) => m.id == 'qwen3-0.6b');
+final _qwen = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
 final _gemma = modelCatalog.firstWhere((m) => m.id == 'gemma-4-e2b');
 
 /// Holds every model load until [gate] completes; [opens] counts the loads.
@@ -178,7 +178,7 @@ void main() {
       }
     }
     expect(find.bySemanticsLabel('Face-down card'), findsNothing);
-    expect(find.text('Qwen3 0.6B'), findsOneWidget);
+    expect(find.text('Qwen3.5 0.8B'), findsOneWidget);
     expect(find.text('Gemma 4 E2B'), findsOneWidget);
     await _close(tester, c);
   });
@@ -541,7 +541,7 @@ void main() {
     }
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(HandResultScreen), findsOneWidget);
-    expect(find.text('How Qwen3 0.6B played the hand'), findsOneWidget);
+    expect(find.text('How Qwen3.5 0.8B played the hand'), findsOneWidget);
     expect(find.textContaining('“Qwen says 0”'), findsOneWidget);
     expect(find.textContaining('played the hand'), findsOneWidget);
     await _closeFlow(tester);
@@ -630,7 +630,7 @@ void main() {
         await pick(
           tester,
           {_qwen.id, _gemma.id},
-          taps: ['Seat 2: Gemma 4 E2B'],
+          taps: ['Seat 1: Qwen3.5 0.8B', 'Seat 2: Gemma 4 E2B'],
         ),
         (_qwen, _gemma),
       );
@@ -667,7 +667,7 @@ void main() {
           await pick(
             tester,
             {_qwen.id},
-            taps: ['Seat 1: ${bot.label}', 'Seat 2: Qwen3 0.6B'],
+            taps: ['Seat 1: ${bot.label}', 'Seat 2: Qwen3.5 0.8B'],
           ),
           (bot, _qwen),
         );
@@ -720,7 +720,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Start'));
     await tester.pump();
     expect(find.byType(MatchSetup), findsOneWidget);
-    expect(find.text('Loading Qwen3 0.6B…'), findsOneWidget);
+    expect(find.text('Loading Qwen3.5 0.8B…'), findsOneWidget);
     expect(
       tester.getSemantics(find.bySemanticsLabel('Start')),
       isSemantics(isButton: true, isEnabled: false, hasEnabledState: true),
@@ -734,7 +734,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(SpectatorScreen), findsOneWidget);
-    expect(find.text('Loading Qwen3 0.6B…'), findsNothing);
+    expect(find.text('Loading Qwen3.5 0.8B…'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 4));
@@ -761,6 +761,8 @@ void main() {
     await tester.tap(find.text('Watch a match'));
     await tester.pumpAndSettle();
     expect(find.byType(MatchSetup), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Seat 1: Qwen3.5 0.8B'));
+    await tester.pump();
     await tester.tap(find.bySemanticsLabel('Seat 2: Gemma 4 E2B'));
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('Start'));
@@ -803,7 +805,7 @@ void main() {
     final small = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
     await tester.pumpWidget(
       GinApp(
-        models: ScriptedModelStore(installed: {_qwen.id, small.id}),
+        models: ScriptedModelStore(installed: {_gemma.id, small.id}),
         games: MemoryGameStore(),
         device: device,
         seed: 3,
@@ -815,8 +817,8 @@ void main() {
     await tester.pumpAndSettle();
     // One per seat.
     expect(find.text('~530 MB · No reasons'), findsNWidgets(2));
-    expect(find.text('~400 MB'), findsNWidgets(2));
-    expect(find.text('~400 MB · No reasons'), findsNothing);
+    expect(find.text('~3100 MB'), findsNWidgets(2));
+    expect(find.text('~3100 MB · No reasons'), findsNothing);
   });
 
   testWidgets('a watched match logs its end', (tester) async {

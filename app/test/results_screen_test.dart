@@ -15,7 +15,7 @@ import 'package:material_ui/material_ui.dart' hide Action, Card;
 import 'support/fake_device_services.dart';
 import 'support/memory_added_models_file.dart';
 
-const _qwen = 'qwen3-0.6b';
+const _qwen = 'qwen3.5-0.8b';
 const _gemma = 'gemma-4-e2b';
 
 /// A model added by a link; removed in some tests.
@@ -168,7 +168,7 @@ void main() {
       _game('5', [_gemma, 'Greedy bot'], 0),
     ]);
     await open(tester);
-    expect(find.text('Qwen3 0.6B'), findsOneWidget);
+    expect(find.text('Qwen3.5 0.8B'), findsOneWidget);
     // Qwen's win rate, and the tab's legal moves in the totals.
     expect(find.text('66.7%'), findsNWidgets(2));
     final ci = wilson(2, 3);
@@ -204,7 +204,7 @@ void main() {
     await open(tester);
     await tester.tap(find.bySemanticsLabel('Round robin'));
     await tester.pump();
-    expect(find.text('Gemma 4 E2B vs Qwen3 0.6B'), findsOneWidget);
+    expect(find.text('Gemma 4 E2B vs Qwen3.5 0.8B'), findsOneWidget);
     expect(find.text('0%'), findsOneWidget);
     expect(
       find.text(
@@ -214,7 +214,7 @@ void main() {
     );
     expect(
       find.text(
-        'Qwen3 0.6B: 1.0 s/move · p95 1.0 s · 100% legal · 0% fallback',
+        'Qwen3.5 0.8B: 1.0 s/move · p95 1.0 s · 100% legal · 0% fallback',
       ),
       findsOneWidget,
     );
@@ -248,8 +248,8 @@ void main() {
     ]);
     await open(tester);
     expect(find.text('Greedy bot vs Gemma 4 E2B'), findsNothing);
-    expect(find.text('Qwen3 0.6B won 240–35 · 5 hands'), findsOneWidget);
-    await tester.tap(find.text('You vs Qwen3 0.6B'));
+    expect(find.text('Qwen3.5 0.8B won 240–35 · 5 hands'), findsOneWidget);
+    await tester.tap(find.text('You vs Qwen3.5 0.8B'));
     await tester.pumpAndSettle();
     final replay = tester.widget<ReplayScreen>(find.byType(ReplayScreen));
     expect(replay.game.seed, 2);
@@ -352,8 +352,8 @@ void main() {
     expect(lines(), [
       'Gemma 4 E2B: Mixed settings',
       'Gemma 4 E2B: 3.0 s/move',
-      'Qwen3 0.6B: With reason · prompt v1',
-      'Qwen3 0.6B: 2.0 s/move',
+      'Qwen3.5 0.8B: With reason · prompt v1',
+      'Qwen3.5 0.8B: 2.0 s/move',
       'Gemma 4 E2B: Score · prompt v1',
       'Gemma 4 E2B: 4.0 s/move',
     ]);
@@ -500,7 +500,7 @@ void main() {
         }
         final result = s.lastHand!;
         winners.add(result.winner!);
-        final name = ['You', 'Qwen3 0.6B'][result.winner!];
+        final name = ['You', 'Qwen3.5 0.8B'][result.winner!];
         expect(
           find.textContaining(' Hand to $name, ${result.points} points.'),
           findsOneWidget,
@@ -541,7 +541,7 @@ void main() {
       for (var n = steps.indexWhere((s) => s.seat == 1); n > 0; n--) {
         await step(tester, 'Step forward');
       }
-      final move = tester.widget<Text>(find.textContaining('Qwen3 0.6B: '));
+      final move = tester.widget<Text>(find.textContaining('Qwen3.5 0.8B: '));
       expect(move.maxLines, 2);
     });
 

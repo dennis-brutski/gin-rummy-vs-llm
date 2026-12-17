@@ -315,14 +315,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('New game'));
       await tester.pumpAndSettle();
-      // Qwen3.5 0.8B always plays in score mode; Qwen3 0.6B has no fixed mode.
+      // Qwen3.5 0.8B always plays in score mode; Gemma 4 E2B has no fixed mode.
       expect(find.text('~530 MB · No reasons'), findsOneWidget);
       expect(
-        find.text('~400 MB · No reasons'),
+        find.text('~3100 MB · No reasons'),
         mode == AnswerMode.score ? findsOneWidget : findsNothing,
       );
       expect(
-        find.text('~400 MB'),
+        find.text('~3100 MB'),
         mode == AnswerMode.score ? findsNothing : findsOneWidget,
       );
       expect(find.text(greedyBot.detail), findsOneWidget);

@@ -594,11 +594,11 @@ void main() {
     await _pump(
       tester,
       FakeHuggingFace(
-        files: [(path: 'Qwen3-0.6B-Q4_K_M.gguf', bytes: 400000000)],
+        files: [(path: 'Qwen3.5-0.8B-Q4_K_M.gguf', bytes: 530000000)],
       ),
       device,
     );
-    await _paste(tester, 'huggingface.co/Unsloth/qwen3-0.6b-gguf');
+    await _paste(tester, 'huggingface.co/Unsloth/qwen3.5-0.8b-gguf');
 
     expect(_inDialog(find.text('Already in your models')), findsOneWidget);
     expect(_enabled(tester), isFalse);
@@ -608,7 +608,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, FakeHuggingFace(), device);
-    await _paste(tester, 'hf://UNSLOTH/qwen3-0.6b-gguf/Qwen3-0.6B-Q4_K_M.gguf');
+    await _paste(tester, 'hf://UNSLOTH/qwen3.5-0.8b-gguf/Qwen3.5-0.8B-Q4_K_M.gguf');
 
     expect(_inDialog(find.text('Already in your models')), findsOneWidget);
     expect(_enabled(tester), isFalse);

@@ -49,26 +49,35 @@ void main() {
   setUp(() => device = FakeDeviceServices());
   tearDown(() => device.dispose());
 
-  test('catalog lists the five models with their hf URIs', () {
+  test('catalog lists the two models with their hf URIs', () {
     expect(
       [for (final m in modelCatalog) m.uri],
       [
-        'hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf',
-        'hf://unsloth/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf',
-        'hf://unsloth/Qwen3-4B-GGUF/Qwen3-4B-Q4_K_M.gguf',
         'hf://unsloth/gemma-4-E2B-it-GGUF/gemma-4-E2B-it-Q4_K_M.gguf',
         'hf://unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf',
       ],
     );
-    expect(
-      [for (final m in modelCatalog) m.approxMb],
-      [400, 1100, 2500, 3100, 530],
-    );
+    expect([for (final m in modelCatalog) m.approxMb], [3100, 530]);
     expect(
       [for (final m in modelCatalog) m.label],
-      ['Qwen3 0.6B', 'Qwen3 1.7B', 'Qwen3 4B', 'Gemma 4 E2B', 'Qwen3.5 0.8B'],
+      ['Gemma 4 E2B', 'Qwen3.5 0.8B'],
     );
-    expect({for (final m in modelCatalog) m.id}.length, 5);
+    expect({for (final m in modelCatalog) m.id}.length, 2);
+  });
+
+  testWidgets('warns above the built-in models that they play badly', (
+    tester,
+  ) async {
+    await _pump(tester, FakeModelStore(), device);
+
+    const warning =
+        'These models are not trained for gin. Small models that are not '
+        'trained for gin play very badly.';
+    expect(find.text(warning), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text(warning)).dy,
+      lessThan(tester.getTopLeft(find.text(modelCatalog.first.label)).dy),
+    );
   });
 
   testWidgets('one row per model with size and state', (tester) async {
@@ -80,7 +89,7 @@ void main() {
       expect(find.text('~${m.approxMb} MB'), findsOneWidget);
     }
     expect(find.text('Installed'), findsOneWidget);
-    expect(find.text('Not downloaded'), findsNWidgets(4));
+    expect(find.text('Not downloaded'), findsOneWidget);
     expect(
       find.bySemanticsLabel('Delete ${modelCatalog[1].label}'),
       findsOneWidget,
@@ -140,7 +149,7 @@ void main() {
 
   testWidgets('failed download offers retry', (tester) async {
     final store = FakeModelStore();
-    final m = _model(modelCatalog[2].id);
+    final m = _model(modelCatalog[0].id);
     final downloads = await _pump(tester, store, device);
 
     await tester.tap(find.bySemanticsLabel('Download ${m.label}'));
@@ -166,7 +175,7 @@ void main() {
   });
 
   testWidgets('delete asks first', (tester) async {
-    final m = _model(modelCatalog[3].id);
+    final m = _model(modelCatalog[1].id);
     final store = FakeModelStore(installed: {m.id});
     await _pump(tester, store, device);
 
@@ -186,7 +195,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.deleted, [m.id]);
     expect(find.text('Installed'), findsNothing);
-    expect(find.text('Not downloaded'), findsNWidgets(5));
+    expect(find.text('Not downloaded'), findsNWidgets(2));
   });
 
   group('deleting an added model', () {
@@ -347,7 +356,7 @@ void main() {
       await deleting;
       await tester.pumpAndSettle();
       expect(find.text('Deleting…'), findsNothing);
-      expect(find.text('Not downloaded'), findsNWidgets(5));
+      expect(find.text('Not downloaded'), findsNWidgets(2));
       expect(find.bySemanticsLabel('Download ${m.label}'), findsOneWidget);
     });
 

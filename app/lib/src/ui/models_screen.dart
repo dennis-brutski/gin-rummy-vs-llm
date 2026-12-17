@@ -6,8 +6,8 @@ import '../models/model_downloads.dart';
 import 'add_model_dialog.dart';
 import 'theme.dart';
 
-/// One row per catalog model: size, state, and Download / Retry / Delete;
-/// below them, adding a model from a Hugging Face link. Pulling down lists
+/// One row per catalog model: size, state, and Download / Retry / Delete,
+/// with a warning above the built-in ones that they play badly; below them, adding a model from a Hugging Face link. Pulling down lists
 /// the local models folder again.
 class ModelsScreen extends StatelessWidget {
   const ModelsScreen({
@@ -57,6 +57,10 @@ class ModelsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   for (final m in catalog.models) ...[
+                    if (identical(m, modelCatalog.first)) ...[
+                      const _UntrainedWarning(),
+                      const SizedBox(height: 12),
+                    ],
                     _ModelRow(
                       model: m,
                       state: downloads.stateOf(m),
@@ -130,6 +134,19 @@ class ModelsScreen extends StatelessWidget {
     );
     if (ok == true) await downloads.delete(m);
   }
+}
+
+/// Above the built-in models, which are not trained for gin; the added and
+/// local ones may be.
+class _UntrainedWarning extends StatelessWidget {
+  const _UntrainedWarning();
+
+  @override
+  Widget build(BuildContext context) => const Text(
+    'These models are not trained for gin. Small models that are not '
+    'trained for gin play very badly.',
+    style: TextStyle(fontSize: 14, color: AppColors.amber),
+  );
 }
 
 class _ModelRow extends StatelessWidget {

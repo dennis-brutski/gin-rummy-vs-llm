@@ -17,7 +17,7 @@ import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
 import 'support/memory_added_models_file.dart';
 
-final _qwen = modelCatalog.firstWhere((m) => m.id == 'qwen3-0.6b');
+final _qwen = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
 final _gemma = modelCatalog.firstWhere((m) => m.id == 'gemma-4-e2b');
 
 /// A [FakeModelStore] with every model installed that cannot load [broken].
@@ -109,7 +109,7 @@ void main() {
       expect(saved, isA<ContinuableGame>());
       saved as ContinuableGame;
       expect(saved.game.seed, 7);
-      expect(saved.detail, 'Hand 1 vs Qwen3 0.6B · you 0, Qwen3 0.6B 0');
+      expect(saved.detail, 'Hand 1 vs Qwen3.5 0.8B · you 0, Qwen3.5 0.8B 0');
       expect(await games.load(), isNotNull);
     });
 
@@ -156,7 +156,7 @@ void main() {
     test('a model answers in the mode set when the game starts', () async {
       final s = starter();
       settings = Settings(mode: AnswerMode.jsonAction);
-      final c = _ready(await s.startGame(_qwen));
+      final c = _ready(await s.startGame(_gemma));
       expect((c.seats[1].player as LlmPlayer).mode, AnswerMode.jsonAction);
       expect((c.seats[1].player as LlmPlayer).withRules, isTrue);
     });
@@ -311,7 +311,7 @@ void main() {
       final s = starter();
       final first = _ready(
         await s.continueGame(
-          SavedGame(seed: 7, players: [_qwen.id, 'human'], actions: const []),
+          SavedGame(seed: 7, players: [_gemma.id, 'human'], actions: const []),
         ),
       )..pause();
       await first.step();
@@ -332,6 +332,29 @@ void main() {
         expect(result, isA<ModelNotInstalled>());
         expect((result as ModelNotInstalled).id, id);
       }
+      expect(models.opened, isEmpty);
+    });
+  });
+
+  group('a model removed from the catalog', () {
+    // Qwen3 0.6B was built in once; a saved game may still name it.
+    const removed = 'qwen3-0.6b';
+
+    test('a saved game against it is described by its id', () async {
+      await games.save(
+        SavedGame(seed: 7, players: ['human', removed], actions: ['pass']),
+      );
+      final saved = await starter().loadSaved() as ContinuableGame;
+      expect(saved.detail, 'Hand 1 vs $removed · you 0, $removed 0');
+    });
+
+    test('continuing that game finds it missing, even if on the phone', () async {
+      final models = FakeModelStore(installed: {removed, _qwen.id});
+      final result = await starter(models: models).continueGame(
+        SavedGame(seed: 7, players: ['human', removed], actions: ['pass']),
+      );
+      expect(result, isA<ModelNotInstalled>());
+      expect((result as ModelNotInstalled).id, removed);
       expect(models.opened, isEmpty);
     });
   });
