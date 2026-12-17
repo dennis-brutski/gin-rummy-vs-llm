@@ -7,8 +7,9 @@ import 'add_model_dialog.dart';
 import 'theme.dart';
 
 /// One row per catalog model: size, state, and Download / Retry / Delete,
-/// with a warning above the built-in ones that they play badly; below them, adding a model from a Hugging Face link. Pulling down lists
-/// the local models folder again.
+/// with a warning above the built-in ones, which come first, that they play
+/// badly; below them, adding a model from a Hugging Face link. Pulling down
+/// lists the local models folder again.
 class ModelsScreen extends StatelessWidget {
   const ModelsScreen({
     super.key,
@@ -56,11 +57,9 @@ class ModelsScreen extends StatelessWidget {
                     style: TextStyle(fontSize: 14, color: AppColors.muted),
                   ),
                   const SizedBox(height: 16),
+                  const _UntrainedWarning(),
+                  const SizedBox(height: 12),
                   for (final m in catalog.models) ...[
-                    if (identical(m, modelCatalog.first)) ...[
-                      const _UntrainedWarning(),
-                      const SizedBox(height: 12),
-                    ],
                     _ModelRow(
                       model: m,
                       state: downloads.stateOf(m),

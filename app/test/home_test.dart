@@ -263,8 +263,9 @@ void main() {
   testWidgets('installed model plays as the LLM and logs its decisions', (
     tester,
   ) async {
-    final models = FakeModelStore(installed: {modelCatalog[1].id});
-    final m = modelCatalog[1];
+    // Gemma 4 E2B gives reasons; Qwen3.5 0.8B plays in score mode.
+    final models = FakeModelStore(installed: {modelCatalog[0].id});
+    final m = modelCatalog[0];
     await _pumpApp(
       tester,
       models: models,
@@ -381,13 +382,13 @@ void main() {
     ).writeAsStringSync(jsonEncode([added.toJson()]));
     await _pumpApp(
       tester,
-      models: FakeModelStore(installed: {modelCatalog[0].id, added.id}),
+      models: FakeModelStore(installed: {modelCatalog[1].id, added.id}),
       games: MemoryGameStore(),
       device: device,
     );
     expect(
       find.text(
-        '2 on device · ${modelCatalog[0].approxMb + added.approxMb} MB',
+        '2 on device · ${modelCatalog[1].approxMb + added.approxMb} MB',
       ),
       findsOneWidget,
     );
@@ -520,7 +521,8 @@ void main() {
 
   testWidgets("a continued hand's result lists the reasons from before it was "
       'left', (tester) async {
-    final m = modelCatalog[1];
+    // Gemma 4 E2B gives reasons; Qwen3.5 0.8B plays in score mode.
+    final m = modelCatalog[0];
     // Neither side takes a discard or knocks, so the hand is long.
     final client = ScriptedAppLlmClient(m.id, (r, n) {
       final action = r.choices.firstWhere(
