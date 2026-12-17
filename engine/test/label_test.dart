@@ -2,12 +2,27 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-Future<ProcessResult> run(String script, List<String> args) =>
-    Process.run(Platform.resolvedExecutable, ['bin/$script', ...args]);
+import '../bin/src/label_command.dart';
+import '../bin/src/positions_command.dart';
+
+const commands = {
+  'positions.dart': positionsCommand,
+  'label.dart': labelCommand,
+};
+
+/// What a command wrote and its exit code.
+typedef CommandResult = ({int exitCode, String stdout, String stderr});
+
+Future<CommandResult> run(String script, List<String> args) async {
+  final out = StringBuffer();
+  final err = StringBuffer();
+  final code = await commands[script]!(args, out, err);
+  return (exitCode: code, stdout: '$out', stderr: '$err');
+}
 
 void main() {
-  // Four scripts with the Teacher take about 140 CPU seconds (20 s alone);
-  // beside the other test files they need more than the default 30 s.
+  // Three of the four commands run the Teacher on 40 positions; beside
+  // the other test files they can need more than the default 30 s.
   test(
     'the same labels as positions.dart, for any number of jobs',
     timeout: const Timeout(Duration(minutes: 3)),
@@ -16,7 +31,10 @@ void main() {
       addTearDown(() => dir.delete(recursive: true));
       final plain = '${dir.path}/plain.jsonl';
       final taught = '${dir.path}/taught.jsonl';
-      const train = ['--set', 'train', '--count', '40', '--seed', '1'];
+      // Every job plays 16 games per batch: 4 jobs play enough for 40.
+      const train = [
+        '--set', 'train', '--count', '40', '--seed', '1', '--jobs', '4', //
+      ];
       for (final (args, out) in [
         (<String>[], plain),
         (['--teacher', '2'], taught),
@@ -27,7 +45,7 @@ void main() {
           '--out',
           out,
         ]);
-        expect(r.exitCode, 0, reason: '${r.stderr}');
+        expect(r.exitCode, 0, reason: r.stderr);
       }
       final expected = await File(taught).readAsLines();
       expect(expected, hasLength(40));
@@ -37,7 +55,7 @@ void main() {
           '--in', plain, '--teacher', '2', '--jobs', '$jobs', //
           '--out', out.path,
         ]);
-        expect(r.exitCode, 0, reason: '${r.stderr}');
+        expect(r.exitCode, 0, reason: r.stderr);
         expect(await out.readAsLines(), expected);
         expect(r.stderr, contains('40 positions'));
         expect(r.stderr, contains('offer a knock or gin'));
@@ -50,9 +68,10 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final plain = '${dir.path}/plain.jsonl';
     final r0 = await run('positions.dart', [
-      '--set', 'train', '--count', '3', '--seed', '1', '--out', plain, //
+      '--set', 'train', '--count', '3', '--seed', '1', '--jobs', '1', //
+      '--out', plain,
     ]);
-    expect(r0.exitCode, 0, reason: '${r0.stderr}');
+    expect(r0.exitCode, 0, reason: r0.stderr);
     final first = (await File(plain).readAsLines()).first;
     final input = File('${dir.path}/bad.jsonl')
       ..writeAsStringSync('$first\n{}\n');
@@ -70,9 +89,10 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final plain = '${dir.path}/plain.jsonl';
     final r0 = await run('positions.dart', [
-      '--set', 'train', '--count', '3', '--seed', '1', '--out', plain, //
+      '--set', 'train', '--count', '3', '--seed', '1', '--jobs', '1', //
+      '--out', plain,
     ]);
-    expect(r0.exitCode, 0, reason: '${r0.stderr}');
+    expect(r0.exitCode, 0, reason: r0.stderr);
     final lines = await File(plain).readAsLines();
     final broken = lines[2].replaceFirst('"legal":[', '"legal":["pass",');
     expect(broken, isNot(lines[2]));
