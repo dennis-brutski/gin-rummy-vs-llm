@@ -178,7 +178,7 @@ TableSession _session(GameController c, [_Asks? asks]) {
   final a = asks ?? _Asks();
   final s = TableSession(
     controller: c,
-    opponent: 'Greedy bot',
+    label: (name) => name == 'greedy' ? 'Greedy bot' : name,
     askKnock: a.knock,
     askPassGin: a.gin,
   );

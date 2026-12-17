@@ -619,12 +619,12 @@ void main() {
     c.dispose();
   });
 
-  test('humanSeat is the human player\'s seat, 0 when no one is human', () {
+  test('humanSeat is the human player\'s seat, null when no one is human', () {
     GameController make(List<SeatInfo> seats) =>
         GameController(seats: seats, seed: 1, store: MemoryGameStore());
     expect(make([_human(), _bot()]).humanSeat, 0);
     expect(make([_bot(), _human()]).humanSeat, 1);
-    expect(make([_bot(), _bot()]).humanSeat, 0);
+    expect(make([_bot(), _bot()]).humanSeat, isNull);
   });
 
   test('a match store keeps finished games but no game in progress', () async {

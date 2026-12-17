@@ -93,7 +93,7 @@ class _TableScreenState extends State<TableScreen> {
     final c = widget.controller;
     _session = TableSession(
       controller: c,
-      opponent: widget.catalog.label(c.seats[1 - c.humanSeat].name),
+      label: widget.catalog.label,
       askKnock: (q) => showKnockSheet(
         context,
         choices: q.choices,

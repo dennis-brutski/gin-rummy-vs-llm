@@ -45,10 +45,11 @@ class TableAction {
 class TableSession extends ChangeNotifier {
   TableSession({
     required this.controller,
-    required this.opponent,
+    required String Function(String name) label,
     required this._askKnock,
     required this._askPassGin,
   }) {
+    opponent = label(controller.seats[opponentSeat].name);
     _reset();
     controller.addListener(_changed);
   }
@@ -56,7 +57,7 @@ class TableSession extends ChangeNotifier {
   final GameController controller;
 
   /// The opponent's name in the status line.
-  final String opponent;
+  late final String opponent;
 
   /// Asks which melds to lay down; null leaves the knock.
   final Future<MeldResult?> Function(KnockQuestion q) _askKnock;
@@ -76,8 +77,8 @@ class TableSession extends ChangeNotifier {
 
   GameController get _c => controller;
 
-  /// Your seat.
-  int get you => _c.humanSeat;
+  /// Your seat; seat 0 when no seat is human.
+  int get you => _c.humanSeat ?? 0;
 
   /// The opponent's seat.
   int get opponentSeat => 1 - you;
