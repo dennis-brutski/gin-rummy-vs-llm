@@ -46,10 +46,9 @@ class TableSession extends ChangeNotifier {
   TableSession({
     required this.controller,
     required this.opponent,
-    required Future<MeldResult?> Function(KnockQuestion q) askKnock,
-    required Future<bool?> Function() askPassGin,
-  }) : _askKnock = askKnock,
-       _askPassGin = askPassGin {
+    required this._askKnock,
+    required this._askPassGin,
+  }) {
     _reset();
     controller.addListener(_changed);
   }
