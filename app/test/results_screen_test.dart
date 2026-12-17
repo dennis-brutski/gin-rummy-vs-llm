@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
@@ -421,15 +422,16 @@ void main() {
       final steps = replaySteps(game.seed, game.actions)!;
       final total = game.actions.length;
       await show(tester, game, decisions);
-      expect(find.text('Hand 1 · Move 0 of $total'), findsOneWidget);
+      expect(find.text('Hand 1 of 4'), findsOneWidget);
+      expect(find.text('Move 0 of $total'), findsOneWidget);
       expectHands(steps[0].state);
       // Nothing before the deal.
       await step(tester, 'Step back');
-      expect(find.text('Hand 1 · Move 0 of $total'), findsOneWidget);
+      expect(find.text('Move 0 of $total'), findsOneWidget);
 
       for (var i = 1; i <= 4; i++) {
         await step(tester, 'Step forward');
-        expect(find.text('Hand 1 · Move $i of $total'), findsOneWidget);
+        expect(find.text('Move $i of $total'), findsOneWidget);
         expectHands(steps[i].state);
         final turn = steps[i].before!.history.length;
         expect(
@@ -438,7 +440,7 @@ void main() {
         );
       }
       await step(tester, 'Step back');
-      expect(find.text('Hand 1 · Move 3 of $total'), findsOneWidget);
+      expect(find.text('Move 3 of $total'), findsOneWidget);
       expectHands(steps[3].state);
     });
 
@@ -479,10 +481,8 @@ void main() {
       for (final (i, s) in steps.indexed) {
         if (i > 0) await step(tester, 'Step forward');
         if (s.action != null) moves++;
-        expect(
-          find.text('Hand ${s.state.handNo} · Move $moves of $total'),
-          findsOneWidget,
-        );
+        expect(find.text('Hand ${s.state.handNo} of 2'), findsOneWidget);
+        expect(find.text('Move $moves of $total'), findsOneWidget);
         final (:move, :reason) = describeStep(
           s,
           game.players,
@@ -499,10 +499,13 @@ void main() {
       // Nothing after the end.
       await step(tester, 'Step forward');
       expect(tester.takeException(), isNull);
-      expect(find.text('Hand 2 · Move $total of $total'), findsOneWidget);
+      expect(find.text('Hand 2 of 2'), findsOneWidget);
+      expect(find.text('Move $total of $total'), findsOneWidget);
     });
 
-    testWidgets("a model's move may take two lines", (tester) async {
+    testWidgets("a model's move may take all the lines it needs", (
+      tester,
+    ) async {
       final (game, decisions) = _played();
       final steps = replaySteps(game.seed, game.actions)!;
       await show(tester, game, decisions);
@@ -510,7 +513,7 @@ void main() {
         await step(tester, 'Step forward');
       }
       final move = tester.widget<Text>(find.textContaining('Qwen3.5 0.8B: '));
-      expect(move.maxLines, 2);
+      expect(move.maxLines, isNull);
     });
 
     testWidgets('a model move without a logged reason says so', (tester) async {
@@ -536,6 +539,7 @@ void main() {
         const [],
       );
       expect(find.text('This game no longer replays'), findsOneWidget);
+      expect(find.textContaining('Hand '), findsNothing);
     });
 
     testWidgets('replay fits 360x640 at text scale 1.3', (tester) async {
@@ -551,6 +555,477 @@ void main() {
         await step(tester, 'Step forward');
       }
       expect(tester.takeException(), isNull);
+    });
+
+    final ring = find.byKey(const ValueKey('arranged-hand-new-ring'));
+
+    /// The cards read out as new.
+    List<String> newCards(WidgetTester tester) => [
+      for (final card in fullDeck())
+        for (final e in find.bySemanticsLabel('$card').evaluate())
+          if (tester.getSemantics(find.byWidget(e.widget)).value == 'New')
+            '$card',
+    ];
+
+    /// Shows [game] after [at] steps.
+    Future<void> showAt(
+      WidgetTester tester,
+      SavedGame game,
+      int at, {
+      List<Map<String, Object?>> decisions = const [],
+      Size size = const Size(411, 840),
+      double textScale = 1,
+    }) async {
+      await show(tester, game, decisions, size: size, textScale: textScale);
+      for (var i = 0; i < at; i++) {
+        await step(tester, 'Step forward');
+      }
+    }
+
+    /// How far anything on the screen scrolls.
+    Iterable<double> scrollExtents(WidgetTester tester) => [
+      for (final s in tester.stateList<ScrollableState>(
+        find.byType(Scrollable),
+      ))
+        s.position.maxScrollExtent,
+    ];
+
+    void expectControlsVisible(WidgetTester tester, Size size) {
+      for (final label in [
+        'Back',
+        'Start of hand',
+        'Step back',
+        'Step forward',
+        'End of hand',
+      ]) {
+        final r = tester.getRect(find.bySemanticsLabel(label));
+        expect((Offset.zero & size).expandToInclude(r), Offset.zero & size);
+        expect(r.height, greaterThanOrEqualTo(44), reason: label);
+      }
+      final hands = find.widgetWithText(OutlinedButton, 'Hand 1 of 4');
+      expect(tester.getSize(hands).height, greaterThanOrEqualTo(44));
+    }
+
+    testWidgets('both hands in two rows fit a phone without scrolling', (
+      tester,
+    ) async {
+      final (game, decisions) = _played();
+      final steps = replaySteps(game.seed, game.actions)!;
+      final at = steps.indexWhere(
+        (s) => s.seat == 1 && s.state.hands[1].length == 11,
+      );
+      await showAt(tester, game, at, decisions: decisions);
+      expect(tester.takeException(), isNull);
+      expect(scrollExtents(tester), everyElement(0));
+      const screen = Rect.fromLTWH(0, 0, 411, 840);
+      final hands = steps[at].state.hands;
+      final rects = [
+        for (final hand in hands)
+          [for (final c in hand) tester.getRect(find.bySemanticsLabel('$c'))],
+      ];
+      for (final hand in rects) {
+        expect({for (final r in hand) r.top}, hasLength(2));
+        for (final r in hand) {
+          expect(r.width, 52);
+          expect(screen.expandToInclude(r), screen);
+        }
+      }
+      for (final pile in [
+        find.bySemanticsLabel('Stock, ${steps[at].state.stock.length} cards'),
+        find.bySemanticsLabel(RegExp('^Discard pile, ')),
+      ]) {
+        final r = tester.getRect(pile);
+        for (final top in rects[1]) {
+          expect(r.top, greaterThanOrEqualTo(top.bottom));
+        }
+        for (final bottom in rects[0]) {
+          expect(r.bottom, lessThanOrEqualTo(bottom.top));
+        }
+      }
+      expect(
+        find.text('Stock · ${steps[at].state.stock.length}'),
+        findsOneWidget,
+      );
+      for (final hand in hands) {
+        expect(
+          find.text('Deadwood ${bestMelds(hand).deadwoodPoints}'),
+          findsOneWidget,
+        );
+      }
+      expectControlsVisible(tester, screen.size);
+    });
+
+    testWidgets('the human is at the bottom in either seat', (tester) async {
+      for (final players in [
+        ['human', _qwen],
+        [_qwen, 'human'],
+      ]) {
+        final game = SavedGame(
+          seed: greedyGame.seed,
+          players: players,
+          actions: greedyGame.actions,
+        );
+        await showAt(tester, game, 0);
+        final you = tester.getRect(find.text('You'));
+        expect(
+          tester.getRect(find.text('Qwen3.5 0.8B')).top,
+          lessThan(you.top),
+        );
+        for (final c in newGame(game.seed).hands[players.indexOf('human')]) {
+          expect(
+            tester.getRect(find.bySemanticsLabel('$c')).top,
+            greaterThan(you.top),
+          );
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('two AIs: seat 0 at the top, each in its colour', (
+      tester,
+    ) async {
+      final game = SavedGame(
+        seed: greedyGame.seed,
+        players: const [_gemma, _qwen],
+        actions: greedyGame.actions,
+      );
+      await showAt(tester, game, 0);
+      expect(
+        tester.getRect(find.text('Gemma 4 E2B')).top,
+        lessThan(tester.getRect(find.text('Qwen3.5 0.8B')).top),
+      );
+      final icons = tester
+          .widgetList<Icon>(find.byIcon(Icons.smart_toy_outlined))
+          .map((i) => i.color);
+      expect(icons, [AppColors.amber, AppColors.teal]);
+    });
+
+    testWidgets('a drawn card is marked New until the next move', (
+      tester,
+    ) async {
+      final (game, _) = _played();
+      final steps = replaySteps(game.seed, game.actions)!;
+      await showAt(tester, game, 0);
+      final kinds = <Type>{};
+      for (var i = 0; i < steps.length; i++) {
+        if (i > 0) await step(tester, 'Step forward');
+        final (:card, :kind) = switch (steps[i].action) {
+          DrawStock() => (
+            card: steps[i].before!.stock.last,
+            kind: DrawStock as Type?,
+          ),
+          TakeDiscard(:final card) => (card: card, kind: TakeDiscard),
+          TakeUpcard(:final card) => (card: card, kind: TakeUpcard),
+          _ => (card: null, kind: null),
+        };
+        if (kind != null && !kinds.add(kind)) continue;
+        expect(newCards(tester), card == null ? isEmpty : ['$card']);
+        final marks = card == null ? findsNothing : findsOneWidget;
+        expect(ring, marks);
+        expect(find.text('New'), marks);
+      }
+      expect(kinds, {DrawStock, TakeDiscard, TakeUpcard});
+    });
+
+    testWidgets('a long reason scrolls inside the panel only', (tester) async {
+      final (game, decisions) = _played();
+      final steps = replaySteps(game.seed, game.actions)!;
+      final at = steps.indexWhere((s) => s.seat == 1);
+      decisions.first['reason'] = 'because ' * 200;
+      await showAt(tester, game, at, decisions: decisions);
+      expect(tester.takeException(), isNull);
+      expect(scrollExtents(tester).where((e) => e > 0), hasLength(1));
+      final hand = find.bySemanticsLabel('${steps[at].state.hands[1].first}');
+      final before = tester.getRect(hand);
+      final reason = find.textContaining('because');
+      final top = tester.getRect(reason).top;
+      await tester.dragFrom(
+        tester.getRect(find.bySemanticsLabel(RegExp('^Stock, '))).center +
+            const Offset(180, 0),
+        const Offset(0, -60),
+      );
+      await tester.pump();
+      expect(tester.getRect(reason).top, lessThan(top));
+      expect(tester.getRect(hand), before);
+    });
+
+    testWidgets('the end of a hand says in full who won it', (tester) async {
+      final (game, _) = _played();
+      await showAt(tester, game, 0);
+      await step(tester, 'End of hand');
+      final move = tester.widget<Text>(find.textContaining(' points.'));
+      expect(move.maxLines, isNull);
+    });
+
+    testWidgets('a move that needs more than two lines is shown whole', (
+      tester,
+    ) async {
+      final at = replaySteps(
+        greedyGame.seed,
+        greedyGame.actions,
+      )!.indexWhere((s) => s.seat == 1);
+      for (final (model, textScale) in [(_tiny.id, 1.0), (_qwen, 1.3)]) {
+        final game = SavedGame(
+          seed: greedyGame.seed,
+          players: ['human', model],
+          actions: greedyGame.actions,
+        );
+        await showAt(tester, game, at, textScale: textScale);
+        final name = builtInCatalog().label(model);
+        final move = tester.widget<Text>(find.textContaining('$name: '));
+        expect(move.maxLines, isNull, reason: model);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a taken upcard is told in full on a narrow phone', (
+      tester,
+    ) async {
+      final steps = replaySteps(greedyGame.seed, greedyGame.actions)!;
+      final at = steps.indexWhere((s) => s.action is TakeUpcard);
+      final seat = steps[at].seat!;
+      for (final model in [_qwen, _gemma, 'careful']) {
+        final game = SavedGame(
+          seed: greedyGame.seed,
+          players: [for (var i = 0; i < 2; i++) i == seat ? model : 'human'],
+          actions: greedyGame.actions,
+        );
+        await showAt(tester, game, at, size: const Size(360, 780));
+        final move = tester.renderObject<RenderParagraph>(
+          find.textContaining(' from the discard.'),
+        );
+        expect(move.didExceedMaxLines, isFalse, reason: model);
+        expect(tester.takeException(), isNull, reason: model);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('start and end of hand go through the hands', (tester) async {
+      final (game, _) = _played();
+      final steps = replaySteps(game.seed, game.actions)!;
+      final total = game.actions.length;
+      final ends = [
+        for (final (i, s) in steps.indexed)
+          if (i > 0 && s.action == null) i - 1,
+        steps.length - 1,
+      ];
+      int moves(int at) =>
+          steps.take(at + 1).where((s) => s.action != null).length;
+      bool enabled(String label) =>
+          tester
+              .widget<IconButton>(
+                find.descendant(
+                  of: find.bySemanticsLabel(label),
+                  matching: find.byType(IconButton),
+                ),
+              )
+              .onPressed !=
+          null;
+      void expectAt(int hand, int at) {
+        expect(find.text('Hand $hand of 4'), findsOneWidget);
+        expect(find.text('Move ${moves(at)} of $total'), findsOneWidget);
+      }
+
+      await showAt(tester, game, 0);
+      expect(enabled('Start of hand'), isFalse);
+      expect(enabled('Step back'), isFalse);
+      await step(tester, 'Step forward');
+      await step(tester, 'Step forward');
+      await step(tester, 'Start of hand');
+      expectAt(1, 0);
+      for (final (i, end) in ends.indexed) {
+        expect(enabled('End of hand'), isTrue);
+        await step(tester, 'End of hand');
+        expectAt(i + 1, end);
+      }
+      expect(enabled('End of hand'), isFalse);
+      expect(enabled('Step forward'), isFalse);
+      expect(find.textContaining(' Hand to '), findsOneWidget);
+      for (var hand = 4; hand >= 1; hand--) {
+        expect(enabled('Start of hand'), isTrue);
+        await step(tester, 'Start of hand');
+        expect(find.text('Hand $hand is dealt.'), findsOneWidget);
+      }
+      expect(enabled('Start of hand'), isFalse);
+    });
+
+    testWidgets('a control can be used by a screen reader', (tester) async {
+      final (game, _) = _played();
+      await showAt(tester, game, 0);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('End of hand')),
+        isSemantics(
+          label: 'End of hand',
+          isButton: true,
+          isEnabled: true,
+          hasTapAction: true,
+        ),
+      );
+    });
+
+    Future<void> openList(WidgetTester tester, String button) async {
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a hand'), findsOneWidget);
+    }
+
+    testWidgets('the list shows every hand and opens the one chosen', (
+      tester,
+    ) async {
+      final (game, _) = _played();
+      final steps = replaySteps(game.seed, game.actions)!;
+      final ends = [
+        for (final s in steps)
+          if (s.state.phase == Phase.handOver ||
+              s.state.phase == Phase.gameOver)
+            s.state,
+      ];
+      await showAt(tester, game, 0);
+      await step(tester, 'End of hand');
+      await step(tester, 'End of hand');
+      await openList(tester, 'Hand 2 of 4');
+      for (final s in ends) {
+        final r = s.lastHand!;
+        final won =
+            '${r.winner == 0 ? 'You' : 'Qwen3.5 0.8B'} won ${r.points}'
+            '${s.handNo == 4 ? ' and the game' : ''}';
+        final row = find.bySemanticsLabel(
+          'Hand ${s.handNo}, $won, '
+          'You ${s.scores[0]}, Qwen3.5 0.8B ${s.scores[1]}',
+        );
+        expect(row, findsOneWidget);
+        expect(tester.getSize(row).height, greaterThanOrEqualTo(44));
+        expect(
+          tester.getSemantics(row),
+          isSemantics(
+            isButton: true,
+            hasTapAction: true,
+            isSelected: s.handNo == 2,
+          ),
+        );
+        expect(
+          find.descendant(of: row, matching: find.byIcon(Icons.check_rounded)),
+          s.handNo == 2 ? findsOneWidget : findsNothing,
+        );
+      }
+      await tester.tap(find.text('Hand 4'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a hand'), findsNothing);
+      expect(find.text('Hand 4 of 4'), findsOneWidget);
+      expect(find.text('Hand 4 is dealt.'), findsOneWidget);
+      expectHands(steps.lastWhere((s) => s.action == null).state);
+    });
+
+    testWidgets('the list tells two players of the same name apart', (
+      tester,
+    ) async {
+      final game = SavedGame(
+        seed: greedyGame.seed,
+        players: const [_qwen, _qwen],
+        actions: greedyGame.actions,
+      );
+      final ends = [
+        for (final s in replaySteps(game.seed, game.actions)!)
+          if (s.state.phase == Phase.handOver ||
+              s.state.phase == Phase.gameOver)
+            s.state,
+      ];
+      await showAt(tester, game, 0);
+      await openList(tester, 'Hand 1 of 4');
+      for (final s in ends) {
+        final r = s.lastHand!;
+        final won =
+            'Qwen3.5 0.8B (seat ${r.winner! + 1}) won ${r.points}'
+            '${s.handNo == 4 ? ' and the game' : ''}';
+        final score =
+            'Qwen3.5 0.8B (seat 1) ${s.scores[0]}, '
+            'Qwen3.5 0.8B (seat 2) ${s.scores[1]}';
+        expect(find.text(won), findsWidgets);
+        expect(find.text(score), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Hand ${s.handNo}, $won, $score'),
+          findsOneWidget,
+        );
+      }
+    });
+
+    testWidgets('a drawn hand is listed as a draw, the score unchanged', (
+      tester,
+    ) async {
+      // A knocked hand, then one in which both only draw and discard.
+      final ids = [...knockedHand.actions];
+      var s = nextHand(knockedHand.state);
+      while (s.phase != Phase.handOver) {
+        final action = switch (s.phase) {
+          Phase.upcard => const PassUpcard(),
+          Phase.draw => const DrawStock(),
+          _ => Discard(s.hands[s.turn].last),
+        };
+        ids.add(action.id);
+        s = apply(s, action);
+      }
+      expect(s.lastHand!.winner, isNull);
+      expect(s.scores, knockedHand.state.scores);
+      final game = SavedGame(
+        seed: knockedHand.seed,
+        players: ['human', _qwen],
+        actions: ids,
+      );
+      await showAt(tester, game, 0);
+      await openList(tester, 'Hand 1 of 2');
+      final score = 'You ${s.scores[0]}, Qwen3.5 0.8B ${s.scores[1]}';
+      expect(find.text('Draw'), findsOneWidget);
+      expect(find.text(score), findsNWidgets(2));
+      expect(find.bySemanticsLabel('Hand 2, Draw, $score'), findsOneWidget);
+    });
+
+    testWidgets('cards get narrower before a small screen scrolls', (
+      tester,
+    ) async {
+      final (game, _) = _played();
+      final card = newGame(game.seed).hands[0].first;
+      for (final (height, width, scrolls) in [
+        (840.0, 52.0, false),
+        (730.0, 46.0, false),
+        (700.0, 40.0, false),
+        (600.0, 40.0, true),
+      ]) {
+        await showAt(tester, game, 0, size: Size(411, height));
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getSize(find.bySemanticsLabel('$card')).width,
+          width,
+          reason: '$height',
+        );
+        expect(
+          scrollExtents(tester).any((e) => e > 0),
+          scrolls,
+          reason: '$height',
+        );
+        expectControlsVisible(tester, Size(411, height));
+      }
+    });
+
+    testWidgets('replay and its list fit small screens and large text', (
+      tester,
+    ) async {
+      final (game, decisions) = _played();
+      const size = Size(360, 640);
+      for (final scale in [1.3, 2.0, 3.0]) {
+        await showAt(
+          tester,
+          game,
+          2,
+          decisions: decisions,
+          size: size,
+          textScale: scale,
+        );
+        expect(tester.takeException(), isNull, reason: '$scale');
+        expectControlsVisible(tester, size);
+        await openList(tester, 'Hand 1 of 4');
+        expect(tester.takeException(), isNull, reason: '$scale');
+        await tester.pumpWidget(const SizedBox());
+      }
     });
   });
 }
