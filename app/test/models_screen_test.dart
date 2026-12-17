@@ -78,6 +78,8 @@ void main() {
       tester.getTopLeft(find.text(warning)).dy,
       lessThan(tester.getTopLeft(find.text(modelCatalog.first.label)).dy),
     );
+    // With only built-in models there is nothing to set apart.
+    expect(find.text('Your models'), findsNothing);
   });
 
   testWidgets('one row per model with size and state', (tester) async {
@@ -445,6 +447,34 @@ void main() {
       expect(find.text('Installed'), findsOneWidget);
       expect(find.bySemanticsLabel('Delete ${local.label}'), findsOneWidget);
       expect(find.bySemanticsLabel('Download ${local.label}'), findsNothing);
+    });
+
+    testWidgets('is listed below the warned built-in models, under its own '
+        'heading', (tester) async {
+      final catalog = ModelCatalog(
+        file: MemoryAddedModelsFile(),
+        local: MemoryLocalModels([local]),
+      );
+      await _pump(
+        tester,
+        FakeModelStore(installed: {local.id}),
+        device,
+        catalog: catalog,
+      );
+
+      double top(Finder f) => tester.getTopLeft(f).dy;
+      final warning = find.textContaining('not trained for gin');
+      final heading = find.text('Your models', skipOffstage: false);
+      final lastBuiltIn = find.text(
+        modelCatalog.last.label,
+        skipOffstage: false,
+      );
+      final row = find.text(local.label, skipOffstage: false);
+      expect(warning, findsOneWidget);
+      expect(heading, findsOneWidget);
+      expect(top(warning), lessThan(top(lastBuiltIn)));
+      expect(top(lastBuiltIn), lessThan(top(heading)));
+      expect(top(heading), lessThan(top(row)));
     });
 
     testWidgets('whose file is gone offers no Download', (tester) async {

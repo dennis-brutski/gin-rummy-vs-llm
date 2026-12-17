@@ -6,10 +6,11 @@ import '../models/model_downloads.dart';
 import 'add_model_dialog.dart';
 import 'theme.dart';
 
-/// One row per catalog model: size, state, and Download / Retry / Delete,
-/// with a warning above the built-in ones, which come first, that they play
-/// badly; below them, adding a model from a Hugging Face link. Pulling down
-/// lists the local models folder again.
+/// One row per catalog model: size, state, and Download / Retry / Delete.
+/// The built-in models come first, under a warning that they play badly;
+/// the added and local-folder ones follow under their own heading. Below
+/// them, adding a model from a Hugging Face link. Pulling down lists the
+/// local models folder again.
 class ModelsScreen extends StatelessWidget {
   const ModelsScreen({
     super.key,
@@ -43,45 +44,77 @@ class ModelsScreen extends StatelessWidget {
       body: SafeArea(
         child: ListenableBuilder(
           listenable: Listenable.merge([downloads, catalog]),
-          builder: (context, _) => RefreshIndicator(
-            onRefresh: downloads.refresh,
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Models run on this phone, on the CPU. Download one to '
-                    'play against it.',
-                    style: TextStyle(fontSize: 14, color: AppColors.muted),
-                  ),
-                  const SizedBox(height: 16),
-                  const _UntrainedWarning(),
-                  const SizedBox(height: 12),
-                  for (final m in catalog.models) ...[
-                    _ModelRow(
-                      model: m,
-                      state: downloads.stateOf(m),
-                      added: catalog.isAdded(m) || m.isLocal,
-                      onDownload: () => downloads.download(m),
-                      onDelete: () => _confirmDelete(context, m),
+          builder: (context, _) {
+            final builtIn = [
+              for (final m in catalog.models)
+                if (!_isYours(m)) m,
+            ];
+            final yours = [
+              for (final m in catalog.models)
+                if (_isYours(m)) m,
+            ];
+            return RefreshIndicator(
+              onRefresh: downloads.refresh,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Models run on this phone, on the CPU. Download one to '
+                      'play against it.',
+                      style: TextStyle(fontSize: 14, color: AppColors.muted),
                     ),
+                    const SizedBox(height: 16),
+                    const _UntrainedWarning(),
                     const SizedBox(height: 12),
+                    for (final m in builtIn) ...[
+                      _row(context, m),
+                      const SizedBox(height: 12),
+                    ],
+                    if (yours.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Your models',
+                        style: TextStyle(
+                          fontFamily: 'Space Grotesk',
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      for (final m in yours) ...[
+                        _row(context, m),
+                        const SizedBox(height: 12),
+                      ],
+                    ],
+                    const SizedBox(height: 4),
+                    OutlinedButton(
+                      onPressed: () => _add(context),
+                      child: const Text('+ Add from Hugging Face'),
+                    ),
                   ],
-                  const SizedBox(height: 4),
-                  OutlinedButton(
-                    onPressed: () => _add(context),
-                    child: const Text('+ Add from Hugging Face'),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
   }
+
+  /// Added by the user or in the local folder, not built in: not covered by
+  /// the warning.
+  bool _isYours(ModelInfo m) => catalog.isAdded(m) || m.isLocal;
+
+  Widget _row(BuildContext context, ModelInfo m) => _ModelRow(
+    model: m,
+    state: downloads.stateOf(m),
+    added: _isYours(m),
+    onDownload: () => downloads.download(m),
+    onDelete: () => _confirmDelete(context, m),
+  );
 
   Future<void> _add(BuildContext context) async {
     final m = await showAddModelDialog(context, hf: hf, catalog: catalog);
@@ -135,8 +168,8 @@ class ModelsScreen extends StatelessWidget {
   }
 }
 
-/// Above the built-in models, which are not trained for gin; the added and
-/// local ones may be.
+/// Above the built-in models only, which are not trained for gin; the added
+/// and local ones, listed apart, may be.
 class _UntrainedWarning extends StatelessWidget {
   const _UntrainedWarning();
 
