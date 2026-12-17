@@ -5,18 +5,17 @@ import '../fast_hand.dart';
 import '../known_cards.dart';
 import '../player.dart';
 import '../view.dart';
-import 'greedy_player.dart';
 
-/// A stronger opponent than Greedy: weighs a knock against the chance of gin,
+/// A stronger opponent than Greedy: takes a face-up card only if it joins a
+/// meld and lowers the deadwood, weighs a knock against the chance of gin,
 /// keeps cards that can still meld and, if [readsOpponent], avoids throwing
-/// what the opponent seems to collect. Draws as [GreedyPlayer]; deterministic.
+/// what the opponent seems to collect. Deterministic.
 ///
 /// For measuring only, never a source of training labels.
 final class CarefulPlayer implements Player {
   CarefulPlayer({this.readsOpponent = true});
 
   final bool readsOpponent;
-  final _greedy = GreedyPlayer();
 
   @override
   String get name => 'careful';
@@ -27,7 +26,9 @@ final class CarefulPlayer implements Player {
 
   /// [decide], without waiting.
   Decision decideNow(PlayerView view, List<Action> legal) {
-    if (!legal.any((a) => a is Discard)) return _greedy.decideNow(view, legal);
+    if (!legal.any((a) => a is Discard)) {
+      return Decision(_drawAction(view, legal));
+    }
 
     final taken = view.takenThisTurn;
     final choice = carefulThrow(
@@ -45,6 +46,16 @@ final class CarefulPlayer implements Player {
       CarefulMove.knock => Knock(card),
       _ => Discard(card),
     });
+  }
+
+  static Action _drawAction(PlayerView view, List<Action> legal) {
+    for (final a in legal) {
+      if (a case TakeUpcard(:final card) || TakeDiscard(:final card)
+          when carefulTakes(cardsToBits(view.hand), cardsToBits([card]))) {
+        return a;
+      }
+    }
+    return legal.firstWhere((a) => a is DrawStock || a is PassUpcard);
   }
 
   static Iterable<Card> _opponentThrew(PlayerView view) => [

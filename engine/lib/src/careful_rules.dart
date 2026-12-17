@@ -1,9 +1,17 @@
 import 'fast_hand.dart';
 
-// The decision of `CarefulPlayer` once it has drawn, on cards as bits (see
-// `fast_hand.dart`). The knock and discard formulas come from the best bot in
-// "Knocking in the Game of Gin Rummy" (Maravich, Neller, Neller, AAAI 2021);
-// here they are scaled to whole numbers, so that ties are exact.
+// The decisions of `CarefulPlayer`, on cards as bits (see `fast_hand.dart`):
+// whether to take the face-up card, and what to do once it has drawn. The knock
+// and discard formulas come from the best bot in "Knocking in the Game of Gin
+// Rummy" (Maravich, Neller, Neller, AAAI 2021); here they are scaled to whole
+// numbers, so that ties are exact.
+
+/// Whether to take the face-up [card] (one bit) to the 10 cards of [hand]: only
+/// if it joins a meld and lowers the deadwood. A card that merely replaces a
+/// higher one is left: it costs a new card from the stock and shows the
+/// opponent what the hand holds.
+bool carefulTakes(int hand, int card) =>
+    completingCards(hand) & card != 0 && lowersDeadwood(hand, card);
 
 enum CarefulMove { discard, knock, gin, bigGin }
 
