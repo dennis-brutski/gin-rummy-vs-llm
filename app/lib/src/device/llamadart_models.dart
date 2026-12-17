@@ -22,10 +22,12 @@ Future<LoadedModel> _loadLlamadart(String uri) async {
 ///
 /// Keeps loaded only the model opened last and those it was opened alongside.
 class LlamadartModelStore implements ModelStore {
-  /// `load` is for tests, which have no native runtime.
-  LlamadartModelStore({this._load = _loadLlamadart});
+  /// `load` and `cacheDirectory` are for tests, which have no native runtime
+  /// and must not touch llamadart's own cache, the default.
+  LlamadartModelStore({this._load = _loadLlamadart, this._cacheDirectory});
 
   final ModelLoader _load;
+  final String? _cacheDirectory;
 
   /// The loaded models by model id.
   final _loaded = <String, LoadedModel>{};
@@ -36,7 +38,7 @@ class LlamadartModelStore implements ModelStore {
     final cached = await cachedModels([
       for (final m in models)
         if (!m.isLocal) m.uri,
-    ]);
+    ], cacheDirectory: _cacheDirectory);
     return {
       for (final m in models)
         if (m.isLocal ? File(m.uri).existsSync() : cached.contains(m.uri)) m.id,
@@ -44,12 +46,19 @@ class LlamadartModelStore implements ModelStore {
   }
 
   @override
-  Stream<double> download(ModelInfo m) => downloadModel(m.uri);
+  Stream<double> download(ModelInfo m) =>
+      downloadModel(
+        m.uri,
+        sha256: m.sha256,
+        cacheDirectory: _cacheDirectory,
+      );
 
   @override
   Future<void> delete(ModelInfo m) async {
     await _unload(m.id);
-    if (!m.isLocal) return deleteModel(m.uri);
+    if (!m.isLocal) {
+      return deleteModel(m.uri, cacheDirectory: _cacheDirectory);
+    }
     final f = File(m.uri);
     if (f.existsSync()) f.deleteSync();
   }

@@ -13,6 +13,7 @@ class ModelInfo implements Opponent {
     required this.label,
     required this.uri,
     required this.approxMb,
+    this.sha256,
     this.mode,
     this.withRules = true,
   });
@@ -22,12 +23,17 @@ class ModelInfo implements Opponent {
   @override
   final String label;
 
-  /// Where llamadart fetches it (`hf://owner/repo/file`), or the absolute
-  /// path of a file in the local models folder.
+  /// Where llamadart fetches it (`hf://owner/repo/file`, or
+  /// `hf://owner/repo@commit/file` for a fixed version), or the absolute path
+  /// of a file in the local models folder.
   final String uri;
 
   /// Download size, roughly, in megabytes.
   final int approxMb;
+
+  /// The SHA-256 its download must have, in hex; null, as for every added and
+  /// local model: the download is not checked.
+  final String? sha256;
 
   /// The answer mode it always plays in; null: the app's setting decides.
   final AnswerMode? mode;
@@ -80,19 +86,28 @@ String opponentDetail(Opponent o, AnswerMode appMode) =>
     ? '${o.detail} · No reasons'
     : o.detail;
 
-/// The models offered on the Models screen.
+/// The models offered on the Models screen, each pinned to a commit and the
+/// SHA-256 of its file, so that a file replaced later is not installed.
 const List<ModelInfo> modelCatalog = [
   ModelInfo(
     id: 'gemma-4-e2b',
     label: 'Gemma 4 E2B',
-    uri: 'hf://unsloth/gemma-4-E2B-it-GGUF/gemma-4-E2B-it-Q4_K_M.gguf',
+    uri:
+        'hf://unsloth/gemma-4-E2B-it-GGUF'
+        '@0314792d7f1f7e229411f620751375812bb9faf2'
+        '/gemma-4-E2B-it-Q4_K_M.gguf',
     approxMb: 3100,
+    sha256: '740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8',
   ),
   ModelInfo(
     id: 'qwen3.5-0.8b',
     label: 'Qwen3.5 0.8B',
-    uri: 'hf://unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf',
+    uri:
+        'hf://unsloth/Qwen3.5-0.8B-GGUF'
+        '@6ab461498e2023f6e3c1baea90a8f0fe38ab64d0'
+        '/Qwen3.5-0.8B-Q4_K_M.gguf',
     approxMb: 530,
+    sha256: 'bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517',
     // Too slow with the rules text: llama.cpp reads the whole prompt again for
     // every move with this model.
     mode: AnswerMode.score,
@@ -139,11 +154,19 @@ class ModelCatalog extends ChangeNotifier {
     return null;
   }
 
-  /// Whether a model has [uri], ignoring case as Hugging Face does.
+  /// Whether a model has [uri], ignoring case as Hugging Face does, and the
+  /// commit in either link.
   bool hasUri(String uri) {
-    final lower = uri.toLowerCase();
-    return models.any((m) => m.uri.toLowerCase() == lower);
+    final plain = _withoutCommit(uri);
+    return models.any((m) => _withoutCommit(m.uri) == plain);
   }
+
+  /// `hf://owner/repo@commit/file` as `hf://owner/repo/file`, in lower case;
+  /// any other [uri] only in lower case.
+  static String _withoutCommit(String uri) => uri.toLowerCase().replaceFirstMapped(
+    RegExp('^(hf://[^/]+/[^/@]+)@[^/]+'),
+    (m) => m[1]!,
+  );
 
   /// What screens call a seat or saved player named [name]: the label of
   /// a built-in bot or a model for its id, `You` for `human`, otherwise

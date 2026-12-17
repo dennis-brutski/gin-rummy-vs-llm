@@ -7,6 +7,7 @@ import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/ui/models_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_llm/gin_llm.dart';
+import 'package:gin_llm_llamadart/gin_llm_llamadart.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_device_services.dart';
@@ -53,8 +54,12 @@ void main() {
     expect(
       [for (final m in modelCatalog) m.uri],
       [
-        'hf://unsloth/gemma-4-E2B-it-GGUF/gemma-4-E2B-it-Q4_K_M.gguf',
-        'hf://unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf',
+        'hf://unsloth/gemma-4-E2B-it-GGUF'
+            '@0314792d7f1f7e229411f620751375812bb9faf2'
+            '/gemma-4-E2B-it-Q4_K_M.gguf',
+        'hf://unsloth/Qwen3.5-0.8B-GGUF'
+            '@6ab461498e2023f6e3c1baea90a8f0fe38ab64d0'
+            '/Qwen3.5-0.8B-Q4_K_M.gguf',
       ],
     );
     expect([for (final m in modelCatalog) m.approxMb], [3100, 530]);
@@ -63,6 +68,34 @@ void main() {
       ['Gemma 4 E2B', 'Qwen3.5 0.8B'],
     );
     expect({for (final m in modelCatalog) m.id}.length, 2);
+  });
+
+  test('the two models have the SHA-256 of their file', () {
+    expect(
+      [for (final m in modelCatalog) m.sha256],
+      [
+        '740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8',
+        'bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517',
+      ],
+    );
+  });
+
+  testWidgets('a download with another content than expected says so', (
+    tester,
+  ) async {
+    final store = FakeModelStore();
+    final m = modelCatalog[0];
+    await _pump(tester, store, device);
+    await tester.tap(find.bySemanticsLabel('Download ${m.label}'));
+    await tester.pump();
+    await store.fail(m, '${const UnexpectedModelFileException()}');
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Failed: the downloaded file is not the expected one'),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('Retry ${m.label}'), findsOneWidget);
   });
 
   testWidgets('warns above the built-in models that they play badly', (
