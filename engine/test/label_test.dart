@@ -6,33 +6,44 @@ Future<ProcessResult> run(String script, List<String> args) =>
     Process.run(Platform.resolvedExecutable, ['bin/$script', ...args]);
 
 void main() {
-  test('the same labels as positions.dart, for any number of jobs', () async {
-    final dir = await Directory.systemTemp.createTemp('label');
-    addTearDown(() => dir.delete(recursive: true));
-    final plain = '${dir.path}/plain.jsonl';
-    final taught = '${dir.path}/taught.jsonl';
-    const train = ['--set', 'train', '--count', '40', '--seed', '1'];
-    for (final (args, out) in [
-      (<String>[], plain),
-      (['--teacher', '2'], taught),
-    ]) {
-      final r = await run('positions.dart', [...train, ...args, '--out', out]);
-      expect(r.exitCode, 0, reason: '${r.stderr}');
-    }
-    final expected = await File(taught).readAsLines();
-    expect(expected, hasLength(40));
-    for (final jobs in [1, 4]) {
-      final out = File('${dir.path}/$jobs.jsonl');
-      final r = await run('label.dart', [
-        '--in', plain, '--teacher', '2', '--jobs', '$jobs', //
-        '--out', out.path,
-      ]);
-      expect(r.exitCode, 0, reason: '${r.stderr}');
-      expect(await out.readAsLines(), expected);
-      expect(r.stderr, contains('40 positions'));
-      expect(r.stderr, contains('offer a knock or gin'));
-    }
-  });
+  // Four scripts with the Teacher take about 140 CPU seconds (20 s alone);
+  // beside the other test files they need more than the default 30 s.
+  test(
+    'the same labels as positions.dart, for any number of jobs',
+    timeout: const Timeout(Duration(minutes: 3)),
+    () async {
+      final dir = await Directory.systemTemp.createTemp('label');
+      addTearDown(() => dir.delete(recursive: true));
+      final plain = '${dir.path}/plain.jsonl';
+      final taught = '${dir.path}/taught.jsonl';
+      const train = ['--set', 'train', '--count', '40', '--seed', '1'];
+      for (final (args, out) in [
+        (<String>[], plain),
+        (['--teacher', '2'], taught),
+      ]) {
+        final r = await run('positions.dart', [
+          ...train,
+          ...args,
+          '--out',
+          out,
+        ]);
+        expect(r.exitCode, 0, reason: '${r.stderr}');
+      }
+      final expected = await File(taught).readAsLines();
+      expect(expected, hasLength(40));
+      for (final jobs in [1, 4]) {
+        final out = File('${dir.path}/$jobs.jsonl');
+        final r = await run('label.dart', [
+          '--in', plain, '--teacher', '2', '--jobs', '$jobs', //
+          '--out', out.path,
+        ]);
+        expect(r.exitCode, 0, reason: '${r.stderr}');
+        expect(await out.readAsLines(), expected);
+        expect(r.stderr, contains('40 positions'));
+        expect(r.stderr, contains('offer a knock or gin'));
+      }
+    },
+  );
 
   test('a bad line stops the run with its number', () async {
     final dir = await Directory.systemTemp.createTemp('label');
