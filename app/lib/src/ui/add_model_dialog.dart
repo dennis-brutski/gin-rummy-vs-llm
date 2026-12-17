@@ -187,23 +187,51 @@ class _AddModelDialogState extends State<_AddModelDialog> {
       ),
       content: SizedBox(
         width: 360,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Link',
-                  hintText: 'huggingface.co/owner/repo',
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final trust = [
+              if (model != null) ...[
+                const SizedBox(height: 12),
+                _note(
+                  'Only add models from publishers you trust. A harmful file '
+                  'could misuse this app.',
                 ),
-                onChanged: _onChanged,
-              ),
-              const SizedBox(height: 16),
-              ..._body(),
-            ],
-          ),
+              ],
+            ];
+            // Always in view, unless the keyboard leaves too little room:
+            // then it scrolls with the rest.
+            final pinned =
+                constraints.maxHeight >=
+                MediaQuery.textScalerOf(context).scale(240);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextField(
+                          autofocus: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Link',
+                            hintText: 'huggingface.co/owner/repo',
+                          ),
+                          onChanged: _onChanged,
+                        ),
+                        const SizedBox(height: 16),
+                        ..._body(),
+                        if (!pinned) ...trust,
+                      ],
+                    ),
+                  ),
+                ),
+                if (pinned) ...trust,
+              ],
+            );
+          },
         ),
       ),
       actions: [
