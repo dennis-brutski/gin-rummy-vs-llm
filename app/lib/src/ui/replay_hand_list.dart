@@ -5,7 +5,8 @@ import 'theme.dart';
 
 /// Asks which of the [hands] of a game to show; the one at index [shown] is
 /// marked. [names] are the players by seat, [seats] the order their scores
-/// are listed in. Null when closed without choosing.
+/// are listed in. Players of the same name are told apart by their seat. Null
+/// when closed without choosing.
 Future<ReplayHand?> showHandList(
   BuildContext context, {
   required List<ReplayHand> hands,
@@ -41,10 +42,10 @@ Future<ReplayHand?> showHandList(
             if (i > 0) const SizedBox(height: 8),
             _HandRow(
               title: 'Hand ${hand.number}',
-              outcome: _outcome(hand, names),
+              outcome: _outcome(hand, _distinct(names)),
               score: [
                 for (final seat in seats)
-                  '${names[seat]} ${hand.last.scores[seat]}',
+                  '${_distinct(names)[seat]} ${hand.last.scores[seat]}',
               ].join(', '),
               shown: i == shown,
               onTap: () => Navigator.of(sheet).pop(hand),
@@ -55,6 +56,11 @@ Future<ReplayHand?> showHandList(
     ),
   ),
 );
+
+/// The [names] by seat, with the seat added when both are the same.
+List<String> _distinct(List<String> names) => names[0] == names[1]
+    ? [for (final (i, name) in names.indexed) '$name (seat ${i + 1})']
+    : names;
 
 /// `You won 7`, `You won 31 and the game` or `Draw`.
 String _outcome(ReplayHand hand, List<String> names) {

@@ -916,6 +916,39 @@ void main() {
       expectHands(steps.lastWhere((s) => s.action == null).state);
     });
 
+    testWidgets('the list tells two players of the same name apart', (
+      tester,
+    ) async {
+      final game = SavedGame(
+        seed: greedyGame.seed,
+        players: const [_qwen, _qwen],
+        actions: greedyGame.actions,
+      );
+      final ends = [
+        for (final s in replaySteps(game.seed, game.actions)!)
+          if (s.state.phase == Phase.handOver ||
+              s.state.phase == Phase.gameOver)
+            s.state,
+      ];
+      await showAt(tester, game, 0);
+      await openList(tester, 'Hand 1 of 4');
+      for (final s in ends) {
+        final r = s.lastHand!;
+        final won =
+            'Qwen3.5 0.8B (seat ${r.winner! + 1}) won ${r.points}'
+            '${s.handNo == 4 ? ' and the game' : ''}';
+        final score =
+            'Qwen3.5 0.8B (seat 1) ${s.scores[0]}, '
+            'Qwen3.5 0.8B (seat 2) ${s.scores[1]}';
+        expect(find.text(won), findsWidgets);
+        expect(find.text(score), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Hand ${s.handNo}, $won, $score'),
+          findsOneWidget,
+        );
+      }
+    });
+
     testWidgets('a drawn hand is listed as a draw, the score unchanged', (
       tester,
     ) async {
