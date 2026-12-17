@@ -13,6 +13,7 @@ import 'src/device/shared_wakelock.dart';
 import 'src/game/game_controller.dart';
 import 'src/game/game_starter.dart';
 import 'src/game/game_store.dart';
+import 'src/game/pacing.dart';
 import 'src/models/hugging_face.dart';
 import 'src/models/model_catalog.dart';
 import 'src/models/model_downloads.dart';
@@ -45,7 +46,8 @@ Future<void> main() async {
 ///
 /// [settings] defaults to `settings.json` in [device]'s documents folder.
 /// [bot] replaces the Greedy bot's player, and no other bot's; [seed] fixes the
-/// deal of every new game (default random). Both are for tests.
+/// deal of every new game (default random); [pacing] is how games wait between
+/// bot moves (default real time). All three are for tests.
 class GinApp extends StatefulWidget {
   const GinApp({
     super.key,
@@ -55,6 +57,7 @@ class GinApp extends StatefulWidget {
     this.settings,
     this.bot,
     this.seed,
+    this.pacing = const TimedPacing(),
   });
 
   final ModelStore models;
@@ -63,6 +66,7 @@ class GinApp extends StatefulWidget {
   final Settings? settings;
   final Player? bot;
   final int? seed;
+  final Pacing pacing;
 
   @override
   State<GinApp> createState() => _GinAppState();
@@ -101,6 +105,7 @@ class _GinAppState extends State<GinApp> {
     bot: widget.bot,
     newSeed: () => widget.seed ?? Random().nextInt(1 << 31),
     onLoading: (m) => _setBusy(m == null ? null : 'Loading ${m.label}…'),
+    pacing: widget.pacing,
   );
 
   /// The game Home offers to continue.
