@@ -45,9 +45,8 @@ class GameController extends ChangeNotifier {
     Map<(int, int), String?> reasons = const {},
     this._onDecision,
     this._onGameEnd,
-    Pacing pacing = const TimedPacing(),
-  }) : _pacing = pacing,
-       seats = List.unmodifiable(seats),
+    this._pacing = const TimedPacing(),
+  }) : seats = List.unmodifiable(seats),
        _seed = seed,
        _store = store {
     final restored = replaySteps(seed, replay, reasons: reasons);
