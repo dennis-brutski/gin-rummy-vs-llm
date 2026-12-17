@@ -8,7 +8,9 @@ lr 3e-4: **1.03** (from 1.30 with 20,000); lr 1.5e-4 is not better (1.06). The l
 **64.5% [59.7–69.0]** of 400 games against Greedy: the first model that beats it. With 200,000
 positions: **1.00**, only 2.9% lower, so the stop rule ends the growth of the Teacher data; next is
 the round on the model's own games. Yet in games the 200,000 model wins **70.3% [65.6–74.5]** against
-Greedy, significantly more than c100k on the same seeds (sign test p = 0.013).
+Greedy, significantly more than c100k on the same seeds (sign test p = 0.013). With 400,000
+positions: **0.97**, again only 3.0% lower, most of it in knock or gin (0.88 to 0.73); its games
+against Greedy are still to be played.
 
 ## Context
 
@@ -423,6 +425,41 @@ dart run bin/h2h.dart ../train/c100k-Q4_K_M.gguf ../train/c200k-Q4_K_M.gguf 9400
   (51 to 28). Here only 5 of 20 seeds were decisive, so a real test needs a few hundred seeds.
 - 0 fallbacks for both models. Log: `train/runs/c100k-vs-c200k.jsonl` (not in git).
 
+## 400,000 positions
+
+Same settings as c200k-lr3e-4-t2, on all 400,000 positions of `train-400k.prompted.jsonl`
+(2026-12-17, RTX 3080):
+
+```
+uv run train.py --train train-400k.prompted.jsonl --choose choose.prompted.jsonl \
+  --values cautious --lr 3e-4 --temperature 2 --out runs/c400k-lr3e-4-t2
+```
+
+| Run | All | Draw | Discard | Knock or gin | Choosing loss | Pos/s |
+|---|---|---|---|---|---|---|
+| c100k-lr3e-4-t2 | 1.03 | 0.42 | 1.74 | 0.89 | 1.0483 | 12.3 |
+| c200k-lr3e-4-t2 | 1.00 | 0.42 | 1.70 | 0.88 | 1.0290 | 12.8 |
+| **c400k-lr3e-4-t2** | **0.97** | 0.43 | **1.64** | **0.73** | **1.0135** | 12.1 |
+
+Loss by tenth: 1.1544 0.9784 0.9455 0.9102 0.8890 0.8561 0.8386 0.8234 0.8028 0.7994
+
+- **The stop rule says stop again:** twice the data lowers value lost by 3.0% (1.00 to 0.97), less
+  than the 5% the rule asks for (0.95 or below). Each doubling gives about 3%, and each gap is inside
+  the seed spread (about 0.04).
+- **Knock or gin gains most:** 0.88 to 0.73 (−17%), the biggest change by kind in any data run, but on
+  only 117 positions. Discard improves a little (1.70 to 1.64); draw has not moved since 100,000.
+- **Games decide, as with c200k:** there value lost fell 2.9% but games won against Greedy rose by 5.8
+  points. Knocks and gins are where games swing, so c400k's games against Greedy come before any
+  decision on the data.
+- About 9 h 10 min of training at 12.1 positions/s (12,500 steps).
+
+The model, merged and converted like c200k (llama.cpp `v1.1.1`):
+
+| File | SHA-256 |
+|---|---|
+| `c400k-F16.gguf` | `0077526991d344018647d114ba468bca8c704e735ffd0f69f17f9c253d5c77d1` |
+| `c400k-Q4_K_M.gguf` | `2655c7bc68fe5b510a945f3e3c1e6f3d9edbe3371e87bffde6386a777fee339b` |
+
 ## Chosen settings
 
 Prompt v2, lr 3e-4, T=2, `--target values`, `--values cautious` (raw values lost in games), rank 32,
@@ -440,8 +477,9 @@ What our NotebookLM notebooks say about this (their summaries, not checked again
 
 ## Next
 
-The data runs are done: 200,000 positions gave 1.00, only 2.9% below 100,000, so no more Teacher
-positions of the same kind. Next:
+The data runs are done: 200,000 positions gave 1.00 and 400,000 gave 0.97, each only about 3% below
+the run before, so no more Teacher positions of the same kind unless c400k's games show a clear gain.
+Next:
 
 1. **Own-games round** with c200k: games against Careful and Patient on training seeds from 500,000,
    `own_positions.dart`, labelling with 160 deals, then a new run from the base model on the Teacher
