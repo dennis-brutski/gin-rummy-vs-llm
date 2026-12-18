@@ -117,6 +117,18 @@ void main() {
     );
   });
 
+  test('exporting shares the file the game store writes', () async {
+    final store = FileGameStore(device.dir);
+    await store.addFinished(
+      SavedGame(seed: 3, players: ['human', 'greedy'], actions: ['pass']),
+    );
+    expect(await file().export(), isTrue);
+    expect(
+      [for (final f in device.shares.single) f.path],
+      [FileGameStore.finishedFile(device.dir).path],
+    );
+  });
+
   test('after a game against a bot, exporting shares both files', () async {
     final record = await playGame([GreedyPlayer(), GreedyPlayer()], 3);
     file().ofGame('3').onGameEnd(record, ['human', 'bot']);
@@ -129,9 +141,8 @@ void main() {
     expect(games.path, '${device.dir.path}/finished_games.jsonl');
     final records = await file().records();
     expect((records.single as LoggedGame).gameId, '3');
-    expect(
-      (await FileGameStore(device.dir).finished()).single.actions,
-      ['pass'],
-    );
+    expect((await FileGameStore(device.dir).finished()).single.actions, [
+      'pass',
+    ]);
   });
 }

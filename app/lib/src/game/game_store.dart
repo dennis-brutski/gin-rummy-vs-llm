@@ -91,7 +91,11 @@ class FileGameStore implements GameStore {
   final Directory dir;
 
   File get _current => File('${dir.path}/current_game.json');
-  File get _finished => File('${dir.path}/finished_games.jsonl');
+  File get _finished => finishedFile(dir);
+
+  /// The finished games' file in [dir], also shared by the log export.
+  static File finishedFile(Directory dir) =>
+      File('${dir.path}/finished_games.jsonl');
 
   @override
   Future<SavedGame?> load() async {
