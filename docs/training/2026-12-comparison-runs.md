@@ -1,6 +1,6 @@
 # Comparison runs: learning rate × temperature
 
-Status on 2026-12-16: the grid, the follow-ups, the seed checks, the raw-value runs and the prompt v3
+Status on 2026-12-18: the grid, the follow-ups, the seed checks, the raw-value runs and the prompt v3
 runs are done. Lowest value lost: **lr 3e-4, T=2, raw values, prompt v2** (1.04, mean of 3 seeds). But
 in games the raw-value model lost clearly to Greedy (21.8%) and the cautious one did not (46.5%), so the
 big runs use **cautious values** (`2026-12-games-raw-vs-cautious.md`). With 100,000 positions,
@@ -8,7 +8,11 @@ lr 3e-4: **1.03** (from 1.30 with 20,000); lr 1.5e-4 is not better (1.06). The l
 **64.5% [59.7–69.0]** of 400 games against Greedy: the first model that beats it. With 200,000
 positions: **1.00**, only 2.9% lower, so the stop rule ends the growth of the Teacher data; next is
 the round on the model's own games. Yet in games the 200,000 model wins **70.3% [65.6–74.5]** against
-Greedy, significantly more than c100k on the same seeds (sign test p = 0.013).
+Greedy, significantly more than c100k on the same seeds (sign test p = 0.013). With 400,000
+positions: **0.97**, again only 3.0% lower, most of it in knock or gin (0.88 to 0.73), but in games
+its Q8_0 file wins 68.8% against Greedy, level with c200k. The labels had a flaw (taking face-up cards
+that make no meld); the 200,000 positions are relabelled with the fixed Teacher
+(`2026-12-meld-only-teacher.md`), and c200k-meld is the next run.
 
 ## Context
 
@@ -398,6 +402,110 @@ Seed by seed (the same seed deals the same first hand in both runs):
 - **Hands are still about level** (51.1%): the gain again comes from bigger won hands and more gins.
   It is undercut a little more often (7.9% against 6.8%).
 
+### Smoke test: c100k against c200k
+
+The two models against each other, 20 seeds, then the same 20 seeds with the seats swapped
+(2026-12-17, GPU, score mode, no rules). The seeds are the first 20 of the Greedy games: evaluation
+seeds (from 9,000,000 up), never used for training:
+
+```
+dart run bin/h2h.dart ../train/c100k-Q4_K_M.gguf ../train/c200k-Q4_K_M.gguf 9400000 20 \
+  ../train/runs/c100k-vs-c200k.jsonl
+```
+
+| | c100k | c200k |
+|---|---|---|
+| Games won of 40 | 19 | **21** |
+| Points per game | 218 | **229** |
+| Seeds won in both seats | 2 | **3** |
+
+- **The deal decides, not the model.** In 15 of 20 seeds the same seat won with either model in it
+  (seat 0 in 8, seat 1 in 7). Only 5 seeds say anything about the models, and c200k won 3 of them.
+- **No difference shown:** 3 to 2 is p = 1.0 in a sign test. Seat 0 won 21 of 40, so seat 0 does not
+  give an advantage of its own.
+- **Too small to test the gap from the Greedy games.** There the models differed on 79 of 400 seeds
+  (51 to 28). Here only 5 of 20 seeds were decisive, so a real test needs a few hundred seeds.
+- 0 fallbacks for both models. Log: `train/runs/c100k-vs-c200k.jsonl` (not in git).
+
+## 400,000 positions
+
+Same settings as c200k-lr3e-4-t2, on all 400,000 positions of `train-400k.prompted.jsonl`
+(2026-12-17, RTX 3080):
+
+```
+uv run train.py --train train-400k.prompted.jsonl --choose choose.prompted.jsonl \
+  --values cautious --lr 3e-4 --temperature 2 --out runs/c400k-lr3e-4-t2
+```
+
+| Run | All | Draw | Discard | Knock or gin | Choosing loss | Pos/s |
+|---|---|---|---|---|---|---|
+| c100k-lr3e-4-t2 | 1.03 | 0.42 | 1.74 | 0.89 | 1.0483 | 12.3 |
+| c200k-lr3e-4-t2 | 1.00 | 0.42 | 1.70 | 0.88 | 1.0290 | 12.8 |
+| **c400k-lr3e-4-t2** | **0.97** | 0.43 | **1.64** | **0.73** | **1.0135** | 12.1 |
+
+Loss by tenth: 1.1544 0.9784 0.9455 0.9102 0.8890 0.8561 0.8386 0.8234 0.8028 0.7994
+
+- **The stop rule says stop again:** twice the data lowers value lost by 3.0% (1.00 to 0.97), less
+  than the 5% the rule asks for (0.95 or below). Each doubling gives about 3%, and each gap is inside
+  the seed spread (about 0.04).
+- **Knock or gin gains most:** 0.88 to 0.73 (−17%), the biggest change by kind in any data run, but on
+  only 117 positions. Discard improves a little (1.70 to 1.64); draw has not moved since 100,000.
+- **Games decide, as with c200k:** there value lost fell 2.9% but games won against Greedy rose by 5.8
+  points. Knocks and gins are where games swing, so c400k's games against Greedy come before any
+  decision on the data.
+- About 9 h 10 min of training at 12.1 positions/s (12,500 steps).
+
+The model, merged and converted like c200k (llama.cpp `v1.1.1`):
+
+| File | SHA-256 |
+|---|---|
+| `c400k-F16.gguf` | `0077526991d344018647d114ba468bca8c704e735ffd0f69f17f9c253d5c77d1` |
+| `c400k-Q4_K_M.gguf` | `2655c7bc68fe5b510a945f3e3c1e6f3d9edbe3371e87bffde6386a777fee339b` |
+| `c400k-Q8_0.gguf` | `95f920e51d4b0013937f147fce674ee27e33f017bd3f92c6473e948ddba82c5b` |
+| `c200k-Q8_0.gguf` | `c1172bae232cb9b4aeac061c75dbbb67498f68fa040060690727356be814e9aa` |
+
+### Quantization
+
+The 2,000 choosing positions with `bin/value_lost.dart --rules no --device gpu` (2026-12-17), with
+c200k's files for comparison (sizes: F16 1.5 GB, Q8_0 0.81 GB, Q4_K_M 0.53 GB):
+
+| File | All | Draw | Discard | Knock or gin | s per decision |
+|---|---|---|---|---|---|
+| c400k F16 | 0.97 | 0.43 | 1.64 | 0.73 | 0.13 |
+| c400k Q8_0 | 0.98 | 0.43 | 1.64 | 0.79 | 0.10 |
+| c400k Q4_K_M | 0.99 | 0.43 | 1.64 | **0.95** | 0.10 |
+| c200k Q8_0 | 1.00 | 0.42 | 1.69 | 0.88 | 0.11 |
+| c200k Q4_K_M | 1.01 | 0.42 | 1.70 | **0.95** | 0.10 |
+
+- **F16 gives the training run's numbers exactly,** so the conversion and llamadart agree with Python.
+- **Q4_K_M passes the 5% rule:** 2.1% more value lost than F16 (c200k: 1%, against its 1.00).
+- **But quantizing loses c400k's knock-or-gin gain:** 0.73 to 0.95 (+30%), the same 0.95 as
+  c200k's Q4_K_M (its 0.88 grows by 8%). Draw and discard do not change. On 117 positions, 0.22 per
+  position is about 26 points in total, perhaps one to three knock decisions.
+- **As Q4_K_M files, c400k beats c200k only on discard** (1.64 against 1.70): 0.99 against 1.01 in
+  all. c200k's 70.3% against Greedy was played with its Q4_K_M file, so it carried this loss too.
+- **Q8_0 keeps most of it:** c400k's knock or gin 0.79 (F16 0.73), c200k's 0.88, the same as without
+  quantization. As Q8_0 files, c400k is better on knock or gin (0.79 against 0.88) and discard (1.64
+  against 1.69). On the PC's GPU Q8_0 is as fast as Q4_K_M; on the phone it is not measured.
+
+### Games against Greedy
+
+The same 400 seeds as c100k and c200k (from 9,400,000, GPU, score mode, no rules):
+
+| Model | File | Games won |
+|---|---|---|
+| c200k | Q4_K_M | 70.3% [65.6–74.5] (281) |
+| c200k | Q8_0 | 69.3% [64.6–73.6] (277) |
+| c400k | Q8_0 | 68.8% [64.0–73.1] (275) |
+
+- **No gain from 400,000 positions or from Q8_0:** all three are level. The knock-or-gin gain in value
+  lost does not show in games.
+- More positions with the same labels repeat their flaw: the Teacher's base move took face-up cards
+  that make no meld (`2026-12-meld-only-teacher.md`).
+
+Logs: `train/runs/c200k-q8-gpu-vs-greedy.jsonl`, `train/runs/c400k-q8-gpu-vs-greedy.jsonl` (not in
+git).
+
 ## Chosen settings
 
 Prompt v2, lr 3e-4, T=2, `--target values`, `--values cautious` (raw values lost in games), rank 32,
@@ -415,13 +523,15 @@ What our NotebookLM notebooks say about this (their summaries, not checked again
 
 ## Next
 
-The data runs are done: 200,000 positions gave 1.00, only 2.9% below 100,000, so no more Teacher
-positions of the same kind. Next:
+The data runs are done: 200,000 positions gave 1.00 and 400,000 gave 0.97, each only about 3% below
+the run before, and c400k plays no better than c200k. Next:
 
-1. **Own-games round** with c200k: games against Careful and Patient on training seeds from 500,000,
-   `own_positions.dart`, labelling with 160 deals, then a new run from the base model on the Teacher
-   data plus the own positions. A 20-game trial gave 95 positions per game and 0.04 s of labelling
-   per position on 24 cores.
-2. **SmolLM2 in score mode** (draft design `docs/superpowers/specs/2026-12-16-smollm2-score-mode-design.md`):
+1. **c200k-meld:** c200k's settings on the 200,000 positions relabelled by the fixed Teacher, then its
+   games against Greedy and against c200k (`2026-12-meld-only-teacher.md`).
+2. **Own-games round** with the better of the two: games against Careful and Patient on training
+   seeds from 500,000, `own_positions.dart`, labelling with 160 deals, then a new run from the base
+   model on the Teacher data plus the own positions. A 20-game trial gave 95 positions per game and
+   0.04 s of labelling per position on 24 cores.
+3. **SmolLM2 in score mode** (draft design `docs/superpowers/specs/2026-12-16-smollm2-score-mode-design.md`):
    135M and 360M on the same 100,000 positions, to see whether a much smaller model plays as well.
-3. Rank 64 is the other lever the notebooks name once more data stops helping; not planned yet.
+4. Rank 64 is the other lever the notebooks name once more data stops helping; not planned yet.
