@@ -1,6 +1,6 @@
 # Comparison runs: learning rate × temperature
 
-Status on 2026-12-16: the grid, the follow-ups, the seed checks, the raw-value runs and the prompt v3
+Status on 2026-12-18: the grid, the follow-ups, the seed checks, the raw-value runs and the prompt v3
 runs are done. Lowest value lost: **lr 3e-4, T=2, raw values, prompt v2** (1.04, mean of 3 seeds). But
 in games the raw-value model lost clearly to Greedy (21.8%) and the cautious one did not (46.5%), so the
 big runs use **cautious values** (`2026-12-games-raw-vs-cautious.md`). With 100,000 positions,
@@ -9,8 +9,10 @@ lr 3e-4: **1.03** (from 1.30 with 20,000); lr 1.5e-4 is not better (1.06). The l
 positions: **1.00**, only 2.9% lower, so the stop rule ends the growth of the Teacher data; next is
 the round on the model's own games. Yet in games the 200,000 model wins **70.3% [65.6–74.5]** against
 Greedy, significantly more than c100k on the same seeds (sign test p = 0.013). With 400,000
-positions: **0.97**, again only 3.0% lower, most of it in knock or gin (0.88 to 0.73); its games
-against Greedy are still to be played.
+positions: **0.97**, again only 3.0% lower, most of it in knock or gin (0.88 to 0.73), but in games
+its Q8_0 file wins 68.8% against Greedy, level with c200k. The labels had a flaw (taking face-up cards
+that make no meld); the 200,000 positions are relabelled with the fixed Teacher
+(`2026-12-meld-only-teacher.md`), and c200k-meld is the next run.
 
 ## Context
 
@@ -486,6 +488,24 @@ c200k's files for comparison (sizes: F16 1.5 GB, Q8_0 0.81 GB, Q4_K_M 0.53 GB):
   quantization. As Q8_0 files, c400k is better on knock or gin (0.79 against 0.88) and discard (1.64
   against 1.69). On the PC's GPU Q8_0 is as fast as Q4_K_M; on the phone it is not measured.
 
+### Games against Greedy
+
+The same 400 seeds as c100k and c200k (from 9,400,000, GPU, score mode, no rules):
+
+| Model | File | Games won |
+|---|---|---|
+| c200k | Q4_K_M | 70.3% [65.6–74.5] (281) |
+| c200k | Q8_0 | 69.3% [64.6–73.6] (277) |
+| c400k | Q8_0 | 68.8% [64.0–73.1] (275) |
+
+- **No gain from 400,000 positions or from Q8_0:** all three are level. The knock-or-gin gain in value
+  lost does not show in games.
+- More positions with the same labels repeat their flaw: the Teacher's base move took face-up cards
+  that make no meld (`2026-12-meld-only-teacher.md`).
+
+Logs: `train/runs/c200k-q8-gpu-vs-greedy.jsonl`, `train/runs/c400k-q8-gpu-vs-greedy.jsonl` (not in
+git).
+
 ## Chosen settings
 
 Prompt v2, lr 3e-4, T=2, `--target values`, `--values cautious` (raw values lost in games), rank 32,
@@ -504,13 +524,14 @@ What our NotebookLM notebooks say about this (their summaries, not checked again
 ## Next
 
 The data runs are done: 200,000 positions gave 1.00 and 400,000 gave 0.97, each only about 3% below
-the run before, so no more Teacher positions of the same kind unless c400k's games show a clear gain.
-Next:
+the run before, and c400k plays no better than c200k. Next:
 
-1. **Own-games round** with c200k: games against Careful and Patient on training seeds from 500,000,
-   `own_positions.dart`, labelling with 160 deals, then a new run from the base model on the Teacher
-   data plus the own positions. A 20-game trial gave 95 positions per game and 0.04 s of labelling
-   per position on 24 cores.
-2. **SmolLM2 in score mode** (draft design `docs/superpowers/specs/2026-12-16-smollm2-score-mode-design.md`):
+1. **c200k-meld:** c200k's settings on the 200,000 positions relabelled by the fixed Teacher, then its
+   games against Greedy and against c200k (`2026-12-meld-only-teacher.md`).
+2. **Own-games round** with the better of the two: games against Careful and Patient on training
+   seeds from 500,000, `own_positions.dart`, labelling with 160 deals, then a new run from the base
+   model on the Teacher data plus the own positions. A 20-game trial gave 95 positions per game and
+   0.04 s of labelling per position on 24 cores.
+3. **SmolLM2 in score mode** (draft design `docs/superpowers/specs/2026-12-16-smollm2-score-mode-design.md`):
    135M and 360M on the same 100,000 positions, to see whether a much smaller model plays as well.
-3. Rank 64 is the other lever the notebooks name once more data stops helping; not planned yet.
+4. Rank 64 is the other lever the notebooks name once more data stops helping; not planned yet.
