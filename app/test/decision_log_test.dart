@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/decision_log_file.dart';
 import 'package:gin_app/src/game/decision_log_store.dart';
+import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 
@@ -85,9 +86,63 @@ void main() {
 
   test('exporting shares the file', () async {
     await file().export();
-    expect(device.shared, isEmpty);
+    expect(device.shares, isEmpty);
     _logPass(file(), '5', 'why');
     await file().export();
-    expect(device.shared.single.path, '${device.dir.path}/decisions.jsonl');
+    expect(
+      [for (final f in device.shares.single) f.path],
+      ['${device.dir.path}/decisions.jsonl'],
+    );
+  });
+
+  test('exporting shares the finished games in the same share', () async {
+    _logPass(file(), '5', 'why');
+    File('${device.dir.path}/finished_games.jsonl').writeAsStringSync('{}\n');
+    expect(await file().export(), isTrue);
+    expect(
+      [for (final f in device.shares.single) f.path],
+      [
+        '${device.dir.path}/decisions.jsonl',
+        '${device.dir.path}/finished_games.jsonl',
+      ],
+    );
+  });
+
+  test('exporting shares the finished games alone without a log', () async {
+    File('${device.dir.path}/finished_games.jsonl').writeAsStringSync('{}\n');
+    expect(await file().export(), isTrue);
+    expect(
+      [for (final f in device.shares.single) f.path],
+      ['${device.dir.path}/finished_games.jsonl'],
+    );
+  });
+
+  test('exporting shares the file the game store writes', () async {
+    final store = FileGameStore(device.dir);
+    await store.addFinished(
+      SavedGame(seed: 3, players: ['human', 'greedy'], actions: ['pass']),
+    );
+    expect(await file().export(), isTrue);
+    expect(
+      [for (final f in device.shares.single) f.path],
+      [FileGameStore.finishedFile(device.dir).path],
+    );
+  });
+
+  test('after a game against a bot, exporting shares both files', () async {
+    final record = await playGame([GreedyPlayer(), GreedyPlayer()], 3);
+    file().ofGame('3').onGameEnd(record, ['human', 'bot']);
+    await FileGameStore(device.dir).addFinished(
+      SavedGame(seed: 3, players: ['human', 'greedy'], actions: ['pass']),
+    );
+    expect(await file().export(), isTrue);
+    final [decisions, games] = device.shares.single;
+    expect(decisions.path, '${device.dir.path}/decisions.jsonl');
+    expect(games.path, '${device.dir.path}/finished_games.jsonl');
+    final records = await file().records();
+    expect((records.single as LoggedGame).gameId, '3');
+    expect((await FileGameStore(device.dir).finished()).single.actions, [
+      'pass',
+    ]);
   });
 }

@@ -15,8 +15,8 @@ abstract interface class DeviceServices implements Wakelock {
   /// The app documents folder (settings, saved games, decision log).
   Future<Directory> documents();
 
-  /// Opens the share sheet for [f].
-  Future<void> share(File f);
+  /// Opens one share sheet for all of [files].
+  Future<void> share(List<File> files);
 }
 
 /// The real phone: `path_provider`, `wakelock_plus`, `share_plus`.
@@ -28,7 +28,9 @@ class PlatformDeviceServices implements DeviceServices {
   Future<void> keepAwake(bool on) => WakelockPlus.toggle(enable: on);
 
   @override
-  Future<void> share(File f) async {
-    await SharePlus.instance.share(ShareParams(files: [XFile(f.path)]));
+  Future<void> share(List<File> files) async {
+    await SharePlus.instance.share(
+      ShareParams(files: [for (final f in files) XFile(f.path)]),
+    );
   }
 }

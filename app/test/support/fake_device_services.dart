@@ -16,6 +16,9 @@ class FakeDeviceServices implements DeviceServices {
   /// Every shared file, in order.
   final List<File> shared = [];
 
+  /// The files of every share, one list per share, in order.
+  final List<List<File>> shares = [];
+
   /// Whether the screen is kept awake now.
   bool get isAwake => awake.isNotEmpty && awake.last;
 
@@ -26,7 +29,10 @@ class FakeDeviceServices implements DeviceServices {
   Future<void> keepAwake(bool on) async => awake.add(on);
 
   @override
-  Future<void> share(File f) async => shared.add(f);
+  Future<void> share(List<File> files) async {
+    shares.add(files);
+    shared.addAll(files);
+  }
 
   /// Deletes the documents folder.
   void dispose() {

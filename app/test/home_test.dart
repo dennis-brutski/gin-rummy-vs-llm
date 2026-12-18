@@ -764,7 +764,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.bySemanticsLabel('Export log'));
     await tester.pump();
-    expect(device.shared.single.path, log.path);
+    expect([for (final f in device.shares.single) f.path], [log.path]);
   });
 
   testWidgets('Results opens from Home', (tester) async {

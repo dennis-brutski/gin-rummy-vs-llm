@@ -4,17 +4,21 @@ import 'dart:io';
 import 'package:gin_llm/gin_llm.dart';
 
 import 'decision_log_store.dart';
+import 'game_store.dart';
 
 /// The decision log as `decisions.jsonl` in a documents folder, one JSON
-/// object per line.
+/// object per line. Exported together with the finished games,
+/// [FileGameStore.finishedFile] in the same folder.
 class FileDecisionLog implements DecisionLogStore {
   FileDecisionLog(Directory documents, {required this._share})
-    : _file = File('${documents.path}/decisions.jsonl');
+    : _file = File('${documents.path}/decisions.jsonl'),
+      _finishedGames = FileGameStore.finishedFile(documents);
 
   final File _file;
+  final File _finishedGames;
 
-  /// Opens the share sheet for a file.
-  final Future<void> Function(File f) _share;
+  /// Opens one share sheet for several files.
+  final Future<void> Function(List<File> files) _share;
 
   @override
   DecisionLog ofGame(String gameId) => DecisionLog(
@@ -58,8 +62,12 @@ class FileDecisionLog implements DecisionLogStore {
 
   @override
   Future<bool> export() async {
-    if (!_file.existsSync()) return false;
-    await _share(_file);
+    final files = [
+      for (final f in [_file, _finishedGames])
+        if (f.existsSync()) f,
+    ];
+    if (files.isEmpty) return false;
+    await _share(files);
     return true;
   }
 }
