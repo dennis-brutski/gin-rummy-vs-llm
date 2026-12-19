@@ -283,6 +283,37 @@ void main() {
     );
   });
 
+  testWidgets('a bubble without a reason has no gap above its move', (
+    tester,
+  ) async {
+    Future<double> moveTop(String? text) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 300,
+                child: ReasonBubble(name: 'Qwen', text: text, move: 'Draw'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final column = find.descendant(
+        of: find.byType(ReasonBubble),
+        matching: find.byType(Column),
+      );
+      return tester.getTopLeft(find.text('Draw')).dy -
+          tester.getTopLeft(column).dy;
+    }
+
+    expect(await moveTop(null), 0);
+    final withReason = await moveTop('Keeps the run');
+    final reason = tester.getSize(find.text('Keeps the run')).height;
+    expect(withReason, reason + 4);
+  });
+
   testWidgets("each seat's draw source stays with its discard", (tester) async {
     // Seat 0 takes every discard, seat 1 draws from the stock.
     final c = _owned(

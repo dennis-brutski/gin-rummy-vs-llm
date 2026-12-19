@@ -65,7 +65,7 @@ class ReasonBubble extends StatelessWidget {
                     ),
                   if (move != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 4),
+                      padding: EdgeInsets.only(top: text == null ? 0 : 4),
                       child: Text(
                         move!,
                         maxLines: moveMaxLines,
