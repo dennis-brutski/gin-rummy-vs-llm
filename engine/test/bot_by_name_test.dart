@@ -108,4 +108,108 @@ void main() {
       }
     });
   });
+
+  group('options', () {
+    test('careful and the Teachers take them, in any order', () {
+      for (final (name, end, saved) in [
+        ('careful+end80', 80, 0),
+        ('careful+saved8', null, 8),
+        ('careful+end80+saved8', 80, 8),
+        ('careful+saved8+end80', 80, 8),
+        ('careful+end1', 1, 0),
+        ('careful+end99', 99, 0),
+      ]) {
+        expect(isBotName(name), isTrue, reason: name);
+        expect(
+          botByName(name, 1),
+          isA<CarefulPlayer>()
+              .having((p) => p.options.endKnockAt, 'end', end)
+              .having((p) => p.options.savedWeight, 'saved', saved),
+          reason: name,
+        );
+      }
+      expect(botByName('careful+saved8+end80', 1).name, 'careful+end80+saved8');
+    });
+
+    test('a Teacher keeps its settings', () {
+      for (final (name, deals, margin, goal, options) in [
+        ('teacher+end80', 160, 2.0, TeacherGoal.points, 'end80'),
+        ('teacher:640:2+saved16', 640, 2.0, TeacherGoal.points, 'saved16'),
+        ('teacher-win:160+end90', 160, 2.0, TeacherGoal.winChance, 'end90'),
+      ]) {
+        expect(isBotName(name), isTrue, reason: name);
+        expect(
+          botByName(name, 7),
+          isA<TeacherPlayer>()
+              .having((t) => t.seed, 'seed', 7)
+              .having((t) => t.deals, 'deals', deals)
+              .having((t) => t.margin, 'margin', margin)
+              .having((t) => t.goal, 'goal', goal)
+              .having((t) => t.options.label, 'options', options),
+          reason: name,
+        );
+      }
+    });
+
+    test('a Teacher margin may still contain a +', () {
+      for (final (name, margin, options) in [
+        ('teacher:40:+2', 2.0, ''),
+        ('teacher:40:1e+2', 100.0, ''),
+        ('teacher:40:+2+end80', 2.0, 'end80'),
+        ('teacher-win:40:1e+2+saved8+end80', 100.0, 'end80+saved8'),
+      ]) {
+        expect(isBotName(name), isTrue, reason: name);
+        expect(
+          botByName(name, 7),
+          isA<TeacherPlayer>()
+              .having((t) => t.deals, 'deals', 40)
+              .having((t) => t.margin, 'margin', margin)
+              .having((t) => t.options.label, 'options', options),
+          reason: name,
+        );
+      }
+      for (final name in [
+        'teacher:40:+2+end80+end90',
+        'teacher:40:+2+fast',
+        'teacher:40:1e+2+',
+      ]) {
+        expect(isBotName(name), isFalse, reason: name);
+      }
+    });
+
+    test('bad ones are no bot, and the error lists the valid names', () {
+      for (final name in [
+        'greedy+end80', 'random+saved8', 'patient+end80', 'careful+end0', //
+        'careful+end100', 'careful+saved0', 'careful+end80+end90',
+        'careful+saved8+saved9', 'careful+fast', 'careful+', 'careful+end',
+        'careful+end-5', 'careful+endx', 'careful+saved', 'teacher:x+end80',
+        'teacher+end80+', '+end80',
+      ]) {
+        expect(isBotName(name), isFalse, reason: name);
+        expect(
+          () => botByName(name, 1),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => '$e',
+              'text',
+              allOf(
+                contains('careful'),
+                contains('end<T>'),
+                contains('saved<W>'),
+              ),
+            ),
+          ),
+          reason: name,
+        );
+      }
+    });
+
+    test('the help mentions them', () {
+      expect(botNamesHelp, contains('careful[+end<T>][+saved<W>]'));
+      expect(
+        botNamesHelp,
+        contains('teacher[:deals[:margin]][+end<T>][+saved<W>]'),
+      );
+    });
+  });
 }

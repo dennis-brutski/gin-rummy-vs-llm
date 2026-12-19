@@ -88,6 +88,96 @@ void main() {
     expect(results, contains(0));
   });
 
+  group('with options', () {
+    /// [playedWithEngine], with Carefuls of these [options].
+    Future<int> playedWithOptions(
+      GameState s,
+      int seat,
+      CarefulOptions options,
+    ) async {
+      final careful = CarefulPlayer(readsOpponent: false, options: options);
+      while (s.phase != Phase.handOver && s.phase != Phase.gameOver) {
+        final d = await careful.decide(viewFor(s, s.turn), legalActions(s));
+        s = apply(s, d.action);
+      }
+      final hand = s.lastHand!;
+      if (hand.winner == null) return 0;
+      return hand.winner == seat ? hand.points : -hand.points;
+    }
+
+    HandInPlay withOptions(GameState s, CarefulOptions options) => HandInPlay(
+      turn: s.turn,
+      point: pointOf(s),
+      hands: [for (final h in s.hands) cardsToBits(h)],
+      stock: [
+        for (final c in s.stock) cardsToBits([c]),
+      ],
+      pile: cardsToBits(s.discardPile),
+      top: s.discardPile.isEmpty ? 0 : cardsToBits([s.discardPile.last]),
+      thrown: s.history.where((m) => m.action is Discard).length,
+      taken: s.takenThisTurn == null ? 0 : cardsToBits([s.takenThisTurn!]),
+      scores: s.scores,
+      options: options,
+    );
+
+    for (final options in [
+      const CarefulOptions(endKnockAt: 80),
+      const CarefulOptions(savedWeight: 8),
+      const CarefulOptions(endKnockAt: 50, savedWeight: 16),
+    ]) {
+      test('plays out as two such Carefuls through the engine: '
+          '${options.label}', () async {
+        final positions = <GameState>[];
+        var high = 0;
+        for (var seed = 0; positions.length < 120; seed++) {
+          var count = 0;
+          await playGame(
+            [CarefulPlayer(), PatientPlayer()],
+            seed,
+            onDecision: (s, _, _, _) {
+              final late = s.scores.any((x) => x >= 50);
+              // Every fifth one, and every one once a score is high.
+              if ((late || count++ % 5 == 0) && positions.length < 120) {
+                positions.add(s);
+                if (s.scores.any((x) => x >= 80)) high++;
+              }
+            },
+          );
+        }
+        expect(high, greaterThan(20));
+        for (final s in positions) {
+          final reason = 'seed ${s.seed}, hand ${s.handNo}, ${s.scores}';
+          expect(
+            withOptions(s, options).playOut(0),
+            await playedWithOptions(s, 0, options),
+            reason: reason,
+          );
+        }
+      });
+    }
+
+    test('end80 changes playouts at high scores only', () async {
+      const end80 = CarefulOptions(endKnockAt: 80);
+      var differs = false;
+      for (var seed = 0; seed < 40; seed++) {
+        await playGame(
+          [CarefulPlayer(), PatientPlayer()],
+          seed,
+          onDecision: (s, _, _, _) {
+            final plain = inPlay(s).playOut(0);
+            final ended = withOptions(s, end80).playOut(0);
+            if (s.scores.every((x) => x < 80)) {
+              expect(ended, plain);
+            } else {
+              differs |= ended != plain;
+            }
+          },
+        );
+      }
+      expect(differs, isTrue);
+    });
+  });
+
   test('a copy is played on its own', () {
     final hand = inPlay(newGame(1));
     final points = hand.copy().playOut(0);
