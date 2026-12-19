@@ -328,10 +328,15 @@ void main() {
       var differs = false;
       for (final (s, legal) in await highPositions()) {
         final view = viewFor(s, s.turn);
-        final plain = await TeacherPlayer(seed: 1, deals: 10)
-            .decide(view, legal);
-        final ended = await TeacherPlayer(seed: 1, deals: 10, options: end80)
-            .decide(view, legal);
+        final plain = await TeacherPlayer(
+          seed: 1,
+          deals: 10,
+        ).decide(view, legal);
+        final ended = await TeacherPlayer(
+          seed: 1,
+          deals: 10,
+          options: end80,
+        ).decide(view, legal);
         differs |= '${values(plain)}' != '${values(ended)}';
       }
       expect(differs, isTrue);

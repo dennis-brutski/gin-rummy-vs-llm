@@ -166,8 +166,11 @@ void main() {
             isA<ArgumentError>().having(
               (e) => '$e',
               'text',
-              allOf(contains('careful'), contains('end<T>'),
-                  contains('saved<W>')),
+              allOf(
+                contains('careful'),
+                contains('end<T>'),
+                contains('saved<W>'),
+              ),
             ),
           ),
           reason: name,
@@ -177,7 +180,10 @@ void main() {
 
     test('the help mentions them', () {
       expect(botNamesHelp, contains('careful[+end<T>][+saved<W>]'));
-      expect(botNamesHelp, contains('teacher[:deals[:margin]][+end<T>][+saved<W>]'));
+      expect(
+        botNamesHelp,
+        contains('teacher[:deals[:margin]][+end<T>][+saved<W>]'),
+      );
     });
   });
 }

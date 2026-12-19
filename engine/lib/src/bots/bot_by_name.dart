@@ -27,8 +27,7 @@ const String _optionsHelp = '[+end<T>][+saved<W>]';
 
 /// Every name [botByName] knows, for usage texts.
 final String botNamesHelp = [
-  for (final name in botNames)
-    name == 'careful' ? '$name$_optionsHelp' : name,
+  for (final name in botNames) name == 'careful' ? '$name$_optionsHelp' : name,
   for (final name in _teachers.keys) '$name[:deals[:margin]]$_optionsHelp',
 ].join(', ');
 

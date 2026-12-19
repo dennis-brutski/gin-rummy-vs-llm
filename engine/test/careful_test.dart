@@ -456,8 +456,10 @@ void main() {
       discardPile: h('2♣ 3♣ 4♣ 5♣ 6♣ 7♣ 9♣ 10♣ J♣'),
       stockCount: 10,
       history: [
-        for (final card in h('2♥ 3♥ 4♥ 5♥ 6♥ 7♥ 9♥ 2♠ 3♠ 5♠ 6♠ 7♠ 9♠ 10♠ '
-            'J♠ Q♠ 3♦'))
+        for (final card in h(
+          '2♥ 3♥ 4♥ 5♥ 6♥ 7♥ 9♥ 2♠ 3♠ 5♠ 6♠ 7♠ 9♠ 10♠ '
+          'J♠ Q♠ 3♦',
+        ))
           (seat: 1, action: Discard(card)),
       ],
       scores: scores,
@@ -466,10 +468,7 @@ void main() {
       takenThisTurn: null,
     );
 
-    Future<Action> playWith(
-      CarefulOptions options,
-      PlayerView view,
-    ) async {
+    Future<Action> playWith(CarefulOptions options, PlayerView view) async {
       final legal = <Action>[
         for (final card in view.hand) ...[
           Discard(card),
@@ -517,7 +516,10 @@ void main() {
     test('end80 still goes gin', () async {
       const gin = 'A♥ 2♥ 3♥ 4♥ 6♠ 6♦ 6♣ 10♦ J♦ Q♦ 8♣';
       expect(
-        await playWith(const CarefulOptions(endKnockAt: 80), late(gin, [90, 0])),
+        await playWith(
+          const CarefulOptions(endKnockAt: 80),
+          late(gin, [90, 0]),
+        ),
         Gin(c('8♣')),
       );
     });
@@ -536,14 +538,17 @@ void main() {
     Future<List<PlayerView>> throwViews(int count) async {
       final views = <PlayerView>[];
       for (var seed = 0; views.length < count; seed++) {
-        await playGame([CarefulPlayer(), GreedyPlayer()], seed,
-            onDecision: (s, seat, legal, _) {
-          if (seat == 0 &&
-              legal.any((a) => a is Discard) &&
-              views.length < count) {
-            views.add(viewFor(s, 0));
-          }
-        });
+        await playGame(
+          [CarefulPlayer(), GreedyPlayer()],
+          seed,
+          onDecision: (s, seat, legal, _) {
+            if (seat == 0 &&
+                legal.any((a) => a is Discard) &&
+                views.length < count) {
+              views.add(viewFor(s, 0));
+            }
+          },
+        );
       }
       return views;
     }
@@ -575,10 +580,7 @@ void main() {
 
     test('saved8 changes the card thrown in some position', () async {
       final views = await throwViews(200);
-      expect(
-        views.where((v) => choiceAt(v, 8) != choiceAt(v, 0)),
-        isNotEmpty,
-      );
+      expect(views.where((v) => choiceAt(v, 8) != choiceAt(v, 0)), isNotEmpty);
     });
 
     test('the name and the meta show the options', () async {
