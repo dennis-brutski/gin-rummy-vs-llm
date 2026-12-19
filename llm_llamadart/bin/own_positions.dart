@@ -71,6 +71,7 @@ Future<void> main(List<String> args) async {
     exitCode = 1;
     return;
   }
+  stderr.writeln('backend: ${client.backend}');
   final candidates = <(GameState, List<Action>)>[];
   var kept = <(GameState, List<Action>)>[];
   final wins = {'careful': 0, 'patient': 0};

@@ -72,6 +72,7 @@ Future<void> main(List<String> args) async {
     exitCode = 1;
     return;
   }
+  stdout.writeln('backend: ${client.backend}');
   final out = File(outPath).openWrite();
   try {
     for (final p in positions) {
