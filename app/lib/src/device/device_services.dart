@@ -12,7 +12,8 @@ abstract interface class Wakelock {
 
 /// What the app needs from the phone besides models.
 abstract interface class DeviceServices implements Wakelock {
-  /// The app documents folder (settings, saved games, decision log).
+  /// The app documents folder (settings, added models; the games
+  /// and the decision log where there is no external files folder).
   Future<Directory> documents();
 
   /// Opens one share sheet for all of [files].

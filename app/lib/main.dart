@@ -28,7 +28,13 @@ import 'src/ui/theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final device = PlatformDeviceServices();
-  runApp(GinApp.onPhone(device, documents: await device.documents()));
+  runApp(
+    await GinApp.onPhone(
+      device,
+      documents: await device.documents(),
+      logs: externalLogsFolder,
+    ),
+  );
 }
 
 /// The app: Home, games against a built-in bot or an on-device model, Models.
@@ -36,21 +42,40 @@ Future<void> main() async {
 class GinApp extends StatefulWidget {
   const GinApp({super.key, required this.session});
 
-  /// The app over the phone's own models and network, with everything it
-  /// keeps in [device]'s [documents] folder.
-  factory GinApp.onPhone(DeviceServices device, {required Directory documents}) =>
-      GinApp(
-        session: AppSession(
-          models: LlamadartModelStore(),
-          games: FileGameStore(documents),
-          log: FileDecisionLog(documents, share: device.share),
-          addedModels: DocumentsAddedModelsFile(device),
-          localModels: FolderLocalModels(externalModelsFolder),
-          hf: HttpHuggingFace(),
-          wakelock: device,
-          settings: Settings.load(File('${documents.path}/settings.json')),
-        ),
-      );
+  /// The app over the phone's own models and network. Keeps the games and
+  /// the decision log in the folder [logs] gives, and the rest in [device]'s
+  /// [documents] folder; the games too when there is no [logs] folder.
+  static Future<GinApp> onPhone(
+    DeviceServices device, {
+    required Directory documents,
+    required Future<Directory?> Function() logs,
+  }) async {
+    final gameFiles = await _created(logs) ?? documents;
+    return GinApp(
+      session: AppSession(
+        models: LlamadartModelStore(),
+        games: FileGameStore(gameFiles),
+        log: FileDecisionLog(gameFiles, share: device.share),
+        addedModels: DocumentsAddedModelsFile(device),
+        localModels: FolderLocalModels(externalModelsFolder),
+        hf: HttpHuggingFace(),
+        wakelock: device,
+        settings: Settings.load(File('${documents.path}/settings.json')),
+      ),
+    );
+  }
+
+  /// The folder [folder] gives, created if missing; null when there is none
+  /// or it cannot be found or created.
+  static Future<Directory?> _created(
+    Future<Directory?> Function() folder,
+  ) async {
+    try {
+      return (await folder())?..createSync(recursive: true);
+    } on Object {
+      return null;
+    }
+  }
 
   /// Disposed with the app.
   final AppSession session;

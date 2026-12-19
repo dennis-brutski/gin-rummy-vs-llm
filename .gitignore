@@ -7,6 +7,7 @@ __pycache__/
 # Training data and outputs (train/README.md)
 /train/*.jsonl
 /train/*.gguf
+/train/phone/
 /train/runs/
 /train/base/
 /train/merged/

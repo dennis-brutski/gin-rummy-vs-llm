@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
+import 'package:gin_app/src/app_session.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/models/background_teacher.dart';
@@ -751,7 +752,13 @@ void main() {
     File(
       '${device.dir.path}/settings.json',
     ).writeAsStringSync('{"show_reasoning_live":true}');
-    await tester.pumpWidget(GinApp.onPhone(device, documents: device.dir));
+    await tester.pumpWidget(
+      await GinApp.onPhone(
+        device,
+        documents: device.dir,
+        logs: () async => null,
+      ),
+    );
     await tester.pump();
 
     await tester.tap(find.bySemanticsLabel('Settings'));
@@ -765,6 +772,99 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Export log'));
     await tester.pump();
     expect([for (final f in device.shares.single) f.path], [log.path]);
+  });
+
+  group('the game files on the phone', () {
+    Future<AppSession> session(Future<Directory?> Function() logs) async {
+      final app = await GinApp.onPhone(
+        device,
+        documents: device.dir,
+        logs: logs,
+      );
+      addTearDown(app.session.dispose);
+      return app.session;
+    }
+
+    /// Saves a game in progress, finishes one and logs its end.
+    Future<void> play(AppSession s) async {
+      final game = SavedGame(
+        seed: 3,
+        players: ['human', 'greedy'],
+        actions: ['pass'],
+      );
+      await s.games.save(game);
+      await s.games.addFinished(game);
+      s.log
+          .ofGame('3')
+          .onGameEnd(await playGame([GreedyPlayer(), GreedyPlayer()], 3), [
+            'human',
+            'bot',
+          ]);
+    }
+
+    List<String> filesIn(Directory dir) => [
+      for (final f in dir.listSync().whereType<File>()) f.uri.pathSegments.last,
+    ]..sort();
+
+    const gameFiles = [
+      'current_game.json',
+      'decisions.jsonl',
+      'finished_games.jsonl',
+    ];
+
+    test('are kept in the logs folder, created if missing, and the export '
+        'shares them from there', () async {
+      final logs = Directory('${device.dir.path}/external/files/logs');
+      final s = await session(() async => logs);
+      expect(logs.existsSync(), isTrue);
+
+      await play(s);
+      expect(filesIn(logs), gameFiles);
+      expect(filesIn(device.dir), isEmpty);
+
+      expect(await s.log.export(), isTrue);
+      expect(
+        [for (final f in device.shares.single) f.path],
+        ['${logs.path}/decisions.jsonl', '${logs.path}/finished_games.jsonl'],
+      );
+    });
+
+    test('leave the settings and added models in the documents folder', () async {
+      final logs = Directory('${device.dir.path}/logs');
+      final s = await session(() async => logs);
+
+      s.settings.showReasoningLive = !s.settings.showReasoningLive;
+      await s.catalog.add(
+        const ModelInfo(
+          id: 'added',
+          label: 'Added',
+          uri: 'hf://a/b/c.gguf',
+          approxMb: 1,
+        ),
+      );
+      expect(filesIn(device.dir), ['added_models.json', 'settings.json']);
+      expect(filesIn(logs), isEmpty);
+    });
+
+    test('are kept in the documents folder without a logs folder', () async {
+      await play(await session(() async => null));
+      expect(filesIn(device.dir), gameFiles);
+    });
+
+    test('are kept in the documents folder when the logs folder cannot be '
+        'found', () async {
+      await play(
+        await session(() async => throw UnsupportedError('no such folder')),
+      );
+      expect(filesIn(device.dir), gameFiles);
+    });
+
+    test('are kept in the documents folder when the logs folder cannot be '
+        'created', () async {
+      final file = File('${device.dir.path}/a_file')..createSync();
+      await play(await session(() async => Directory('${file.path}/logs')));
+      expect(filesIn(device.dir), ['a_file', ...gameFiles]);
+    });
   });
 
   testWidgets('Results opens from Home', (tester) async {

@@ -43,6 +43,12 @@ Run the checks (analysis and tests of every package) from the repo root:
 bash tool/check.sh
 ```
 
+To copy the games played on the phone to the PC, connect it over USB or wireless debugging and run
+`bash tool/pull-phone-games.sh`. It needs `adb` and puts the decision log and the finished games in
+`train/phone/`, which git ignores. Uninstalling the app deletes the games on the phone, so this copy
+is also the backup. Each pull replaces the files there, and a reinstalled app starts with empty ones:
+after reinstalling, move the old copy out of `train/phone/` before you pull again.
+
 ## Structure
 
 | Folder | What it is |
