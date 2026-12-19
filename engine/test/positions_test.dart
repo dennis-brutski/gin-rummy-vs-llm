@@ -230,6 +230,20 @@ void main() {
     expect(kept.first, plain);
   });
 
+  // own_positions.dart writes kept positions after each game and relies on this.
+  test('selectTraining never drops a position it kept from fewer candidates',
+      () async {
+    final candidates = <(GameState, List<Action>)>[];
+    var earlier = <(GameState, List<Action>)>[];
+    for (var seed = 1; seed <= 30; seed++) {
+      candidates.addAll(await trainingCandidates(seed));
+      final kept = selectTraining(candidates, 40);
+      expect(kept.take(earlier.length), earlier);
+      earlier = kept;
+    }
+    expect(earlier.length, 40);
+  });
+
   test('same file for any number of jobs', () async {
     final dir = await Directory.systemTemp.createTemp('positions');
     addTearDown(() => dir.delete(recursive: true));

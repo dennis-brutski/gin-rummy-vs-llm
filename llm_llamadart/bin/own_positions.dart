@@ -2,13 +2,15 @@
 // Patient (odd), game seeds from --seed on, and writes up to 8 of the model's
 // own decisions from each game, until --count positions are kept: no two
 // alike, at least a fifth offering a knock or gin. One JSON object per line,
-// without labels: engine/bin/label.dart adds the Teacher's. Game seeds must
-// stay below 9000000: reaching it stops with exit code 1 and no file.
+// without labels: engine/bin/label.dart adds the Teacher's. Each game prints a
+// progress line and appends its kept positions to --out at once, so a run that
+// stops early leaves the positions so far. Game seeds must stay below 9000000:
+// reaching it stops with exit code 1, keeping the positions written.
 //
 //   dart run bin/own_positions.dart --model <path|url|hf://…> --count N
 //       --seed S [--rules no|yes] --out positions.jsonl
 //
-// --device gpu runs the model on a GPU backend (Vulkan): faster, but GPU
+// --device gpu runs the model on a GPU backend (CUDA or Vulkan): faster, but GPU
 // arithmetic can differ slightly from the CPU's, so a rare move may differ from
 // the phone's. Use it for speed (game tests, value lost), not exact replays.
 import 'dart:io';
@@ -77,6 +79,8 @@ Future<void> main(List<String> args) async {
   final wins = {'careful': 0, 'patient': 0};
   final games = {'careful': 0, 'patient': 0};
   var played = 0;
+  final out = File(outPath).openWrite();
+  final watch = Stopwatch()..start();
   try {
     for (var gameSeed = seed; kept.length < count; gameSeed++) {
       try {
@@ -84,7 +88,7 @@ Future<void> main(List<String> args) async {
       } on ArgumentError catch (e) {
         stderr.writeln(
           '${e.message}. Not $count positions from games below it, '
-          'only ${kept.length}. No file written.',
+          'only ${kept.length}, in $outPath.',
         );
         exitCode = 1;
         return;
@@ -97,30 +101,40 @@ Future<void> main(List<String> args) async {
           withRules: withRules,
         ),
       );
+      var result = '';
       final game = await playerCandidates(
         player,
         gameSeed,
         onGameEnd: (record, seat) {
           final bot = record.players[1 - seat];
           games[bot] = games[bot]! + 1;
-          if (countsAsWin(record, seat, player.outcomes)) {
-            wins[bot] = wins[bot]! + 1;
-          }
+          final won = countsAsWin(record, seat, player.outcomes);
+          if (won) wins[bot] = wins[bot]! + 1;
+          result = won ? 'model won vs $bot' : 'lost to $bot';
         },
       );
       played++;
       candidates.addAll(game);
+      // selectTraining never drops a position it kept before, so only the
+      // new ones are written.
+      final written = kept.length;
       kept = selectTraining(candidates, count);
+      for (final (s, legal) in kept.skip(written)) {
+        out.writeln(positionJson(s, legal));
+      }
+      await out.flush();
+      stderr.writeln(
+        'game $played seed $gameSeed: $result  '
+        '${kept.length}/$count positions, '
+        '${kept.where((p) => offersKnockOrGin(p.$2)).length} knock or gin  '
+        '${(watch.elapsed.inSeconds / 60).toStringAsFixed(1)} min',
+      );
     }
   } finally {
+    await out.close();
     await client.dispose();
   }
 
-  final out = File(outPath).openWrite();
-  for (final (s, legal) in kept) {
-    out.writeln(positionJson(s, legal));
-  }
-  await out.close();
   stderr
     ..writeln(
       '$played games played, ${kept.length} positions, '
