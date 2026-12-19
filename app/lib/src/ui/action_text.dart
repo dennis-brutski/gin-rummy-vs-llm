@@ -32,7 +32,7 @@ engine.Action? drawBeforeLastMove(List<ReplayStep> steps, int seat) {
 /// [step] of a game of [players], named as in [SavedGame.players], in words:
 /// `You: Discarded J♥.`, after the last move of a hand also who won it.
 ///
-/// `reason` is why a model moved, or that it gave none; null for a deal, the
+/// `reason` is why a model moved; null when it gave none, for a deal, the
 /// human and the bots, who are not asked.
 ({String move, String? reason}) describeStep(
   ReplayStep step,
@@ -53,9 +53,7 @@ engine.Action? drawBeforeLastMove(List<ReplayStep> steps, int seat) {
   final reason = decision?.reason;
   return (
     move: move,
-    reason: reason != null && reason.isNotEmpty
-        ? '“$reason”'
-        : 'No reason given',
+    reason: reason != null && reason.isNotEmpty ? '“$reason”' : null,
   );
 }
 

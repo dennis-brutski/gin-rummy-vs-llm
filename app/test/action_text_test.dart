@@ -169,7 +169,7 @@ void main() {
       }
     });
 
-    test("only a model's move has a reason, or says none was given", () {
+    test("only a model's move has a reason, and none when it gave none", () {
       final at = steps.indexWhere((s) => s.seat == 1);
       final turn = steps[at].before!.history.length;
       final reasoned = replaySteps(
@@ -184,7 +184,7 @@ void main() {
               ? isNull
               : i == at
               ? '“It fits”'
-              : 'No reason given',
+              : isNull,
         );
       }
     });

@@ -16,6 +16,7 @@ import 'package:gin_app/src/ui/game_flow.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/home_screen.dart';
 import 'package:gin_app/src/ui/match_setup.dart';
+import 'package:gin_app/src/ui/reason_bubble.dart';
 import 'package:gin_app/src/ui/seat_header.dart';
 import 'package:gin_app/src/ui/spectator_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
@@ -269,11 +270,48 @@ void main() {
     await _tapStep(tester);
     final d = c.lastDecision[mover]!;
     expect(d.reason, isNull);
-    expect(find.text('No reason given'), findsOneWidget);
+    expect(find.text('No reason given'), findsNothing);
+    final move = find.textContaining('${describeAction(d.action)} · 0.6 s');
+    expect(move, findsOneWidget);
+    final bubble = find.ancestor(
+      of: move,
+      matching: find.byType(ReasonBubble),
+    );
     expect(
-      find.textContaining('${describeAction(d.action)} · 0.6 s'),
+      find.descendant(of: bubble, matching: find.byType(Text)),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a bubble without a reason has no gap above its move', (
+    tester,
+  ) async {
+    Future<double> moveTop(String? text) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 300,
+                child: ReasonBubble(name: 'Qwen', text: text, move: 'Draw'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final column = find.descendant(
+        of: find.byType(ReasonBubble),
+        matching: find.byType(Column),
+      );
+      return tester.getTopLeft(find.text('Draw')).dy -
+          tester.getTopLeft(column).dy;
+    }
+
+    expect(await moveTop(null), 0);
+    final withReason = await moveTop('Keeps the run');
+    final reason = tester.getSize(find.text('Keeps the run')).height;
+    expect(withReason, reason + 4);
   });
 
   testWidgets("each seat's draw source stays with its discard", (tester) async {
