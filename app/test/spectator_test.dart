@@ -160,11 +160,10 @@ Future<GameController> _match(
   return _owned(_game(seats, seed: seed, pacing: pacing));
 }
 
-Future<void> _show(WidgetTester tester, GameController c) =>
-    _showHome(
-      tester,
-      SpectatorScreen(controller: c, catalog: builtInCatalog()),
-    );
+Future<void> _show(WidgetTester tester, GameController c) => _showHome(
+  tester,
+  SpectatorScreen(controller: c, catalog: builtInCatalog()),
+);
 
 /// The screen inside its [GameFlow], as the app shows it: hand results come
 /// up, and unmounting disposes [c].
@@ -305,7 +304,11 @@ void main() {
             find.descendant(of: panel, matching: find.byType(Text)),
           )
           .map((t) => t.data),
-      ['Stock · ${c.state.stock.length}', 'Discard', tester.widget<Text>(move).data],
+      [
+        'Stock · ${c.state.stock.length}',
+        'Discard',
+        tester.widget<Text>(move).data,
+      ],
     );
   });
 
@@ -339,7 +342,8 @@ void main() {
     final h = c.state.history;
     final took = (h[h.length - 2].action as TakeDiscard).card;
     final first = (h.last.action as Discard).card;
-    final tookMove = 'Greedy bot: Took $took from the discard. '
+    final tookMove =
+        'Greedy bot: Took $took from the discard. '
         'Discarded $first.';
     expect(find.textContaining(tookMove), findsOneWidget);
 
@@ -348,7 +352,9 @@ void main() {
     }
     final second = (c.state.history.last.action as Discard).card;
     expect(
-      find.textContaining('Greedy bot: Drew from the stock. Discarded $second.'),
+      find.textContaining(
+        'Greedy bot: Drew from the stock. Discarded $second.',
+      ),
       findsOneWidget,
     );
     expect(find.textContaining(tookMove), findsNothing);
@@ -542,14 +548,16 @@ void main() {
       // Each seat's last turn: a draw, then a discard or the knock.
       final c = bots(4)..pause();
       await _showFlow(tester, c);
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 2; i++) {
         await _tapStep(tester);
       }
       expect(
         find.textContaining('Greedy bot: Drew from the stock. Discarded J♣.'),
         findsOneWidget,
       );
-      await _tapStep(tester);
+      for (var i = 0; i < 2; i++) {
+        await _tapStep(tester);
+      }
       expect(c.state.phase, Phase.handOver);
       expect(
         find.textContaining(
@@ -679,8 +687,9 @@ void main() {
       pacing.tick();
     }
     await tester.pump();
-    final thinking = find.text('Thinking 1.2s');
+    final thinking = find.text('1.2s');
     expect(thinking, findsOneWidget);
+    expect(find.bySemanticsLabel('Thinking 1.2s'), findsOneWidget);
     final seat = c.thinkingSeat!;
     expect(
       find.ancestor(
@@ -696,7 +705,38 @@ void main() {
     gated.gate.complete();
     await tester.pump();
     await tester.pump();
-    expect(find.textContaining('Thinking'), findsNothing);
+    expect(thinking, findsNothing);
+  });
+
+  testWidgets("a thinking seat's line fits a narrow phone with large text", (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ReplayHandView(
+                name: 'Qwen3.5 0.8B',
+                isAi: true,
+                score: 100,
+                cards: const [],
+                cardWidth: 40,
+                thinking: const Duration(milliseconds: 123400),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('123.4s'), findsOneWidget);
   });
 
   group('MatchSetup', () {

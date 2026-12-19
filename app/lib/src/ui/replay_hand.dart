@@ -155,6 +155,10 @@ class _SeatLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const small = TextStyle(fontSize: 13, color: AppColors.muted);
+    // The most of the line each part may take: the chip needs room too.
+    final (scoreShare, deadwoodShare) = thinking == null
+        ? (0.3, 0.45)
+        : (0.24, 0.34);
     return SizedBox(
       height: heightOf(context),
       child: MediaQuery.withClampedTextScaling(
@@ -186,7 +190,7 @@ class _SeatLine extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     _fitted(
-                      constraints.maxWidth * 0.3,
+                      constraints.maxWidth * scoreShare,
                       Text(
                         'Score $score',
                         maxLines: 1,
@@ -203,11 +207,14 @@ class _SeatLine extends StatelessWidget {
               ),
               if (thinking case final t?) ...[
                 const SizedBox(width: 8),
-                _fitted(constraints.maxWidth * 0.3, ThinkingChip(t)),
+                _fitted(
+                  constraints.maxWidth * 0.22,
+                  ThinkingChip(t, compact: true),
+                ),
               ],
               const SizedBox(width: 8),
               _fitted(
-                constraints.maxWidth * 0.45,
+                constraints.maxWidth * deadwoodShare,
                 Text.rich(
                   TextSpan(
                     text: 'Deadwood ',
@@ -233,9 +240,9 @@ class _SeatLine extends StatelessWidget {
     );
   }
 
-  /// [text], made smaller when it is wider than [maxWidth].
-  static Widget _fitted(double maxWidth, Widget text) => ConstrainedBox(
+  /// [child], made smaller when it is wider than [maxWidth].
+  static Widget _fitted(double maxWidth, Widget child) => ConstrainedBox(
     constraints: BoxConstraints(maxWidth: maxWidth),
-    child: FittedBox(fit: BoxFit.scaleDown, child: text),
+    child: FittedBox(fit: BoxFit.scaleDown, child: child),
   );
 }

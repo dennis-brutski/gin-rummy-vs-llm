@@ -146,17 +146,16 @@ class _SpectatorScreenState extends State<SpectatorScreen>
       drew: seat == null ? null : drawBeforeLastMove(steps, seat),
     );
     final decision = last.decision;
-    final DecisionOutcome(:seconds, :fallback) = decision == null
-        ? (seconds: null, fallback: false)
-        : DecisionOutcome.of(decision);
+    final outcome = decision == null ? null : DecisionOutcome.of(decision);
     final s = last.state;
     return ReplayPanel(
       stock: s.stock.length,
       discard: s.discardPile.lastOrNull,
       move: [
         move,
-        if (seconds != null) '${seconds.toStringAsFixed(1)} s',
-        if (fallback) 'fallback',
+        if (outcome?.seconds case final seconds?)
+          '${seconds.toStringAsFixed(1)} s',
+        if (outcome?.fallback ?? false) 'fallback',
       ].join(' · '),
       reason: reason,
     );
