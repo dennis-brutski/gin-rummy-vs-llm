@@ -360,6 +360,50 @@ void main() {
     expect(find.textContaining(tookMove), findsNothing);
   });
 
+  testWidgets('the card just drawn is New in its hand until the discard', (
+    tester,
+  ) async {
+    // Seat 0 takes every discard, seat 1 draws from the stock.
+    final c = _owned(
+      _game([
+        for (final takes in [true, false])
+          SeatInfo(
+            name: 'Greedy bot',
+            kind: 'bot',
+            player: _DrawingBot(takes: takes),
+          ),
+      ]),
+    )..pause();
+    await _show(tester, c);
+    final tag = find.text('New');
+    expect(tag, findsNothing);
+    for (final seat in [0, 1]) {
+      bool drew() =>
+          c.steps.last.seat == seat && c.state.hands[seat].length == 11;
+      while (!drew()) {
+        await _tapStep(tester);
+      }
+      final before = c.steps.last.before!.hands[seat];
+      final drawn = c.state.hands[seat].singleWhere((k) => !before.contains(k));
+      expect(tag, findsOneWidget);
+      // Seat 0's hand is above seat 1's.
+      final marked = find.descendant(
+        of: find.byType(ReplayHandView).at(seat),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.label == '$drawn' &&
+              w.properties.value == 'New',
+        ),
+      );
+      expect(find.descendant(of: marked, matching: tag), findsOneWidget);
+
+      await _tapStep(tester);
+      expect(c.steps.last.action, isA<Discard>());
+      expect(tag, findsNothing);
+    }
+  });
+
   testWidgets('pause and step', (tester) async {
     final pacing = SteppedPacing();
     final c = await _match(ScriptedModelStore(), pacing: pacing);
