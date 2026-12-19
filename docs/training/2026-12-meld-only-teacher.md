@@ -101,6 +101,20 @@ of the positions, in both files.
 
 Log: `train/runs/teacher-meld-vs-bots.log` (not in git).
 
+## c200k-meld against Greedy
+
+Q4_K_M on the GPU, 400 games from seed 9,400,000, the seeds c200k played.
+
+| Model | **Games won** | Hands won | Points per game, model – Greedy | Gin / undercut |
+|---|---|---|---|---|
+| c200k-meld | **70.0% [65.3–74.3]** (280) | 50.9% [49.2–52.6] | 274 – 197 | 6.6% / 8.1% |
+| c200k | 70.3% [65.6–74.5] (281) | 51.1% [49.4–52.8] | 274 – 197 | 7.0% / 7.9% |
+
+Level with c200k: one game apart. No fallbacks; 0.12 s per decision on average. Greedy cannot tell
+the two apart, so the head-to-head game decides.
+
+Log: `train/runs/c200k-meld-gpu-vs-greedy.log` (not in git).
+
 ## Next
 
 1. **c200k-meld:** c200k's settings on the new labels:
@@ -111,6 +125,5 @@ Log: `train/runs/teacher-meld-vs-bots.log` (not in git).
    ```
 
    Its value lost is measured against the new labels, so it does not compare with c200k's 1.00.
-2. **Games:** its Q4_K_M file against Greedy, 400 games from seed 9,400,000 (c200k: 70.3%), then
-   head to head against c200k.
+2. **Games:** against Greedy done (70.0%, above); head to head against c200k next.
 3. Then the own-games round, with the better of the two.
