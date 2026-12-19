@@ -7,6 +7,7 @@ import '../game/hand_arrangement.dart';
 import 'hand_layout.dart';
 import 'hand_parts.dart';
 import 'playing_card.dart';
+import 'thinking_chip.dart';
 import 'theme.dart';
 
 /// A player's line and hand in the replay: the best melds, then the loose
@@ -21,6 +22,7 @@ class ReplayHandView extends StatelessWidget {
     required this.cardWidth,
     this.accent,
     this.fresh,
+    this.thinking,
   });
 
   final String name;
@@ -34,6 +36,10 @@ class ReplayHandView extends StatelessWidget {
 
   /// The card just drawn: ringed and tagged `New`.
   final engine.Card? fresh;
+
+  /// How long the seat has been deciding, shown on its line; null when it is
+  /// not.
+  final Duration? thinking;
 
   /// The height of this view with two rows of cards [cardWidth] wide.
   static double heightOf(BuildContext context, double cardWidth) =>
@@ -54,6 +60,7 @@ class ReplayHandView extends StatelessWidget {
           score: score,
           deadwood: arrangement.deadwoodPoints,
           accent: accent,
+          thinking: thinking,
         ),
         SizedBox(
           height: 2 * rowHeight,
@@ -115,7 +122,8 @@ class ReplayHandView extends StatelessWidget {
   }
 }
 
-/// Who holds the hand, the score and the deadwood, on one line.
+/// Who holds the hand, the score, the thinking chip while it decides and the
+/// deadwood, on one line.
 class _SeatLine extends StatelessWidget {
   const _SeatLine({
     required this.name,
@@ -123,6 +131,7 @@ class _SeatLine extends StatelessWidget {
     required this.score,
     required this.deadwood,
     required this.accent,
+    required this.thinking,
   });
 
   final String name;
@@ -130,6 +139,7 @@ class _SeatLine extends StatelessWidget {
   final int score;
   final int deadwood;
   final Color? accent;
+  final Duration? thinking;
 
   /// Larger text would leave no room for the name.
   static const double _maxScale = 1.6;
@@ -145,6 +155,10 @@ class _SeatLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const small = TextStyle(fontSize: 13, color: AppColors.muted);
+    // The most of the line each part may take: the chip needs room too.
+    final (scoreShare, deadwoodShare) = thinking == null
+        ? (0.3, 0.45)
+        : (0.24, 0.34);
     return SizedBox(
       height: heightOf(context),
       child: MediaQuery.withClampedTextScaling(
@@ -176,7 +190,7 @@ class _SeatLine extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     _fitted(
-                      constraints.maxWidth * 0.3,
+                      constraints.maxWidth * scoreShare,
                       Text(
                         'Score $score',
                         maxLines: 1,
@@ -191,9 +205,16 @@ class _SeatLine extends StatelessWidget {
                   ],
                 ),
               ),
+              if (thinking case final t?) ...[
+                const SizedBox(width: 8),
+                _fitted(
+                  constraints.maxWidth * 0.22,
+                  ThinkingChip(t, compact: true),
+                ),
+              ],
               const SizedBox(width: 8),
               _fitted(
-                constraints.maxWidth * 0.45,
+                constraints.maxWidth * deadwoodShare,
                 Text.rich(
                   TextSpan(
                     text: 'Deadwood ',
@@ -219,9 +240,9 @@ class _SeatLine extends StatelessWidget {
     );
   }
 
-  /// [text], made smaller when it is wider than [maxWidth].
-  static Widget _fitted(double maxWidth, Widget text) => ConstrainedBox(
+  /// [child], made smaller when it is wider than [maxWidth].
+  static Widget _fitted(double maxWidth, Widget child) => ConstrainedBox(
     constraints: BoxConstraints(maxWidth: maxWidth),
-    child: FittedBox(fit: BoxFit.scaleDown, child: text),
+    child: FittedBox(fit: BoxFit.scaleDown, child: child),
   );
 }

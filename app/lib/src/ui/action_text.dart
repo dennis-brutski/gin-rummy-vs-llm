@@ -33,19 +33,22 @@ engine.Action? drawBeforeLastMove(List<ReplayStep> steps, int seat) {
 /// `You: Discarded J♥.`, after the last move of a hand also who won it.
 ///
 /// `reason` is why a model moved; null when it gave none, for a deal, the
-/// human and the bots, who are not asked.
+/// human and the bots, who are not asked. [drew], the draw that began the
+/// turn, is said before the move.
 ({String move, String? reason}) describeStep(
   ReplayStep step,
   List<String> players,
-  ModelCatalog catalog,
-) {
+  ModelCatalog catalog, {
+  engine.Action? drew,
+}) {
   final ReplayStep(:action, :seat, :decision) = step;
   if (action == null || seat == null) {
     return (move: 'Hand ${step.state.handNo} is dealt.', reason: null);
   }
   final player = players[seat];
   final move =
-      '${catalog.label(player)}: ${describeAction(action)}'
+      '${catalog.label(player)}: '
+      '${[if (drew != null) describeAction(drew), describeAction(action)].join(' ')}'
       '${_ending(step.state, players, catalog)}';
   if (player == 'human' || botById(player) != null) {
     return (move: move, reason: null);

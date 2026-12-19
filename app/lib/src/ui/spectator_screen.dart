@@ -1,24 +1,23 @@
 import 'dart:async';
 
-import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
 import '../models/model_catalog.dart';
 import 'action_text.dart';
-import 'hand_view.dart';
 import 'icon_control.dart';
-import 'piles.dart';
-import 'reason_bubble.dart';
-import 'screen_back_button.dart';
-import 'seat_header.dart';
+import 'replay_hand.dart';
+import 'replay_hands.dart';
+import 'replay_panel.dart';
+import 'replay_table.dart';
+import 'screen_header.dart';
 import 'theme.dart';
 
-/// Watching two players (LLMs, or an LLM and a bot) play: both hands face
-/// up, each seat's last reason and move (with the turn's draw),
-/// `Pause`/`Play`, `Step`, speed, and the match's speed and illegal /
-/// fallback counts.
+/// Watching two players (LLMs, or an LLM and a bot) play, laid out as Replay:
+/// both hands face up and between them the piles and the latest move (with
+/// the turn's draw, its time and reason); `Pause`/`Play`, `Step`, speed, and
+/// the match's speed and illegal / fallback counts.
 ///
 /// The game runs only while it is watched: leaving the screen or sending the
 /// app to the background pauses it. The caller owns [controller], handles the
@@ -73,15 +72,15 @@ class _SpectatorScreenState extends State<SpectatorScreen>
     setState(() {});
   }
 
+  /// The players as [describeStep] names them.
+  List<String> get _players => [for (final s in _c.seats) s.id];
+
   @override
   Widget build(BuildContext context) {
     final s = _c.state;
-    final lastDecision = _c.lastDecision;
-    final outcomes = [
-      for (final d in _c.decisions)
-        (seat: d.seat, outcome: DecisionOutcome.of(d.decision)),
-    ];
-    final stats = MoveStats(outcomes.map((o) => o.outcome));
+    final stats = MoveStats(
+      _c.decisions.map((d) => DecisionOutcome.of(d.decision)),
+    );
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -89,46 +88,19 @@ class _SpectatorScreenState extends State<SpectatorScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _TopBar(
-                handNo: s.handNo,
-                stock: s.stock.length,
-                paused: _c.paused,
+              ScreenHeader(
+                'Match · Hand ${s.handNo}',
+                trailing: _LiveChip(paused: _c.paused),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final seat in [0, 1]) ...[
-                        _SeatPanel(
-                          seat: seat,
-                          name: widget.catalog.label(_c.seats[seat].name),
-                          score: s.scores[seat],
-                          cards: s.hands[seat],
-                          thinking: _c.thinkingSeat == seat
-                              ? _c.thinkingFor
-                              : null,
-                          secPerMove: MoveStats([
-                            for (final o in outcomes)
-                              if (o.seat == seat) o.outcome,
-                          ]).meanSeconds,
-                          last: lastDecision[seat],
-                          draw: drawBeforeLastMove(_c.steps, seat),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      Piles(
-                        stock: s.stock.length,
-                        discard: s.discardPile.isEmpty
-                            ? null
-                            : s.discardPile.last,
-                      ),
-                    ],
-                  ),
+                child: ReplayTable(
+                  top: (w) => _handOf(0, w),
+                  panel: _panel(),
+                  bottom: (w) => _handOf(1, w),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               _Controls(controller: _c),
               const SizedBox(height: 10),
               Text(
@@ -146,169 +118,73 @@ class _SpectatorScreenState extends State<SpectatorScreen>
       ),
     );
   }
+
+  ReplayHandView _handOf(int seat, double cardWidth) {
+    final last = _c.steps.last;
+    return ReplayHandView(
+      name: widget.catalog.label(_players[seat]),
+      isAi: true,
+      accent: seat == 0 ? AppColors.amber : AppColors.teal,
+      score: _c.state.scores[seat],
+      cards: _c.state.hands[seat],
+      cardWidth: cardWidth,
+      fresh: last.seat == seat ? drawnCard(last) : null,
+      thinking: _c.thinkingSeat == seat ? _c.thinkingFor : null,
+    );
+  }
+
+  /// The piles and the latest move, with the draw that began its turn, its
+  /// time and its reason.
+  ReplayPanel _panel() {
+    final steps = _c.steps;
+    final last = steps.last;
+    final seat = last.seat;
+    final (:move, :reason) = describeStep(
+      last,
+      _players,
+      widget.catalog,
+      drew: seat == null ? null : drawBeforeLastMove(steps, seat),
+    );
+    final decision = last.decision;
+    final outcome = decision == null ? null : DecisionOutcome.of(decision);
+    final s = last.state;
+    return ReplayPanel(
+      stock: s.stock.length,
+      discard: s.discardPile.lastOrNull,
+      move: [
+        move,
+        if (outcome?.seconds case final seconds?)
+          '${seconds.toStringAsFixed(1)} s',
+        if (outcome?.fallback ?? false) 'fallback',
+      ].join(' · '),
+      reason: reason,
+    );
+  }
 }
 
-class _TopBar extends StatelessWidget {
-  const _TopBar({
-    required this.handNo,
-    required this.stock,
-    required this.paused,
-  });
+/// `LIVE` while the game runs, `PAUSED` while it waits.
+class _LiveChip extends StatelessWidget {
+  const _LiveChip({required this.paused});
 
-  final int handNo;
-  final int stock;
   final bool paused;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 44,
-      child: Row(
-        children: [
-          const ScreenBackButton(),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'Match · Hand $handNo',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    fontWeight: FontWeight.w600,
-                    fontSize: 16,
-                    color: AppColors.text,
-                  ),
-                ),
-                Text(
-                  'Stock $stock',
-                  maxLines: 1,
-                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.amber.withValues(alpha: paused ? 0 : 0.14),
-              borderRadius: BorderRadius.circular(999),
-              border: paused ? Border.all(color: AppColors.border) : null,
-            ),
-            child: Text(
-              paused ? 'PAUSED' : 'LIVE',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: paused ? AppColors.muted : AppColors.amber,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A seat: name, score and thinking chip, its hand face up, and a teal
-/// bubble with its last reason and move.
-class _SeatPanel extends StatelessWidget {
-  const _SeatPanel({
-    required this.seat,
-    required this.name,
-    required this.score,
-    required this.cards,
-    required this.thinking,
-    required this.secPerMove,
-    required this.last,
-    required this.draw,
-  });
-
-  final int seat;
-  final String name;
-  final int score;
-  final List<engine.Card> cards;
-  final Duration? thinking;
-  final double secPerMove;
-  final engine.Decision? last;
-
-  /// The draw of the turn that [last] ended.
-  final engine.Action? draw;
-
-  @override
-  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.surfaceAlt,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: seat == 0
-              ? AppColors.border
-              : AppColors.teal.withValues(alpha: 0.4),
+        color: AppColors.amber.withValues(alpha: paused ? 0 : 0.14),
+        borderRadius: BorderRadius.circular(999),
+        border: paused ? Border.all(color: AppColors.border) : null,
+      ),
+      child: Text(
+        paused ? 'PAUSED' : 'LIVE',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: paused ? AppColors.muted : AppColors.amber,
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SeatHeader(
-            name: name,
-            score: score,
-            accent: seat == 0 ? AppColors.amber : AppColors.teal,
-            thinking: thinking,
-          ),
-          const SizedBox(height: 8),
-          HandView(
-            cards: cards,
-            title: 'Hand · ${secPerMove.toStringAsFixed(1)} s/move',
-          ),
-          const SizedBox(height: 8),
-          _LastMove(name: name, decision: last, draw: draw),
-        ],
-      ),
-    );
-  }
-}
-
-class _LastMove extends StatelessWidget {
-  const _LastMove({
-    required this.name,
-    required this.decision,
-    required this.draw,
-  });
-
-  final String name;
-  final engine.Decision? decision;
-  final engine.Action? draw;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = decision;
-    final draw = this.draw;
-    final reason = d?.reason;
-    final String? text;
-    final String? move;
-    if (d == null) {
-      text = 'No move yet';
-      move = null;
-    } else {
-      text = reason == null || reason.isEmpty ? null : '“$reason”';
-      final DecisionOutcome(:seconds, :fallback) = DecisionOutcome.of(d);
-      move = [
-        [
-          if (draw != null) describeAction(draw),
-          describeAction(d.action),
-        ].join(' '),
-        if (seconds != null) '${seconds.toStringAsFixed(1)} s',
-        if (fallback) 'fallback',
-      ].join(' · ');
-    }
-    return ReasonBubble(
-      name: name,
-      text: text,
-      move: move,
-      moveMaxLines: draw == null ? 1 : 2,
     );
   }
 }

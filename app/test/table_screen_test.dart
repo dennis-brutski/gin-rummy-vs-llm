@@ -9,8 +9,6 @@ import 'package:gin_app/src/game/hand_arrangement.dart';
 import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
-import 'package:gin_app/src/ui/hand_view.dart';
-import 'package:gin_app/src/ui/playing_card.dart';
 import 'package:gin_app/src/ui/rules_screen.dart';
 import 'package:gin_app/src/ui/seat_header.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
@@ -693,44 +691,6 @@ void main() {
     for (var i = 0; i < 3; i++) {
       expect(find.byKey(ValueKey('thinking-dot-$i')), findsOneWidget);
     }
-  });
-
-  testWidgets('hand view shows melds above loose cards and the deadwood', (
-    tester,
-  ) async {
-    final cards = Card.parseAll('6♠ 7♠ 8♠ K♥ K♦ K♣ 2♦ 3♦ 4♣ J♥');
-    Card? tapped;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(),
-        home: Scaffold(
-          body: HandView(cards: cards, onTap: (c) => tapped = c),
-        ),
-      ),
-    );
-    expect(find.text('Deadwood 19'), findsOneWidget);
-    final loose = tester
-        .widgetList<PlayingCard>(find.byType(PlayingCard))
-        .where((p) => p.loose)
-        .map((p) => p.card.toString());
-    expect(loose, unorderedEquals(['2♦', '3♦', '4♣', 'J♥']));
-    final meldTop = tester.getTopLeft(find.bySemanticsLabel('7♠')).dy;
-    final looseTop = tester.getTopLeft(find.bySemanticsLabel('3♦')).dy;
-    expect(meldTop, lessThan(looseTop));
-    expect(find.text('Run'), findsOneWidget);
-    expect(find.text('Set'), findsOneWidget);
-    final runCaption = tester.getTopLeft(find.text('Run'));
-    expect(runCaption.dy, greaterThan(meldTop));
-    expect(runCaption.dy, lessThan(looseTop));
-    expect(
-      (runCaption.dx - tester.getTopLeft(find.bySemanticsLabel('6♠')).dx).abs(),
-      lessThan(1),
-    );
-
-    await tester.tapAt(
-      tester.getTopLeft(find.bySemanticsLabel('J♥')) + const Offset(4, 40),
-    );
-    expect(tapped, Card.parse('J♥'));
   });
 
   testWidgets('a drawn card is last and New, the others stay in their groups', (
