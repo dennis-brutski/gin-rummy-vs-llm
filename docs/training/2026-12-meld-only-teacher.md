@@ -134,6 +134,32 @@ longer teach taking cards that make no meld, so it plays the own-games round.
 
 Log: `train/runs/c200k-meld-vs-c200k.log` (not in git).
 
+## c200k-meld on its own positions
+
+Before training on its own games, a check: does the model play its own positions worse than the bot
+positions it learned from? `llm_llamadart/bin/own_positions.dart` played c200k-meld Q4_K_M against
+Careful and Patient from seed 590,000 and kept 1,000 of its decisions (263 games, at least a fifth
+offering a knock or gin). `engine/bin/label.dart` labelled them with 640 deals, the same as the
+comparison set `choose-meld.prompted.jsonl`.
+
+| Value lost | Own positions (1,000) | Bot positions (2,000) | Difference |
+|---|---|---|---|
+| All | 0.91 | 0.88 | +0.03 |
+| Draw | 0.28 (441) | 0.31 (1,012) | −0.03 |
+| Discard | 1.64 (359) | 1.55 (871) | +0.09 |
+| Knock or gin | 0.97 (200) | 0.82 (117) | +0.15 |
+
+- **The mix of decisions doesn't explain the gap.** The own set has more knock or gin decisions
+  (20% against 6%). Weighted to the bot set's mix, the own positions still score 0.91.
+- **The gap is small.** The model plays its own positions almost as well as the bot positions it
+  learned from, so the own-games round can gain little. What gap there is lies in discards and in
+  knock or gin; draws are slightly better. Both sets are small and the tool gives no error bars, so
+  the knock gap may be noise.
+- **The games played while collecting:** 66 of 132 against Careful, 86 of 131 against Patient.
+  Too few to rank anything.
+
+Logs: `train/runs/value-lost-own-diag.log`, `train/runs/value-lost-choose-meld.log` (not in git).
+
 ## Next
 
 1. **c200k-meld:** c200k's settings on the new labels:
@@ -145,4 +171,5 @@ Log: `train/runs/c200k-meld-vs-c200k.log` (not in git).
 
    Its value lost is measured against the new labels, so it does not compare with c200k's 1.00.
 2. **Games:** done (above): level against Greedy, 52.3% head to head.
-3. **Own-games round** with c200k-meld.
+3. **Own-games round** with c200k-meld: the check above found only 0.03 to gain, so the next
+   step is open again.
