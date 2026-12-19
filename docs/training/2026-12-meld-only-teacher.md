@@ -115,6 +115,25 @@ the two apart, so the head-to-head game decides.
 
 Log: `train/runs/c200k-meld-gpu-vs-greedy.log` (not in git).
 
+## c200k-meld against c200k
+
+Head to head on the GPU, 500 seeds from 9,400,000, each played twice with the seats swapped
+(`llm_llamadart/bin/h2h.dart`), 1,000 games.
+
+| | c200k-meld | c200k |
+|---|---|---|
+| Games won | **523** (52.3% [49.2–55.4]) | 477 |
+| Points per game | 226 | 211 |
+| Seeds won in both seats | 100 | 77 |
+
+323 seeds were split, one game each. Neither model had a fallback.
+
+c200k-meld is ahead, but not clearly: the interval reaches below 50%, and the seeds won in both seats
+(100 of 177) give p ≈ 0.10 in a sign test. It is at least as strong as c200k, and its labels no
+longer teach taking cards that make no meld, so it plays the own-games round.
+
+Log: `train/runs/c200k-meld-vs-c200k.log` (not in git).
+
 ## Next
 
 1. **c200k-meld:** c200k's settings on the new labels:
@@ -125,5 +144,5 @@ Log: `train/runs/c200k-meld-gpu-vs-greedy.log` (not in git).
    ```
 
    Its value lost is measured against the new labels, so it does not compare with c200k's 1.00.
-2. **Games:** against Greedy done (70.0%, above); head to head against c200k next.
-3. Then the own-games round, with the better of the two.
+2. **Games:** done (above): level against Greedy, 52.3% head to head.
+3. **Own-games round** with c200k-meld.
