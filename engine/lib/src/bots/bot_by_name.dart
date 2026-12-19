@@ -2,6 +2,7 @@ import '../careful_options.dart';
 import '../player.dart';
 import 'careful_player.dart';
 import 'greedy_player.dart';
+import 'net_player.dart';
 import 'patient_player.dart';
 import 'random_player.dart';
 import 'teacher_player.dart';
@@ -62,6 +63,8 @@ Player botByName(String name, int seed) {
 /// part is an option, so that a Teacher's margin may still contain a `+`
 /// (`teacher:40:1e+2+end80`). What is left must be a bot by itself.
 Player Function(int seed)? _makerOf(String name) {
+  // SPIKE: `net:<weights.json>`, a small network (net_player.dart).
+  if (name.startsWith('net:')) return (_) => NetPlayer(name.substring(4));
   int? end;
   int? saved;
   var bot = name;

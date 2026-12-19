@@ -5,6 +5,7 @@ export 'src/actions.dart';
 export 'src/bots/bot_by_name.dart';
 export 'src/bots/careful_player.dart';
 export 'src/bots/greedy_player.dart';
+export 'src/bots/net_player.dart';
 export 'src/bots/patient_player.dart';
 export 'src/bots/random_player.dart';
 export 'src/bots/teacher_player.dart';
