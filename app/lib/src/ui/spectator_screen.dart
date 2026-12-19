@@ -287,13 +287,13 @@ class _LastMove extends StatelessWidget {
     final d = decision;
     final draw = this.draw;
     final reason = d?.reason;
-    final String text;
+    final String? text;
     final String? move;
     if (d == null) {
       text = 'No move yet';
       move = null;
     } else {
-      text = reason == null || reason.isEmpty ? 'No reason given' : '“$reason”';
+      text = reason == null || reason.isEmpty ? null : '“$reason”';
       final DecisionOutcome(:seconds, :fallback) = DecisionOutcome.of(d);
       move = [
         [

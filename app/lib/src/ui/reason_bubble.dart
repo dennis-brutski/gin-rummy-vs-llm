@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
 
-/// A teal bubble with a model's reason [text] and, below it, its [move].
+/// A teal bubble with a model's reason [text], if any, and below it its [move].
 class ReasonBubble extends StatelessWidget {
   const ReasonBubble({
     super.key,
@@ -15,7 +15,7 @@ class ReasonBubble extends StatelessWidget {
 
   /// Who gave the reason; read out only.
   final String name;
-  final String text;
+  final String? text;
   final String? move;
 
   /// Cuts [text] off after this many lines; null shows all of it.
@@ -27,7 +27,7 @@ class ReasonBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: '$name: $text${move == null ? '' : ', $move'}',
+      label: '$name: ${[?text, ?move].join(', ')}',
       excludeSemantics: true,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -52,16 +52,17 @@ class ReasonBubble extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    text,
-                    maxLines: maxLines,
-                    overflow: maxLines == null ? null : TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.45,
-                      color: AppColors.teal,
+                  if (text case final text?)
+                    Text(
+                      text,
+                      maxLines: maxLines,
+                      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.45,
+                        color: AppColors.teal,
+                      ),
                     ),
-                  ),
                   if (move != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),

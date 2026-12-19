@@ -489,10 +489,7 @@ void main() {
           builtInCatalog(),
         );
         expect(find.textContaining(move), findsOneWidget);
-        expect(
-          find.text('No reason given'),
-          reason == null ? findsNothing : findsOneWidget,
-        );
+        expect(find.text('No reason given'), findsNothing);
       }
       expect(moves, total);
       expect(steps.last.state.handNo, 2);
@@ -516,7 +513,9 @@ void main() {
       expect(move.maxLines, isNull);
     });
 
-    testWidgets('a model move without a logged reason says so', (tester) async {
+    testWidgets('a model move without a logged reason shows no reason line', (
+      tester,
+    ) async {
       final (game, _) = _played();
       final steps = replaySteps(game.seed, game.actions)!;
       await show(tester, game, const []);
@@ -525,7 +524,8 @@ void main() {
         expect(find.text('No reason given'), findsNothing);
         await step(tester, 'Step forward');
       }
-      expect(find.text('No reason given'), findsOneWidget);
+      expect(find.textContaining('Qwen3.5 0.8B: '), findsOneWidget);
+      expect(find.text('No reason given'), findsNothing);
     });
 
     testWidgets('a game that no longer replays says so', (tester) async {
