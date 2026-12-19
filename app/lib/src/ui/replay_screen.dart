@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +10,7 @@ import 'replay_hand.dart';
 import 'replay_hand_list.dart';
 import 'replay_hands.dart';
 import 'replay_panel.dart';
+import 'replay_table.dart';
 import 'screen_header.dart';
 import 'theme.dart';
 
@@ -109,40 +108,14 @@ class _ReplayScreenState extends State<ReplayScreen> {
     if (hand != null && mounted) _goTo(hand.start);
   }
 
-  /// Both hands and the panel between them: the widest cards that leave the
-  /// panel room for the piles, and scrolling when none do.
-  Widget _table(ReplayStep step) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final least = ReplayPanel.minHeight(context);
-        double left(double cardWidth) =>
-            constraints.maxHeight -
-            2 * ReplayHandView.heightOf(context, cardWidth) -
-            _gap;
-        final cardWidth = _cardWidths.firstWhere(
-          (w) => left(w) >= least,
-          orElse: () => _cardWidths.last,
-        );
-        final content = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _handOf(_seats.first, step, cardWidth),
-            SizedBox(
-              height: math.max(least, left(cardWidth)),
-              child: _panel(step),
-            ),
-            const SizedBox(height: _gap),
-            _handOf(_seats.last, step, cardWidth),
-          ],
-        );
-        return left(cardWidth) >= least
-            ? content
-            : SingleChildScrollView(child: content);
-      },
-    );
-  }
+  /// Both hands and the panel between them.
+  Widget _table(ReplayStep step) => ReplayTable(
+    top: (w) => _handOf(_seats.first, step, w),
+    panel: _panel(step),
+    bottom: (w) => _handOf(_seats.last, step, w),
+  );
 
-  Widget _handOf(int seat, ReplayStep step, double cardWidth) {
+  ReplayHandView _handOf(int seat, ReplayStep step, double cardWidth) {
     final s = step.state;
     final player = _players[seat];
     return ReplayHandView(
@@ -161,7 +134,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
     );
   }
 
-  Widget _panel(ReplayStep step) {
+  ReplayPanel _panel(ReplayStep step) {
     final s = step.state;
     final (:move, :reason) = describeStep(step, _players, widget.catalog);
     return ReplayPanel(
@@ -225,12 +198,6 @@ class _ReplayScreenState extends State<ReplayScreen> {
     );
   }
 }
-
-/// The widths the cards may have, the first that fits is used.
-const _cardWidths = [52.0, 46.0, 40.0];
-
-/// The space between the panel and the hand below it.
-const double _gap = 4;
 
 /// Says which hand is shown and opens the list of hands.
 class _HandButton extends StatelessWidget {

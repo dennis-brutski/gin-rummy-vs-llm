@@ -115,6 +115,15 @@ void main() {
       }
     });
 
+    test('a move says the draw that began its turn first', () {
+      final s = steps.firstWhere((s) => s.action is Discard);
+      final discard = describeAction(s.action!);
+      expect(
+        describeStep(s, model, catalog, drew: const DrawStock()).move,
+        startsWith('${[you, qwen][s.seat!]}: Drew from the stock. $discard'),
+      );
+    });
+
     test('the last move of a hand says who won it and the points', () {
       final winners = <int>{};
       for (final s in steps) {

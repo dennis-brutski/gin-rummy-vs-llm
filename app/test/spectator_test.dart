@@ -16,8 +16,8 @@ import 'package:gin_app/src/ui/game_flow.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/home_screen.dart';
 import 'package:gin_app/src/ui/match_setup.dart';
-import 'package:gin_app/src/ui/reason_bubble.dart';
-import 'package:gin_app/src/ui/seat_header.dart';
+import 'package:gin_app/src/ui/replay_hand.dart';
+import 'package:gin_app/src/ui/replay_panel.dart';
 import 'package:gin_app/src/ui/spectator_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
@@ -91,6 +91,20 @@ class _Unreasoned implements Player {
           'latency_ms': {'total': 600},
         },
       );
+}
+
+/// Plays its first legal move once [gate] completes.
+class _Gated implements Player {
+  final gate = Completer<void>();
+
+  @override
+  String get name => 'gated';
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+    await gate.future;
+    return Decision(legal.first);
+  }
 }
 
 /// A JSON reply naming the first choice, with [reason].
@@ -212,7 +226,9 @@ void main() {
     expect(find.text('Gemma 4 E2B'), findsOneWidget);
   });
 
-  testWidgets("bubbles show each seat's last reason", (tester) async {
+  testWidgets('the panel shows the latest move and its reason only', (
+    tester,
+  ) async {
     final store = ScriptedModelStore(
       clients: {
         _qwen.id: ScriptedAppLlmClient(
@@ -232,28 +248,36 @@ void main() {
       await _tapStep(tester);
     }
     expect(c.lastDecision.keys, containsAll([0, 1]));
-    for (final seat in [0, 1]) {
-      final d = c.lastDecision[seat]!;
-      expect(find.textContaining(d.reason!), findsOneWidget);
-      expect(find.textContaining(describeAction(d.action)), findsWidgets);
-    }
-    // One more move replaces the mover's reason.
-    final mover = c.state.turn;
-    final old = c.lastDecision[mover]!.reason!;
+    final mover = c.steps.last.seat!;
+    final latest = c.lastDecision[mover]!;
+    final other = c.lastDecision[1 - mover]!;
+    final panel = find.byType(ReplayPanel);
+    expect(
+      find.descendant(of: panel, matching: find.text('“${latest.reason}”')),
+      findsOneWidget,
+    );
+    expect(find.textContaining(other.reason!), findsNothing);
+    // The next move replaces it.
     await _tapStep(tester);
-    expect(find.textContaining(old), findsNothing);
-    expect(find.textContaining(c.lastDecision[mover]!.reason!), findsOneWidget);
+    expect(find.textContaining(latest.reason!), findsNothing);
+    final next = c.steps.last.decision!;
+    expect(find.text('“${next.reason}”'), findsOneWidget);
   });
 
-  testWidgets("a bubble's move stays on one line", (tester) async {
+  testWidgets("the panel's move names only the latest mover", (tester) async {
     final c = await _match(ScriptedModelStore());
     c.pause();
     await _show(tester, c);
-    final mover = c.state.turn;
+    final first = c.state.turn;
+    final names = ['Qwen3.5 0.8B', 'Gemma 4 E2B'];
     await _tapStep(tester);
-    final action = describeAction(c.lastDecision[mover]!.action);
-    final move = tester.widget<Text>(find.textContaining('$action · '));
-    expect(move.maxLines, 1);
+    final action = describeAction(c.lastDecision[first]!.action);
+    expect(find.textContaining('${names[first]}: $action'), findsOneWidget);
+    while (c.steps.last.seat == first) {
+      await _tapStep(tester);
+    }
+    expect(find.textContaining('${names[first]}: '), findsNothing);
+    expect(find.textContaining('${names[1 - first]}: '), findsOneWidget);
   });
 
   testWidgets('a model that gives no reasons shows its move and time', (
@@ -273,48 +297,19 @@ void main() {
     expect(find.text('No reason given'), findsNothing);
     final move = find.textContaining('${describeAction(d.action)} · 0.6 s');
     expect(move, findsOneWidget);
-    final bubble = find.ancestor(
-      of: move,
-      matching: find.byType(ReasonBubble),
-    );
+    final panel = find.ancestor(of: move, matching: find.byType(ReplayPanel));
+    // The piles' captions and the move, and no line for a reason.
     expect(
-      find.descendant(of: bubble, matching: find.byType(Text)),
-      findsOneWidget,
+      tester
+          .widgetList<Text>(
+            find.descendant(of: panel, matching: find.byType(Text)),
+          )
+          .map((t) => t.data),
+      ['Stock · ${c.state.stock.length}', 'Discard', tester.widget<Text>(move).data],
     );
   });
 
-  testWidgets('a bubble without a reason has no gap above its move', (
-    tester,
-  ) async {
-    Future<double> moveTop(String? text) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: 300,
-                child: ReasonBubble(name: 'Qwen', text: text, move: 'Draw'),
-              ),
-            ),
-          ),
-        ),
-      );
-      final column = find.descendant(
-        of: find.byType(ReasonBubble),
-        matching: find.byType(Column),
-      );
-      return tester.getTopLeft(find.text('Draw')).dy -
-          tester.getTopLeft(column).dy;
-    }
-
-    expect(await moveTop(null), 0);
-    final withReason = await moveTop('Keeps the run');
-    final reason = tester.getSize(find.text('Keeps the run')).height;
-    expect(withReason, reason + 4);
-  });
-
-  testWidgets("each seat's draw source stays with its discard", (tester) async {
+  testWidgets('the latest move keeps its draw source', (tester) async {
     // Seat 0 takes every discard, seat 1 draws from the stock.
     final c = _owned(
       _game([
@@ -331,26 +326,32 @@ void main() {
       ]),
     )..pause();
     await _show(tester, c);
-    while (c.state.history.where((e) => e.action is Discard).length < 4) {
+    bool seatDiscarded(int seat) =>
+        c.steps.last.seat == seat && c.steps.last.action is Discard;
+    bool tookAndDiscarded() {
+      final h = c.state.history;
+      return seatDiscarded(0) && h[h.length - 2].action is TakeDiscard;
+    }
+
+    while (!tookAndDiscarded()) {
       await _tapStep(tester);
     }
     final h = c.state.history;
-    final took = h.lastWhere((e) => e.action is TakeDiscard);
-    expect(took.seat, 0);
-    Action discardOf(int seat) =>
-        h.lastWhere((e) => e.seat == seat && e.action is Discard).action;
-    final card = (took.action as TakeDiscard).card;
-    final first = (discardOf(0) as Discard).card;
-    final second = (discardOf(1) as Discard).card;
-    final moves = [
-      find.textContaining('Took $card from the discard. Discarded $first.'),
-      find.textContaining('Drew from the stock. Discarded $second.'),
-    ];
-    for (final move in moves) {
-      expect(move, findsOneWidget);
-      // Room for both parts and the time on a phone.
-      expect(tester.widget<Text>(move).maxLines, 2);
+    final took = (h[h.length - 2].action as TakeDiscard).card;
+    final first = (h.last.action as Discard).card;
+    final tookMove = 'Greedy bot: Took $took from the discard. '
+        'Discarded $first.';
+    expect(find.textContaining(tookMove), findsOneWidget);
+
+    while (!seatDiscarded(1)) {
+      await _tapStep(tester);
     }
+    final second = (c.state.history.last.action as Discard).card;
+    expect(
+      find.textContaining('Greedy bot: Drew from the stock. Discarded $second.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining(tookMove), findsNothing);
   });
 
   testWidgets('pause and step', (tester) async {
@@ -535,16 +536,27 @@ void main() {
       expect(c.state.handNo, 2);
     });
 
-    testWidgets("the last hand's moves keep their draw in the next hand", (
+    testWidgets("the hand's last move keeps its draw, then the deal shows", (
       tester,
     ) async {
       // Each seat's last turn: a draw, then a discard or the knock.
       final c = bots(4)..pause();
       await _showFlow(tester, c);
-      for (var i = 0; i < 4; i++) {
+      for (var i = 0; i < 3; i++) {
         await _tapStep(tester);
       }
+      expect(
+        find.textContaining('Greedy bot: Drew from the stock. Discarded J♣.'),
+        findsOneWidget,
+      );
+      await _tapStep(tester);
       expect(c.state.phase, Phase.handOver);
+      expect(
+        find.textContaining(
+          'Greedy bot: Drew from the stock. Knocked, discarding 6♠.',
+        ),
+        findsOneWidget,
+      );
       await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.text('Next hand'));
       await tester.pump();
@@ -552,18 +564,15 @@ void main() {
       expect(find.byType(HandResultScreen), findsNothing);
       expect(c.state.handNo, 2);
       expect(c.state.history, isEmpty);
-      for (final move in [
-        'Drew from the stock. Discarded J♣.',
-        'Drew from the stock. Knocked, discarding 6♠.',
-      ]) {
-        expect(find.textContaining(move), findsOneWidget);
-      }
+      expect(find.text('Hand 2 is dealt.'), findsOneWidget);
+      expect(find.textContaining('Knocked'), findsNothing);
 
       // The new hand's first move, a pass or the upcard, has no draw before it.
       final mover = c.state.turn;
       await _tapStep(tester);
       final first = describeAction(c.lastDecision[mover]!.action);
-      expect(find.text(first), findsOneWidget);
+      expect(find.textContaining('Greedy bot: $first'), findsOneWidget);
+      expect(find.textContaining('Drew from the stock. $first'), findsNothing);
     });
   });
 
@@ -615,14 +624,15 @@ void main() {
     final c = await _match(ScriptedModelStore());
     c.pause();
     await _show(tester, c);
-    final headers = tester
-        .widgetList<SeatHeader>(find.byType(SeatHeader))
+    final hands = tester
+        .widgetList<ReplayHandView>(find.byType(ReplayHandView))
         .toList();
-    expect(headers, hasLength(2));
-    expect(headers[0].accent, AppColors.amber);
-    expect(headers[1].accent, AppColors.teal);
+    expect(hands, hasLength(2));
+    expect(hands[0].accent, AppColors.amber);
+    expect(hands[1].accent, AppColors.teal);
+    expect([for (final h in hands) h.name], ['Qwen3.5 0.8B', 'Gemma 4 E2B']);
     // The score takes the seat's colour, as in the mockup.
-    for (final (i, h) in headers.indexed) {
+    for (final (i, h) in hands.indexed) {
       final score = tester.widget<Text>(
         find.descendant(
           of: find.byWidget(h),
@@ -631,6 +641,62 @@ void main() {
       );
       expect(score.style!.color, i == 0 ? AppColors.amber : AppColors.teal);
     }
+  });
+
+  testWidgets('the table fits a phone without scrolling', (tester) async {
+    final c = await _match(ScriptedModelStore());
+    c.pause();
+    await _show(tester, c);
+    await _tapStep(tester);
+    for (final hand in find.byType(ReplayHandView).evaluate()) {
+      expect(
+        find.ancestor(
+          of: find.byWidget(hand.widget),
+          matching: find.byType(Scrollable),
+        ),
+        findsNothing,
+      );
+    }
+    expect(find.byType(ReplayPanel), findsOneWidget);
+    expect(find.textContaining('s/move · illegal'), findsOneWidget);
+    // No seat has its own s/move any more.
+    expect(find.textContaining(' s/move'), findsNothing);
+  });
+
+  testWidgets("the deciding seat's line shows how long it thinks", (
+    tester,
+  ) async {
+    final pacing = SteppedPacing();
+    final gated = _Gated();
+    final c = _owned(
+      _game([
+        SeatInfo(name: _qwen.id, kind: 'llm', player: gated),
+        SeatInfo(name: _gemma.id, kind: 'llm', player: gated),
+      ], pacing: pacing),
+    );
+    await _show(tester, c);
+    for (var i = 0; i < 12; i++) {
+      pacing.tick();
+    }
+    await tester.pump();
+    final thinking = find.text('Thinking 1.2s');
+    expect(thinking, findsOneWidget);
+    final seat = c.thinkingSeat!;
+    expect(
+      find.ancestor(
+        of: thinking,
+        matching: find.byWidget(
+          tester
+              .widgetList<ReplayHandView>(find.byType(ReplayHandView))
+              .elementAt(seat),
+        ),
+      ),
+      findsOneWidget,
+    );
+    gated.gate.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('Thinking'), findsNothing);
   });
 
   group('MatchSetup', () {
