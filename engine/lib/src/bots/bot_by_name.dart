@@ -42,7 +42,8 @@ bool isBotName(String name) => _makerOf(name) != null;
 /// order, each at most once: `end<T>` (T from 1 to 99) for
 /// [CarefulOptions.endKnockAt] and `saved<W>` (W at least 1) for
 /// [CarefulOptions.savedWeight]: `careful+end80+saved8`,
-/// `teacher:640:2+saved16`.
+/// `teacher:640:2+saved16`. They are read from the end of the name, so a
+/// margin may still contain a `+`: `teacher:40:1e+2+end80`.
 ///
 /// Throws an [ArgumentError] for any other name.
 Player botByName(String name, int seed) {
@@ -57,24 +58,17 @@ Player botByName(String name, int seed) {
   return make(seed);
 }
 
+/// Takes the options from the end of [name], one `+part` at a time while the
+/// part is an option, so that a Teacher's margin may still contain a `+`
+/// (`teacher:40:1e+2+end80`). What is left must be a bot by itself.
 Player Function(int seed)? _makerOf(String name) {
-  final plus = name.indexOf('+');
-  if (plus < 0) return _bots[name] ?? _teacherMaker(name);
-  final bot = name.substring(0, plus);
-  final options = _optionsOf(name.substring(plus + 1).split('+'));
-  if (options == null) return null;
-  if (bot == 'careful') return (_) => CarefulPlayer(options: options);
-  return _teacherMaker(bot, options);
-}
-
-final _endOption = RegExp(r'^end([1-9][0-9]?)$');
-final _savedOption = RegExp(r'^saved([1-9][0-9]*)$');
-
-/// The options named by [parts], or null if one is unknown or repeated.
-CarefulOptions? _optionsOf(List<String> parts) {
   int? end;
   int? saved;
-  for (final part in parts) {
+  var bot = name;
+  while (true) {
+    final plus = bot.lastIndexOf('+');
+    if (plus < 0) break;
+    final part = bot.substring(plus + 1);
     if (_endOption.firstMatch(part) case final match?) {
       if (end != null) return null;
       end = int.parse(match[1]!);
@@ -83,11 +77,18 @@ CarefulOptions? _optionsOf(List<String> parts) {
       saved = int.tryParse(match[1]!);
       if (saved == null) return null;
     } else {
-      return null;
+      break;
     }
+    bot = bot.substring(0, plus);
   }
-  return CarefulOptions(endKnockAt: end, savedWeight: saved ?? 0);
+  if (end == null && saved == null) return _bots[name] ?? _teacherMaker(name);
+  final options = CarefulOptions(endKnockAt: end, savedWeight: saved ?? 0);
+  if (bot == 'careful') return (_) => CarefulPlayer(options: options);
+  return _teacherMaker(bot, options);
 }
+
+final _endOption = RegExp(r'^end([1-9][0-9]?)$');
+final _savedOption = RegExp(r'^saved([1-9][0-9]*)$');
 
 Player Function(int seed)? _teacherMaker(
   String name, [

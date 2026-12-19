@@ -151,6 +151,32 @@ void main() {
       }
     });
 
+    test('a Teacher margin may still contain a +', () {
+      for (final (name, margin, options) in [
+        ('teacher:40:+2', 2.0, ''),
+        ('teacher:40:1e+2', 100.0, ''),
+        ('teacher:40:+2+end80', 2.0, 'end80'),
+        ('teacher-win:40:1e+2+saved8+end80', 100.0, 'end80+saved8'),
+      ]) {
+        expect(isBotName(name), isTrue, reason: name);
+        expect(
+          botByName(name, 7),
+          isA<TeacherPlayer>()
+              .having((t) => t.deals, 'deals', 40)
+              .having((t) => t.margin, 'margin', margin)
+              .having((t) => t.options.label, 'options', options),
+          reason: name,
+        );
+      }
+      for (final name in [
+        'teacher:40:+2+end80+end90',
+        'teacher:40:+2+fast',
+        'teacher:40:1e+2+',
+      ]) {
+        expect(isBotName(name), isFalse, reason: name);
+      }
+    });
+
     test('bad ones are no bot, and the error lists the valid names', () {
       for (final name in [
         'greedy+end80', 'random+saved8', 'patient+end80', 'careful+end0', //
