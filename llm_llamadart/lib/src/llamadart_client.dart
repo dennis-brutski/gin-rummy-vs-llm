@@ -12,9 +12,13 @@ import 'model_cache.dart';
 /// `action` is one of [LlmRequest.choices]; `score` reads the next-token
 /// probabilities of the answer letters `A…` and picks the most probable.
 final class LlamadartClient implements LlmClient {
-  LlamadartClient._(this._engine, this.model);
+  LlamadartClient._(this._engine, this.model, this.backend);
 
   final LlamaEngine _engine;
+
+  /// The llama.cpp backend the model runs on, such as `CPU`, `Vulkan` or
+  /// `CUDA`.
+  final String backend;
 
   @override
   final String model;
@@ -25,7 +29,8 @@ final class LlamadartClient implements LlmClient {
   /// Loads the model at [modelUri] (a path, URL or `hf://owner/repo/file`);
   /// a remote model is downloaded on the first run and cached.
   ///
-  /// [gpu] runs it on a GPU backend (Vulkan on the PC). GPU arithmetic can
+  /// [gpu] runs it on a GPU backend: CUDA where an NVIDIA driver loads it,
+  /// otherwise Vulkan (see `hooks` in pubspec.yaml). GPU arithmetic can
   /// differ slightly from the CPU's, so a rare move may differ from the
   /// phone's: use it for speed, not for exact replays. Without a GPU backend
   /// or device it throws [LlamaUnsupportedException]; it never falls back to
@@ -55,7 +60,11 @@ final class LlamadartClient implements LlmClient {
         '(${e.message}); run without it to use the CPU',
       );
     }
-    return LlamadartClient._(engine, _modelName(source.fileName));
+    return LlamadartClient._(
+      engine,
+      _modelName(source.fileName),
+      await engine.getBackendName(),
+    );
   }
 
   Future<void> dispose() => _engine.dispose();

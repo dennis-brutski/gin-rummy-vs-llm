@@ -96,6 +96,7 @@ Future<void> main(List<String> args) async {
     exitCode = 1;
     return;
   }
+  stdout.writeln('backend: ${client.backend}');
   final Disagreements result;
   try {
     result = await findDisagreements(

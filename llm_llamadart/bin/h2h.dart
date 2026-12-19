@@ -34,6 +34,7 @@ Future<void> main(List<String> args) async {
     for (final n in names) await LlamadartClient.load(n, gpu: true),
   ];
   final labels = [for (final n in names) n.split('/').last.split('-').first];
+  stdout.writeln('backend: ${clients.map((c) => c.backend).join(', ')}');
   final wins = [0, 0], points = [0, 0], fallbacks = [0, 0];
   // round 0: A in seat 0; round 1: B in seat 0, same seeds.
   final perSeed = <int, List<int?>>{};

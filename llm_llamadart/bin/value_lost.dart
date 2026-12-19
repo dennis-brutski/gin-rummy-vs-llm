@@ -63,6 +63,7 @@ Future<void> main(List<String> args) async {
     exitCode = 1;
     return;
   }
+  stdout.writeln('backend: ${client.backend}');
   final lost = <(DecisionKind, double)>[];
   final outcomes = <DecisionOutcome>[];
   try {
