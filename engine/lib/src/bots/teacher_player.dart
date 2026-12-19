@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../actions.dart';
 import '../card.dart';
+import '../careful_options.dart';
 import '../fast_hand.dart';
 import '../game.dart';
 import '../known_cards.dart';
@@ -26,6 +27,9 @@ enum TeacherGoal {
 /// Plays what Careful would (without reading the opponent), unless another
 /// action is better by more than [margin] standard errors.
 ///
+/// [options] change Careful's rules, for the base action and in every
+/// playout; they show in [name] and as `options` in `Decision.meta`.
+///
 /// `Decision.meta` has `values` and `std_errors` by action id, `base` and
 /// `deals`. The same seed and position always give the same.
 final class TeacherPlayer implements Player {
@@ -34,7 +38,8 @@ final class TeacherPlayer implements Player {
     this.deals = 160,
     this.margin = 2,
     this.goal = TeacherGoal.points,
-  }) {
+    this.options = const CarefulOptions(),
+  }) : _base = CarefulPlayer(readsOpponent: false, options: options) {
     if (deals < 2) {
       throw ArgumentError.value(deals, 'deals', 'a standard error needs 2');
     }
@@ -44,14 +49,17 @@ final class TeacherPlayer implements Player {
   final int deals;
   final double margin;
   final TeacherGoal goal;
+  final CarefulOptions options;
 
-  final _base = CarefulPlayer(readsOpponent: false);
+  final CarefulPlayer _base;
 
   @override
-  String get name => switch (goal) {
-    TeacherGoal.points => 'teacher',
-    TeacherGoal.winChance => 'teacher-win',
-  };
+  String get name =>
+      switch (goal) {
+        TeacherGoal.points => 'teacher',
+        TeacherGoal.winChance => 'teacher-win',
+      } +
+      options.suffix;
 
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async =>
@@ -91,6 +99,7 @@ final class TeacherPlayer implements Player {
         'std_errors': errors,
         'base': base.id,
         'deals': deals,
+        if (!options.isDefault) 'options': options.label,
       },
     );
   }
@@ -127,6 +136,8 @@ final class TeacherPlayer implements Player {
         top: view.discardPile.isEmpty ? 0 : _bit(view.discardPile.last),
         thrown: thrown,
         taken: view.takenThisTurn == null ? 0 : _bit(view.takenThisTurn!),
+        scores: view.scores,
+        options: options,
       );
       for (final (i, action) in legal.indexed) {
         final points = (start.copy()..play(action)).playOut(view.seat);

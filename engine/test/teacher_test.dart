@@ -264,6 +264,80 @@ void main() {
     expect(higher, isPositive);
   });
 
+  group('with options', () {
+    const end80 = CarefulOptions(endKnockAt: 80);
+
+    test('the name and the meta show them', () async {
+      final teacher = TeacherPlayer(seed: 1, deals: 5, options: end80);
+      expect(teacher.name, 'teacher+end80');
+      expect(
+        TeacherPlayer(
+          seed: 1,
+          goal: TeacherGoal.winChance,
+          options: const CarefulOptions(savedWeight: 16),
+        ).name,
+        'teacher-win+saved16',
+      );
+      final (s, legal) = (await positions(1)).first;
+      final d = await teacher.decide(viewFor(s, s.turn), legal);
+      expect(d.meta['options'], 'end80');
+      final plain = await TeacherPlayer(
+        seed: 1,
+        deals: 5,
+      ).decide(viewFor(s, s.turn), legal);
+      expect(plain.meta.containsKey('options'), isFalse);
+    });
+
+    /// Positions of games that reached a score of 80.
+    Future<List<(GameState, List<Action>)>> highPositions() async {
+      final found = <(GameState, List<Action>)>[];
+      for (var seed = 0; found.length < 30; seed++) {
+        await playGame(
+          [GreedyPlayer(), PatientPlayer()],
+          seed,
+          onDecision: (s, _, legal, _) {
+            if (legal.length > 1 &&
+                s.scores.any((x) => x >= 80) &&
+                found.length < 30) {
+              found.add((s, legal));
+            }
+          },
+        );
+      }
+      return found;
+    }
+
+    test('its base move is that of Careful with the options', () async {
+      final teacher = TeacherPlayer(
+        seed: 1,
+        deals: 2,
+        margin: 1e9,
+        options: end80,
+      );
+      for (final (s, legal) in await highPositions()) {
+        final view = viewFor(s, s.turn);
+        final base = CarefulPlayer(
+          readsOpponent: false,
+          options: end80,
+        ).decideNow(view, legal);
+        expect((await teacher.decide(view, legal)).action, base.action);
+      }
+    });
+
+    test('its playouts use the options and the scores', () async {
+      var differs = false;
+      for (final (s, legal) in await highPositions()) {
+        final view = viewFor(s, s.turn);
+        final plain = await TeacherPlayer(seed: 1, deals: 10)
+            .decide(view, legal);
+        final ended = await TeacherPlayer(seed: 1, deals: 10, options: end80)
+            .decide(view, legal);
+        differs |= '${values(plain)}' != '${values(ended)}';
+      }
+      expect(differs, isTrue);
+    });
+  });
+
   test('plays legally in 5 games against greedy', () async {
     for (var seed = 0; seed < 5; seed++) {
       final teacher = TeacherPlayer(seed: seed, deals: 5);

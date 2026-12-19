@@ -1,4 +1,7 @@
+import 'dart:math';
+
 import 'actions.dart';
+import 'careful_options.dart';
 import 'careful_rules.dart';
 import 'fast_hand.dart';
 import 'scoring.dart';
@@ -27,7 +30,8 @@ final class HandInPlay {
   /// [hands] by seat. [stock] has one card per entry, its top last, and is not
   /// changed. [top] is the top card of [pile], [thrown] the number of cards
   /// both seats have thrown so far, and [taken] the card that may not be thrown
-  /// this turn.
+  /// this turn. [scores] are the game scores before the hand, by seat, and
+  /// [options] those of the Carefuls that [playOut] plays.
   HandInPlay({
     required int turn,
     required TurnPoint point,
@@ -37,6 +41,8 @@ final class HandInPlay {
     required int top,
     required int thrown,
     int taken = 0,
+    List<int> scores = const [0, 0],
+    CarefulOptions options = const CarefulOptions(),
   }) : this._(
          turn,
          point,
@@ -48,6 +54,8 @@ final class HandInPlay {
          thrown,
          taken,
          null,
+         scores.reduce(max),
+         options,
        );
 
   HandInPlay._(
@@ -61,6 +69,8 @@ final class HandInPlay {
     this._thrown,
     this._taken,
     this._points,
+    this._highestScore,
+    this._options,
   );
 
   int _turn;
@@ -76,6 +86,10 @@ final class HandInPlay {
   /// What the hand brought seat 0; null while it is going on.
   int? _points;
 
+  /// The higher game score before the hand; it does not change during it.
+  final int _highestScore;
+  final CarefulOptions _options;
+
   HandInPlay copy() => HandInPlay._(
     _turn,
     _point,
@@ -87,6 +101,8 @@ final class HandInPlay {
     _thrown,
     _taken,
     _points,
+    _highestScore,
+    _options,
   );
 
   /// Plays [action], which must be legal, for the seat to act.
@@ -110,7 +126,7 @@ final class HandInPlay {
   }
 
   /// Plays the hand to its end, both seats as `CarefulPlayer(readsOpponent:
-  /// false)`, and returns its points: positive if [seat] wins, negative if the
+  /// false)` with the options given, and returns its points: positive if [seat] wins, negative if the
   /// other does, 0 for a draw.
   int playOut(int seat) {
     while (_points == null) {
@@ -136,6 +152,8 @@ final class HandInPlay {
       pile: _pile,
       thrown: _thrown,
       taken: _taken,
+      options: _options,
+      highestScore: _highestScore,
     );
     switch (move) {
       case CarefulMove.discard:
