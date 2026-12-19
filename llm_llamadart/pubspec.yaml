@@ -13,6 +13,11 @@ dev_dependencies:
   lints: ^6.1.0
 # CUDA is opt-in: bundled next to Vulkan on PCs, and --device gpu prefers it
 # where an NVIDIA driver loads it (the RTX 3080 PC); elsewhere it uses Vulkan.
+# On Linux it needs CUDA 12's libcudart, libcublas and libcublasLt (PyTorch's
+# CUDA 13 copies do not fit): `uv pip install --target ~/cuda12
+# nvidia-cuda-runtime-cu12 nvidia-cublas-cu12`, then run with LD_LIBRARY_PATH=
+# ~/cuda12/nvidia/cuda_runtime/lib:~/cuda12/nvidia/cublas/lib. Check the log's
+# "backend:" line.
 hooks:
   user_defines:
     llamadart:
