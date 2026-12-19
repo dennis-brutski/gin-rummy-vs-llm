@@ -1,6 +1,6 @@
 # A stronger Teacher, so the model can beat today's
 
-Status: draft, 2026-12-19.
+Status: approved by the owner, 2026-12-19.
 
 ## Why
 
