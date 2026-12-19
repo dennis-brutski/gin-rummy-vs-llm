@@ -8,9 +8,15 @@ import '../models/model_catalog.dart';
 /// `models` in the app's external files folder, where adb can put files
 /// without root (`/sdcard/Android/data/<app id>/files/models`); null where
 /// the platform has none.
-Future<Directory?> externalModelsFolder() async {
+Future<Directory?> externalModelsFolder() => _externalFolder('models');
+
+/// `logs` beside [externalModelsFolder], where `tool/pull-phone-games.sh`
+/// reads the game files with adb; null where the platform has none.
+Future<Directory?> externalLogsFolder() => _externalFolder('logs');
+
+Future<Directory?> _externalFolder(String name) async {
   final files = await getExternalStorageDirectory();
-  return files == null ? null : Directory('${files.path}/models');
+  return files == null ? null : Directory('${files.path}/$name');
 }
 
 /// The `*.gguf` files in a folder, each a model that plays as the built-in

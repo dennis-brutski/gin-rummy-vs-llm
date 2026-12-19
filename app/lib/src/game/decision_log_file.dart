@@ -6,13 +6,13 @@ import 'package:gin_llm/gin_llm.dart';
 import 'decision_log_store.dart';
 import 'game_store.dart';
 
-/// The decision log as `decisions.jsonl` in a documents folder, one JSON
-/// object per line. Exported together with the finished games,
+/// The decision log as `decisions.jsonl` in a folder, one JSON object
+/// per line. Exported together with the finished games,
 /// [FileGameStore.finishedFile] in the same folder.
 class FileDecisionLog implements DecisionLogStore {
-  FileDecisionLog(Directory documents, {required this._share})
-    : _file = File('${documents.path}/decisions.jsonl'),
-      _finishedGames = FileGameStore.finishedFile(documents);
+  FileDecisionLog(Directory dir, {required this._share})
+    : _file = File('${dir.path}/decisions.jsonl'),
+      _finishedGames = FileGameStore.finishedFile(dir);
 
   final File _file;
   final File _finishedGames;
