@@ -443,6 +443,161 @@ void main() {
     });
   });
 
+  group('options', () {
+    // Throwing the K♠ leaves A♣ 2♦ 4♠: 7 deadwood, which no card makes gin.
+    // With 17 cards thrown the formula does not knock with that.
+    const seven = '10♥ J♥ Q♥ K♥ 8♠ 8♦ 8♣ A♣ 2♦ 4♠ K♠';
+
+    /// Seat 0 to throw from [hand] at these game [scores], after 17 cards
+    /// thrown.
+    PlayerView late(String hand, List<int> scores) => PlayerView(
+      seat: 0,
+      hand: h(hand),
+      discardPile: h('2♣ 3♣ 4♣ 5♣ 6♣ 7♣ 9♣ 10♣ J♣'),
+      stockCount: 10,
+      history: [
+        for (final card in h('2♥ 3♥ 4♥ 5♥ 6♥ 7♥ 9♥ 2♠ 3♠ 5♠ 6♠ 7♠ 9♠ 10♠ '
+            'J♠ Q♠ 3♦'))
+          (seat: 1, action: Discard(card)),
+      ],
+      scores: scores,
+      phase: Phase.discard,
+      handNo: 3,
+      takenThisTurn: null,
+    );
+
+    Future<Action> playWith(
+      CarefulOptions options,
+      PlayerView view,
+    ) async {
+      final legal = <Action>[
+        for (final card in view.hand) ...[
+          Discard(card),
+          if (bestMelds(view.hand.where((x) => x != card)).deadwoodPoints
+              case final d when d <= 10)
+            d == 0 ? Gin(card) : Knock(card),
+        ],
+      ];
+      return (await CarefulPlayer(
+        readsOpponent: false,
+        options: options,
+      ).decide(view, legal)).action;
+    }
+
+    test('the formula alone does not knock with 7 after 17 thrown', () {
+      expect(
+        carefulThrow(hand: bits(seven), pile: 0, thrown: 17).move,
+        CarefulMove.discard,
+      );
+    });
+
+    test('end80 knocks with 7 once either score is 80 or more', () async {
+      const end80 = CarefulOptions(endKnockAt: 80);
+      expect(await playWith(end80, late(seven, [80, 0])), Knock(c('K♠')));
+      expect(await playWith(end80, late(seven, [12, 95])), Knock(c('K♠')));
+      expect(await playWith(end80, late(seven, [79, 79])), isA<Discard>());
+      expect(
+        await playWith(const CarefulOptions(), late(seven, [90, 90])),
+        isA<Discard>(),
+      );
+    });
+
+    test('end80 knocks only with 10 or less', () {
+      // Throwing the K♠ leaves A♣ 3♦ 7♠: 11 deadwood.
+      final choice = carefulThrow(
+        hand: bits('10♥ J♥ Q♥ K♥ 8♠ 8♦ 8♣ A♣ 3♦ 7♠ K♠'),
+        pile: 0,
+        thrown: 17,
+        options: const CarefulOptions(endKnockAt: 80),
+        highestScore: 99,
+      );
+      expect(choice.move, CarefulMove.discard);
+    });
+
+    test('end80 still goes gin', () async {
+      const gin = 'A♥ 2♥ 3♥ 4♥ 6♠ 6♦ 6♣ 10♦ J♦ Q♦ 8♣';
+      expect(
+        await playWith(const CarefulOptions(endKnockAt: 80), late(gin, [90, 0])),
+        Gin(c('8♣')),
+      );
+    });
+
+    test('points saved: what each completing card lowers the deadwood', () {
+      // No melds, 68 deadwood. The 6♥ and the 9♥ each make a run with
+      // 7♥ 8♥, and the K♠ goes: 43 deadwood, 25 saved. The 4♦ makes one
+      // with 3♦ 5♦: 50 deadwood, 18 saved.
+      final kept = bits('7♥ 8♥ K♠ Q♣ J♦ 2♠ 3♦ 4♣ 9♠ 5♦');
+      expect(pointsSaved(kept, ~kept), 25 + 25 + 18);
+      expect(pointsSaved(kept, ~(kept | bits('9♥'))), 25 + 18);
+      expect(pointsSaved(kept, ~(kept | bits('4♦ 6♥ 9♥'))), 0);
+    });
+
+    /// Discard positions of seat 0 in seeded games of Careful and Greedy.
+    Future<List<PlayerView>> throwViews(int count) async {
+      final views = <PlayerView>[];
+      for (var seed = 0; views.length < count; seed++) {
+        await playGame([CarefulPlayer(), GreedyPlayer()], seed,
+            onDecision: (s, seat, legal, _) {
+          if (seat == 0 &&
+              legal.any((a) => a is Discard) &&
+              views.length < count) {
+            views.add(viewFor(s, 0));
+          }
+        });
+      }
+      return views;
+    }
+
+    ({CarefulMove move, int card}) choiceAt(PlayerView view, int weight) =>
+        carefulThrow(
+          hand: cardsToBits(view.hand),
+          pile: cardsToBits(view.discardPile),
+          thrown: view.history.where((m) => m.action is Discard).length,
+          taken: view.takenThisTurn == null
+              ? 0
+              : cardsToBits([view.takenThisTurn!]),
+          options: CarefulOptions(savedWeight: weight),
+        );
+
+    test('saved weight 0 throws as today on 200 positions', () async {
+      for (final view in await throwViews(200)) {
+        final today = carefulThrow(
+          hand: cardsToBits(view.hand),
+          pile: cardsToBits(view.discardPile),
+          thrown: view.history.where((m) => m.action is Discard).length,
+          taken: view.takenThisTurn == null
+              ? 0
+              : cardsToBits([view.takenThisTurn!]),
+        );
+        expect(choiceAt(view, 0), today);
+      }
+    });
+
+    test('saved8 changes the card thrown in some position', () async {
+      final views = await throwViews(200);
+      expect(
+        views.where((v) => choiceAt(v, 8) != choiceAt(v, 0)),
+        isNotEmpty,
+      );
+    });
+
+    test('the name and the meta show the options', () async {
+      expect(CarefulPlayer().name, 'careful');
+      const both = CarefulOptions(endKnockAt: 80, savedWeight: 8);
+      final player = CarefulPlayer(options: both);
+      expect(player.name, 'careful+end80+saved8');
+      final view = late(seven, [0, 0]);
+      final d = player.decideNow(view, [
+        for (final card in view.hand) Discard(card),
+      ]);
+      expect(d.meta['options'], 'end80+saved8');
+      final plain = CarefulPlayer().decideNow(view, [
+        for (final card in view.hand) Discard(card),
+      ]);
+      expect(plain.meta, isEmpty);
+    });
+  });
+
   test('wins at least 55% of 200 games against greedy', () async {
     var wins = 0;
     for (var seed = 0; seed < 200; seed++) {

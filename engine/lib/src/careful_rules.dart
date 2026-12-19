@@ -1,3 +1,4 @@
+import 'careful_options.dart';
 import 'fast_hand.dart';
 
 // The decisions of `CarefulPlayer`, on cards as bits (see `fast_hand.dart`):
@@ -22,7 +23,8 @@ enum CarefulMove { discard, knock, gin, bigGin }
 /// thrown in this hand so far, and [taken] the card that may not be thrown
 /// this turn. [opponentHas] are the cards the opponent is known to hold and
 /// [opponentThrew] those it has thrown in this hand; without them the
-/// opponent is not read.
+/// opponent is not read. [options] change the rules; [highestScore], the
+/// higher game score before this hand, matters only to them.
 ({CarefulMove move, int card}) carefulThrow({
   required int hand,
   required int pile,
@@ -30,6 +32,8 @@ enum CarefulMove { discard, knock, gin, bigGin }
   int taken = 0,
   int opponentHas = 0,
   int opponentThrew = 0,
+  CarefulOptions options = const CarefulOptions(),
+  int highestScore = 0,
 }) {
   if (deadwoodOf(hand) == 0) return (move: CarefulMove.bigGin, card: 0);
 
@@ -51,7 +55,10 @@ enum CarefulMove { discard, knock, gin, bigGin }
     final value =
         _keepValue(deadwood, _count(completingCards(kept) & unseen), thrown) -
         300 * dangerOf(card, opponentHas: opponentHas, unseen: unseen) +
-        100 * safetyOf(card, opponentThrew: opponentThrew);
+        100 * safetyOf(card, opponentThrew: opponentThrew) +
+        (options.savedWeight == 0
+            ? 0
+            : options.savedWeight * pointsSaved(kept, unseen));
     if (best == 0 ||
         value > bestValue ||
         (value == bestValue && _higher(card, best))) {
@@ -62,10 +69,33 @@ enum CarefulMove { discard, knock, gin, bigGin }
 
   if (lowestDeadwood == 0) return (move: CarefulMove.gin, card: lowest);
   if (lowestDeadwood <= 10 &&
-      _knocks(lowestDeadwood, thrown, _ginCards(hand & ~lowest, unseen))) {
+      (options.knocksAtEnd(highestScore) ||
+          _knocks(lowestDeadwood, thrown, _ginCards(hand & ~lowest, unseen)))) {
     return (move: CarefulMove.knock, card: lowest);
   }
   return (move: CarefulMove.discard, card: best);
+}
+
+/// The deadwood points the cards of [unseen] that join a meld with the 10
+/// cards of [kept] would save, added up: for each, the deadwood of [kept]
+/// minus the lowest deadwood once it is drawn and a card thrown.
+int pointsSaved(int kept, int unseen) {
+  final deadwood = deadwoodOf(kept);
+  var saved = 0;
+  for (
+    var draws = completingCards(kept) & unseen;
+    draws != 0;
+    draws &= draws - 1
+  ) {
+    final drawn = kept | (draws & -draws);
+    var lowest = deadwood;
+    for (var rest = kept; rest != 0; rest &= rest - 1) {
+      final left = deadwoodOf(drawn & ~(rest & -rest));
+      if (left < lowest) lowest = left;
+    }
+    saved += deadwood - lowest;
+  }
+  return saved;
 }
 
 /// How many cards of [opponentHas] could still form a 3-card meld with [card]
