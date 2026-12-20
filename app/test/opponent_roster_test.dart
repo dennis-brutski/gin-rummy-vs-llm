@@ -50,7 +50,7 @@ void opponentTexts() {
       Level.hard,
       Level.hardest,
     ]);
-    expect([for (final b in builtInBots) b.level!.label], [
+    expect([for (final b in builtInBots) b.level.label], [
       'Easy',
       'Medium',
       'Hard',
