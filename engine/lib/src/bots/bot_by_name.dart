@@ -30,10 +30,25 @@ const String _optionsHelp = '[+end<T>][+saved<W>]';
 final String botNamesHelp = [
   for (final name in botNames) name == 'careful' ? '$name$_optionsHelp' : name,
   for (final name in _teachers.keys) '$name[:deals[:margin]]$_optionsHelp',
+  '$_net<weights.json>',
 ].join(', ');
 
-/// Whether [botByName] knows [name].
-bool isBotName(String name) => _makerOf(name) != null;
+/// The start of the name of a [NetPlayer]; the path of its weights follows.
+const String _net = 'net:';
+
+/// Whether [botByName] knows [name]. For a [NetPlayer], whether its weights
+/// load.
+bool isBotName(String name) {
+  if (name.startsWith(_net)) {
+    try {
+      NetPlayer(name.substring(_net.length));
+      return true;
+    } on ArgumentError {
+      return false;
+    }
+  }
+  return _makerOf(name) != null;
+}
 
 /// The bot called [name]; [seed] is for those that play at random. A Teacher,
 /// `teacher` or `teacher-win`, may have its number of deals (at least 2) and
@@ -46,8 +61,17 @@ bool isBotName(String name) => _makerOf(name) != null;
 /// `teacher:640:2+saved16`. They are read from the end of the name, so a
 /// margin may still contain a `+`: `teacher:40:1e+2+end80`.
 ///
-/// Throws an [ArgumentError] for any other name.
+/// `net:<path>` is a [NetPlayer] with the weights at that path.
+///
+/// Throws an [ArgumentError] for any other name, or weights that don't load.
 Player botByName(String name, int seed) {
+  if (name.startsWith(_net)) {
+    try {
+      return NetPlayer(name.substring(_net.length));
+    } on ArgumentError catch (e) {
+      throw ArgumentError.value(name, 'name', 'no such bot: ${e.message}');
+    }
+  }
   final make = _makerOf(name);
   if (make == null) {
     throw ArgumentError.value(
@@ -63,8 +87,6 @@ Player botByName(String name, int seed) {
 /// part is an option, so that a Teacher's margin may still contain a `+`
 /// (`teacher:40:1e+2+end80`). What is left must be a bot by itself.
 Player Function(int seed)? _makerOf(String name) {
-  // SPIKE: `net:<weights.json>`, a small network (net_player.dart).
-  if (name.startsWith('net:')) return (_) => NetPlayer(name.substring(4));
   int? end;
   int? saved;
   var bot = name;
