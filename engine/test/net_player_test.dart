@@ -718,14 +718,14 @@ void main() {
   });
 
   test(
-    'NetPlayer.withWeights plays a whole game against Greedy, all legal',
+    'NetPlayer.withWeights of the real sizes plays a whole game, all legal',
     () async {
       final random = Random(4);
       final weights = NetWeights.fromBytes(
         gnn([
-          layer(random, 32, netInputs),
-          layer(random, 32, 32),
-          layer(random, netOutputs, 32),
+          layer(random, 512, netInputs),
+          layer(random, 512, 512),
+          layer(random, netOutputs, 512),
         ]),
       );
       // playGame throws a StateError on an illegal move.
