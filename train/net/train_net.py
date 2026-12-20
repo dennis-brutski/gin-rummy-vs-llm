@@ -51,6 +51,7 @@ def main():
     ap.add_argument('--lr', type=float, default=1e-3)
     ap.add_argument('--temperature', type=float, default=2.0)
     ap.add_argument('--batch', type=int, default=512)
+    ap.add_argument('--deviate-weight', type=float, default=1.0, help="weight of positions where the Teacher's pick is not Careful's move")
     ap.add_argument('--knock-weight', type=float, default=1.0, help='weight of positions that offer a knock or gin')
     args = ap.parse_args()
     torch.manual_seed(1)
@@ -59,6 +60,8 @@ def main():
     cx, clegal, craw, _ = load(args.choose)
     target = torch.softmax(cautious / args.temperature, 1)  # 0 off the legal moves
     weight = 1 + (args.knock_weight - 1) * legal[:, 55:].any(1).float()
+    deviates = cautious.argmax(1) != x[:, INPUTS - OUTPUTS:].argmax(1)  # Careful's move is the last input block
+    weight = weight * (1 + (args.deviate_weight - 1) * deviates.float())
     print(f'{len(x)} training positions, {len(cx)} choose positions')
 
     sizes = [INPUTS] + [args.hidden] * args.layers + [OUTPUTS]
