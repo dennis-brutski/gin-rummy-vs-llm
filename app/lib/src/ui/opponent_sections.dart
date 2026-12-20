@@ -9,9 +9,10 @@ String opponentLabel(Opponent o, {String? badge}) =>
     [o.label, ?o.level?.label, ?badge, o.description].join(', ');
 
 /// The header button of the Bots or Models section where an opponent is
-/// picked: [title], how many it has and a chevron. Closed, it shows [names] on one
-/// line under it. [label] is what a screen reader says; [title] and the
-/// count by default.
+/// picked: [title], how many it has and a chevron. Closed, it shows on one line
+/// under it the [selected] name in [accent], or [names] without one. [label]
+/// is what a screen reader says before the count and, closed, the selected
+/// name; [title] by default.
 class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,
@@ -20,6 +21,8 @@ class SectionHeader extends StatelessWidget {
     required this.expanded,
     required this.onTap,
     this.label,
+    this.selected,
+    this.accent,
   });
 
   final String title;
@@ -28,13 +31,18 @@ class SectionHeader extends StatelessWidget {
   final VoidCallback onTap;
   final String? label;
 
+  /// The name of the picked opponent when it is in this section.
+  final String? selected;
+  final Color? accent;
+
   @override
   Widget build(BuildContext context) {
+    final pick = expanded || selected == null ? null : 'Selected: $selected';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
-          label: '${label ?? title}, ${names.length}',
+          label: ['${label ?? title}, ${names.length}', ?pick].join(', '),
           button: true,
           expanded: expanded,
           onTap: onTap,
@@ -77,11 +85,18 @@ class SectionHeader extends StatelessWidget {
           ),
         ),
         if (!expanded)
-          Text(
-            names.join(', '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13, color: AppColors.muted),
+          ExcludeSemantics(
+            // The header's label says the pick already.
+            excluding: pick != null,
+            child: Text(
+              pick ?? names.join(', '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                color: pick == null ? AppColors.muted : accent,
+              ),
+            ),
           ),
       ],
     );
