@@ -43,7 +43,10 @@ const rulesSections = <(String, List<String>)>[
           'draw.',
     ],
   ),
-  ('Winning', ['First to 100 wins: 100 bonus, plus 25 for each hand won.']),
+  (
+    'Winning',
+    ['First to 100 wins: 100 bonus, plus 25 for each hand won.'],
+  ),
 ];
 
 /// How gin rummy is played in this app: a back button, `Rules` and

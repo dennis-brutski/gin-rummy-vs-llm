@@ -178,9 +178,10 @@ class ModelCatalog extends ChangeNotifier {
 
   /// `hf://owner/repo@commit/file` as `hf://owner/repo/file`, in lower case;
   /// any other [uri] only in lower case.
-  static String _withoutCommit(String uri) => uri
-      .toLowerCase()
-      .replaceFirstMapped(RegExp('^(hf://[^/]+/[^/@]+)@[^/]+'), (m) => m[1]!);
+  static String _withoutCommit(String uri) => uri.toLowerCase().replaceFirstMapped(
+    RegExp('^(hf://[^/]+/[^/@]+)@[^/]+'),
+    (m) => m[1]!,
+  );
 
   /// What screens call a seat or saved player named [name]: the label of
   /// a built-in bot or a model for its id, `You` for `human`, otherwise

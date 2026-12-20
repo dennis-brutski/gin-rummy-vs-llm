@@ -149,7 +149,8 @@ class _AddModelDialogState extends State<_AddModelDialog> {
     return uri != null && widget.catalog.hasUri(uri);
   }
 
-  RepoFile? get _chosen => _files?.where((f) => f.path == _file).firstOrNull;
+  RepoFile? get _chosen =>
+      _files?.where((f) => f.path == _file).firstOrNull;
 
   /// What [file] is called once added.
   String _labelOf(String file) => _name ?? _withoutGguf(file);
@@ -348,8 +349,10 @@ class _AddModelDialogState extends State<_AddModelDialog> {
     ];
   }
 
-  Widget _note(String text) =>
-      Text(text, style: const TextStyle(fontSize: 14, color: AppColors.amber));
+  Widget _note(String text) => Text(
+    text,
+    style: const TextStyle(fontSize: 14, color: AppColors.amber),
+  );
 
   Widget _heading(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 6),

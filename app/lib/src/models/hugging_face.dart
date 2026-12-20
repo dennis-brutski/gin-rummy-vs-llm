@@ -40,28 +40,10 @@ ModelLink? parseModelLink(String text) {
 
 /// First path segments on huggingface.co that are not a model owner.
 const _reservedPaths = {
-  'api',
-  'blog',
-  'chat',
-  'collections',
-  'datasets',
-  'docs',
-  'enterprise',
-  'join',
-  'learn',
-  'login',
-  'logout',
-  'models',
-  'new',
-  'notifications',
-  'organizations',
-  'papers',
-  'posts',
-  'pricing',
-  'search',
-  'settings',
-  'spaces',
-  'tasks',
+  'api', 'blog', 'chat', 'collections', 'datasets', 'docs', 'enterprise',
+  'join', 'learn', 'login', 'logout', 'models', 'new', 'notifications',
+  'organizations', 'papers', 'posts', 'pricing', 'search', 'settings',
+  'spaces', 'tasks',
 };
 
 List<String> _parts(String path) =>
@@ -114,9 +96,7 @@ GinRummyJson parseGinRummyJson(String text) {
   if (answerWire != null) {
     answer = AnswerMode.values.where((m) => m.wire == answerWire).firstOrNull;
     if (answer == null) {
-      throw FormatException(
-        'gin-rummy.json has an unknown answer: $answerWire',
-      );
+      throw FormatException('gin-rummy.json has an unknown answer: $answerWire');
     }
   }
   final name = decoded['name'];
@@ -167,14 +147,7 @@ class HttpHuggingFace implements HuggingFace {
 
   @override
   Future<List<RepoFile>> ggufFiles(String owner, String repo) async {
-    final (status, body) = await _get([
-      'api',
-      'models',
-      owner,
-      repo,
-      'tree',
-      'main',
-    ]);
+    final (status, body) = await _get(['api', 'models', owner, repo, 'tree', 'main']);
     if (status == 401 || status == 404) {
       throw const HuggingFaceException('Repo not found or private');
     }
@@ -207,13 +180,8 @@ class HttpHuggingFace implements HuggingFace {
 
   @override
   Future<String?> ginRummyJson(String owner, String repo) async {
-    final (status, body) = await _get([
-      owner,
-      repo,
-      'resolve',
-      'main',
-      'gin-rummy.json',
-    ]);
+    final (status, body) =
+        await _get([owner, repo, 'resolve', 'main', 'gin-rummy.json']);
     if (status == 404) return null;
     if (status == 401) {
       throw const HuggingFaceException('Repo not found or private');
@@ -228,10 +196,7 @@ class HttpHuggingFace implements HuggingFace {
   Future<(int, String)> _get(List<String> segments) async {
     final base = Uri.parse(baseUrl);
     final url = base.replace(
-      pathSegments: [
-        ...base.pathSegments.where((s) => s.isNotEmpty),
-        ...segments,
-      ],
+      pathSegments: [...base.pathSegments.where((s) => s.isNotEmpty), ...segments],
     );
     final client = HttpClient()..connectionTimeout = timeout;
     try {
@@ -240,7 +205,8 @@ class HttpHuggingFace implements HuggingFace {
         final response = await request.close();
         final body = await response.transform(utf8.decoder).join();
         return (response.statusCode, body);
-      }().timeout(timeout);
+      }()
+          .timeout(timeout);
     } on SocketException {
       throw const HuggingFaceException('No connection to Hugging Face');
     } on HttpException {
