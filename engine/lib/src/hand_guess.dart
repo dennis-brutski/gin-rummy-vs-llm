@@ -130,6 +130,31 @@ final class HandDealer {
     return hand;
   }
 
+  /// For each card (by bit index), the chance that [deal] gives it: 1 for the
+  /// [known] cards, 0 for cards that aren't unseen.
+  Float64List chances() {
+    final out = Float64List(52);
+    for (var rest = known; rest != 0; rest &= rest - 1) {
+      out[(rest & -rest).bitLength - 1] = 1;
+    }
+    // before[k]: the odds of every choice of k cards before card i, added up.
+    var before = Float64List(missing + 1)..[0] = 1;
+    final total = _sums[0][missing];
+    for (final (i, card) in _cards.indexed) {
+      var withIt = 0.0;
+      for (var k = 0; k < missing; k++) {
+        withIt += before[k] * _sums[i + 1][missing - 1 - k];
+      }
+      out[card.bitLength - 1] = _odds[i] * withIt / total;
+      final next = Float64List(missing + 1)..[0] = 1;
+      for (var k = 1; k <= missing; k++) {
+        next[k] = before[k] + _odds[i] * before[k - 1];
+      }
+      before = next;
+    }
+    return out;
+  }
+
   /// The logarithm of the chance that [deal] gives [hand].
   double logChance(int hand) {
     var sum = -log(_sums[0][missing]);

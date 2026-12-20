@@ -37,6 +37,11 @@ final String botNamesHelp = [
 const _guess = '+guess:';
 final _guesses = <String, NetWeights>{};
 
+NetWeights _guessWeights(String path) => _guesses.putIfAbsent(
+  path,
+  () => NetWeights.load(path, inputs: guessInputs, outputs: guessOutputs),
+);
+
 /// The start of the name of a [NetPlayer]; the path of its weights follows.
 const String _net = 'net:';
 
@@ -79,20 +84,22 @@ bool isBotName(String name) {
 Player botByName(String name, int seed) {
   // SPIKE: `<teacher>+guess:<weights.json>`, a Teacher that deals by a guess.
   final at = name.indexOf(_guess);
+  if (at > 0 && name.startsWith(_net)) {
+    try {
+      return NetPlayer(
+        name.substring(_net.length, at),
+        guess: _guessWeights(name.substring(at + _guess.length)),
+      );
+    } on ArgumentError catch (e) {
+      throw ArgumentError.value(name, 'name', 'no such bot: ${e.message}');
+    }
+  }
   if (at > 0) {
     final teacher = botByName(name.substring(0, at), seed);
     if (teacher is! TeacherPlayer) {
       throw ArgumentError.value(name, 'name', 'only a Teacher can guess');
     }
-    return teacher
-      ..guess = _guesses.putIfAbsent(
-        name.substring(at + _guess.length),
-        () => NetWeights.load(
-          name.substring(at + _guess.length),
-          inputs: guessInputs,
-          outputs: guessOutputs,
-        ),
-      );
+    return teacher..guess = _guessWeights(name.substring(at + _guess.length));
   }
   if (name.startsWith(_net)) {
     try {

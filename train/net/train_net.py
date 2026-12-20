@@ -17,6 +17,7 @@ import torch
 
 OUTPUTS = 3 + 52 * 3 + 1
 INPUTS = 52 * 8 + 3 + 4 + 5 + 52 + OUTPUTS
+CARD_BLOCKS = (*range(0, 312, 52), 319, 371, 428)  # the blocks of netFeatures with one input per card
 
 
 def load(path):
@@ -44,7 +45,7 @@ def suit_swaps():
         for at in (3, 55, 107):  # discard, knock, gin
             out[at:at + 52] = at + cards
         ins = torch.arange(INPUTS)
-        for at in (*range(0, 312, 52), 319, 371, 428):  # the blocks of netFeatures with one input per card
+        for at in CARD_BLOCKS:
             ins[at:at + 52] = at + cards
         ins[INPUTS - OUTPUTS:] = INPUTS - OUTPUTS + out  # Careful's move
         outputs.append(out)
@@ -72,8 +73,13 @@ def main():
     ap.add_argument('--batch', type=int, default=512)
     ap.add_argument('--deviate-weight', type=float, default=1.0, help="weight of positions where the Teacher's pick is not Careful's move")
     ap.add_argument('--knock-weight', type=float, default=1.0, help='weight of positions that offer a knock or gin')
+    ap.add_argument('--guess', action='store_true', help="inputs with the guessing network's 52 card chances (net_data.dart with guess weights)")
     ap.add_argument('--swap-suits', action='store_true', help='swap the suits at random each time a position is seen')
     args = ap.parse_args()
+    if args.guess:
+        global INPUTS, CARD_BLOCKS
+        INPUTS += 52
+        CARD_BLOCKS += (480,)
     torch.manual_seed(1)
 
     x, legal, _, cautious = load(args.train)

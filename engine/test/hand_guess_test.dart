@@ -65,6 +65,18 @@ void main() {
         expect(count / n, closeTo(chance, 0.01));
       }
       expect(total, closeTo(1, 1e-9));
+
+      // Each card's chance is the chance of the hands that hold it.
+      final chances = dealer.chances();
+      for (final card in bitsToCards(five | seven)) {
+        final bit = cardsToBits([card]);
+        var held = 0.0;
+        for (final hand in counts.keys) {
+          if (hand & bit != 0) held += exp(dealer.logChance(hand));
+        }
+        expect(chances[bit.bitLength - 1], closeTo(held, 1e-9));
+      }
+      expect(chances.reduce((a, b) => a + b), closeTo(10, 1e-9));
     });
   });
 }

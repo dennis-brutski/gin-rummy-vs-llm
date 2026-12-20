@@ -10,6 +10,7 @@ import '../actions.dart';
 import '../card.dart';
 import '../fast_hand.dart';
 import '../game.dart';
+import '../hand_guess.dart';
 import '../known_cards.dart';
 import '../opponent_reading.dart';
 import '../player.dart';
@@ -35,9 +36,17 @@ final _careful = CarefulPlayer(readsOpponent: false);
 
 int _card(Card card) => cardsToBits([card]).bitLength - 1;
 
+/// SPIKE: with a [guess] network, 52 more inputs before Careful's move: each
+/// card's chance of being in the opponent's hand.
+const netGuessInputs = netInputs + 52;
+
 /// The inputs of the network for [view], with [legal] its legal moves.
-Float64List netFeatures(PlayerView view, List<Action> legal) {
-  final x = Float64List(netInputs);
+Float64List netFeatures(
+  PlayerView view,
+  List<Action> legal, {
+  NetWeights? guess,
+}) {
+  final x = Float64List(guess == null ? netInputs : netGuessInputs);
   void cards(int block, Iterable<Card> cards) {
     for (final card in cards) {
       x[block * 52 + _card(card)] = 1;
@@ -100,7 +109,19 @@ Float64List netFeatures(PlayerView view, List<Action> legal) {
   for (final turn in opponentTurns(view)) {
     if (turn.refused != 0) x[428 + turn.refused.bitLength - 1] = 1;
   }
-  x[480 + netActionIndex(_careful.decideNow(view, legal).action)] = 1;
+  var carefulAt = 480;
+  if (guess != null) {
+    x.setAll(
+      480,
+      HandDealer(
+        known: cardsToBits(knownOpponentCards(view)),
+        unseen: unseenCards(view),
+        outputs: guess.forward(guessFeatures(view)),
+      ).chances(),
+    );
+    carefulAt += 52;
+  }
+  x[carefulAt + netActionIndex(_careful.decideNow(view, legal).action)] = 1;
   return x;
 }
 
@@ -247,11 +268,23 @@ final class NetWeights {
 final class NetPlayer implements Player {
   /// Plays with the weights at [path]; throws the [ArgumentError] of
   /// [NetWeights.load] if they don't load.
-  NetPlayer(String this.path)
-    : _net = _cache.putIfAbsent(path, () => NetWeights.load(path));
+  NetPlayer(String this.path, {this.guess})
+    : _net = _cache.putIfAbsent(
+        path,
+        () => NetWeights.load(
+          path,
+          inputs: guess == null ? netInputs : netGuessInputs,
+        ),
+      );
 
   /// Plays with [weights] loaded by the caller, as the app does from its asset.
-  NetPlayer.withWeights(NetWeights weights) : path = null, _net = weights;
+  NetPlayer.withWeights(NetWeights weights)
+    : path = null,
+      guess = null,
+      _net = weights;
+
+  /// SPIKE: the guessing network whose chances are inputs; see [netFeatures].
+  final NetWeights? guess;
 
   /// Weights by path: players of the same file share one copy, loaded once
   /// per isolate and kept for its lifetime, as a run of games needs.
@@ -272,7 +305,7 @@ final class NetPlayer implements Player {
       decideNow(view, legal);
 
   Decision decideNow(PlayerView view, List<Action> legal) {
-    final scores = _net.forward(netFeatures(view, legal));
+    final scores = _net.forward(netFeatures(view, legal, guess: guess));
     var best = legal.first;
     for (final action in legal) {
       if (scores[netActionIndex(action)] > scores[netActionIndex(best)]) {

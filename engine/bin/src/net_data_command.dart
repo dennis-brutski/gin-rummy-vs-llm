@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_engine/src/hand_guess.dart';
 
 const _usage = 'usage: dart run bin/net_data.dart labelled.jsonl out.jsonl';
 
@@ -13,7 +14,20 @@ Future<int> netDataCommand(
   StringSink out,
   StringSink err,
 ) async {
-  if (args.length != 2) {
+  // SPIKE: a third argument, the weights of a guessing network for netFeatures.
+  NetWeights? guess;
+  if (args.length == 3) {
+    try {
+      guess = NetWeights.load(
+        args[2],
+        inputs: guessInputs,
+        outputs: guessOutputs,
+      );
+    } on ArgumentError {
+      // Not guess weights: the usage below.
+    }
+  }
+  if (args.length != 2 && guess == null) {
     err.writeln(_usage);
     return 64;
   }
@@ -28,7 +42,7 @@ Future<int> netDataCommand(
     final legal = (line['legal']! as List).cast<String>();
     final x = netFeatures(viewFor(s, s.turn), [
       for (final id in legal) actionFromId(id),
-    ]);
+    ], guess: guess);
     final values = line['values']! as Map;
     final errors = line['std_errors']! as Map;
     final outputs = [for (final id in legal) netActionIndex(actionFromId(id))];
