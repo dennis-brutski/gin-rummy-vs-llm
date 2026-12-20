@@ -50,7 +50,41 @@ points saved in the discard value), each 6,000 games against today's Careful, se
 
 Log: `train/runs/careful-screen.log` (not in git).
 
+## Step 2: changed Teachers against today's
+
+Each against today's Teacher (160 deals, margin 2), with 160 deals itself unless noted
+(`evaluate.dart --jobs 24`). The bar was 56%.
+
+| Teacher | Games | Wins | Points | Gin | Undercuts | Time |
+|---|---|---|---|---|---|---|
+| `teacher+saved8` | 500 | 51.2% [46.8–55.6] | 207 – 204 | 13.6% / 13.6% | 3.6% / 3.2% | 5 h 20 min |
+| small network E in the playouts | 300 | 50.7% [45.0–56.3] | 205 – 202 | 18.1% / 14.7% | 4.8% / 3.3% | 67 min |
+| 640 deals | 300 | 52.3% [46.7–57.9] | 204 – 195 | 17.8% / 12.5% | 3.3% / 3.2% | 62 min |
+| **sees the opponent's hand** | 300 | **90.0% [86.1–92.9]** | 290 – 93 | 23.3% / 5.7% | 7.5% / 0.4% | 24 min |
+
+The last three started from seed 9,600,000.
+
+- **The first three show no clear gain.** None reaches the bar, though these tests can't rule out a
+  gain of a few points. `saved8` also makes labelling about 7 times slower, so it stays out.
+- **E in the playouts** (`teacher:160:2+net:<weights.json>`, branch `experiment/teacher-net`)
+  replaces Careful in every playout and as the fallback move. E beats Careful in 57.2% of games
+  (`2026-12-small-net-spike.md`), but that does not show here. It is 3.8 times slower. The same
+  branch makes the network's arithmetic about 20 times faster; without that it would have been
+  about 50 times slower.
+- **Seeing the opponent's hand** (`teacher-cheat:160`, branch `experiment/cheating-teacher`) is only
+  a measurement: the deals use the opponent's real 10 cards in place of imagined ones, with the
+  stock still in random order. 90% is a ceiling no fair player can reach, but it shows where the
+  room is: the Teacher guesses the opponent's cards with a hand-written rule (`imagineHand`).
+
+Logs: `train/runs/teacher-saved8-vs-teacher.log`, `teacher-net-e-vs-teacher.log`,
+`teacher-640-vs-160.log`, `teacher-cheat-vs-teacher.log` (not in git).
+
 ## Next
 
-- `teacher+saved8` against `teacher`, 500 games from seed 1 (running).
-- The 500k positions for training wait for that result and for #218.
+1. Train a small network that gives each unseen card a chance of being in the opponent's hand. The
+   position files hold both real hands, so it needs no new labels.
+2. Compare it with `imagineHand` on positions it hasn't seen. If it guesses no better, stop.
+3. Use it for the Teacher's deals: 300 games against today's Teacher.
+
+The risk: these positions come from games of Careful and Patient with some random moves, and the
+Teacher keeps and throws cards differently.
