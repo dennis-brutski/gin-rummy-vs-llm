@@ -6,6 +6,7 @@ import '../models/model_catalog.dart';
 import '../models/model_downloads.dart';
 import '../models/opponent.dart';
 import '../models/opponent_roster.dart';
+import 'opponent_sections.dart';
 import 'screen_back_button.dart';
 import 'theme.dart';
 
@@ -48,6 +49,11 @@ class MatchSetup extends StatefulWidget {
 class _MatchSetupState extends State<MatchSetup> {
   final _picks = <Opponent?>[null, null];
 
+  /// Per seat, whether its Bots and its Models sections are open; kept while
+  /// the screen is open.
+  final _botsOpen = [true, true];
+  final _modelsOpen = [false, false];
+
   /// Who can play now, as the roster lists them: the bots first.
   List<Opponent> get _installed => [
     for (final (:opponent, :installed) in opponentRoster(
@@ -89,22 +95,33 @@ class _MatchSetupState extends State<MatchSetup> {
                     Expanded(child: _NoModels(onModels: widget.onModels))
                   else ...[
                     Expanded(
-                      child: ListView(
-                        children: [
-                          for (final seat in [0, 1]) ...[
-                            _SeatPicker(
-                              seat: seat,
-                              opponents: [
-                                ...models,
-                                ...installed.where((o) => o is! ModelInfo),
-                              ],
-                              mode: widget.mode,
-                              selected: players[seat],
-                              onPick: (o) => setState(() => _picks[seat] = o),
-                            ),
-                            const SizedBox(height: 16),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final seat in [0, 1]) ...[
+                              _SeatPicker(
+                                seat: seat,
+                                bots: [
+                                  ...installed.where((o) => o is! ModelInfo),
+                                ],
+                                models: [...models],
+                                botsOpen: _botsOpen[seat],
+                                modelsOpen: _modelsOpen[seat],
+                                onBots: () => setState(
+                                  () => _botsOpen[seat] = !_botsOpen[seat],
+                                ),
+                                onModels: () => setState(
+                                  () => _modelsOpen[seat] = !_modelsOpen[seat],
+                                ),
+                                mode: widget.mode,
+                                selected: players[seat],
+                                onPick: (o) => setState(() => _picks[seat] = o),
+                              ),
+                              const SizedBox(height: 16),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                     if (busy != null)
@@ -176,7 +193,12 @@ class _Header extends StatelessWidget {
 class _SeatPicker extends StatelessWidget {
   const _SeatPicker({
     required this.seat,
-    required this.opponents,
+    required this.bots,
+    required this.models,
+    required this.botsOpen,
+    required this.modelsOpen,
+    required this.onBots,
+    required this.onModels,
     required this.mode,
     required this.selected,
     required this.onPick,
@@ -184,8 +206,16 @@ class _SeatPicker extends StatelessWidget {
 
   final int seat;
 
-  /// Who can be picked, in this order.
-  final List<Opponent> opponents;
+  /// Who can be picked, in this order, in the Bots and the Models section.
+  final List<Opponent> bots;
+  final List<Opponent> models;
+
+  /// Whether each section is open, and what opens or closes it.
+  final bool botsOpen;
+  final bool modelsOpen;
+  final VoidCallback onBots;
+  final VoidCallback onModels;
+
   final AnswerMode mode;
   final Opponent selected;
   final ValueChanged<Opponent> onPick;
@@ -193,6 +223,34 @@ class _SeatPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = seat == 0 ? AppColors.amber : AppColors.teal;
+    final name = 'Seat ${seat + 1}';
+    List<Widget> section(
+      String title,
+      List<Opponent> opponents,
+      bool open,
+      VoidCallback toggle,
+    ) => [
+      SectionHeader(
+        title: title,
+        label: '$name: $title',
+        names: [for (final o in opponents) o.label],
+        expanded: open,
+        onTap: toggle,
+      ),
+      const SizedBox(height: 8),
+      if (open)
+        for (final o in opponents) ...[
+          _Choice(
+            label: '$name: ${opponentLabel(o)}',
+            opponent: o,
+            detail: opponentDetail(o, mode),
+            accent: accent,
+            selected: o == selected,
+            onTap: () => onPick(o),
+          ),
+          const SizedBox(height: 8),
+        ],
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -205,7 +263,7 @@ class _SeatPicker extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Text(
-              'Seat ${seat + 1}',
+              name,
               style: const TextStyle(
                 fontFamily: 'Space Grotesk',
                 fontWeight: FontWeight.w600,
@@ -215,18 +273,9 @@ class _SeatPicker extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        for (final o in opponents) ...[
-          _Choice(
-            label: 'Seat ${seat + 1}: ${o.label}',
-            name: o.label,
-            detail: opponentDetail(o, mode),
-            accent: accent,
-            selected: o == selected,
-            onTap: () => onPick(o),
-          ),
-          const SizedBox(height: 8),
-        ],
+        const SizedBox(height: 4),
+        ...section('Bots', bots, botsOpen, onBots),
+        ...section('Models', models, modelsOpen, onModels),
       ],
     );
   }
@@ -235,7 +284,7 @@ class _SeatPicker extends StatelessWidget {
 class _Choice extends StatelessWidget {
   const _Choice({
     required this.label,
-    required this.name,
+    required this.opponent,
     required this.detail,
     required this.accent,
     required this.selected,
@@ -243,7 +292,7 @@ class _Choice extends StatelessWidget {
   });
 
   final String label;
-  final String name;
+  final Opponent opponent;
   final String detail;
   final Color accent;
   final bool selected;
@@ -269,33 +318,13 @@ class _Choice extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 52),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          name,
-                          style: const TextStyle(
-                            fontFamily: 'Space Grotesk',
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
-                            color: AppColors.text,
-                          ),
-                        ),
-                        Text(
-                          detail,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.muted,
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: OpponentText(opponent: opponent, detail: detail),
                   ),
+                  const SizedBox(width: 8),
                   Icon(
                     selected
                         ? Icons.check_circle_rounded

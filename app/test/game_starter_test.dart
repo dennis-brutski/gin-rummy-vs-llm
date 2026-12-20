@@ -8,6 +8,7 @@ import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/models/background_teacher.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
+import 'package:gin_app/src/models/neural_bot.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
@@ -55,9 +56,13 @@ Future<void> _playOut(GameController c) async {
 final _bots = [
   (id: 'greedy', label: 'Greedy bot', player: isA<GreedyPlayer>()),
   (id: 'careful', label: 'Careful bot', player: isA<CarefulPlayer>()),
+  (id: 'neural', label: 'Neural bot', player: isA<NetPlayer>()),
 ];
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadNeuralWeights);
+
   late MemoryDecisionLog log;
   late MemoryGameStore games;
   late Settings settings;
@@ -241,18 +246,15 @@ void main() {
     expect(
       [for (final b in builtInBots) (b.id, b.label, b.detail)],
       [
-        ('greedy', 'Greedy bot', 'Knocks as soon as it can'),
-        ('careful', 'Careful bot', 'Plans ahead, reads your discards'),
-        (
-          'teacher',
-          'Teacher bot',
-          'Strongest; slow, thinks up to ten seconds a move',
-        ),
+        ('greedy', 'Greedy bot', 'Built in · instant'),
+        ('careful', 'Careful bot', 'Built in · instant'),
+        ('neural', 'Neural bot', 'Built in · instant'),
+        ('teacher', 'Teacher bot', 'Built in · up to 10 s a move'),
       ],
     );
-    expect(botById('teacher'), same(builtInBots[2]));
+    expect(botById('teacher'), same(builtInBots[3]));
     expect(
-      builtInBots[2].newPlayer(),
+      builtInBots[3].newPlayer(),
       isA<BackgroundTeacher>()
           .having((t) => t.deals, 'deals', 160)
           .having((t) => t.margin, 'margin', 2),

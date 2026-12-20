@@ -13,6 +13,7 @@ class ModelInfo implements Opponent {
     required this.label,
     required this.uri,
     required this.approxMb,
+    this.description = 'Added by you',
     this.sha256,
     this.mode,
     this.withRules = true,
@@ -27,6 +28,14 @@ class ModelInfo implements Opponent {
   /// `hf://owner/repo@commit/file` for a fixed version), or the absolute path
   /// of a file in the local models folder.
   final String uri;
+
+  /// What it is and how it plays; `Added by you` for a model the catalog
+  /// does not describe (added and local ones).
+  @override
+  final String description;
+
+  @override
+  Level? get level => null;
 
   /// Download size, roughly, in megabytes.
   final int approxMb;
@@ -97,6 +106,9 @@ const List<ModelInfo> modelCatalog = [
         '@0314792d7f1f7e229411f620751375812bb9faf2'
         '/gemma-4-E2B-it-Q4_K_M.gguf',
     approxMb: 3100,
+    description:
+        'A general language model from Google. Says why it plays each move; '
+        'weaker than the bots.',
     sha256: '740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8',
   ),
   ModelInfo(
@@ -107,6 +119,9 @@ const List<ModelInfo> modelCatalog = [
         '@6ab461498e2023f6e3c1baea90a8f0fe38ab64d0'
         '/Qwen3.5-0.8B-Q4_K_M.gguf',
     approxMb: 530,
+    description:
+        'A small, fast language model from Alibaba. Picks moves without '
+        'giving reasons.',
     sha256: 'bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517',
     // Too slow with the rules text: llama.cpp reads the whole prompt again for
     // every move with this model.

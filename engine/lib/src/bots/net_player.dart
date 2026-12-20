@@ -160,6 +160,65 @@ final class NetWeights {
     refuse('no list of layers');
   }
 
+  /// Reads the binary `GNN1` format, little-endian: the 4 ASCII bytes
+  /// `GNN1`, a uint32 layer count, then per layer uint32 `outs`, uint32
+  /// `ins`, `outs × ins` float32 weights by rows and `outs` float32 biases.
+  ///
+  /// Throws a [FormatException] on a wrong magic, a wrong length, or layer
+  /// sizes that do not chain from [netInputs] to [netOutputs].
+  factory NetWeights.fromBytes(Uint8List bytes) {
+    final data = ByteData.sublistView(bytes);
+    var at = 0;
+    int u32() {
+      if (at + 4 > data.lengthInBytes) {
+        throw const FormatException('Net weights end too early');
+      }
+      final v = data.getUint32(at, Endian.little);
+      at += 4;
+      return v;
+    }
+
+    Float64List floats(int n) {
+      if (n > (data.lengthInBytes - at) ~/ 4) {
+        throw const FormatException('Net weights end too early');
+      }
+      final out = Float64List(n);
+      for (var i = 0; i < n; i++, at += 4) {
+        out[i] = data.getFloat32(at, Endian.little);
+      }
+      return out;
+    }
+
+    if (bytes.length < 4 || String.fromCharCodes(bytes, 0, 4) != 'GNN1') {
+      throw const FormatException('Net weights do not start with GNN1');
+    }
+    at = 4;
+    final count = u32();
+    if (count == 0) throw const FormatException('Net weights have no layers');
+    final layers = <({Float64List w, Float64List b})>[];
+    var expected = netInputs;
+    for (var i = 0; i < count; i++) {
+      final outs = u32();
+      final ins = u32();
+      if (ins != expected) {
+        throw FormatException('Layer $i takes $ins inputs, not $expected');
+      }
+      layers.add((w: floats(outs * ins), b: floats(outs)));
+      expected = outs;
+    }
+    if (expected != netOutputs) {
+      throw FormatException(
+        'Net weights give $expected outputs, not $netOutputs',
+      );
+    }
+    if (at != data.lengthInBytes) {
+      throw FormatException(
+        'Net weights have ${data.lengthInBytes - at} bytes left over',
+      );
+    }
+    return NetWeights(layers);
+  }
+
   final List<({Float64List w, Float64List b})> layers;
 
   /// The outputs for [input]: each layer's weights times its input plus its
@@ -188,17 +247,21 @@ final class NetWeights {
 final class NetPlayer implements Player {
   /// Plays with the weights at [path]; throws the [ArgumentError] of
   /// [NetWeights.load] if they don't load.
-  NetPlayer(this.path)
+  NetPlayer(String this.path)
     : _net = _cache.putIfAbsent(path, () => NetWeights.load(path));
+
+  /// Plays with [weights] loaded by the caller, as the app does from its asset.
+  NetPlayer.withWeights(NetWeights weights) : path = null, _net = weights;
 
   /// Weights by path: players of the same file share one copy, loaded once
   /// per isolate and kept for its lifetime, as a run of games needs.
   static final _cache = <String, NetWeights>{};
 
-  final String path;
+  /// The JSON file the weights came from; null for [NetPlayer.withWeights].
+  final String? path;
   final NetWeights _net;
 
-  /// The loaded weights, the same for every player of [path].
+  /// The weights it plays with; players of the same [path] share them.
   NetWeights get weights => _net;
 
   @override

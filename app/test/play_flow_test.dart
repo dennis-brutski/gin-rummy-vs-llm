@@ -57,7 +57,7 @@ Future<void> _openTable(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('New game'));
   await tester.pumpAndSettle();
-  await tester.tap(find.bySemanticsLabel('Greedy bot'));
+  await tester.tap(find.bySemanticsLabel(RegExp('^Greedy bot, Easy, ')));
   await tester.pumpAndSettle();
   expect(find.byType(TableScreen), findsOneWidget);
 }
@@ -75,7 +75,7 @@ void main() {
 
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Greedy bot'));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Greedy bot, Easy, ')));
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsOneWidget);
     final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
@@ -173,7 +173,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsNothing);
     expect(find.text('Choose opponent'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Greedy bot'));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Greedy bot, Easy, ')));
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsOneWidget);
   });

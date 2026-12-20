@@ -7,6 +7,7 @@ import '../models/model_downloads.dart';
 import '../models/opponent.dart';
 import '../models/opponent_roster.dart';
 import '../settings.dart';
+import 'opponent_sections.dart';
 import 'playing_card.dart';
 import 'theme.dart';
 
@@ -193,6 +194,9 @@ Future<void> pickOpponent(
   required VoidCallback onModels,
 }) async {
   List<RosterEntry> roster() => opponentRoster(catalog, downloads.installed);
+  // Remembered while the sheet is open.
+  var botsOpen = true;
+  var modelsOpen = false;
   final picked = await showModalBottomSheet<Opponent>(
     context: context,
     backgroundColor: AppColors.surface,
@@ -201,36 +205,70 @@ Future<void> pickOpponent(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (sheet) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Choose opponent',
-              style: TextStyle(
-                fontFamily: 'Space Grotesk',
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
+      child: StatefulBuilder(
+        builder: (context, setState) {
+          final entries = roster();
+          final bots = [
+            for (final e in entries)
+              if (e.opponent is! ModelInfo) e,
+          ];
+          final models = [
+            for (final e in entries)
+              if (e.opponent is ModelInfo) e,
+          ];
+          List<Widget> section(
+            String title,
+            List<RosterEntry> section,
+            bool open,
+            VoidCallback toggle,
+          ) => [
+            const SizedBox(height: 10),
+            SectionHeader(
+              title: title,
+              names: [for (final e in section) e.opponent.label],
+              expanded: open,
+              onTap: () => setState(toggle),
             ),
-            const SizedBox(height: 2),
-            for (final (opponent: o, :installed) in roster()) ...[
-              const SizedBox(height: 10),
-              _OpponentTile(
-                name: o.label,
-                detail: opponentDetail(o, mode),
-                badge: o is! ModelInfo
-                    ? null
-                    : installed
-                    ? 'Installed'
-                    : 'Not downloaded',
-                onTap: () => Navigator.of(sheet).pop(o),
-              ),
-            ],
-          ],
-        ),
+            if (open)
+              for (final (opponent: o, :installed) in section) ...[
+                const SizedBox(height: 10),
+                _OpponentTile(
+                  opponent: o,
+                  detail: opponentDetail(o, mode),
+                  badge: o is! ModelInfo
+                      ? null
+                      : installed
+                      ? 'Installed'
+                      : 'Not downloaded',
+                  onTap: () => Navigator.of(sheet).pop(o),
+                ),
+              ],
+          ];
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Choose opponent',
+                  style: TextStyle(
+                    fontFamily: 'Space Grotesk',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                ...section('Bots', bots, botsOpen, () => botsOpen = !botsOpen),
+                ...section(
+                  'Models',
+                  models,
+                  modelsOpen,
+                  () => modelsOpen = !modelsOpen,
+                ),
+              ],
+            ),
+          );
+        },
       ),
     ),
   );
@@ -656,13 +694,13 @@ class _ContinueCard extends StatelessWidget {
 
 class _OpponentTile extends StatelessWidget {
   const _OpponentTile({
-    required this.name,
+    required this.opponent,
     required this.detail,
     required this.onTap,
     this.badge,
   });
 
-  final String name;
+  final Opponent opponent;
   final String detail;
   final VoidCallback onTap;
 
@@ -674,7 +712,7 @@ class _OpponentTile extends StatelessWidget {
     final radius = BorderRadius.circular(18);
     final installed = badge == 'Installed';
     return Semantics(
-      label: badge == null ? name : '$name, $badge',
+      label: opponentLabel(opponent, badge: badge),
       button: true,
       excludeSemantics: true,
       child: Material(
@@ -689,6 +727,7 @@ class _OpponentTile extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
                   width: 44,
@@ -707,50 +746,39 @@ class _OpponentTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 14),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name,
-                        style: const TextStyle(
-                          fontFamily: 'Space Grotesk',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        detail,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppColors.muted,
-                        ),
-                      ),
-                    ],
+                  child: OpponentText(
+                    opponent: opponent,
+                    detail: detail,
+                    trailing: badge == null
+                        ? null
+                        : Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              color: installed
+                                  ? AppColors.teal.withValues(alpha: 0.15)
+                                  : Colors.transparent,
+                              border: Border.all(
+                                color: installed
+                                    ? AppColors.teal
+                                    : AppColors.border,
+                              ),
+                            ),
+                            child: Text(
+                              badge!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: installed
+                                    ? AppColors.teal
+                                    : AppColors.muted,
+                              ),
+                            ),
+                          ),
                   ),
                 ),
-                if (badge != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      color: installed
-                          ? AppColors.teal.withValues(alpha: 0.15)
-                          : Colors.transparent,
-                      border: Border.all(
-                        color: installed ? AppColors.teal : AppColors.border,
-                      ),
-                    ),
-                    child: Text(
-                      badge!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: installed ? AppColors.teal : AppColors.muted,
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
