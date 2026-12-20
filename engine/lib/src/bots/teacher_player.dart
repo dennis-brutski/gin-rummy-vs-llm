@@ -5,12 +5,14 @@ import '../card.dart';
 import '../careful_options.dart';
 import '../fast_hand.dart';
 import '../game.dart';
+import '../hand_guess.dart';
 import '../known_cards.dart';
 import '../opponent_reading.dart';
 import '../player.dart';
 import '../rollout.dart';
 import '../view.dart';
 import '../win_chances.dart';
+import 'net_player.dart';
 import 'careful_player.dart';
 
 /// What a [TeacherPlayer] values a hand by.
@@ -51,6 +53,10 @@ final class TeacherPlayer implements Player {
   final TeacherGoal goal;
   final CarefulOptions options;
 
+  /// SPIKE: a guessing network (hand_guess.dart) that deals the candidates of
+  /// imagineHand. Set by botByName for `<teacher>+guess:<weights.json>`.
+  NetWeights? guess;
+
   final CarefulPlayer _base;
 
   @override
@@ -59,7 +65,8 @@ final class TeacherPlayer implements Player {
         TeacherGoal.points => 'teacher',
         TeacherGoal.winChance => 'teacher-win',
       } +
-      options.suffix;
+      options.suffix +
+      (guess == null ? '' : '+guess');
 
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async =>
@@ -117,6 +124,13 @@ final class TeacherPlayer implements Player {
     _checkCount(view, unseen: unseen, known: known);
     final turns = opponentTurns(view);
     final thrown = view.history.where((m) => m.action is Discard).length;
+    final dealer = guess == null
+        ? null
+        : HandDealer(
+            known: known,
+            unseen: unseen,
+            outputs: guess!.forward(guessFeatures(view)),
+          );
 
     final results = [for (final _ in legal) <int>[]];
     for (var deal = 0; deal < deals; deal++) {
@@ -125,6 +139,7 @@ final class TeacherPlayer implements Player {
         unseen: unseen,
         turns: turns,
         random: random,
+        deal: dealer?.deal,
       );
       final start = HandInPlay(
         turn: view.seat,

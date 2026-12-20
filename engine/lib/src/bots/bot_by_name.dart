@@ -1,4 +1,5 @@
 import '../careful_options.dart';
+import '../hand_guess.dart';
 import '../player.dart';
 import 'careful_player.dart';
 import 'greedy_player.dart';
@@ -33,12 +34,23 @@ final String botNamesHelp = [
   '$_net<weights.json>',
 ].join(', ');
 
+const _guess = '+guess:';
+final _guesses = <String, NetWeights>{};
+
 /// The start of the name of a [NetPlayer]; the path of its weights follows.
 const String _net = 'net:';
 
 /// Whether [botByName] knows [name]. For a [NetPlayer], whether its weights
 /// load.
 bool isBotName(String name) {
+  if (name.contains(_guess)) {
+    try {
+      botByName(name, 0);
+      return true;
+    } on ArgumentError {
+      return false;
+    }
+  }
   if (name.startsWith(_net)) {
     try {
       NetPlayer(name.substring(_net.length));
@@ -65,6 +77,23 @@ bool isBotName(String name) {
 ///
 /// Throws an [ArgumentError] for any other name, or weights that don't load.
 Player botByName(String name, int seed) {
+  // SPIKE: `<teacher>+guess:<weights.json>`, a Teacher that deals by a guess.
+  final at = name.indexOf(_guess);
+  if (at > 0) {
+    final teacher = botByName(name.substring(0, at), seed);
+    if (teacher is! TeacherPlayer) {
+      throw ArgumentError.value(name, 'name', 'only a Teacher can guess');
+    }
+    return teacher
+      ..guess = _guesses.putIfAbsent(
+        name.substring(at + _guess.length),
+        () => NetWeights.load(
+          name.substring(at + _guess.length),
+          inputs: guessInputs,
+          outputs: guessOutputs,
+        ),
+      );
+  }
   if (name.startsWith(_net)) {
     try {
       return NetPlayer(name.substring(_net.length));

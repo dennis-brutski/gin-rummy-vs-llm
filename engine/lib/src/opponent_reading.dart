@@ -80,18 +80,20 @@ int _pointsOf(int hand, OpponentTurn turn) {
 }
 
 /// 10 cards the opponent may hold: those of [known] and some of [unseen],
-/// likelier the better they fit its [turns].
+/// likelier the better they fit its [turns]. The candidates come from [deal]
+/// if given (such as a guessing network's `HandDealer.deal`), else at random.
 int imagineHand({
   required int known,
   required int unseen,
   required List<OpponentTurn> turns,
   required Random random,
+  int Function(Random random)? deal,
 }) {
   final cards = [
     for (final card in bitsToCards(unseen)) cardsToBits([card]),
   ];
   final missing = 10 - bitsToCards(known).length;
-  int deal() {
+  int atRandom() {
     var hand = known;
     for (var i = 0; i < missing; i++) {
       final j = i + random.nextInt(cards.length - i);
@@ -103,9 +105,10 @@ int imagineHand({
     return hand;
   }
 
-  if (turns.isEmpty) return deal();
+  int candidate() => deal == null ? atRandom() : deal(random);
+  if (turns.isEmpty) return candidate();
 
-  final hands = [for (var i = 0; i < _candidates; i++) deal()];
+  final hands = [for (var i = 0; i < _candidates; i++) candidate()];
   final weights = [
     for (final hand in hands)
       pow(_surpriseWeight, surpriseOf(hand, turns)).toDouble(),
