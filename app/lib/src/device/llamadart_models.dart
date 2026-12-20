@@ -47,11 +47,7 @@ class LlamadartModelStore implements ModelStore {
 
   @override
   Stream<double> download(ModelInfo m) =>
-      downloadModel(
-        m.uri,
-        sha256: m.sha256,
-        cacheDirectory: _cacheDirectory,
-      );
+      downloadModel(m.uri, sha256: m.sha256, cacheDirectory: _cacheDirectory);
 
   @override
   Future<void> delete(ModelInfo m) async {

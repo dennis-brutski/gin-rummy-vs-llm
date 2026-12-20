@@ -32,6 +32,11 @@ import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
 import 'support/positions.dart';
 
+/// A tile or section header of the seat pickers whose label starts with
+/// [label] (`Seat 1: Greedy bot`, `Seat 2: Models`).
+Finder _seatChoice(String label) =>
+    find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}(, |\$)'));
+
 final _qwen = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
 final _gemma = modelCatalog.firstWhere((m) => m.id == 'gemma-4-e2b');
 
@@ -820,7 +825,9 @@ void main() {
       );
       await tester.pump();
       for (final t in taps) {
-        await tester.tap(find.bySemanticsLabel(t));
+        await tester.ensureVisible(_seatChoice(t));
+        await tester.pump();
+        await tester.tap(_seatChoice(t));
         await tester.pump();
       }
       if (find.bySemanticsLabel('Start').evaluate().isNotEmpty) {
@@ -829,6 +836,61 @@ void main() {
       }
       return started;
     }
+
+    testWidgets('each seat starts with Bots open and Models closed', (
+      tester,
+    ) async {
+      await pick(tester, {_qwen.id, _gemma.id});
+      for (final seat in [1, 2]) {
+        expect(
+          tester.getSemantics(_seatChoice('Seat $seat: Bots')),
+          isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
+        );
+        expect(
+          tester.getSemantics(_seatChoice('Seat $seat: Models')),
+          isSemantics(
+            isButton: true,
+            hasExpandedState: true,
+            isExpanded: false,
+          ),
+        );
+        expect(
+          find.bySemanticsLabel(
+            'Seat $seat: Neural bot, Hard, A small neural network that '
+            'learned from 300,000 Teacher moves. Close to the Teacher, but '
+            'answers at once.',
+          ),
+          findsOneWidget,
+        );
+        expect(_seatChoice('Seat $seat: Qwen3.5 0.8B'), findsNothing);
+      }
+      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsNWidgets(2));
+      expect(find.text('Hard'), findsNWidgets(2));
+    });
+
+    testWidgets("tapping a seat's header shows or hides that seat's tiles", (
+      tester,
+    ) async {
+      await pick(tester, {_qwen.id, _gemma.id}, taps: ['Seat 1: Models']);
+      expect(_seatChoice('Seat 1: Qwen3.5 0.8B'), findsOneWidget);
+      expect(_seatChoice('Seat 2: Qwen3.5 0.8B'), findsNothing);
+      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsOneWidget);
+      expect(
+        tester.getSemantics(_seatChoice('Seat 1: Models')),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
+      );
+
+      await tester.ensureVisible(_seatChoice('Seat 1: Bots'));
+      await tester.pump();
+      await tester.tap(_seatChoice('Seat 1: Bots'));
+      await tester.pump();
+      expect(_seatChoice('Seat 1: Greedy bot'), findsNothing);
+      expect(_seatChoice('Seat 2: Greedy bot'), findsOneWidget);
+      expect(
+        find.text('Greedy bot, Careful bot, Neural bot, Teacher bot'),
+        findsOneWidget,
+      );
+    });
 
     testWidgets('starts the first installed model against the Greedy bot', (
       tester,
@@ -841,7 +903,12 @@ void main() {
         await pick(
           tester,
           {_qwen.id, _gemma.id},
-          taps: ['Seat 1: Qwen3.5 0.8B', 'Seat 2: Gemma 4 E2B'],
+          taps: [
+            'Seat 1: Models',
+            'Seat 1: Qwen3.5 0.8B',
+            'Seat 2: Models',
+            'Seat 2: Gemma 4 E2B',
+          ],
         ),
         (_qwen, _gemma),
       );
@@ -859,7 +926,7 @@ void main() {
           tester,
           {_qwen.id, added.id},
           added: [added],
-          taps: ['Seat 2: ${added.label}'],
+          taps: ['Seat 2: Models', 'Seat 2: ${added.label}'],
         ),
         (_qwen, added),
       );
@@ -878,11 +945,15 @@ void main() {
           await pick(
             tester,
             {_qwen.id},
-            taps: ['Seat 1: ${bot.label}', 'Seat 2: Qwen3.5 0.8B'],
+            taps: [
+              'Seat 1: ${bot.label}',
+              'Seat 2: Models',
+              'Seat 2: Qwen3.5 0.8B',
+            ],
           ),
           (bot, _qwen),
         );
-        expect(find.text(bot.detail), findsNWidgets(2));
+        expect(find.text(bot.description), findsNWidgets(2));
         await tester.pumpWidget(const SizedBox());
       }
     });
@@ -987,10 +1058,17 @@ void main() {
     await tester.tap(find.text('Watch a match'));
     await tester.pumpAndSettle();
     expect(find.byType(MatchSetup), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Seat 1: Qwen3.5 0.8B'));
-    await tester.pump();
-    await tester.tap(find.bySemanticsLabel('Seat 2: Gemma 4 E2B'));
-    await tester.pump();
+    for (final label in [
+      'Seat 1: Models',
+      'Seat 1: Qwen3.5 0.8B',
+      'Seat 2: Models',
+      'Seat 2: Gemma 4 E2B',
+    ]) {
+      await tester.ensureVisible(_seatChoice(label));
+      await tester.pump();
+      await tester.tap(_seatChoice(label));
+      await tester.pump();
+    }
     await tester.tap(find.bySemanticsLabel('Start'));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
@@ -1033,6 +1111,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Watch a match'));
     await tester.pumpAndSettle();
+    for (final header in ['Seat 1: Models', 'Seat 2: Models']) {
+      await tester.ensureVisible(_seatChoice(header));
+      await tester.pump();
+      await tester.tap(_seatChoice(header));
+      await tester.pump();
+    }
     // One per seat.
     expect(find.text('~530 MB · No reasons'), findsNWidgets(2));
     expect(find.text('~3100 MB'), findsNWidgets(2));

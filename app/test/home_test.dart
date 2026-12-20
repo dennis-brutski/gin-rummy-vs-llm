@@ -10,6 +10,7 @@ import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/models/background_teacher.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
+import 'package:gin_app/src/models/neural_bot.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/models_screen.dart';
@@ -100,15 +101,46 @@ Future<void> _startDownload(WidgetTester tester, ModelInfo m) async {
   await _back(tester);
 }
 
+/// The tile of the opponent [name] where one is picked: its label goes on
+/// with its level or badge.
+Finder _opponentTile(String name) => find.bySemanticsLabel(
+  RegExp(
+    '^${RegExp.escape(name)}, '
+    '(Easy|Medium|Hard|Hardest|Installed|Not downloaded), ',
+  ),
+);
+
+/// The tile of [m] with [badge] where an opponent is picked.
+Finder _modelTile(ModelInfo m, String badge) =>
+    find.bySemanticsLabel(RegExp('^${RegExp.escape(m.label)}, $badge, '));
+
+/// Opens the closed Models section of the Choose opponent sheet.
+Future<void> _openModels(WidgetTester tester) async {
+  final header = find.bySemanticsLabel(RegExp(r'^Models, \d+$'));
+  await tester.ensureVisible(header);
+  await tester.pumpAndSettle();
+  await tester.tap(header);
+  await tester.pumpAndSettle();
+}
+
+/// Scrolls the sheet to [tile] and taps it.
+Future<void> _tapTile(WidgetTester tester, Finder tile) async {
+  await tester.ensureVisible(tile);
+  await tester.pump();
+  await tester.tap(tile);
+}
+
 Future<void> _playBot(WidgetTester tester) async {
   await tester.tap(find.text('New game'));
   await tester.pumpAndSettle();
-  await tester.tap(find.bySemanticsLabel('Greedy bot'));
+  await tester.tap(_opponentTile('Greedy bot'));
   await tester.pumpAndSettle();
   expect(find.byType(TableScreen), findsOneWidget);
 }
 
 void main() {
+  setUpAll(loadNeuralWeights);
+
   late FakeDeviceServices device;
   setUp(() => device = FakeDeviceServices());
   tearDown(() => device.dispose());
@@ -147,7 +179,8 @@ void main() {
   for (final (bot, engine) in [
     (builtInBots[0], isA<GreedyPlayer>()),
     (builtInBots[1], isA<CarefulPlayer>()),
-    (builtInBots[2], isA<BackgroundTeacher>()),
+    (builtInBots[2], isA<NetPlayer>()),
+    (builtInBots[3], isA<BackgroundTeacher>()),
   ]) {
     testWidgets('new game against the ${bot.label} opens the table', (
       tester,
@@ -161,8 +194,10 @@ void main() {
       );
       await tester.tap(find.text('New game'));
       await tester.pumpAndSettle();
-      expect(find.text(bot.detail), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel(bot.label));
+      expect(find.text(bot.description), findsOneWidget);
+      await tester.ensureVisible(_opponentTile(bot.label));
+      await tester.pumpAndSettle();
+      await tester.tap(_opponentTile(bot.label));
       await tester.pumpAndSettle();
 
       expect(find.byType(TableScreen), findsOneWidget);
@@ -212,19 +247,20 @@ void main() {
     );
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
+    await _openModels(tester);
 
     for (final m in modelCatalog) {
       final badge = m == modelCatalog[1] ? 'Installed' : 'Not downloaded';
-      expect(find.bySemanticsLabel('${m.label}, $badge'), findsOneWidget);
+      expect(_modelTile(m, badge), findsOneWidget);
     }
-    // Both bots come first.
+    // The bots come first.
     final tops = [
-      for (final label in [
-        'Greedy bot',
-        'Careful bot',
-        '${modelCatalog[0].label}, Not downloaded',
+      for (final tile in [
+        _opponentTile('Greedy bot'),
+        _opponentTile('Teacher bot'),
+        _modelTile(modelCatalog[0], 'Not downloaded'),
       ])
-        tester.getTopLeft(find.bySemanticsLabel(label)).dy,
+        tester.getTopLeft(tile).dy,
     ];
     expect(tops[0], lessThan(tops[1]));
     expect(tops[1], lessThan(tops[2]));
@@ -238,9 +274,8 @@ void main() {
       uri: 'hf://someone/Tiny-GGUF/Tiny.gguf',
       approxMb: 100,
     );
-    File('${device.dir.path}/added_models.json').writeAsStringSync(
-      jsonEncode([added.toJson()]),
-    );
+    File('${device.dir.path}/added_models.json')
+        .writeAsStringSync(jsonEncode([added.toJson()]));
     await _pumpApp(
       tester,
       models: FakeModelStore(installed: {added.id}),
@@ -249,13 +284,14 @@ void main() {
     );
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
+    await _openModels(tester);
 
     final tops = [
-      for (final label in [
-        '${modelCatalog.last.label}, Not downloaded',
-        'Tiny, Installed',
+      for (final tile in [
+        _modelTile(modelCatalog.last, 'Not downloaded'),
+        _modelTile(added, 'Installed'),
       ])
-        tester.getTopLeft(find.bySemanticsLabel(label)).dy,
+        tester.getTopLeft(tile).dy,
     ];
     expect(tops[0], lessThan(tops[1]));
   });
@@ -271,7 +307,8 @@ void main() {
     );
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('${m.label}, Not downloaded'));
+    await _openModels(tester);
+    await _tapTile(tester, _modelTile(m, 'Not downloaded'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ModelsScreen), findsOneWidget);
@@ -296,7 +333,8 @@ void main() {
     );
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('${m.label}, Installed'));
+    await _openModels(tester);
+    await _tapTile(tester, _modelTile(m, 'Installed'));
     await tester.pumpAndSettle();
 
     expect(models.opened, [m.id]);
@@ -324,12 +362,16 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         GinApp(
-          session: fakeSession(device: device, settings: Settings(mode: mode)),
+          session: fakeSession(
+            device: device,
+            settings: Settings(mode: mode),
+          ),
         ),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('New game'));
       await tester.pumpAndSettle();
+      await _openModels(tester);
       // Qwen3.5 0.8B always plays in score mode; Gemma 4 E2B has no fixed mode.
       expect(find.text('~530 MB · No reasons'), findsOneWidget);
       expect(
@@ -340,7 +382,7 @@ void main() {
         find.text('~3100 MB'),
         mode == AnswerMode.score ? findsNothing : findsOneWidget,
       );
-      expect(find.text(greedyBot.detail), findsOneWidget);
+      expect(find.text(greedyBot.description), findsOneWidget);
     });
   }
 
@@ -362,7 +404,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel(RegExp('^${m.label}, ')));
+    await _openModels(tester);
+    await _tapTile(tester, _opponentTile(m.label));
     await tester.pumpAndSettle();
 
     expect(find.byType(TableScreen), findsOneWidget);
@@ -390,9 +433,8 @@ void main() {
       uri: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
       approxMb: 120,
     );
-    File(
-      '${device.dir.path}/added_models.json',
-    ).writeAsStringSync(jsonEncode([added.toJson()]));
+    File('${device.dir.path}/added_models.json')
+        .writeAsStringSync(jsonEncode([added.toJson()]));
     await _pumpApp(
       tester,
       models: FakeModelStore(installed: {modelCatalog[1].id, added.id}),
@@ -518,7 +560,8 @@ void main() {
     );
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('${m.label}, Installed'));
+    await _openModels(tester);
+    await _tapTile(tester, _modelTile(m, 'Installed'));
     await tester.pumpAndSettle();
     await _playUntilLogged(tester, log, 0);
     final before = log.entries.length;
@@ -567,7 +610,8 @@ void main() {
 
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('${m.label}, Installed'));
+    await _openModels(tester);
+    await _tapTile(tester, _modelTile(m, 'Installed'));
     await tester.pumpAndSettle();
     await play((s) => client.requests >= 5);
     await _back(tester);
@@ -688,9 +732,16 @@ void main() {
       await tester.tap(find.text('New game'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      final pick = find.bySemanticsLabel('${m.label}, Installed');
+      final pick = _modelTile(m, 'Installed');
+      final section = find.bySemanticsLabel(RegExp(r'^Models, \d+$'));
+      if (section.evaluate().isNotEmpty) {
+        await tester.ensureVisible(section);
+        await tester.pump();
+        await tester.tap(section);
+        await tester.pump();
+      }
       if (pick.evaluate().isNotEmpty) {
-        await tester.tap(pick);
+        await _tapTile(tester, pick);
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
       }
@@ -749,9 +800,8 @@ void main() {
   ) async {
     final log = File('${device.dir.path}/decisions.jsonl')
       ..writeAsStringSync('{"type":"game"}\n');
-    File(
-      '${device.dir.path}/settings.json',
-    ).writeAsStringSync('{"show_reasoning_live":true}');
+    File('${device.dir.path}/settings.json')
+        .writeAsStringSync('{"show_reasoning_live":true}');
     await tester.pumpWidget(
       await GinApp.onPhone(
         device,
@@ -794,12 +844,10 @@ void main() {
       );
       await s.games.save(game);
       await s.games.addFinished(game);
-      s.log
-          .ofGame('3')
-          .onGameEnd(await playGame([GreedyPlayer(), GreedyPlayer()], 3), [
-            'human',
-            'bot',
-          ]);
+      s.log.ofGame('3').onGameEnd(
+        await playGame([GreedyPlayer(), GreedyPlayer()], 3),
+        ['human', 'bot'],
+      );
     }
 
     List<String> filesIn(Directory dir) => [
@@ -829,22 +877,25 @@ void main() {
       );
     });
 
-    test('leave the settings and added models in the documents folder', () async {
-      final logs = Directory('${device.dir.path}/logs');
-      final s = await session(() async => logs);
+    test(
+      'leave the settings and added models in the documents folder',
+      () async {
+        final logs = Directory('${device.dir.path}/logs');
+        final s = await session(() async => logs);
 
-      s.settings.showReasoningLive = !s.settings.showReasoningLive;
-      await s.catalog.add(
-        const ModelInfo(
-          id: 'added',
-          label: 'Added',
-          uri: 'hf://a/b/c.gguf',
-          approxMb: 1,
-        ),
-      );
-      expect(filesIn(device.dir), ['added_models.json', 'settings.json']);
-      expect(filesIn(logs), isEmpty);
-    });
+        s.settings.showReasoningLive = !s.settings.showReasoningLive;
+        await s.catalog.add(
+          const ModelInfo(
+            id: 'added',
+            label: 'Added',
+            uri: 'hf://a/b/c.gguf',
+            approxMb: 1,
+          ),
+        );
+        expect(filesIn(device.dir), ['added_models.json', 'settings.json']);
+        expect(filesIn(logs), isEmpty);
+      },
+    );
 
     test('are kept in the documents folder without a logs folder', () async {
       await play(await session(() async => null));
@@ -890,12 +941,125 @@ void main() {
     );
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('${m.label}, Installed'));
+    await _openModels(tester);
+    await _tapTile(tester, _modelTile(m, 'Installed'));
     await tester.pumpAndSettle();
 
     expect(find.byType(TableScreen), findsOneWidget);
     expect(find.text(m.label), findsWidgets);
     expect(find.textContaining(m.id), findsNothing);
+  });
+
+  group('Choose opponent', () {
+    Future<void> openSheet(WidgetTester tester) async {
+      await _pumpApp(
+        tester,
+        models: FakeModelStore(installed: {modelCatalog[1].id}),
+        games: MemoryGameStore(),
+        device: device,
+      );
+      await tester.tap(find.text('New game'));
+      await tester.pumpAndSettle();
+    }
+
+    Finder header(String title) =>
+        find.bySemanticsLabel(RegExp('^$title, \\d+\$'));
+
+    Future<void> toggle(WidgetTester tester, String title) async {
+      await tester.ensureVisible(header(title));
+      await tester.pumpAndSettle();
+      await tester.tap(header(title));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows the Neural bot between Careful and Teacher, with its '
+        'level and description', (tester) async {
+      await openSheet(tester);
+      const neural =
+          'A small neural network that learned from 300,000 Teacher moves. '
+          'Close to the Teacher, but answers at once.';
+      final tops = [
+        for (final name in ['Careful bot', 'Neural bot', 'Teacher bot'])
+          tester.getTopLeft(_opponentTile(name)).dy,
+      ];
+      expect(tops[0], lessThan(tops[1]));
+      expect(tops[1], lessThan(tops[2]));
+      expect(find.text(neural), findsOneWidget);
+      expect(find.text('Hard'), findsOneWidget);
+      expect(find.text('Built in · instant'), findsNWidgets(3));
+      expect(find.text('Built in · up to 10 s a move'), findsOneWidget);
+    });
+
+    testWidgets('a tile reads its name, level and description', (tester) async {
+      await openSheet(tester);
+      expect(
+        find.bySemanticsLabel(
+          'Greedy bot, Easy, Knocks the moment it can and never waits for '
+          'gin. Good for learning the rules.',
+        ),
+        findsOneWidget,
+      );
+      await toggle(tester, 'Models');
+      expect(
+        find.bySemanticsLabel(
+          'Qwen3.5 0.8B, Installed, A small, fast language model from '
+          'Alibaba. Picks moves without giving reasons.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Bots start open and Models closed, with the names of the '
+        'closed one', (tester) async {
+      await openSheet(tester);
+      expect(
+        tester.getSemantics(header('Bots')),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
+      );
+      expect(
+        tester.getSemantics(header('Models')),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: false),
+      );
+      expect(_opponentTile('Neural bot'), findsOneWidget);
+      expect(_opponentTile('Gemma 4 E2B'), findsNothing);
+      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsOneWidget);
+    });
+
+    testWidgets('tapping a header shows or hides its tiles', (tester) async {
+      await openSheet(tester);
+      await toggle(tester, 'Models');
+      expect(
+        tester.getSemantics(header('Models')),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
+      );
+      expect(_opponentTile('Gemma 4 E2B'), findsOneWidget);
+      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsNothing);
+
+      await toggle(tester, 'Bots');
+      expect(_opponentTile('Greedy bot'), findsNothing);
+      expect(
+        find.text('Greedy bot, Careful bot, Neural bot, Teacher bot'),
+        findsOneWidget,
+      );
+
+      await toggle(tester, 'Models');
+      expect(_opponentTile('Gemma 4 E2B'), findsNothing);
+      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsOneWidget);
+    });
+
+    testWidgets('a model added by the user says so', (tester) async {
+      const added = ModelInfo(
+        id: 'hf://someone/Tiny-GGUF/Tiny.gguf',
+        label: 'Tiny',
+        uri: 'hf://someone/Tiny-GGUF/Tiny.gguf',
+        approxMb: 100,
+      );
+      File('${device.dir.path}/added_models.json')
+          .writeAsStringSync(jsonEncode([added.toJson()]));
+      await openSheet(tester);
+      await toggle(tester, 'Models');
+      expect(find.text('Added by you'), findsOneWidget);
+    });
   });
 
   test('settings default to reasons hidden and json_reason', () {

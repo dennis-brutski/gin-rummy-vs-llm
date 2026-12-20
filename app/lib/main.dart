@@ -13,6 +13,7 @@ import 'src/game/game_controller.dart';
 import 'src/game/game_starter.dart';
 import 'src/game/game_store.dart';
 import 'src/models/hugging_face.dart';
+import 'src/models/neural_bot.dart';
 import 'src/models/opponent.dart';
 import 'src/settings.dart';
 import 'src/ui/game_flow.dart';
@@ -27,6 +28,8 @@ import 'src/ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Before the first screen: the Neural bot is built from these at once.
+  await loadNeuralWeights();
   final device = PlatformDeviceServices();
   runApp(
     await GinApp.onPhone(
