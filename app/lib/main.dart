@@ -28,8 +28,6 @@ import 'src/ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Before the first screen: the Neural bot is built from these at once.
-  await loadNeuralWeights();
   final device = PlatformDeviceServices();
   runApp(
     await GinApp.onPhone(
@@ -47,12 +45,14 @@ class GinApp extends StatefulWidget {
 
   /// The app over the phone's own models and network. Keeps the games and
   /// the decision log in the folder [logs] gives, and the rest in [device]'s
-  /// [documents] folder; the games too when there is no [logs] folder.
+  /// [documents] folder; the games too when there is no [logs] folder. Loads
+  /// the Neural bot's weights, which the bot needs before it is created.
   static Future<GinApp> onPhone(
     DeviceServices device, {
     required Directory documents,
     required Future<Directory?> Function() logs,
   }) async {
+    await loadNeuralWeights();
     final gameFiles = await _created(logs) ?? documents;
     return GinApp(
       session: AppSession(
