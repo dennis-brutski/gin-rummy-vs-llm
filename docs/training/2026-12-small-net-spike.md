@@ -103,9 +103,38 @@ The app's Neural bot is `net-meld-plus-b`, not E, and has not played the Teacher
 Logs: `train/runs/net-data-curve.log`, `net-abcd.log`, `net-e-vs-teacher.log`. Weights:
 `train/net-abcd-*.json`. None are in git.
 
+## All 300k new positions, and the guess as inputs
+
+2026-12-20 and 21. Parts 4 and 5 (labelled on the RTX 3080 PC) bring the new positions to 300,000,
+seeds 1,000,000–1,110,349. Each network trains 80 epochs with suits swapped and plays 10,000
+games against each bot (seed 9,400,000), so a gap of about 1 point shows.
+
+| Network | Training data | Guess inputs | Value lost | vs Careful | vs Greedy |
+|---|---|---|---|---|---|
+| E | 200k new + 200k old | no | 0.59 | 57.4% [56.4–58.4] | 69.8% [68.9–70.7] |
+| **E2** | 300k new + 200k old | no | **0.55** | **57.7%** [56.7–58.7] | 70.1% [69.2–71.0] |
+| N-new | 300k new | no | 0.60 | 56.9% [55.9–57.8] | 69.5% [68.5–70.3] |
+| G-new | 300k new | yes | 0.59 | 56.6% [55.6–57.6] | 69.0% [68.1–69.9] |
+| G-mix | 300k new + 200k old | yes | 0.58 | 57.9% [56.9–58.9] | 70.1% [69.2–71.0] |
+
+"Old" positions have their standard errors halved, as in C. The guess inputs are the 52 card chances
+of the guessing network (`2026-12-stronger-teacher.md`, Step 3), before Careful's move
+(`net:<weights.json>+guess:<guess weights>`, `train_net.py --guess`, branch `experiment/guess-hand`).
+
+- **100,000 more positions change nothing in games** (E against E2), though value lost falls again.
+- **Keep the old positions:** with them the network is ahead both times (E2 against N-new +0.8,
+  G-mix against G-new +1.3), as B and C were ahead of A.
+- **The guess as inputs adds nothing** (G-new against N-new −0.3, G-mix against E2 +0.2), as giving a
+  small network the opponent's real hand did not help in arXiv 2607.06854.
+- **The network has plateaued:** it copies today's Teacher about as well as it can. A stronger
+  network needs a stronger Teacher.
+
+E2 replaces `net-meld-plus-b` as the app's Neural bot (PR #230). Its games against the Teacher were
+not played, as it is no better than E.
+
+Logs: `train/runs/net-e2.log`, `net-guess.log`, `net-*-10k.log` (not in git).
+
 ## Next
 
-- Retrain E with parts 4 and 5 (100,000 more new positions, labelled on the RTX 3080 PC).
-- A second small network that guesses the opponent's cards, for the Teacher: see
-  `2026-12-stronger-teacher.md`.
-- E into the app in place of `net-meld-plus-b`.
+- Merge E2 into the app (PR #230).
+- A stronger network needs labels from a stronger Teacher; see `2026-12-stronger-teacher.md`.
