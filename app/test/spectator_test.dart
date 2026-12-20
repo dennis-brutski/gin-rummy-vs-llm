@@ -857,7 +857,7 @@ void main() {
         expect(
           find.bySemanticsLabel(
             'Seat $seat: Neural bot, Hard, A small neural network that '
-            'learned from 300,000 Teacher moves. Close to the Teacher, but '
+            'learned from 500,000 Teacher moves. Close to the Teacher, but '
             'answers at once.',
           ),
           findsOneWidget,

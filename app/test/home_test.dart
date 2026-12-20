@@ -989,7 +989,7 @@ void main() {
         'level and description', (tester) async {
       await openSheet(tester);
       const neural =
-          'A small neural network that learned from 300,000 Teacher moves. '
+          'A small neural network that learned from 500,000 Teacher moves. '
           'Close to the Teacher, but answers at once.';
       final tops = [
         for (final name in ['Careful bot', 'Neural bot', 'Teacher bot'])
