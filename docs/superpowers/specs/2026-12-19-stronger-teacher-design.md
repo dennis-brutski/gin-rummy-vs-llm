@@ -1,6 +1,6 @@
 # A stronger Teacher, so the model can beat today's
 
-Status: approved by the owner, 2026-12-19.
+Status: approved by the owner, 2026-12-19. Results so far: `docs/training/2026-12-stronger-teacher.md` (step 0 suggests the bar should be nearer 60%).
 
 ## Why
 
