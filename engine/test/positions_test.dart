@@ -66,7 +66,11 @@ void main() {
     final lines = [
       for (var seed = 1; seed <= 3; seed++)
         for (final (s, legal) in await trainingCandidates(seed))
-          positionJson(s, legal, teacherDeals: 2),
+          positionJson(
+            s,
+            legal,
+            teacher: (seed) => TeacherPlayer(seed: seed, deals: 2),
+          ),
       for (var seed = 9000000; seed <= 9000004; seed++)
         await positionLine(seed),
     ];
@@ -249,7 +253,11 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final expected = [
       for (final (s, legal) in await selectedFromSeed1(40))
-        positionJson(s, legal, teacherDeals: 2),
+        positionJson(
+          s,
+          legal,
+          teacher: (seed) => TeacherPlayer(seed: seed, deals: 2),
+        ),
     ];
     for (final jobs in [1, 4]) {
       final file = File('${dir.path}/$jobs.jsonl');

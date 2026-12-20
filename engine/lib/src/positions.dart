@@ -14,8 +14,12 @@ import 'view.dart';
 
 /// One position as a line of JSON: a random decision, with at least two legal
 /// actions, of the Greedy against Careful game with [gameSeed]. Careful has
-/// seat 0 in games with an odd seed. The line is [positionJson].
-Future<String> positionLine(int gameSeed, {int? teacherDeals}) async {
+/// seat 0 in games with an odd seed. The line is [positionJson], labelled by
+/// [teacher] if given.
+Future<String> positionLine(
+  int gameSeed, {
+  TeacherPlayer Function(int seed)? teacher,
+}) async {
   final decisions = <(GameState, List<Action>)>[];
   final players = [GreedyPlayer(), CarefulPlayer()];
   await playGame(
@@ -26,21 +30,23 @@ Future<String> positionLine(int gameSeed, {int? teacherDeals}) async {
     },
   );
   final (s, legal) = decisions[Random(gameSeed).nextInt(decisions.length)];
-  return positionJson(s, legal, teacherDeals: teacherDeals);
+  return positionJson(s, legal, teacher: teacher);
 }
 
 /// Position [s], with [legal] its legal actions, as a line of JSON.
 ///
 /// Cards are text, actions ids, and piles have their top last. `greedy` is the
-/// action Greedy picks there. With [teacherDeals], `teacher` is the action the
-/// Teacher (seeded with `s.seed`) picks with that many deals, and `values` and
-/// `std_errors` are its numbers for every legal action.
-String positionJson(GameState s, List<Action> legal, {int? teacherDeals}) {
+/// action Greedy picks there. With [teacher], `teacher` is the action of the
+/// Teacher it makes from `s.seed`, and `values` and `std_errors` are that
+/// Teacher's numbers for every legal action.
+String positionJson(
+  GameState s,
+  List<Action> legal, {
+  TeacherPlayer Function(int seed)? teacher,
+}) {
   final view = viewFor(s, s.turn);
   final greedy = GreedyPlayer().decideNow(view, legal);
-  final teacher = teacherDeals == null
-      ? null
-      : TeacherPlayer(seed: s.seed, deals: teacherDeals).decideNow(view, legal);
+  final taught = teacher?.call(s.seed).decideNow(view, legal);
   return jsonEncode({
     'seed': s.seed,
     'hand_no': s.handNo,
@@ -58,10 +64,10 @@ String positionJson(GameState s, List<Action> legal, {int? teacherDeals}) {
     'taken_this_turn': s.takenThisTurn?.toString(),
     'legal': [for (final a in legal) a.id],
     'greedy': greedy.action.id,
-    if (teacher != null) ...{
-      'teacher': teacher.action.id,
-      'values': teacher.meta['values'],
-      'std_errors': teacher.meta['std_errors'],
+    if (taught != null) ...{
+      'teacher': taught.action.id,
+      'values': taught.meta['values'],
+      'std_errors': taught.meta['std_errors'],
     },
   });
 }
