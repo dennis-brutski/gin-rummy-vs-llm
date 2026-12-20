@@ -5,10 +5,11 @@ import 'package:gin_engine/gin_engine.dart';
 
 import 'options.dart';
 import 'spread.dart';
+import 'teacher_option.dart';
 
-const _usage =
+final _usage =
     'usage: dart run bin/positions.dart --out file.jsonl [--set eval|train] '
-    '[--count N] [--seed S] [--teacher <deals, at least 2>] [--jobs N]\n'
+    '[--count N] [--seed S] [--teacher $teacherOptionHelp] [--jobs N]\n'
     'Game seeds 9000000 to 9999999 are kept for evaluation: --set eval needs '
     'all its game seeds (--seed to --seed + --count - 1) there, --set train '
     'needs them below 9000000.';
@@ -48,7 +49,8 @@ Future<int> positionsCommand(
   final count = int.tryParse(opts['count'] ?? '2000');
   final seed = int.tryParse(opts['seed'] ?? (train ? '1' : '$_evalStart'));
   final path = opts['out'];
-  final deals = int.tryParse(opts['teacher'] ?? '');
+  final teacherName = opts['teacher'];
+  final teacher = teacherName == null ? null : teacherOption(teacherName);
   final jobs = int.tryParse(opts['jobs'] ?? '${Platform.numberOfProcessors}');
   if (!{'eval', 'train'}.contains(set) ||
       count == null ||
@@ -59,7 +61,7 @@ Future<int> positionsCommand(
           ? seed >= _evalStart
           : seed < _evalStart || seed + count - 1 > _evalEnd) ||
       path == null ||
-      (opts.containsKey('teacher') && (deals == null || deals < 2)) ||
+      (teacherName != null && teacher == null) ||
       jobs == null ||
       jobs < 1) {
     err.writeln(_usage);
@@ -79,7 +81,7 @@ Future<int> positionsCommand(
     lines = await spread(
       jobs,
       kept.length,
-      (i) async => positionJson(kept[i].$1, kept[i].$2, teacherDeals: deals),
+      (i) async => positionJson(kept[i].$1, kept[i].$2, teacher: teacher),
     );
     err.writeln(
       '${kept.last.$1.seed - seed + 1} games played, '
@@ -90,7 +92,7 @@ Future<int> positionsCommand(
     lines = await spread(
       jobs,
       count,
-      (i) => positionLine(seed + i, teacherDeals: deals),
+      (i) => positionLine(seed + i, teacher: teacher),
     );
   }
   final file = File(path).openWrite();

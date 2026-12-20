@@ -67,7 +67,11 @@ void main() {
     final input = [
       for (final (i, (s, legal)) in ds.indexed)
         // With and without Teacher values.
-        positionJson(s, legal, teacherDeals: i < 2 ? 2 : null),
+        positionJson(
+          s,
+          legal,
+          teacher: i < 2 ? (seed) => TeacherPlayer(seed: seed, deals: 2) : null,
+        ),
     ];
     final lines = await prompted(input);
     expect(lines, hasLength(input.length));

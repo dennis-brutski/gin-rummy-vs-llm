@@ -243,7 +243,10 @@ void main() {
 
   test('a position line with Teacher values', () async {
     final plain = jsonDecode(await positionLine(9000000)) as Map;
-    final line = await positionLine(9000000, teacherDeals: 5);
+    final line = await positionLine(
+      9000000,
+      teacher: (seed) => TeacherPlayer(seed: seed, deals: 5),
+    );
     final p = jsonDecode(line) as Map<String, dynamic>;
     final legal = (p['legal'] as List).cast<String>();
     expect(p.keys, [...plain.keys, 'teacher', 'values', 'std_errors']);
@@ -315,7 +318,10 @@ void main() {
         expect(r.exitCode, 0, reason: r.stderr);
         expect(await file.readAsLines(), [
           for (var i = 0; i < 10; i++)
-            await positionLine(9000000 + i, teacherDeals: 5),
+            await positionLine(
+              9000000 + i,
+              teacher: (seed) => TeacherPlayer(seed: seed, deals: 5),
+            ),
         ]);
       }
     });
