@@ -62,7 +62,7 @@ const List<BotInfo> builtInBots = [
     label: 'Neural bot',
     level: Level.hard,
     description:
-        'A small neural network that learned from 300,000 Teacher moves. '
+        'A small neural network that learned from 500,000 Teacher moves. '
         'Close to the Teacher, but answers at once.',
     detail: _instant,
     newPlayer: newNeuralPlayer,
@@ -72,8 +72,8 @@ const List<BotInfo> builtInBots = [
     label: 'Teacher bot',
     level: Level.hardest,
     description:
-        'Plays each move out hundreds of times before it picks one. The '
-        'strongest bot.',
+        'Plays each move out hundreds of times before it picks one, so a '
+        'move can take up to 10 seconds. The strongest bot.',
     detail: 'Built in · up to 10 s a move',
     newPlayer: BackgroundTeacher.new,
   ),
