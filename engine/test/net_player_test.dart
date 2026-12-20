@@ -1,0 +1,541 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:gin_engine/gin_engine.dart';
+import 'package:test/test.dart';
+
+Card c(String text) => Card.parse(text);
+List<Card> cards(String texts) => [for (final t in texts.split(' ')) c(t)];
+
+/// The card's place in a block of 52 inputs (bits of `fast_hand.dart`).
+int idx(Card card) => card.suit.index * 13 + card.rank - 1;
+
+/// The 52 inputs from [start] on, as a map from card to value, zeros left out.
+Map<Card, double> block(List<double> x, int start) => {
+  for (final card in fullDeck())
+    if (x[start + idx(card)] != 0) card: x[start + idx(card)],
+};
+
+Map<Card, double> ones(String texts) => {
+  for (final card in cards(texts)) card: 1,
+};
+
+// Dealer 0: seat 1 decides on the upcard J♦ first. Seat 1 is the opponent.
+final history = <({int seat, Action action})>[
+  (seat: 1, action: const PassUpcard()),
+  (seat: 0, action: const PassUpcard()),
+  (seat: 1, action: const DrawStock()), // nothing on offer: refuses no card
+  (seat: 1, action: Discard(c('8♣'))),
+  (seat: 0, action: const DrawStock()),
+  (seat: 0, action: Discard(c('6♥'))),
+  (seat: 1, action: TakeDiscard(c('6♥'))), // it must hold 6♥
+  (seat: 1, action: Discard(c('7♣'))),
+  (seat: 0, action: const DrawStock()),
+  (seat: 0, action: Discard(c('2♦'))),
+  (seat: 1, action: const DrawStock()), // refuses 2♦
+  (seat: 1, action: Discard(c('J♣'))),
+];
+
+const handText = 'A♠ 2♠ 3♠ 7♥ 7♦ 9♣ K♥ 4♦ 5♣ Q♠';
+
+/// Seat 0 to draw, J♣ on top of the pile.
+PlayerView drawView() => PlayerView(
+  seat: 0,
+  hand: cards(handText),
+  discardPile: cards('J♦ 8♣ 7♣ 2♦ J♣'),
+  stockCount: 27,
+  history: history,
+  scores: [20, 45],
+  phase: Phase.draw,
+  handNo: 1,
+  takenThisTurn: null,
+);
+
+/// Seat 0 has taken J♣ and must discard.
+PlayerView discardView() => PlayerView(
+  seat: 0,
+  hand: cards('$handText J♣'),
+  discardPile: cards('J♦ 8♣ 7♣ 2♦'),
+  stockCount: 27,
+  history: [...history, (seat: 0, action: TakeDiscard(c('J♣')))],
+  scores: [20, 45],
+  phase: Phase.discard,
+  handNo: 1,
+  takenThisTurn: c('J♣'),
+);
+
+final drawLegal = [const DrawStock(), TakeDiscard(c('J♣'))];
+final discardLegal = [for (final card in cards(handText)) Discard(card)];
+
+/// Every legal move of every kind, with the output it should have.
+final everyAction = <(Action, int)>[
+  (const DrawStock(), 0),
+  (const PassUpcard(), 1),
+  (TakeDiscard(c('A♣')), 2),
+  (TakeUpcard(c('K♠')), 2),
+  for (final card in fullDeck()) ...[
+    (Discard(card), 3 + idx(card)),
+    (Knock(card), 55 + idx(card)),
+    (Gin(card), 107 + idx(card)),
+  ],
+  (const BigGin(), 159),
+];
+
+void main() {
+  late Directory dir;
+  setUpAll(() => dir = Directory.systemTemp.createTempSync('net_player'));
+  tearDownAll(() => dir.deleteSync(recursive: true));
+
+  var files = 0;
+  String write(Object json) {
+    final file = File('${dir.path}/${files++}.json')
+      ..writeAsStringSync(jsonEncode(json));
+    return file.path;
+  }
+
+  /// One layer, netInputs → netOutputs, all weights 0: the outputs are [b].
+  String biasOnly(Map<int, double> scores) => write({
+    'layers': [
+      {
+        'w': List.filled(netOutputs, List.filled(netInputs, 0)),
+        'b': [for (var o = 0; o < netOutputs; o++) scores[o] ?? 0],
+      },
+    ],
+  });
+
+  group('netFeatures', () {
+    test('returns exactly netInputs numbers', () {
+      expect(netFeatures(drawView(), drawLegal), hasLength(netInputs));
+      expect(netFeatures(discardView(), discardLegal), hasLength(netInputs));
+      expect(netInputs, 52 * 8 + 3 + 4 + 5 + 52 + netOutputs);
+    });
+
+    test('the six blocks of 52 cards', () {
+      final x = netFeatures(drawView(), drawLegal);
+      expect(block(x, 0), ones(handText));
+      expect(block(x, 52), ones('J♦ 8♣ 7♣ 2♦ J♣'));
+      expect(block(x, 104), ones('J♣'));
+      expect(block(x, 156), ones('6♥'));
+      expect(block(x, 208), ones('8♣ 7♣ J♣'));
+      expect(block(x, 260), isEmpty);
+
+      final y = netFeatures(discardView(), discardLegal);
+      expect(block(y, 0), ones('$handText J♣'));
+      expect(block(y, 104), ones('2♦'));
+      expect(block(y, 260), ones('J♣'));
+    });
+
+    test('an empty discard pile has no top card', () {
+      final view = PlayerView(
+        seat: 1,
+        hand: cards(handText),
+        discardPile: const [],
+        stockCount: 0,
+        history: const [],
+        scores: const [0, 0],
+        phase: Phase.draw,
+        handNo: 1,
+        takenThisTurn: null,
+      );
+      final x = netFeatures(view, const [DrawStock()]);
+      expect(block(x, 52), isEmpty);
+      expect(block(x, 104), isEmpty);
+      expect(x.sublist(425, 427), [0, 0]);
+    });
+
+    test('the phase, the scores, the stock and the cards thrown, scaled', () {
+      final x = netFeatures(drawView(), drawLegal);
+      expect(x.sublist(312, 319), [0, 1, 0, 0.20, 0.45, 27 / 31, 5 / 30]);
+      final y = netFeatures(discardView(), discardLegal);
+      expect(y.sublist(312, 315), [0, 0, 1]);
+
+      final upcard = PlayerView(
+        seat: 1,
+        hand: cards(handText),
+        discardPile: cards('J♦'),
+        stockCount: 31,
+        history: const [],
+        scores: const [70, 10],
+        phase: Phase.upcard,
+        handNo: 3,
+        takenThisTurn: null,
+      );
+      final z = netFeatures(upcard, [TakeUpcard(c('J♦')), const PassUpcard()]);
+      // Seat 1: its own score first.
+      expect(z.sublist(312, 319), [1, 0, 0, 0.10, 0.70, 1, 0]);
+    });
+
+    test('the deadwood without each hand card', () {
+      // A♠ 2♠ 3♠ is a run, 52 points of deadwood are left.
+      final x = netFeatures(drawView(), drawLegal);
+      final expected = {
+        'A♠': 57, '2♠': 56, '3♠': 55, '7♥': 45, '7♦': 45, //
+        '9♣': 43, 'K♥': 42, '4♦': 48, '5♣': 47, 'Q♠': 42,
+      };
+      expect(block(x, 319), {
+        for (final MapEntry(:key, :value) in expected.entries)
+          c(key): value / 100,
+      });
+    });
+
+    test('the unseen cards that would join a meld, not those in the pile', () {
+      // 4♠ extends the run, 7♠ and 7♣ make a set of sevens; 7♣ is in the pile.
+      final x = netFeatures(drawView(), drawLegal);
+      expect(block(x, 371), ones('4♠ 7♠'));
+    });
+
+    test('the five numbers after them, before the draw', () {
+      final x = netFeatures(drawView(), drawLegal);
+      expect(x.sublist(423, 428), [
+        0.52, // deadwood now
+        0, // no throw to make with 10 cards
+        0.52, // after taking J♣ and throwing a ten-point card
+        0, // J♣ joins no meld
+        2 / 20, // 4♠ and 7♠
+      ]);
+    });
+
+    test('the five numbers after them, with 11 cards', () {
+      final y = netFeatures(discardView(), discardLegal);
+      // 62 points with J♣; throwing a ten-point card leaves 52. After the
+      // draw nothing is said of the pile's top. 10♣ now joins 9♣ and J♣.
+      expect(y.sublist(423, 428), [0.62, 0.52, 0, 0, 3 / 20]);
+      expect(block(y, 371), ones('4♠ 7♠ 10♣'));
+    });
+
+    test('a top card that would join a meld', () {
+      final view = PlayerView(
+        seat: 0,
+        hand: cards(handText),
+        discardPile: cards('J♦ 4♠'),
+        stockCount: 30,
+        history: const [],
+        scores: const [0, 0],
+        phase: Phase.draw,
+        handNo: 1,
+        takenThisTurn: null,
+      );
+      final x = netFeatures(view, [const DrawStock(), TakeDiscard(c('4♠'))]);
+      // With 4♠ the run is A♠–4♠; throwing K♥ leaves 42.
+      expect(x.sublist(425, 427), [0.42, 1]);
+      expect(block(x, 371), ones('7♠ 7♣'));
+    });
+
+    test('the cards the opponent refused by drawing from the stock', () {
+      final x = netFeatures(drawView(), drawLegal);
+      expect(block(x, 428), ones('2♦'));
+    });
+
+    test("Careful's move, without reading the opponent, as one input", () {
+      for (final (view, legal) in [
+        (drawView(), drawLegal),
+        (discardView(), discardLegal),
+      ]) {
+        final x = netFeatures(view, legal);
+        final careful = CarefulPlayer(readsOpponent: false)
+            .decideNow(view, legal)
+            .action;
+        final last = x.sublist(480);
+        expect(last, hasLength(netOutputs));
+        expect(last[netActionIndex(careful)], 1);
+        expect(last.where((v) => v != 0), [1]);
+      }
+    });
+  });
+
+  group('netActionIndex', () {
+    test('maps every kind of action to its output', () {
+      for (final (action, index) in everyAction) {
+        expect(netActionIndex(action), index, reason: action.id);
+        expect(index, inInclusiveRange(0, netOutputs - 1));
+      }
+      expect(everyAction.map((e) => e.$2).toSet(), hasLength(netOutputs));
+    });
+
+    test(
+      'gives no two legal moves the same output, on 200 positions',
+      () async {
+        var positions = 0;
+        for (var seed = 1; positions < 200; seed++) {
+          for (final (_, legal) in await trainingCandidates(seed)) {
+            final outputs = legal.map(netActionIndex).toSet();
+            expect(outputs, hasLength(legal.length), reason: '$legal');
+            positions++;
+          }
+        }
+      },
+    );
+  });
+
+  group('NetWeights', () {
+    // 3 → 2 → 2: hidden h0 = relu(1·x0 − 2·x1 + 0·x2 + 0.5),
+    // h1 = relu(0·x0 + 1·x1 + 3·x2 − 1); out = [h0 − h1, 2·h0 + h1 − 1].
+    final tiny = {
+      'layers': [
+        {
+          'w': [
+            [1, -2, 0],
+            [0, 1, 3],
+          ],
+          'b': [0.5, -1],
+        },
+        {
+          'w': [
+            [1, -1],
+            [2, 1],
+          ],
+          'b': [0, -1],
+        },
+      ],
+    };
+
+    test('a hand-made network gives the outputs worked out by hand', () {
+      final net = NetWeights.load(write(tiny), inputs: 3, outputs: 2);
+      // h = [relu(1 − 4 + 0.5), relu(2 + 3 − 1)] = [0, 4].
+      expect(net.forward(Float64List.fromList([1, 2, 1])), [-4, 3]);
+      // h = [relu(3 + 0.5), relu(0 − 1)] = [3.5, 0]: no ReLU at the end.
+      expect(net.forward(Float64List.fromList([3, 0, 0])), [3.5, 6]);
+      // h = [0, 0]: the outputs are the last biases, −1 stays negative.
+      expect(net.forward(Float64List.fromList([0, 1, 0])), [0, -1]);
+    });
+
+    test('refuses layers that do not fit, naming the file', () {
+      final layer = {
+        'w': [
+          [1, 2, 3],
+          [4, 5, 6],
+        ],
+        'b': [0, 0],
+      };
+      for (final (what, json) in [
+        (
+          'first layer not 3 wide',
+          {
+            'layers': [
+              {
+                'w': [
+                  [1, 2],
+                  [3, 4],
+                ],
+                'b': [0, 0],
+              },
+            ],
+          },
+        ),
+        (
+          'last layer not 2 high',
+          {
+            'layers': [
+              layer,
+              {
+                'w': [
+                  [1, 2],
+                ],
+                'b': [0],
+              },
+            ],
+          },
+        ),
+        (
+          'layers that do not fit each other',
+          {
+            'layers': [layer, layer],
+          },
+        ),
+        (
+          'rows of different lengths',
+          {
+            'layers': [
+              {
+                'w': [
+                  [1, 2, 3],
+                  [4, 5],
+                ],
+                'b': [0, 0],
+              },
+            ],
+          },
+        ),
+        (
+          'biases not one per row',
+          {
+            'layers': [
+              {
+                'w': [
+                  [1, 2, 3],
+                  [4, 5, 6],
+                ],
+                'b': [0],
+              },
+            ],
+          },
+        ),
+        ('no layers', {'layers': <Object>[]}),
+        ('not weights at all', {'net': 1}),
+        (
+          'a number that is text',
+          {
+            'layers': [
+              {
+                'w': [
+                  [1, 2, '3'],
+                  [4, 5, 6],
+                ],
+                'b': [0, 0],
+              },
+            ],
+          },
+        ),
+      ]) {
+        final path = write(json);
+        expect(
+          () => NetWeights.load(path, inputs: 3, outputs: 2),
+          throwsA(
+            isA<ArgumentError>().having((e) => '$e', 'text', contains(path)),
+          ),
+          reason: what,
+        );
+      }
+    });
+
+    test('by default needs netInputs in and netOutputs out', () {
+      expect(NetWeights.load(biasOnly({})).forward(Float64List(netInputs)), [
+        for (var o = 0; o < netOutputs; o++) 0,
+      ]);
+      final path = write(tiny);
+      expect(
+        () => NetWeights.load(path),
+        throwsA(
+          isA<ArgumentError>().having((e) => '$e', 'text', contains(path)),
+        ),
+      );
+    });
+
+    test('a file that is missing or not JSON is refused, naming it', () {
+      final missing = '${dir.path}/missing.json';
+      final notJson = File('${dir.path}/not.json')..writeAsStringSync('{"lay');
+      for (final path in [missing, notJson.path]) {
+        expect(
+          () => NetWeights.load(path),
+          throwsA(
+            isA<ArgumentError>().having((e) => '$e', 'text', contains(path)),
+          ),
+        );
+      }
+    });
+  });
+
+  group('NetPlayer', () {
+    test('plays the legal move with the highest score', () {
+      final player = NetPlayer(
+        biasOnly({3 + idx(c('9♣')): 2, 3 + idx(c('K♥')): 1.5}),
+      );
+      expect(
+        player.decideNow(discardView(), discardLegal).action,
+        Discard(c('9♣')),
+      );
+    });
+
+    test('ignores higher scores of moves that are not legal', () {
+      final player = NetPlayer(
+        biasOnly({0: 9, 2: 8, 3 + idx(c('J♣')): 7, 3 + idx(c('K♥')): 1}),
+      );
+      // Drawing, taking and throwing J♣ are not legal when discarding.
+      expect(
+        player.decideNow(discardView(), discardLegal).action,
+        Discard(c('K♥')),
+      );
+    });
+
+    test('takes the first legal move on a tie', () {
+      final player = NetPlayer(
+        biasOnly({3 + idx(c('7♥')): 1, 3 + idx(c('4♦')): 1}),
+      );
+      expect(
+        player.decideNow(discardView(), discardLegal).action,
+        Discard(c('7♥')),
+      );
+      final reversed = discardLegal.reversed.toList();
+      expect(
+        player.decideNow(discardView(), reversed).action,
+        Discard(c('4♦')),
+      );
+      final allZero = NetPlayer(biasOnly({}));
+      expect(allZero.decideNow(drawView(), drawLegal).action, drawLegal.first);
+    });
+
+    test('decide gives the same move as decideNow', () async {
+      final player = NetPlayer(biasOnly({2: 1}));
+      expect(
+        (await player.decide(drawView(), drawLegal)).action,
+        TakeDiscard(c('J♣')),
+      );
+      expect(player.name, 'net');
+    });
+
+    test('two players with the same file share one loaded copy', () {
+      final path = biasOnly({});
+      expect(
+        identical(NetPlayer(path).weights, NetPlayer(path).weights),
+        isTrue,
+      );
+      expect(
+        identical(NetPlayer(path).weights, NetPlayer(biasOnly({})).weights),
+        isFalse,
+      );
+    });
+
+    test('plays the same moves as before with weights in the trained '
+        "network's format, on 200 positions", () async {
+      // test/net/tiny.json: 640 → 16 → 16 → 160 in train_net.py's JSON, seeded
+      // random weights; tiny_moves.json: the moves the spike's code chose
+      // with it, by game seed of positionLine.
+      final player = NetPlayer('test/net/tiny.json');
+      final expected = (jsonDecode(
+        File('test/net/tiny_moves.json').readAsStringSync(),
+      ) as Map).cast<String, String>();
+      expect(expected, hasLength(200));
+      for (final MapEntry(key: seed, value: move) in expected.entries) {
+        final line = jsonDecode(await positionLine(int.parse(seed)));
+        final s = stateFromPositionLine(line as Map<String, Object?>);
+        final legal = legalActions(s);
+        expect(
+          player.decideNow(viewFor(s, s.turn), legal).action.id,
+          move,
+          reason: 'seed $seed',
+        );
+      }
+    });
+  });
+
+  group('botByName', () {
+    test('makes a NetPlayer from net:<path>', () {
+      final path = biasOnly({});
+      expect(isBotName('net:$path'), isTrue);
+      expect(
+        botByName('net:$path', 1),
+        isA<NetPlayer>().having((p) => p.path, 'path', path),
+      );
+      expect(botNamesHelp, contains('net:<weights.json>'));
+    });
+
+    test('a missing or unreadable file is no bot, and the error names it', () {
+      final bad = File('${dir.path}/bad.json')..writeAsStringSync('[1, 2]');
+      for (final path in ['${dir.path}/missing.json', bad.path, '']) {
+        expect(isBotName('net:$path'), isFalse, reason: path);
+        expect(
+          () => botByName('net:$path', 1),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => '$e',
+              'text',
+              contains('net:$path'),
+            ),
+          ),
+          reason: path,
+        );
+      }
+    });
+  });
+}
