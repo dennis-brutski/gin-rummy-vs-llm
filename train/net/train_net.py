@@ -9,6 +9,7 @@ minus the raw value of the move it picks) and keeps the best epoch's weights.
         --choose net-choose-meld.jsonl --out net-200k.json
 """
 import argparse
+import itertools
 import json
 import time
 
@@ -33,6 +34,24 @@ def load(path):
     return x, legal, raw, cautious
 
 
+def suit_swaps():
+    """For each of the 24 orders of the suits, where each input and each output
+    comes from: `x.gather(1, inputs[swap])` is the position with its suits swapped."""
+    outputs, inputs = [], []
+    for order in itertools.permutations(range(4)):
+        cards = torch.tensor([13 * suit + rank for suit in order for rank in range(13)])
+        out = torch.arange(OUTPUTS)
+        for at in (3, 55, 107):  # discard, knock, gin
+            out[at:at + 52] = at + cards
+        ins = torch.arange(INPUTS)
+        for at in (*range(0, 312, 52), 319, 371, 428):  # the blocks of netFeatures with one input per card
+            ins[at:at + 52] = at + cards
+        ins[INPUTS - OUTPUTS:] = INPUTS - OUTPUTS + out  # Careful's move
+        outputs.append(out)
+        inputs.append(ins)
+    return torch.stack(inputs), torch.stack(outputs)
+
+
 def value_lost(net, x, legal, raw):
     with torch.no_grad():
         scores = net(x).masked_fill(~legal, float('-inf'))
@@ -53,6 +72,7 @@ def main():
     ap.add_argument('--batch', type=int, default=512)
     ap.add_argument('--deviate-weight', type=float, default=1.0, help="weight of positions where the Teacher's pick is not Careful's move")
     ap.add_argument('--knock-weight', type=float, default=1.0, help='weight of positions that offer a knock or gin')
+    ap.add_argument('--swap-suits', action='store_true', help='swap the suits at random each time a position is seen')
     args = ap.parse_args()
     torch.manual_seed(1)
 
@@ -74,14 +94,20 @@ def main():
     opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.epochs)
 
+    swap_in, swap_out = suit_swaps()
     best, best_state = float('inf'), None
     for epoch in range(1, args.epochs + 1):
         start, total = time.time(), 0.0
         net.train()
         for idx in torch.randperm(len(x)).split(args.batch):
-            logp = torch.log_softmax(net(x[idx]).masked_fill(~legal[idx], float('-inf')), 1)
+            bx, blegal, btarget = x[idx], legal[idx], target[idx]
+            if args.swap_suits:
+                swap = torch.randint(len(swap_in), (len(idx),))
+                bx = bx.gather(1, swap_in[swap])
+                blegal, btarget = (t.gather(1, swap_out[swap]) for t in (blegal, btarget))
+            logp = torch.log_softmax(net(bx).masked_fill(~blegal, float('-inf')), 1)
             # Cross entropy to the target; off the legal moves the target is 0.
-            loss = -(weight[idx] * (target[idx] * logp.masked_fill(~legal[idx], 0)).sum(1)).mean()
+            loss = -(weight[idx] * (btarget * logp.masked_fill(~blegal, 0)).sum(1)).mean()
             opt.zero_grad()
             loss.backward()
             opt.step()
