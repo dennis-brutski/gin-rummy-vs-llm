@@ -864,7 +864,9 @@ void main() {
         );
         expect(_seatChoice('Seat $seat: Qwen3.5 0.8B'), findsNothing);
       }
-      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsNWidgets(2));
+      expect(find.text('Selected: Gemma 4 E2B'), findsOneWidget);
+      expect(find.text('Selected: Qwen3.5 0.8B'), findsOneWidget);
+      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsNothing);
       expect(find.text('Hard'), findsNWidgets(2));
     });
 
@@ -874,7 +876,8 @@ void main() {
       await pick(tester, {_qwen.id, _gemma.id}, taps: ['Seat 1: Models']);
       expect(_seatChoice('Seat 1: Qwen3.5 0.8B'), findsOneWidget);
       expect(_seatChoice('Seat 2: Qwen3.5 0.8B'), findsNothing);
-      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsOneWidget);
+      expect(find.text('Selected: Gemma 4 E2B'), findsNothing);
+      expect(find.text('Selected: Qwen3.5 0.8B'), findsOneWidget);
       expect(
         tester.getSemantics(_seatChoice('Seat 1: Models')),
         isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
@@ -888,6 +891,58 @@ void main() {
       expect(_seatChoice('Seat 2: Greedy bot'), findsOneWidget);
       expect(
         find.text('Greedy bot, Careful bot, Neural bot, Teacher bot'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets("a closed section shows the seat's default pick in its accent "
+        'colour and its label', (tester) async {
+      await pick(tester, {_qwen.id, _gemma.id});
+      for (final (seat, name, accent) in [
+        (1, 'Gemma 4 E2B', AppColors.amber),
+        (2, 'Qwen3.5 0.8B', AppColors.teal),
+      ]) {
+        final shown = tester.widget<Text>(find.text('Selected: $name'));
+        expect(shown.style!.color, accent);
+        expect(
+          find.bySemanticsLabel('Seat $seat: Models, 2, Selected: $name'),
+          findsOneWidget,
+        );
+        // The header says it already.
+        expect(find.bySemanticsLabel('Selected: $name'), findsNothing);
+      }
+    });
+
+    testWidgets('a closed Models section shows the picked model', (
+      tester,
+    ) async {
+      await pick(
+        tester,
+        {_qwen.id, _gemma.id},
+        taps: ['Seat 1: Models', 'Seat 1: Qwen3.5 0.8B', 'Seat 1: Models'],
+      );
+      expect(
+        find.bySemanticsLabel('Seat 1: Models, 2, Selected: Qwen3.5 0.8B'),
+        findsOneWidget,
+      );
+      // Seat 1's pick and seat 2's default.
+      expect(find.text('Selected: Qwen3.5 0.8B'), findsNWidgets(2));
+    });
+
+    testWidgets('after picking a bot, closed Models shows its names and '
+        'closed Bots the bot', (tester) async {
+      await pick(
+        tester,
+        {_qwen.id, _gemma.id},
+        taps: ['Seat 1: Careful bot', 'Seat 1: Bots'],
+      );
+      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsOneWidget);
+      expect(find.bySemanticsLabel('Seat 1: Models, 2'), findsOneWidget);
+      expect(find.text('Selected: Careful bot'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+          'Seat 1: Bots, ${builtInBots.length}, Selected: Careful bot',
+        ),
         findsOneWidget,
       );
     });

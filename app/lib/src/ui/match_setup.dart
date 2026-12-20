@@ -234,6 +234,8 @@ class _SeatPicker extends StatelessWidget {
         title: title,
         label: '$name: $title',
         names: [for (final o in opponents) o.label],
+        selected: opponents.contains(selected) ? selected.label : null,
+        accent: accent,
         expanded: open,
         onTap: toggle,
       ),

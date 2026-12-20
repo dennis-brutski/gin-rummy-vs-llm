@@ -10,7 +10,6 @@ import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/models/background_teacher.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
-import 'package:gin_app/src/models/neural_bot.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/models_screen.dart';
@@ -139,8 +138,6 @@ Future<void> _playBot(WidgetTester tester) async {
 }
 
 void main() {
-  setUpAll(loadNeuralWeights);
-
   late FakeDeviceServices device;
   setUp(() => device = FakeDeviceServices());
   tearDown(() => device.dispose());
@@ -185,6 +182,13 @@ void main() {
     testWidgets('new game against the ${bot.label} opens the table', (
       tester,
     ) async {
+      // Starts as on the phone, which readies the Neural bot.
+      final started = await GinApp.onPhone(
+        device,
+        documents: device.dir,
+        logs: () async => null,
+      );
+      addTearDown(started.session.dispose);
       await _pumpApp(
         tester,
         models: FakeModelStore(),
@@ -822,6 +826,16 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Export log'));
     await tester.pump();
     expect([for (final f in device.shares.single) f.path], [log.path]);
+  });
+
+  test('the app on the phone can create the Neural bot', () async {
+    final app = await GinApp.onPhone(
+      device,
+      documents: device.dir,
+      logs: () async => null,
+    );
+    addTearDown(app.session.dispose);
+    expect(botById('neural')!.newPlayer(), isA<NetPlayer>());
   });
 
   group('the game files on the phone', () {
