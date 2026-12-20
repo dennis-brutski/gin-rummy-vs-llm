@@ -9,7 +9,7 @@ String opponentLabel(Opponent o, {String? badge}) =>
     [o.label, ?o.level?.label, ?badge, o.description].join(', ');
 
 /// The header button of the Bots or Models section where an opponent is
-/// picked: [title], [count] and a chevron. Closed, it shows [names] on one
+/// picked: [title], how many it has and a chevron. Closed, it shows [names] on one
 /// line under it. [label] is what a screen reader says; [title] and the
 /// count by default.
 class SectionHeader extends StatelessWidget {
@@ -37,6 +37,7 @@ class SectionHeader extends StatelessWidget {
           label: '${label ?? title}, ${names.length}',
           button: true,
           expanded: expanded,
+          onTap: onTap,
           excludeSemantics: true,
           child: InkWell(
             borderRadius: BorderRadius.circular(12),

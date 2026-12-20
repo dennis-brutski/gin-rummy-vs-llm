@@ -274,8 +274,9 @@ void main() {
       uri: 'hf://someone/Tiny-GGUF/Tiny.gguf',
       approxMb: 100,
     );
-    File('${device.dir.path}/added_models.json')
-        .writeAsStringSync(jsonEncode([added.toJson()]));
+    File('${device.dir.path}/added_models.json').writeAsStringSync(
+      jsonEncode([added.toJson()]),
+    );
     await _pumpApp(
       tester,
       models: FakeModelStore(installed: {added.id}),
@@ -362,10 +363,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         GinApp(
-          session: fakeSession(
-            device: device,
-            settings: Settings(mode: mode),
-          ),
+          session: fakeSession(device: device, settings: Settings(mode: mode)),
         ),
       );
       await tester.pumpAndSettle();
@@ -433,8 +431,9 @@ void main() {
       uri: 'hf://someone/Tiny-GGUF/Tiny-Q4_K_M.gguf',
       approxMb: 120,
     );
-    File('${device.dir.path}/added_models.json')
-        .writeAsStringSync(jsonEncode([added.toJson()]));
+    File(
+      '${device.dir.path}/added_models.json',
+    ).writeAsStringSync(jsonEncode([added.toJson()]));
     await _pumpApp(
       tester,
       models: FakeModelStore(installed: {modelCatalog[1].id, added.id}),
@@ -800,8 +799,9 @@ void main() {
   ) async {
     final log = File('${device.dir.path}/decisions.jsonl')
       ..writeAsStringSync('{"type":"game"}\n');
-    File('${device.dir.path}/settings.json')
-        .writeAsStringSync('{"show_reasoning_live":true}');
+    File(
+      '${device.dir.path}/settings.json',
+    ).writeAsStringSync('{"show_reasoning_live":true}');
     await tester.pumpWidget(
       await GinApp.onPhone(
         device,
@@ -844,10 +844,12 @@ void main() {
       );
       await s.games.save(game);
       await s.games.addFinished(game);
-      s.log.ofGame('3').onGameEnd(
-        await playGame([GreedyPlayer(), GreedyPlayer()], 3),
-        ['human', 'bot'],
-      );
+      s.log
+          .ofGame('3')
+          .onGameEnd(await playGame([GreedyPlayer(), GreedyPlayer()], 3), [
+            'human',
+            'bot',
+          ]);
     }
 
     List<String> filesIn(Directory dir) => [
@@ -877,25 +879,22 @@ void main() {
       );
     });
 
-    test(
-      'leave the settings and added models in the documents folder',
-      () async {
-        final logs = Directory('${device.dir.path}/logs');
-        final s = await session(() async => logs);
+    test('leave the settings and added models in the documents folder', () async {
+      final logs = Directory('${device.dir.path}/logs');
+      final s = await session(() async => logs);
 
-        s.settings.showReasoningLive = !s.settings.showReasoningLive;
-        await s.catalog.add(
-          const ModelInfo(
-            id: 'added',
-            label: 'Added',
-            uri: 'hf://a/b/c.gguf',
-            approxMb: 1,
-          ),
-        );
-        expect(filesIn(device.dir), ['added_models.json', 'settings.json']);
-        expect(filesIn(logs), isEmpty);
-      },
-    );
+      s.settings.showReasoningLive = !s.settings.showReasoningLive;
+      await s.catalog.add(
+        const ModelInfo(
+          id: 'added',
+          label: 'Added',
+          uri: 'hf://a/b/c.gguf',
+          approxMb: 1,
+        ),
+      );
+      expect(filesIn(device.dir), ['added_models.json', 'settings.json']);
+      expect(filesIn(logs), isEmpty);
+    });
 
     test('are kept in the documents folder without a logs folder', () async {
       await play(await session(() async => null));
@@ -1018,7 +1017,12 @@ void main() {
       );
       expect(
         tester.getSemantics(header('Models')),
-        isSemantics(isButton: true, hasExpandedState: true, isExpanded: false),
+        isSemantics(
+          isButton: true,
+          hasTapAction: true,
+          hasExpandedState: true,
+          isExpanded: false,
+        ),
       );
       expect(_opponentTile('Neural bot'), findsOneWidget);
       expect(_opponentTile('Gemma 4 E2B'), findsNothing);

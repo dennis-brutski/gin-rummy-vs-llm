@@ -32,10 +32,6 @@ void main() {
     ], builtInBots);
   });
 
-  opponentTexts();
-}
-
-void opponentTexts() {
   test('every bot and catalog model has a description', () {
     for (final o in [...builtInBots, ...modelCatalog]) {
       expect(o.description, isNotEmpty, reason: o.id);
