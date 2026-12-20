@@ -73,6 +73,8 @@ flutter:
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter.ttf
+  assets:
+    - assets/net/neural-bot.bin
 
   # To add assets to your application, add an assets section, like this:
   # assets:
