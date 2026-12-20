@@ -1,5 +1,6 @@
-// SPIKE (throwaway): a small network that scores every move, trained in
-// train/net/ on the Teacher's values. Not tested beyond the spike's checks.
+// A small network that scores every move, trained in train/net/ on the
+// Teacher's values. Its inputs are the same when net_data.dart writes training
+// data and when NetPlayer plays: change them only with new weights.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -119,21 +120,44 @@ int netActionIndex(Action action) => switch (action) {
 final class NetWeights {
   NetWeights(this.layers);
 
-  /// Reads the JSON file at [path]: `{"layers": [{"w": [[…]], "b": […]}]}`.
-  factory NetWeights.load(String path) {
-    final json = jsonDecode(File(path).readAsStringSync()) as Map;
-    return NetWeights([
-      for (final layer in json['layers'] as List)
-        (
-          w: Float64List.fromList([
-            for (final row in (layer as Map)['w'] as List)
-              for (final v in row as List) (v as num).toDouble(),
-          ]),
-          b: Float64List.fromList([
-            for (final v in layer['b'] as List) (v as num).toDouble(),
-          ]),
-        ),
-    ]);
+  /// Reads the JSON file at [path]: `{"layers": [{"w": [[…]], "b": […]}]}`,
+  /// a network from [inputs] to [outputs] numbers.
+  ///
+  /// Throws an [ArgumentError] that names [path] if the file can't be read,
+  /// is not such JSON, or its layer sizes do not fit each other, [inputs] or
+  /// [outputs].
+  factory NetWeights.load(
+    String path, {
+    int inputs = netInputs,
+    int outputs = netOutputs,
+  }) {
+    Never refuse(String why) => throw ArgumentError.value(
+      path,
+      'path',
+      'not the weights of a network from $inputs to $outputs numbers: $why',
+    );
+    final Object? json;
+    try {
+      json = jsonDecode(File(path).readAsStringSync());
+    } on FileSystemException catch (e) {
+      refuse(e.osError?.message ?? e.message);
+    } on FormatException catch (e) {
+      refuse('not JSON (${e.message})');
+    }
+    if (json case {'layers': final List<Object?> list} when list.isNotEmpty) {
+      final read = <({Float64List w, Float64List b})>[];
+      var ins = inputs;
+      for (final (n, layer) in list.indexed) {
+        final (w, b) =
+            _layer(layer, ins) ??
+            refuse('layer ${n + 1} is not rows of $ins numbers, one per bias');
+        read.add((w: w, b: b));
+        ins = b.length;
+      }
+      if (ins != outputs) refuse('the last layer has $ins outputs');
+      return NetWeights(read);
+    }
+    refuse('no list of layers');
   }
 
   /// Reads the binary `GNN1` format, little-endian: the 4 ASCII bytes
@@ -197,6 +221,8 @@ final class NetWeights {
 
   final List<({Float64List w, Float64List b})> layers;
 
+  /// The outputs for [input]: each layer's weights times its input plus its
+  /// biases, through a ReLU except after the last layer.
   Float64List forward(Float64List input) {
     var x = input;
     for (final (i, layer) in layers.indexed) {
@@ -219,18 +245,24 @@ final class NetWeights {
 
 /// Plays the legal move the network scores highest.
 final class NetPlayer implements Player {
+  /// Plays with the weights at [path]; throws the [ArgumentError] of
+  /// [NetWeights.load] if they don't load.
   NetPlayer(String this.path)
     : _net = _cache.putIfAbsent(path, () => NetWeights.load(path));
 
   /// Plays with [weights] loaded by the caller, as the app does from its asset.
   NetPlayer.withWeights(NetWeights weights) : path = null, _net = weights;
 
-  // shortcut: weights stay loaded per isolate for its lifetime; fine for runs of games.
+  /// Weights by path: players of the same file share one copy, loaded once
+  /// per isolate and kept for its lifetime, as a run of games needs.
   static final _cache = <String, NetWeights>{};
 
   /// The JSON file the weights came from; null for [NetPlayer.withWeights].
   final String? path;
   final NetWeights _net;
+
+  /// The weights it plays with; players of the same [path] share them.
+  NetWeights get weights => _net;
 
   @override
   String get name => 'net';
@@ -249,4 +281,26 @@ final class NetPlayer implements Player {
     }
     return Decision(best);
   }
+}
+
+/// The weights and biases of [layer], a layer with [ins] inputs: as many
+/// rows of [ins] numbers as biases. Null if it is not.
+(Float64List, Float64List)? _layer(Object? layer, int ins) {
+  if (layer case {'w': final List<Object?> rows, 'b': final List<Object?> b}
+      when rows.isNotEmpty && rows.length == b.length) {
+    final w = Float64List(rows.length * ins);
+    for (final (o, row) in rows.indexed) {
+      if (row is! List<Object?> || row.length != ins) return null;
+      for (final (k, v) in row.indexed) {
+        if (v is! num) return null;
+        w[o * ins + k] = v.toDouble();
+      }
+    }
+    if (b.any((v) => v is! num)) return null;
+    return (
+      w,
+      Float64List.fromList([for (final v in b) (v! as num).toDouble()]),
+    );
+  }
+  return null;
 }
