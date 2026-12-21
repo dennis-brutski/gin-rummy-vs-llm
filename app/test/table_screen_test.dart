@@ -1101,8 +1101,12 @@ void main() {
 
     /// Each card of your hand and its chip's text, as the table shows them.
     void expectGuesses(WidgetTester tester, GameController c, NetWeights net) {
-      final chances = guessChances(viewFor(c.state, 1), net);
       final hand = c.state.hands[0];
+      final chances = guessChances(
+        viewFor(c.state, 1),
+        net,
+        handSize: hand.length,
+      );
       expect(chips, findsNWidgets(hand.length));
       for (final card in hand) {
         final bit = card.suit.index * 13 + card.rank - 1;

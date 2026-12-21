@@ -121,7 +121,12 @@ class _TableScreenState extends State<TableScreen> {
       return null;
     }
     if (!identical(s, _guessedFor)) {
-      final chances = engine.guessChances(engine.viewFor(s, _ai), net);
+      // 11 cards while you discard: the chances add up to your hand's size.
+      final chances = engine.guessChances(
+        engine.viewFor(s, _ai),
+        net,
+        handSize: s.hands[_you].length,
+      );
       _guessedFor = s;
       _guesses = {
         // The chances are by card bit: suit × 13 + rank − 1.
