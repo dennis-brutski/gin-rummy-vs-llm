@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_engine/src/fast_hand.dart';
@@ -24,6 +25,42 @@ void main() {
       },
     );
     expect(checked, greaterThan(10));
+  });
+
+  test('guessChances: 1 for known cards, 0 for seen ones, the hidden add up '
+      'to the cards still hidden', () async {
+    final net = _randomGuessNet(3);
+    var checked = 0;
+    var withKnown = 0;
+    await playGame(
+      [CarefulPlayer(), GreedyPlayer()],
+      5,
+      onDecision: (s, seat, _, _) {
+        final view = viewFor(s, seat);
+        final chances = guessChances(view, net);
+        expect(chances, hasLength(52));
+        final known = knownOpponentCards(view);
+        final unseen = unseenCards(view);
+        if (known.isNotEmpty) withKnown++;
+        var hidden = 0.0;
+        for (final card in fullDeck()) {
+          final bit = cardsToBits([card]);
+          final chance = chances[bit.bitLength - 1];
+          if (known.contains(card)) {
+            expect(chance, 1.0, reason: '$card is known');
+          } else if (unseen & bit == 0) {
+            expect(chance, 0.0, reason: '$card is seen');
+          } else {
+            expect(chance, inInclusiveRange(0, 1));
+            hidden += chance;
+          }
+        }
+        expect(hidden, closeTo(10 - known.length, 1e-9));
+        checked++;
+      },
+    );
+    expect(checked, greaterThan(10));
+    expect(withKnown, greaterThan(0));
   });
 
   group('HandDealer', () {
@@ -111,4 +148,15 @@ GameState _swapped(GameState s, int seat) {
     lastHand: null,
     finalScores: null,
   );
+}
+
+/// A small network of the guess's sizes with random weights.
+NetWeights _randomGuessNet(int seed) {
+  final random = Random(seed);
+  Float64List numbers(int n) =>
+      Float64List.fromList([for (var i = 0; i < n; i++) random.nextDouble() - 0.5]);
+  return NetWeights([
+    (w: numbers(8 * guessInputs), b: numbers(8)),
+    (w: numbers(guessOutputs * 8), b: numbers(guessOutputs)),
+  ]);
 }

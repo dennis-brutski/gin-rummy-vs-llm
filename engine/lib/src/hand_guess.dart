@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'actions.dart';
+import 'bots/net_player.dart';
 import 'card.dart';
 import 'fast_hand.dart';
 import 'game.dart';
@@ -30,6 +31,15 @@ int unseenCards(PlayerView view) =>
     ~cardsToBits(view.hand) &
     ~cardsToBits(view.discardPile) &
     ~cardsToBits(knownOpponentCards(view));
+
+/// For each card (by bit index), the chance that the player of [view] thinks
+/// its opponent holds it, by the guessing network [net]: 1 for the cards it
+/// must hold, 0 for cards that aren't unseen.
+Float64List guessChances(PlayerView view, NetWeights net) => HandDealer(
+  known: cardsToBits(knownOpponentCards(view)),
+  unseen: unseenCards(view),
+  outputs: net.forward(guessFeatures(view)),
+).chances();
 
 /// The inputs of the network for [view].
 Float64List guessFeatures(PlayerView view) {

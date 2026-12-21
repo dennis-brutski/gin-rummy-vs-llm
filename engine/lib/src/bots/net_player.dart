@@ -165,8 +165,12 @@ final class NetWeights {
   /// `ins`, `outs × ins` float32 weights by rows and `outs` float32 biases.
   ///
   /// Throws a [FormatException] on a wrong magic, a wrong length, or layer
-  /// sizes that do not chain from [netInputs] to [netOutputs].
-  factory NetWeights.fromBytes(Uint8List bytes) {
+  /// sizes that do not chain from [inputs] to [outputs].
+  factory NetWeights.fromBytes(
+    Uint8List bytes, {
+    int inputs = netInputs,
+    int outputs = netOutputs,
+  }) {
     final data = ByteData.sublistView(bytes);
     var at = 0;
     int u32() {
@@ -196,7 +200,7 @@ final class NetWeights {
     final count = u32();
     if (count == 0) throw const FormatException('Net weights have no layers');
     final layers = <({Float64List w, Float64List b})>[];
-    var expected = netInputs;
+    var expected = inputs;
     for (var i = 0; i < count; i++) {
       final outs = u32();
       final ins = u32();
@@ -206,10 +210,8 @@ final class NetWeights {
       layers.add((w: floats(outs * ins), b: floats(outs)));
       expected = outs;
     }
-    if (expected != netOutputs) {
-      throw FormatException(
-        'Net weights give $expected outputs, not $netOutputs',
-      );
+    if (expected != outputs) {
+      throw FormatException('Net weights give $expected outputs, not $outputs');
     }
     if (at != data.lengthInBytes) {
       throw FormatException(
