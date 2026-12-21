@@ -29,4 +29,13 @@ void main() {
         .decide(viewFor(s, s.turn), [only]);
     expect(d.action, only);
   });
+
+  for (final deals in [160, 640]) {
+    test("the overlay's Teacher plays $deals deals with a margin of 2", () {
+      final t = overlayTeacher(deals);
+      expect(t, isA<BackgroundTeacher>());
+      final teacher = t as BackgroundTeacher;
+      expect((teacher.deals, teacher.margin), (deals, 2));
+    });
+  }
 }

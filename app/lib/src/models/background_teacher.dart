@@ -32,3 +32,8 @@ final class BackgroundTeacher implements Player {
     );
   }
 }
+
+/// The Teacher behind the debug setting that shows the Teacher's values of
+/// your moves: margin 2, a random seed and [deals] as chosen in the settings.
+/// Never the Teacher you play against.
+Player overlayTeacher(int deals) => BackgroundTeacher(deals: deals);
