@@ -414,6 +414,30 @@ void main() {
     expect(find.text('This model plays without reasons.'), findsOneWidget);
   });
 
+  for (final showGuess in [false, true]) {
+    testWidgets('the table gets the setting to show the guess: $showGuess', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        GinApp(
+          session: fakeSession(
+            device: device,
+            settings: Settings(showGuess: showGuess),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _playBot(tester);
+      expect(
+        tester.widget<TableScreen>(find.byType(TableScreen)).showGuess,
+        showGuess,
+      );
+    });
+  }
+
   testWidgets('Models opens from Home', (tester) async {
     await _pumpApp(
       tester,
@@ -478,7 +502,7 @@ void main() {
     );
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
     await tester.tap(find.bySemanticsLabel('Show reasoning live'));
     await tester.tap(find.bySemanticsLabel('Action only'));
     await tester.pumpAndSettle();
@@ -496,7 +520,43 @@ void main() {
     );
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
+  });
+
+  testWidgets('the settings sheet ends with a Debug section, its switch off', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(),
+      games: MemoryGameStore(),
+      device: device,
+    );
+    await tester.tap(find.bySemanticsLabel('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Debug'), findsOneWidget);
+    expect(find.text("Show opponent's guess"), findsOneWidget);
+    expect(
+      find.text('How likely the opponent thinks you hold each card'),
+      findsOneWidget,
+    );
+    // Below the answer modes.
+    expect(
+      tester.getTopLeft(find.text('Debug')).dy,
+      greaterThan(tester.getTopLeft(find.text('Action only')).dy),
+    );
+    final guessSwitch = find.descendant(
+      of: find.bySemanticsLabel("Show opponent's guess"),
+      matching: find.byType(Switch),
+    );
+    expect(tester.widget<Switch>(guessSwitch).value, isFalse);
+
+    await tester.tap(find.bySemanticsLabel("Show opponent's guess"));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(guessSwitch).value, isTrue);
+    final saved = Settings.load(File('${device.dir.path}/settings.json'));
+    expect(saved.showGuess, isTrue);
+    expect(saved.showReasoningLive, isFalse);
   });
 
   testWidgets('screen stays awake while a download outlives a game', (
@@ -817,7 +877,7 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
     await _back(tester);
 
     await tester.tap(find.bySemanticsLabel(RegExp('^Results')));
@@ -1084,5 +1144,17 @@ void main() {
     final s = Settings.load(File('${device.dir.path}/settings.json'));
     expect(s.showReasoningLive, isFalse);
     expect(s.mode, AnswerMode.jsonReason);
+  });
+
+  test('showGuess defaults to false and survives a save and reload', () {
+    final file = File('${device.dir.path}/settings.json');
+    final s = Settings.load(file);
+    expect(s.showGuess, isFalse);
+    s.showGuess = true;
+    expect(file.readAsStringSync(), contains('"show_guess":true'));
+    final again = Settings.load(file);
+    expect(again.showGuess, isTrue);
+    expect(again.showReasoningLive, isFalse);
+    expect(again.mode, AnswerMode.jsonReason);
   });
 }

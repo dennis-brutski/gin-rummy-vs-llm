@@ -13,6 +13,7 @@ export 'src/card.dart';
 export 'src/careful_options.dart';
 export 'src/evaluation.dart';
 export 'src/game.dart';
+export 'src/hand_guess.dart';
 export 'src/known_cards.dart';
 export 'src/match.dart';
 export 'src/own_positions.dart';

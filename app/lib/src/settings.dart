@@ -10,6 +10,7 @@ class Settings extends ChangeNotifier {
   Settings({
     this._showReasoningLive = false,
     this._mode = AnswerMode.jsonReason,
+    this._showGuess = false,
     this.file,
   });
 
@@ -25,6 +26,7 @@ class Settings extends ChangeNotifier {
             (m) => m.wire == wire,
             orElse: () => AnswerMode.jsonReason,
           ),
+          showGuess: json['show_guess'] == true,
           file: file,
         );
       }
@@ -39,6 +41,7 @@ class Settings extends ChangeNotifier {
 
   bool _showReasoningLive;
   AnswerMode _mode;
+  bool _showGuess;
 
   /// Show the LLM's reason on the table during the hand.
   bool get showReasoningLive => _showReasoningLive;
@@ -54,6 +57,14 @@ class Settings extends ChangeNotifier {
     _changed();
   }
 
+  /// Debug: show next to each card of the player's hand how likely the
+  /// opponent's guessing network thinks the player holds it.
+  bool get showGuess => _showGuess;
+  set showGuess(bool v) {
+    _showGuess = v;
+    _changed();
+  }
+
   void _changed() {
     final f = file;
     if (f != null) {
@@ -62,6 +73,7 @@ class Settings extends ChangeNotifier {
         jsonEncode({
           'show_reasoning_live': _showReasoningLive,
           'mode': _mode.wire,
+          'show_guess': _showGuess,
         }),
       );
     }

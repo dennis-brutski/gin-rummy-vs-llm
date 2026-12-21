@@ -75,6 +75,7 @@ flutter:
         - asset: assets/fonts/Inter.ttf
   assets:
     - assets/net/neural-bot.bin
+    - assets/net/hand-guess.bin
 
   # To add assets to your application, add an assets section, like this:
   # assets:

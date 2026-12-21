@@ -715,6 +715,45 @@ void main() {
     test('throws on no layers', () {
       expect(() => NetWeights.fromBytes(gnn([])), throwsFormatException);
     });
+
+    test('reads a network of other sizes when given inputs and outputs', () {
+      final random = Random(7);
+      // The shape of hand-guess.bin: guessInputs → 512 → 512 → guessOutputs.
+      final bytes = gnn([
+        layer(random, 512, guessInputs),
+        layer(random, 512, 512),
+        layer(random, guessOutputs, 512),
+      ]);
+      final read = NetWeights.fromBytes(
+        bytes,
+        inputs: guessInputs,
+        outputs: guessOutputs,
+      );
+      expect(read.layers, hasLength(3));
+      expect(read.forward(Float64List(guessInputs)), hasLength(guessOutputs));
+      // The default sizes refuse it.
+      expect(() => NetWeights.fromBytes(bytes), throwsFormatException);
+    });
+
+    test('refuses wrong sizes against the given inputs and outputs', () {
+      final random = Random(8);
+      expect(
+        () => NetWeights.fromBytes(
+          gnn([layer(random, 4, guessInputs - 1), layer(random, 52, 4)]),
+          inputs: guessInputs,
+          outputs: guessOutputs,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => NetWeights.fromBytes(
+          gnn([layer(random, 4, guessInputs), layer(random, 51, 4)]),
+          inputs: guessInputs,
+          outputs: guessOutputs,
+        ),
+        throwsFormatException,
+      );
+    });
   });
 
   test(
