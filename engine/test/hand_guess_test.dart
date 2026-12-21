@@ -62,6 +62,38 @@ void main() {
     expect(withKnown, greaterThan(0));
   });
 
+  test('guessChances: an 11-card hand during its discard phase has 11 cards '
+      'of chance, less the known ones', () async {
+    final net = _randomGuessNet(4);
+    var checked = 0;
+    await playGame(
+      [CarefulPlayer(), GreedyPlayer()],
+      6,
+      onDecision: (s, seat, _, _) {
+        if (s.phase != Phase.discard) return;
+        // The seat that is not deciding guesses the deciding seat's 11 cards.
+        final guessed = s.hands[seat];
+        expect(guessed, hasLength(11));
+        final view = viewFor(s, 1 - seat);
+        final chances = guessChances(view, net, handSize: guessed.length);
+        final known = knownOpponentCards(view);
+        final unseen = unseenCards(view);
+        var hidden = 0.0;
+        for (final card in fullDeck()) {
+          final bit = cardsToBits([card]);
+          if (known.contains(card)) {
+            expect(chances[bit.bitLength - 1], 1.0, reason: '$card is known');
+          } else if (unseen & bit != 0) {
+            hidden += chances[bit.bitLength - 1];
+          }
+        }
+        expect(hidden, closeTo(11 - known.length, 1e-9));
+        checked++;
+      },
+    );
+    expect(checked, greaterThan(10));
+  });
+
   group('HandDealer', () {
     final known = bits('Q♥');
     final unseen = bits('Q♥ A♠ 2♠ 3♠ 4♠ 5♠ 6♠ 7♠ 8♠ 9♠ 10♠ J♠ Q♠');
@@ -79,6 +111,40 @@ void main() {
         expect(bitsToCards(hand), hasLength(10));
         expect(hand & known, known);
         expect(hand & ~(known | unseen), 0);
+      }
+    });
+
+    test('takes the hand size: 11 cards, the known ones and 10 dealt', () {
+      final dealer = HandDealer(
+        known: known,
+        unseen: unseen & ~known,
+        outputs: outputs,
+        handSize: 11,
+      );
+      expect(dealer.missing, 10);
+      final random = Random(3);
+      for (var i = 0; i < 50; i++) {
+        expect(bitsToCards(dealer.deal(random)), hasLength(11));
+      }
+      expect(dealer.chances().reduce((a, b) => a + b), closeTo(11, 1e-9));
+    });
+
+    test('deals nothing when every card of the hand is known', () {
+      final eleven = bits('A♥ 2♥ 3♥ 4♥ 5♥ 6♥ 7♥ 8♥ 9♥ 10♥ J♥');
+      for (final handSize in [10, 11]) {
+        final dealer = HandDealer(
+          known: eleven,
+          unseen: unseen & ~known,
+          outputs: outputs,
+          handSize: handSize,
+        );
+        expect(dealer.missing, 0);
+        expect(dealer.deal(Random(4)), eleven);
+        final chances = dealer.chances();
+        expect(chances.reduce((a, b) => a + b), closeTo(11, 1e-9));
+        for (final card in bitsToCards(eleven)) {
+          expect(chances[cardsToBits([card]).bitLength - 1], 1.0);
+        }
       }
     });
 

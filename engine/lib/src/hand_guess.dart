@@ -34,11 +34,17 @@ int unseenCards(PlayerView view) =>
 
 /// For each card (by bit index), the chance that the player of [view] thinks
 /// its opponent holds it, by the guessing network [net]: 1 for the cards it
-/// must hold, 0 for cards that aren't unseen.
-Float64List guessChances(PlayerView view, NetWeights net) => HandDealer(
+/// must hold, 0 for cards that aren't unseen. The chances add up to
+/// [handSize], the opponent's number of cards: 11 while it discards.
+Float64List guessChances(
+  PlayerView view,
+  NetWeights net, {
+  int handSize = 10,
+}) => HandDealer(
   known: cardsToBits(knownOpponentCards(view)),
   unseen: unseenCards(view),
   outputs: net.forward(guessFeatures(view)),
+  handSize: handSize,
 ).chances();
 
 /// The inputs of the network for [view].
@@ -93,7 +99,8 @@ int _upcard(PlayerView view) {
   return view.discardPile.isEmpty ? 0 : cardsToBits([view.discardPile.first]);
 }
 
-/// Deals the opponent's missing cards from the unseen ones. A hand is as
+/// Deals the opponent's missing cards from the unseen ones: [handSize] cards in
+/// all, 10 or 11 while it discards. A hand is as
 /// likely as the product of e^output over its cards, among all hands of that
 /// size: the chance train_guess.py trains on.
 final class HandDealer {
@@ -101,7 +108,8 @@ final class HandDealer {
     required this.known,
     required int unseen,
     required List<double> outputs,
-  }) : missing = 10 - bitsToCards(known).length,
+    int handSize = 10,
+  }) : missing = max(0, handSize - bitsToCards(known).length),
        _cards = [
          for (var rest = unseen; rest != 0; rest &= rest - 1) rest & -rest,
        ] {
@@ -126,7 +134,7 @@ final class HandDealer {
   late final List<double> _odds;
   late final List<Float64List> _sums;
 
-  /// 10 cards: [known] and dealt ones.
+  /// The hand: [known] and [missing] dealt ones.
   int deal(Random random) {
     var hand = known;
     var left = missing;
