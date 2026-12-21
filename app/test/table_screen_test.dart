@@ -8,6 +8,7 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/hand_arrangement.dart';
 import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/game/pacing.dart';
+import 'package:gin_app/src/models/hand_guess_net.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/rules_screen.dart';
 import 'package:gin_app/src/ui/seat_header.dart';
@@ -91,6 +92,8 @@ Future<void> _show(
   WidgetTester tester,
   GameController c, {
   bool showReasoningLive = false,
+  bool showGuess = false,
+  Future<NetWeights> Function() guessWeights = loadGuessWeights,
   AnswerMode mode = AnswerMode.jsonReason,
   Size size = const Size(390, 844),
   double textScale = 1,
@@ -110,6 +113,8 @@ Future<void> _show(
         controller: c,
         catalog: builtInCatalog(),
         showReasoningLive: showReasoningLive,
+        showGuess: showGuess,
+        guessWeights: guessWeights,
         mode: mode,
       ),
     ),
@@ -1081,5 +1086,124 @@ void main() {
     await tester.tapAt(const Offset(195, 40));
     await tester.pumpAndSettle();
     expect(find.text('Hand 1 so far'), findsNothing);
+  });
+
+  group("the opponent's guess", () {
+    final chips = find.byKey(const ValueKey('arranged-hand-guess'));
+
+    /// The guess weights, read outside the fake clock of the test.
+    Future<NetWeights> weights(WidgetTester tester) async =>
+        (await tester.runAsync(loadGuessWeights))!;
+
+    /// Gives [net] as the table's loader would, inside the test's clock.
+    Future<NetWeights> Function() loaded(NetWeights net) =>
+        () async => net;
+
+    /// Each card of your hand and its chip's text, as the table shows them.
+    void expectGuesses(WidgetTester tester, GameController c, NetWeights net) {
+      final chances = guessChances(viewFor(c.state, 1), net);
+      final hand = c.state.hands[0];
+      expect(chips, findsNWidgets(hand.length));
+      for (final card in hand) {
+        final bit = card.suit.index * 13 + card.rank - 1;
+        final percent = '${(chances[bit] * 100).round()}%';
+        expect(
+          find.descendant(
+            of: find.descendant(
+              of: find.byType(ArrangedHand),
+              matching: find.bySemanticsLabel(card.toString()),
+            ),
+            matching: find.text(percent),
+          ),
+          findsOneWidget,
+          reason: '$card',
+        );
+      }
+    }
+
+    testWidgets('with the switch on, one chip per card, after every move', (
+      tester,
+    ) async {
+      final net = await weights(tester);
+      final c = _controller(_ScriptedBot());
+      await _show(tester, c, showGuess: true, guessWeights: loaded(net));
+      await tester.pump();
+      expectGuesses(tester, c, net);
+
+      await tester.tap(find.text('Pass'));
+      await tester.pump();
+      await tester.tap(_stock);
+      await tester.pump();
+      expect(c.state.hands[0], hasLength(11));
+      expectGuesses(tester, c, net);
+    });
+
+    testWidgets('a card the opponent saw you take shows 100%', (tester) async {
+      final net = await weights(tester);
+      final c = _controller(_ScriptedBot());
+      await _show(tester, c, showGuess: true, guessWeights: loaded(net));
+      await tester.pump();
+      final upcard = c.state.discardPile.last;
+      await tester.tap(find.text('Take $upcard'));
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.descendant(
+            of: find.byType(ArrangedHand),
+            matching: find.bySemanticsLabel(upcard.toString()),
+          ),
+          matching: find.text('100%'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the chips come once the weights are loaded', (tester) async {
+      final net = await weights(tester);
+      final loading = Completer<NetWeights>();
+      final c = _controller(_ScriptedBot());
+      await _show(
+        tester,
+        c,
+        showGuess: true,
+        guessWeights: () => loading.future,
+      );
+      await tester.pump();
+      expect(chips, findsNothing);
+      loading.complete(net);
+      // One pump runs the loader's callback, the next builds the chips.
+      await tester.pump();
+      await tester.pump();
+      expectGuesses(tester, c, net);
+    });
+
+    testWidgets('with the switch off, no chips', (tester) async {
+      final net = await weights(tester);
+      final c = _controller(_ScriptedBot());
+      await _show(tester, c, guessWeights: loaded(net));
+      await tester.pump();
+      expect(chips, findsNothing);
+    });
+
+    testWidgets('no chips once the hand is over', (tester) async {
+      final net = await weights(tester);
+      final k = _at(ginPosition);
+      await _show(tester, k, showGuess: true, guessWeights: loaded(net));
+      await tester.pump();
+      expect(chips, findsWidgets);
+      final ginCard = legalActions(k.state).whereType<Gin>().first.discard;
+      await _tapCard(tester, ginCard);
+      await tester.tap(find.text('Discard $ginCard'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Gin'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
+      expect(chips, findsNothing);
+    });
   });
 }

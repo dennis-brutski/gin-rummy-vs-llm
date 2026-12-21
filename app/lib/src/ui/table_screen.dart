@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../game/game_controller.dart';
 import '../game/hand_arrangement.dart';
 import '../game/table_session.dart';
+import '../models/hand_guess_net.dart';
 import '../models/model_catalog.dart';
 import 'arranged_hand.dart';
 import 'gin_warning.dart';
@@ -31,6 +32,8 @@ class TableScreen extends StatefulWidget {
     required this.controller,
     required this.catalog,
     this.showReasoningLive = false,
+    this.showGuess = false,
+    this.guessWeights = loadGuessWeights,
     this.mode = AnswerMode.jsonReason,
     this.onNewGame,
   });
@@ -42,6 +45,13 @@ class TableScreen extends StatefulWidget {
 
   /// Shows the opponent's last reason during the hand.
   final bool showReasoningLive;
+
+  /// Debug: shows on each card of your hand how likely the opponent's
+  /// guessing network thinks you hold it, from what the opponent has seen.
+  final bool showGuess;
+
+  /// Loads the guessing network for [showGuess]: from the app's assets.
+  final Future<engine.NetWeights> Function() guessWeights;
 
   /// The app's answer mode: with [showReasoningLive], a model that plays
   /// without reasons under it is said to.
@@ -57,6 +67,13 @@ class TableScreen extends StatefulWidget {
 class _TableScreenState extends State<TableScreen> {
   late TableSession _session;
 
+  /// The guessing network, once loaded for [TableScreen.showGuess].
+  engine.NetWeights? _guessNet;
+
+  /// The state [_guesses] were worked out for.
+  engine.GameState? _guessedFor;
+  Map<engine.Card, double>? _guesses;
+
   final _stockKey = GlobalKey();
   final _discardKey = GlobalKey();
 
@@ -70,6 +87,7 @@ class _TableScreenState extends State<TableScreen> {
   void initState() {
     super.initState();
     _open();
+    _loadGuessNet();
   }
 
   @override
@@ -79,6 +97,39 @@ class _TableScreenState extends State<TableScreen> {
       _session.dispose();
       _open();
     }
+    if (widget.showGuess && !old.showGuess) _loadGuessNet();
+  }
+
+  /// Loads the guessing network once, only while [TableScreen.showGuess] is
+  /// on. Without it the hand shows no guess.
+  void _loadGuessNet() {
+    if (!widget.showGuess || _guessNet != null) return;
+    widget.guessWeights().then((net) {
+      if (mounted) setState(() => _guessNet = net);
+    }, onError: (Object e) => debugPrint('Guess weights not loaded: $e'));
+  }
+
+  /// For each card of your hand in [s], how likely the opponent thinks you
+  /// hold it; worked out once per move. Null when off, before the network is
+  /// loaded or once the hand is over.
+  Map<engine.Card, double>? _guessesFor(engine.GameState s) {
+    final net = _guessNet;
+    if (!widget.showGuess ||
+        net == null ||
+        s.phase == engine.Phase.handOver ||
+        s.phase == engine.Phase.gameOver) {
+      return null;
+    }
+    if (!identical(s, _guessedFor)) {
+      final chances = engine.guessChances(engine.viewFor(s, _ai), net);
+      _guessedFor = s;
+      _guesses = {
+        // The chances are by card bit: suit × 13 + rank − 1.
+        for (final card in s.hands[_you])
+          card: chances[card.suit.index * 13 + card.rank - 1],
+      };
+    }
+    return _guesses;
   }
 
   @override
@@ -226,6 +277,7 @@ class _TableScreenState extends State<TableScreen> {
                 cardWidth: cardWidth,
                 drawnFrom: _drawnFrom(s),
                 discardPile: _rectOf(_discardKey),
+                guesses: _guessesFor(s),
                 onTap: session.tap,
                 onMove: session.move,
                 onDropOnDiscard: (card) =>

@@ -414,6 +414,30 @@ void main() {
     expect(find.text('This model plays without reasons.'), findsOneWidget);
   });
 
+  for (final showGuess in [false, true]) {
+    testWidgets('the table gets the setting to show the guess: $showGuess', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        GinApp(
+          session: fakeSession(
+            device: device,
+            settings: Settings(showGuess: showGuess),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _playBot(tester);
+      expect(
+        tester.widget<TableScreen>(find.byType(TableScreen)).showGuess,
+        showGuess,
+      );
+    });
+  }
+
   testWidgets('Models opens from Home', (tester) async {
     await _pumpApp(
       tester,

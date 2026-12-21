@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_engine/src/fast_hand.dart';
-import 'package:gin_engine/src/hand_guess.dart';
 import 'package:test/test.dart';
 
 int bits(String cards) => cardsToBits(Card.parseAll(cards));
