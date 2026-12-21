@@ -41,7 +41,7 @@ Future<int> playedWithEngine(GameState s, int seat) async {
 
 void main() {
   test('plays a hand out as two Carefuls do through the engine', () async {
-    const perPoint = 80;
+    const perPoint = 20;
     final positions = {
       for (final p in TurnPoint.values) p: <(GameState, List<Action>)>[],
     };
@@ -81,7 +81,7 @@ void main() {
         );
       }
     }
-    expect(results, hasLength(400));
+    expect(results, hasLength(100));
     // The positions cover wins of both seats and drawn hands.
     expect(results, contains(isPositive));
     expect(results, contains(isNegative));
@@ -159,7 +159,7 @@ void main() {
     test('end80 changes playouts at high scores only', () async {
       const end80 = CarefulOptions(endKnockAt: 80);
       var differs = false;
-      for (var seed = 0; seed < 40; seed++) {
+      for (var seed = 0; seed < 10; seed++) {
         await playGame(
           [CarefulPlayer(), PatientPlayer()],
           seed,

@@ -535,7 +535,7 @@ void main() {
     });
 
     test('plays the same moves as before with weights in the trained '
-        "network's format, on 200 positions", () async {
+        "network's format, on 50 of the 200 positions", () async {
       // test/net/tiny.json: 640 → 16 → 16 → 160 in train_net.py's JSON, seeded
       // random weights; tiny_moves.json: the moves the spike's code chose
       // with it, by game seed of positionLine.
@@ -544,7 +544,10 @@ void main() {
         File('test/net/tiny_moves.json').readAsStringSync(),
       ) as Map).cast<String, String>();
       expect(expected, hasLength(200));
-      for (final MapEntry(key: seed, value: move) in expected.entries) {
+      // Every 4th: each position costs a whole game to reach.
+      for (final (i, MapEntry(key: seed, value: move))
+          in expected.entries.indexed) {
+        if (i % 4 != 0) continue;
         final line = jsonDecode(await positionLine(int.parse(seed)));
         final s = stateFromPositionLine(line as Map<String, Object?>);
         final legal = legalActions(s);

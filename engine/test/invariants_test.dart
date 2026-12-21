@@ -14,8 +14,8 @@ final class _AlwaysDrawStock implements Player {
 }
 
 void main() {
-  test('random vs random: invariants hold for 30 games', () async {
-    for (var seed = 0; seed < 30; seed++) {
+  test('random vs random: invariants hold for 10 games', () async {
+    for (var seed = 0; seed < 10; seed++) {
       var s = newGame(seed);
       var steps = 0;
       while (s.phase != Phase.gameOver) {

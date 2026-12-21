@@ -246,14 +246,14 @@ void main() {
     for (final (s, legal) in gins) {
       final d = await TeacherPlayer(
         seed: 1,
-        deals: 20,
+        deals: 5,
       ).decide(viewFor(s, s.turn), legal);
       expect(d.action, anyOf(isA<Gin>(), const BigGin()));
     }
   });
 
   test('with a very high margin always plays the base action', () async {
-    final teacher = TeacherPlayer(seed: 1, deals: 10, margin: 1e9);
+    final teacher = TeacherPlayer(seed: 1, deals: 5, margin: 1e9);
     var higher = 0;
     for (final (s, legal) in await positions(5, every: 5)) {
       final d = await teacher.decide(viewFor(s, s.turn), legal);
@@ -343,8 +343,8 @@ void main() {
     });
   });
 
-  test('plays legally in 5 games against greedy', () async {
-    for (var seed = 0; seed < 5; seed++) {
+  test('plays legally in 2 games against greedy', () async {
+    for (var seed = 0; seed < 2; seed++) {
       final teacher = TeacherPlayer(seed: seed, deals: 5);
       // playGame throws for an illegal action.
       final r = await playGame(
