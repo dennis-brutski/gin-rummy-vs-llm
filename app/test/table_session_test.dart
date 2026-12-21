@@ -8,21 +8,7 @@ import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/game/table_session.dart';
 import 'package:gin_engine/gin_engine.dart';
 
-/// A bot that passes the upcard, draws from the stock and discards its first
-/// legal card.
-class _ScriptedBot implements Player {
-  @override
-  String get name => 'scripted';
-
-  @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) async =>
-      Decision(
-        legal.firstWhere(
-          (a) => a is PassUpcard || a is DrawStock,
-          orElse: () => legal.whereType<Discard>().first,
-        ),
-      );
-}
+import 'support/scripted_players.dart';
 
 /// The questions the session asked, answered with [knockAnswer] and
 /// [ginAnswer]; while [hold] is set, answers wait for it.
@@ -163,7 +149,7 @@ GameController _controller({
   bool humanFirst = true,
 }) {
   final human = SeatInfo(name: 'You', kind: 'human', player: HumanPlayer());
-  final bot = SeatInfo(name: 'greedy', kind: 'bot', player: _ScriptedBot());
+  final bot = SeatInfo(name: 'greedy', kind: 'bot', player: ScriptedPlayer());
   final c = GameController(
     seats: humanFirst ? [human, bot] : [bot, human],
     seed: seed,

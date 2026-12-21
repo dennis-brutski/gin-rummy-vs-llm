@@ -11,28 +11,11 @@ import 'package:gin_engine/gin_engine.dart';
 
 import 'support/fake_pacing.dart';
 import 'support/positions.dart';
+import 'support/scripted_players.dart';
 
 /// The decision log in [dir]; it is not exported here.
 FileDecisionLog _log(Directory dir) =>
     FileDecisionLog(dir, share: (_) async {});
-
-/// A bot that waits for [gate] (when set) before answering like Greedy.
-class _GatedPlayer implements Player {
-  final _greedy = GreedyPlayer();
-  Completer<void>? gate;
-  int calls = 0;
-
-  @override
-  String get name => 'gated';
-
-  @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) async {
-    calls++;
-    final g = gate;
-    if (g != null) await g.future;
-    return _greedy.decide(view, legal);
-  }
-}
 
 SeatInfo _bot([Player? p]) => SeatInfo(
   name: 'Greedy bot',
@@ -149,7 +132,7 @@ void main() {
   });
 
   testWidgets('act ignores illegal or foreign actions', (tester) async {
-    final gated = _GatedPlayer();
+    final gated = GatedPlayer(GreedyPlayer());
     final c = GameController(
       seats: [_human(), _bot(gated)],
       seed: 1,
@@ -214,7 +197,7 @@ void main() {
   });
 
   testWidgets('thinkingSeat is set while the bot decides', (tester) async {
-    final gated = _GatedPlayer()..gate = Completer();
+    final gated = GatedPlayer(GreedyPlayer(), gate: Completer());
     final c = GameController(
       seats: [_bot(gated), _human()],
       seed: 1,
@@ -236,7 +219,7 @@ void main() {
   testWidgets('pause stops after the current decision; step does exactly one', (
     tester,
   ) async {
-    final gated = _GatedPlayer()..gate = Completer();
+    final gated = GatedPlayer(GreedyPlayer(), gate: Completer());
     final c = GameController(
       seats: [_bot(gated), _bot(gated)],
       seed: 1,
@@ -271,7 +254,7 @@ void main() {
   ) async {
     final first = Completer<void>();
     final second = Completer<void>();
-    final gated = _GatedPlayer()..gate = first;
+    final gated = GatedPlayer(GreedyPlayer(), gate: first);
     final c = GameController(
       seats: [_bot(gated), _bot(gated)],
       seed: 1,
@@ -623,7 +606,7 @@ void main() {
 
     test('thinking time counts the pacing\'s 100 ms ticks', () async {
       final pacing = SteppedPacing();
-      final gated = _GatedPlayer()..gate = Completer();
+      final gated = GatedPlayer(GreedyPlayer(), gate: Completer());
       final c = GameController(
         seats: [_bot(gated), _human()],
         seed: 1,
