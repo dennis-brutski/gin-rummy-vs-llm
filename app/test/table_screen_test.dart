@@ -1133,31 +1133,51 @@ void main() {
       expectGuesses(tester, c, net);
     });
 
+    /// Lets the table's own insights read the app's weights, outside the fake
+    /// clock of the test.
+    Future<void> load(WidgetTester tester) async {
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+    }
+
     testWidgets("the table's own insights follow its game and settings", (
       tester,
     ) async {
       final net = await weights(tester);
-      // The app's weights are read outside the fake clock of the test.
-      Future<void> load() async {
-        await tester.runAsync(pumpEventQueue);
-        await tester.pump();
-      }
-
       final settings = Settings();
       final c1 = _controller(ScriptedPlayer());
       await _show(tester, c1, settings: settings);
-      await load();
+      await load(tester);
       expect(chips, findsNothing);
       settings.showGuess = true;
-      await load();
+      await load(tester);
       expectGuesses(tester, c1, net);
 
       final c2 = _controller(ScriptedPlayer(), seed: 2);
       await _show(tester, c2, settings: settings);
-      await load();
+      await load(tester);
       expectGuesses(tester, c2, net);
       settings.showGuess = false;
       await tester.pump();
+      expect(chips, findsNothing);
+    });
+
+    testWidgets("the table's own insights follow other settings", (
+      tester,
+    ) async {
+      final net = await weights(tester);
+      final c = _controller(ScriptedPlayer());
+      final old = Settings();
+      await _show(tester, c, settings: old);
+      final settings = Settings();
+      await _show(tester, c, settings: settings);
+      settings.showGuess = true;
+      await load(tester);
+      expectGuesses(tester, c, net);
+
+      settings.showGuess = false;
+      old.showGuess = true;
+      await load(tester);
       expect(chips, findsNothing);
     });
   });
