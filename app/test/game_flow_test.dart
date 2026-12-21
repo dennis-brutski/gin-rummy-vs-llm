@@ -5,11 +5,11 @@ import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/ui/game_flow.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
-import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/phone_view.dart';
 import 'support/positions.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
@@ -58,27 +58,19 @@ Widget Function(VoidCallback, VoidCallback) _result(GameController c) =>
       onHome: onHome,
     );
 
-void _phone(WidgetTester tester) {
-  tester.view.physicalSize = const Size(390, 844);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-}
-
 Future<void> _show(
   WidgetTester tester,
   GameController c, {
   Duration? autoContinue,
 }) async {
-  _phone(tester);
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: buildTheme(),
-      home: GameFlow(
-        controller: c,
-        handResult: _result(c),
-        autoContinue: autoContinue,
-        screen: _screen,
-      ),
+  setPhoneView(tester);
+  await pumpThemed(
+    tester,
+    GameFlow(
+      controller: c,
+      handResult: _result(c),
+      autoContinue: autoContinue,
+      screen: _screen,
     ),
   );
   await _settle(tester);
@@ -86,10 +78,8 @@ Future<void> _show(
 
 /// Pushes the flow over a home page, as the app does.
 Future<NavigatorState> _open(WidgetTester tester, GameController c) async {
-  _phone(tester);
-  await tester.pumpWidget(
-    MaterialApp(theme: buildTheme(), home: const Text('Home page')),
-  );
+  setPhoneView(tester);
+  await pumpThemed(tester, const Text('Home page'));
   final nav = tester.state<NavigatorState>(find.byType(Navigator));
   unawaited(
     nav.push(

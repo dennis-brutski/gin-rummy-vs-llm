@@ -6,10 +6,9 @@ import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
-Widget _wrap(Widget child) => MaterialApp(
-  theme: buildTheme(),
-  home: Scaffold(body: Center(child: child)),
-);
+import 'support/phone_view.dart';
+
+Widget _wrap(Widget child) => themedApp(Scaffold(body: Center(child: child)));
 
 const _rank = ValueKey('playing-card-rank');
 const _bigSuit = ValueKey('playing-card-big-suit');

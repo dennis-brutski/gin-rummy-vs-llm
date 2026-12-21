@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
+import 'support/phone_view.dart';
 import 'support/positions.dart';
 
 const _qwen = 'qwen3.5-0.8b';
@@ -66,12 +67,6 @@ Map<String, Object?> _game(
   'hands': 5,
 };
 
-void _size(WidgetTester tester, Size size) {
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-}
-
 /// A whole game (seat 0 the human, seat 1 Qwen) and the model's decision
 /// lines, the reason naming hand and turn.
 (SavedGame, List<Map<String, Object?>>) _played() {
@@ -107,20 +102,14 @@ void main() {
     double textScale = 1,
     ModelCatalog? catalog,
   }) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: ResultsScreen(
-          games: games,
-          log: log,
-          catalog: catalog ?? builtInCatalog(),
-        ),
+    await pumpThemed(
+      tester,
+      ResultsScreen(
+        games: games,
+        log: log,
+        catalog: catalog ?? builtInCatalog(),
       ),
+      textScale: textScale,
     );
     final loading = find.byType(CircularProgressIndicator);
     for (var i = 0; i < 1000 && loading.evaluate().isNotEmpty; i++) {
@@ -131,7 +120,7 @@ void main() {
   }
 
   testWidgets('empty log shows the empty state', (tester) async {
-    _size(tester, const Size(390, 844));
+    setPhoneView(tester);
     await open(tester);
     expect(find.text('No finished games yet'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Round robin'));
@@ -147,7 +136,7 @@ void main() {
   testWidgets('vs you shows how each opponent does against you', (
     tester,
   ) async {
-    _size(tester, const Size(390, 844));
+    setPhoneView(tester);
     writeLog([
       _decision('1', 1, 1000),
       _game('1', ['You', _qwen], 1),
@@ -185,7 +174,7 @@ void main() {
   testWidgets('Round robin shows watched games with both sides', (
     tester,
   ) async {
-    _size(tester, const Size(390, 844));
+    setPhoneView(tester);
     writeLog([
       _decision('1', 0, 1000),
       _decision('1', 1, 4000),
@@ -213,7 +202,7 @@ void main() {
   });
 
   testWidgets('export shares the log file', (tester) async {
-    _size(tester, const Size(390, 844));
+    setPhoneView(tester);
     writeLog([
       _game('1', ['You', 'Greedy bot'], 1),
     ]);
@@ -226,7 +215,7 @@ void main() {
   testWidgets('a finished game opens its replay with its own reasons', (
     tester,
   ) async {
-    _size(tester, const Size(390, 844));
+    setPhoneView(tester);
     final (game, decisions) = _played();
     await games.addFinished(game);
     await games.addFinished(
@@ -255,7 +244,7 @@ void main() {
   });
 
   testWidgets('an added model is named by its label', (tester) async {
-    _size(tester, const Size(390, 844));
+    setPhoneView(tester);
     final catalog = builtInCatalog();
     await catalog.add(_tiny);
     final (game, decisions) = _played();
@@ -278,7 +267,7 @@ void main() {
   testWidgets('a game naming a model no longer in the catalog shows its id', (
     tester,
   ) async {
-    _size(tester, const Size(390, 844));
+    setPhoneView(tester);
     final (game, decisions) = _played();
     await games.addFinished(
       SavedGame(
@@ -306,7 +295,7 @@ void main() {
   });
 
   testWidgets('a move logged twice counts once in the totals', (tester) async {
-    _size(tester, const Size(390, 844));
+    setPhoneView(tester);
     final move = {'hand_no': 1, 'turn': 1};
     writeLog([
       {..._decision('1', 1, 9000, valid: false, fallback: true), ...move},
@@ -324,7 +313,7 @@ void main() {
   });
 
   testWidgets('each model shows its settings above its speed', (tester) async {
-    _size(tester, const Size(390, 844));
+    setPhoneView(tester);
     writeLog([
       _decision('1', 1, 1000, mode: 'json_reason'),
       _game('1', ['You', _qwen], 1),
@@ -359,7 +348,7 @@ void main() {
   });
 
   testWidgets('results fit 360x640 at text scale 1.3', (tester) async {
-    _size(tester, const Size(360, 640));
+    setPhoneView(tester, size: const Size(360, 640));
     await games.addFinished(_played().$1);
     writeLog([
       _decision('1', 0, 1000, mode: 'json_reason'),
@@ -385,24 +374,18 @@ void main() {
       Size size = const Size(390, 844),
       double textScale = 1,
     }) async {
-      _size(tester, size);
+      setPhoneView(tester, size: size);
       final log = await parseDecisionLog(
         Stream.fromIterable(decisions.map(jsonEncode)),
       );
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildTheme(),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(textScale)),
-            child: child!,
-          ),
-          home: ReplayScreen(
-            game: game,
-            decisions: log.whereType<LoggedDecision>().toList(),
-            catalog: builtInCatalog(),
-          ),
+      await pumpThemed(
+        tester,
+        ReplayScreen(
+          game: game,
+          decisions: log.whereType<LoggedDecision>().toList(),
+          catalog: builtInCatalog(),
         ),
+        textScale: textScale,
       );
     }
 

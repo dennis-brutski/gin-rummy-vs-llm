@@ -24,6 +24,7 @@ import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
 import 'support/fake_pacing.dart';
 import 'support/memory_decision_log.dart';
+import 'support/phone_view.dart';
 import 'support/positions.dart';
 
 Future<void> _pumpApp(
@@ -35,9 +36,7 @@ Future<void> _pumpApp(
   int? seed,
   Pacing pacing = const InstantPacing(),
 }) async {
-  tester.view.physicalSize = const Size(390, 844);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  setPhoneView(tester);
   await tester.pumpWidget(
     GinApp(
       session: fakeSession(
@@ -362,9 +361,7 @@ void main() {
   for (final mode in [AnswerMode.jsonReason, AnswerMode.score]) {
     testWidgets('New game marks the models without reasons under the app '
         'mode ${mode.wire}', (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      setPhoneView(tester);
       await tester.pumpWidget(
         GinApp(
           session: fakeSession(device: device, settings: Settings(mode: mode)),
@@ -391,9 +388,7 @@ void main() {
   testWidgets('the table says a model plays without reasons under the app '
       'mode', (tester) async {
     final m = modelCatalog[1];
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    setPhoneView(tester);
     await tester.pumpWidget(
       GinApp(
         session: fakeSession(
@@ -418,9 +413,7 @@ void main() {
     testWidgets('the table gets the setting to show the guess: $showGuess', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      setPhoneView(tester);
       await tester.pumpWidget(
         GinApp(
           session: fakeSession(
@@ -442,9 +435,7 @@ void main() {
     testWidgets("the table gets the Teacher's settings: $show, $deals", (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      setPhoneView(tester);
       await tester.pumpWidget(
         GinApp(
           session: fakeSession(

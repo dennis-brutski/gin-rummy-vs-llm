@@ -2,11 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
-import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/phone_view.dart';
 import 'support/positions.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
@@ -70,18 +70,14 @@ Future<void> _show(
   VoidCallback? onNext,
   VoidCallback? onHome,
 }) async {
-  tester.view.physicalSize = const Size(390, 844);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: buildTheme(),
-      home: HandResultScreen(
-        controller: c,
-        catalog: builtInCatalog(),
-        onNext: onNext ?? () {},
-        onHome: onHome ?? () {},
-      ),
+  setPhoneView(tester);
+  await pumpThemed(
+    tester,
+    HandResultScreen(
+      controller: c,
+      catalog: builtInCatalog(),
+      onNext: onNext ?? () {},
+      onHome: onHome ?? () {},
     ),
   );
   await tester.pump();

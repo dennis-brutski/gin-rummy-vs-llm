@@ -4,11 +4,11 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_engine/gin_engine.dart';
-import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
 import 'support/fake_pacing.dart';
+import 'support/phone_view.dart';
 import 'support/positions.dart';
 
 /// The app with in-memory fakes, the deal fixed by [seed] and no waits between
@@ -50,9 +50,7 @@ Future<void> _knock(WidgetTester tester, Card card) async {
 
 /// Starts a game against the Greedy bot and waits for the table.
 Future<void> _openTable(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(390, 844);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  setPhoneView(tester);
   await tester.pumpWidget(_app(seed: 1));
   await tester.pumpAndSettle();
   await tester.tap(find.text('New game'));
@@ -67,9 +65,7 @@ void main() {
     tester,
   ) async {
     final Position(:seed, :actions) = knockChoicePosition;
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    setPhoneView(tester);
     await tester.pumpWidget(_app(seed: seed));
     await tester.pumpAndSettle();
 
@@ -115,9 +111,7 @@ void main() {
   testWidgets('system back on the hand result does not strand the game', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    setPhoneView(tester);
     final games = MemoryGameStore();
     await games.save(
       SavedGame(
