@@ -153,8 +153,9 @@ GameState _swapped(GameState s, int seat) {
 /// A small network of the guess's sizes with random weights.
 NetWeights _randomGuessNet(int seed) {
   final random = Random(seed);
-  Float64List numbers(int n) =>
-      Float64List.fromList([for (var i = 0; i < n; i++) random.nextDouble() - 0.5]);
+  Float64List numbers(int n) => Float64List.fromList([
+    for (var i = 0; i < n; i++) random.nextDouble() - 0.5,
+  ]);
   return NetWeights([
     (w: numbers(8 * guessInputs), b: numbers(8)),
     (w: numbers(guessOutputs * 8), b: numbers(guessOutputs)),
