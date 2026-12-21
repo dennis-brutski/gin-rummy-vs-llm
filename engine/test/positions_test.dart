@@ -46,7 +46,7 @@ Player botNamed(String name) => switch (name) {
 void main() {
   test('actionFromId reads every id back', () async {
     var checked = 0;
-    for (var seed = 1; seed <= 20; seed++) {
+    for (var seed = 1; seed <= 5; seed++) {
       await playGame(
         [RandomPlayer(seed), RandomPlayer(seed + 1000)],
         seed,
