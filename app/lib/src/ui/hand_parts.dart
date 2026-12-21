@@ -16,16 +16,15 @@ double handRowHeight(BuildContext context, double cardWidth) {
   return cardWidth * 74 / 52 + cardLift + label + 6;
 }
 
+/// How far above a new card's upper edge its `New` tag starts.
+const double newTagAbove = 9;
+
 /// The amber ring around a new card [width] wide, and its `New` tag on the
-/// upper edge, with [beside] right of the tag. Lies over the card and lets
-/// taps through.
+/// upper edge. Lies over the card and lets taps through.
 class NewCardMark extends StatelessWidget {
-  const NewCardMark({super.key, required this.width, this.beside});
+  const NewCardMark({super.key, required this.width});
 
   final double width;
-
-  /// Shown right of the tag, centred on it; nothing when null.
-  final Widget? beside;
 
   @override
   Widget build(BuildContext context) {
@@ -42,59 +41,20 @@ class NewCardMark extends StatelessWidget {
               border: Border.all(color: AppColors.amber, width: 3),
             ),
           ),
-          if (beside case final beside?)
-            Positioned(
-              left: 0,
-              width: width,
-              top: -9,
-              height: _NewTag.height,
-              child: CustomMultiChildLayout(
-                delegate: _BesideTag(),
-                children: [
-                  LayoutId(id: _BesideTag.tag, child: const _NewTag()),
-                  LayoutId(id: _BesideTag.beside, child: beside),
-                ],
-              ),
-            )
-          else
-            const Positioned(
-              left: 0,
-              right: 0,
-              top: -9,
-              child: Center(child: _NewTag()),
-            ),
+          const Positioned(
+            left: 0,
+            right: 0,
+            top: -newTagAbove,
+            child: Center(child: _NewTag()),
+          ),
         ],
       ),
     );
   }
 }
 
-/// The tag centred, and the widget beside it on its right.
-class _BesideTag extends MultiChildLayoutDelegate {
-  static const tag = 'tag';
-  static const beside = 'beside';
-
-  @override
-  void performLayout(Size size) {
-    final loose = BoxConstraints.loose(Size(double.infinity, size.height));
-    final t = layoutChild(tag, loose);
-    final b = layoutChild(beside, loose);
-    positionChild(tag, Offset((size.width - t.width) / 2, 0));
-    positionChild(
-      beside,
-      Offset((size.width + t.width) / 2 + 3, (size.height - b.height) / 2),
-    );
-  }
-
-  @override
-  bool shouldRelayout(_BesideTag oldDelegate) => false;
-}
-
 class _NewTag extends StatelessWidget {
   const _NewTag();
-
-  /// 12 px text 1.3 high, 1 px above and below.
-  static const double height = 12 * 1.3 + 2;
 
   @override
   Widget build(BuildContext context) {

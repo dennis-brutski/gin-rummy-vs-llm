@@ -334,25 +334,20 @@ class _HandCard extends StatelessWidget {
                 Positioned(
                   left: 0,
                   top: top,
-                  child: NewCardMark(
-                    width: width,
-                    beside: teacher == null
-                        ? null
-                        : TeacherChipView(
-                            teacher,
-                            boxKey: const ValueKey('arranged-hand-teacher'),
-                          ),
-                  ),
+                  child: NewCardMark(width: width),
                 ),
-              if (teacher != null && !fresh)
+              if (teacher != null)
                 AnimatedPositioned(
                   duration: const Duration(milliseconds: 150),
                   curve: Curves.easeOut,
                   left: 0,
                   width: visibleWidth,
                   height: TeacherChipView.height,
-                  // Over the upper edge, clear of the rank.
-                  top: top - TeacherChipView.height + _teacherOverlap,
+                  // Over the upper edge, clear of the rank; on a new card
+                  // just above its New tag, clear of a lifted next card.
+                  top: fresh
+                      ? top - newTagAbove - TeacherChipView.height - 1
+                      : top - TeacherChipView.height + _teacherOverlap,
                   child: OverflowBox(
                     maxWidth: double.infinity,
                     child: TeacherChipView(

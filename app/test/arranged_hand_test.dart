@@ -545,7 +545,7 @@ void main() {
     });
 
     testWidgets('a chip sits on the upper edge, centred on what shows of the '
-        'card or beside the New tag, clear of the rank, the guess and the '
+        'card or above the New tag, clear of the rank, the guess and the '
         'group labels', (tester) async {
       final before = HandArrangement.sorted(_handA.take(10));
       final set = await _show(
@@ -572,7 +572,9 @@ void main() {
         final chip = tester.getRect(chipOf(card));
         final face = faces[card]!;
         expect(chip.top, lessThan(face.top), reason: '$card');
-        expect(chip.bottom, greaterThan(face.top), reason: '$card');
+        if (card != _c('K♦')) {
+          expect(chip.bottom, greaterThan(face.top), reason: '$card');
+        }
         for (final part in ['playing-card-rank', 'playing-card-big-suit']) {
           expect(
             chip.overlaps(tester.getRect(partOf(card, part))),
@@ -586,12 +588,6 @@ void main() {
           reason: '$card guess',
         );
         expect(chip.overlaps(newTag), isFalse, reason: '$card');
-        if (card == _c('K♦')) {
-          // The new card's chip: right of its New tag, level with it.
-          expect(chip.left, greaterThan(newTag.right), reason: '$card');
-          expect(chip.center.dy, moreOrLessEquals(newTag.center.dy, epsilon: 1));
-          continue;
-        }
         // Centred on the part of the card the next one leaves visible.
         final next = faces.values
             .where((f) => f.left > face.left && f.overlaps(face))
@@ -602,11 +598,65 @@ void main() {
           moreOrLessEquals((face.left + next) / 2, epsilon: 0.5),
           reason: '$card',
         );
+        if (card == _c('K♦')) {
+          // The new card's chip: just above its New tag.
+          expect(chip.bottom, lessThanOrEqualTo(newTag.top), reason: '$card');
+          expect(chip.bottom, greaterThan(newTag.top - 3), reason: '$card');
+          continue;
+        }
         for (final label in ['Set', 'Run', 'Loose']) {
           for (final at in _rects(tester, find.text(label))) {
             expect(chip.overlaps(at), isFalse, reason: '$card and $label');
           }
         }
+      }
+    });
+
+    testWidgets("the new card's chip shows when a card lies right of it", (
+      tester,
+    ) async {
+      final before = HandArrangement.sorted(_handA.take(10));
+      final set = await _show(
+        tester,
+        before,
+        _Log(),
+        teacher: {...teacher, _c('2♣'): const TeacherChip(1.5, best: false)},
+      );
+      for (final (card, way) in [
+        // Sorted: the deadwood A♠ 2♣ 2♥ 3♥.
+        (_c('2♣'), (HandArrangement a) => a.sortNext()),
+        // Dragged before A♠.
+        (
+          _c('K♦'),
+          (HandArrangement a) =>
+              a.move(_c('K♦'), beside: _c('A♠'), after: false),
+        ),
+      ]) {
+        set(before);
+        await tester.pump(const Duration(seconds: 1));
+        final after = way(before.withHand([...before.cards, card]));
+        set(after);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(after.fresh, card);
+        final face = tester.getRect(partOf(card, 'playing-card-body'));
+        final chip = tester.getRect(chipOf(card));
+        final newTag = tester.getRect(
+          find.descendant(
+            of: find.bySemanticsLabel(card.toString()),
+            matching: find.text('New'),
+          ),
+        );
+        final rightOf = [
+          for (final other in after.cards)
+            if (other != card)
+              tester.getRect(partOf(other, 'playing-card-body')),
+        ].where((f) => f.left > face.left && f.overlaps(face)).toList();
+        expect(rightOf, isNotEmpty, reason: '$card');
+        for (final f in rightOf) {
+          expect(chip.overlaps(f), isFalse, reason: '$card');
+        }
+        expect(chip.overlaps(newTag), isFalse, reason: '$card');
       }
     });
 
