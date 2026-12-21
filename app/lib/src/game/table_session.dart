@@ -15,14 +15,16 @@ typedef KnockQuestion = ({
 });
 
 /// One action offered to you: its [label], what it does ([run], null when
-/// it is shown but cannot be taken), whether it is the [primary] one and
-/// whether it is [pinned] to the right half of the bar.
+/// it is shown but cannot be taken), whether it is the [primary] one,
+/// whether it is [pinned] to the right half of the bar, and the game [move]
+/// it makes, if any.
 class TableAction {
   const TableAction(
     this.label,
     this.run, {
     this.primary = false,
     this.pinned = false,
+    this.move,
   });
 
   final String label;
@@ -33,6 +35,10 @@ class TableAction {
   /// never moves when one more action shows up. Only the last action is
   /// pinned.
   final bool pinned;
+
+  /// The move the button makes: a knock, a gin or a big gin; null for any
+  /// other button.
+  final Action? move;
 }
 
 /// The rules of your turn at the table, without widgets: your arrangement
@@ -288,11 +294,12 @@ class TableSession extends ChangeNotifier {
               sync(() => _act(gin)),
               primary: true,
               pinned: true,
+              move: gin,
             ),
           );
       }
       if (end case final Knock knock) {
-        actions.add(TableAction('Knock', () => _knock(knock)));
+        actions.add(TableAction('Knock', () => _knock(knock), move: knock));
       }
       if (sel == s.takenThisTurn || !legal.contains(discard)) {
         actions.add(const TableAction('Keep it this turn', null, pinned: true));
@@ -320,7 +327,7 @@ class TableSession extends ChangeNotifier {
         case DrawStock():
           secondary.add(TableAction('Draw from stock', run));
         case BigGin():
-          primary.add(TableAction('Big gin', run, primary: true));
+          primary.add(TableAction('Big gin', run, primary: true, move: a));
         default:
           break;
       }

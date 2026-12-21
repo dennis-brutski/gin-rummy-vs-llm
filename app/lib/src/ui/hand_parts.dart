@@ -16,6 +16,9 @@ double handRowHeight(BuildContext context, double cardWidth) {
   return cardWidth * 74 / 52 + cardLift + label + 6;
 }
 
+/// How far above a new card's upper edge its `New` tag starts.
+const double newTagAbove = 9;
+
 /// The amber ring around a new card [width] wide, and its `New` tag on the
 /// upper edge. Lies over the card and lets taps through.
 class NewCardMark extends StatelessWidget {
@@ -41,7 +44,7 @@ class NewCardMark extends StatelessWidget {
           const Positioned(
             left: 0,
             right: 0,
-            top: -9,
+            top: -newTagAbove,
             child: Center(child: _NewTag()),
           ),
         ],

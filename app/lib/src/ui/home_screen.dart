@@ -296,13 +296,15 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: AppColors.surface,
+    // As tall as the settings need; they scroll on a short screen.
+    isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (sheet) => SafeArea(
       child: ListenableBuilder(
         listenable: settings,
-        builder: (context, _) => Padding(
+        builder: (context, _) => SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -359,6 +361,37 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
                 value: settings.showGuess,
                 onChanged: (v) => settings.showGuess = v,
               ),
+              _SettingSwitch(
+                title: "Show Teacher's values",
+                subtitle:
+                    'Points the Teacher expects for each of your moves; its '
+                    'move is marked',
+                value: settings.showTeacher,
+                onChanged: (v) => settings.showTeacher = v,
+              ),
+              if (settings.showTeacher) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    for (final (i, deals)
+                        in Settings.teacherDealChoices.indexed) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      Expanded(
+                        child: _Choice(
+                          label: '$deals',
+                          selected: settings.teacherDeals == deals,
+                          onTap: () => settings.teacherDeals = deals,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  '640 is steadier but about 4× slower (around 40 s a move)',
+                  style: TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+              ],
             ],
           ),
         ),

@@ -3,9 +3,11 @@ import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/hand_arrangement.dart';
+import '../models/teacher_values.dart';
 import 'hand_layout.dart';
 import 'hand_parts.dart';
 import 'playing_card.dart';
+import 'teacher_chip.dart';
 import 'theme.dart';
 
 /// Moves [card] next to [beside]: after it when [after], else before it.
@@ -22,7 +24,8 @@ typedef CardMove = void Function(
 /// goes before or after it ([onMove]); dropped on the [discardPile] it is
 /// reported through [onDropOnDiscard]; anywhere else it goes back.
 ///
-/// With [guesses], each card carries a chip with its chance in whole percent.
+/// With [guesses], each card carries a chip with its chance in whole percent;
+/// with [teacher], a chip on its upper edge with the Teacher's value.
 class ArrangedHand extends StatefulWidget {
   const ArrangedHand({
     super.key,
@@ -33,6 +36,7 @@ class ArrangedHand extends StatefulWidget {
     this.drawnFrom,
     this.discardPile,
     this.guesses,
+    this.teacher,
     required this.onTap,
     required this.onMove,
     required this.onDropOnDiscard,
@@ -54,6 +58,10 @@ class ArrangedHand extends StatefulWidget {
   /// For each card, the chance (0 to 1) that the opponent thinks you hold it;
   /// null shows no chips.
   final Map<engine.Card, double>? guesses;
+
+  /// For each card, the Teacher's value of discarding it; null shows no
+  /// chips.
+  final Map<engine.Card, TeacherChip>? teacher;
   final ValueChanged<engine.Card> onTap;
   final CardMove onMove;
   final ValueChanged<engine.Card> onDropOnDiscard;
@@ -136,6 +144,7 @@ class _ArrangedHandState extends State<ArrangedHand> {
               selected: c.card == widget.selected,
               fresh: c.card == a.fresh,
               guess: widget.guesses?[c.card],
+              teacher: widget.teacher?[c.card],
               visibleWidth: isDragged
                   ? widget.cardWidth
                   : _visibleWidth(layout, i, widget.cardWidth),
@@ -251,6 +260,7 @@ class _HandCard extends StatelessWidget {
     required this.selected,
     required this.fresh,
     required this.guess,
+    required this.teacher,
     required this.visibleWidth,
     required this.onTap,
     required this.onDragStart,
@@ -264,6 +274,7 @@ class _HandCard extends StatelessWidget {
   final bool selected;
   final bool fresh;
   final double? guess;
+  final TeacherChip? teacher;
   final double visibleWidth;
   final VoidCallback onTap;
   final ValueChanged<Offset> onDragStart;
@@ -277,9 +288,11 @@ class _HandCard extends StatelessWidget {
     final top = selected ? 0.0 : cardLift;
     final chance = guess;
     final percent = chance == null ? null : '${(chance * 100).round()}%';
+    final teacher = this.teacher;
     final value = [
       if (fresh) 'New',
       if (percent != null) 'opponent guesses $percent',
+      ?teacher?.semantics,
     ].join(', ');
     return Semantics(
       label: card.toString(),
@@ -323,6 +336,26 @@ class _HandCard extends StatelessWidget {
                   top: top,
                   child: NewCardMark(width: width),
                 ),
+              if (teacher != null)
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 150),
+                  curve: Curves.easeOut,
+                  left: 0,
+                  width: visibleWidth,
+                  height: TeacherChipView.height,
+                  // Over the upper edge, clear of the rank; on a new card
+                  // just above its New tag, clear of a lifted next card.
+                  top: fresh
+                      ? top - newTagAbove - TeacherChipView.height - 1
+                      : top - TeacherChipView.height + _teacherOverlap,
+                  child: OverflowBox(
+                    maxWidth: double.infinity,
+                    child: TeacherChipView(
+                      teacher,
+                      boxKey: const ValueKey('arranged-hand-teacher'),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -330,6 +363,9 @@ class _HandCard extends StatelessWidget {
     );
   }
 }
+
+/// How far the Teacher's chip reaches down over the card's upper edge.
+const double _teacherOverlap = 4;
 
 /// The opponent's guess of a card, such as `37%`, on the card's lower edge.
 class _GuessChip extends StatelessWidget {

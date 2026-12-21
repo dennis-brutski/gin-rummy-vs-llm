@@ -438,6 +438,28 @@ void main() {
     });
   }
 
+  for (final (show, deals) in [(false, 160), (true, 640)]) {
+    testWidgets("the table gets the Teacher's settings: $show, $deals", (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        GinApp(
+          session: fakeSession(
+            device: device,
+            settings: Settings(showTeacher: show, teacherDeals: deals),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _playBot(tester);
+      final table = tester.widget<TableScreen>(find.byType(TableScreen));
+      expect((table.showTeacher, table.teacherDeals), (show, deals));
+    });
+  }
+
   testWidgets('Models opens from Home', (tester) async {
     await _pumpApp(
       tester,
@@ -557,6 +579,56 @@ void main() {
     final saved = Settings.load(File('${device.dir.path}/settings.json'));
     expect(saved.showGuess, isTrue);
     expect(saved.showReasoningLive, isFalse);
+  });
+
+  testWidgets("the Debug section has the Teacher's switch off, the deals "
+      'hidden until it is on', (tester) async {
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(),
+      games: MemoryGameStore(),
+      device: device,
+    );
+    await tester.tap(find.bySemanticsLabel('Settings'));
+    await tester.pumpAndSettle();
+    const title = "Show Teacher's values";
+    expect(find.text(title), findsOneWidget);
+    expect(
+      find.text(
+        "Points the Teacher expects for each of your moves; its move is marked",
+      ),
+      findsOneWidget,
+    );
+    // Below the guess's switch.
+    expect(
+      tester.getTopLeft(find.text(title)).dy,
+      greaterThan(tester.getTopLeft(find.text("Show opponent's guess")).dy),
+    );
+    final teacherSwitch = find.descendant(
+      of: find.bySemanticsLabel(title),
+      matching: find.byType(Switch),
+    );
+    expect(tester.widget<Switch>(teacherSwitch).value, isFalse);
+    const slower = '640 is steadier but about 4× slower (around 40 s a move)';
+    expect(find.text(slower), findsNothing);
+    expect(find.text('640'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel(title));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(teacherSwitch).value, isTrue);
+    expect(find.text(slower), findsOneWidget);
+    expect(find.text('160'), findsOneWidget);
+    expect(find.text('640'), findsOneWidget);
+    var saved = Settings.load(File('${device.dir.path}/settings.json'));
+    expect(saved.showTeacher, isTrue);
+    expect(saved.teacherDeals, 160);
+    expect(saved.showGuess, isFalse);
+
+    await tester.ensureVisible(find.text('640'));
+    await tester.tap(find.text('640'));
+    await tester.pumpAndSettle();
+    saved = Settings.load(File('${device.dir.path}/settings.json'));
+    expect(saved.teacherDeals, 640);
   });
 
   testWidgets('screen stays awake while a download outlives a game', (
@@ -1157,4 +1229,31 @@ void main() {
     expect(again.showReasoningLive, isFalse);
     expect(again.mode, AnswerMode.jsonReason);
   });
+
+  test('showTeacher defaults to false and teacherDeals to 160; both survive '
+      'a save and reload', () {
+    final file = File('${device.dir.path}/settings.json');
+    final s = Settings.load(file);
+    expect(s.showTeacher, isFalse);
+    expect(s.teacherDeals, 160);
+    s.showTeacher = true;
+    s.teacherDeals = 640;
+    final saved = file.readAsStringSync();
+    expect(saved, contains('"show_teacher":true'));
+    expect(saved, contains('"teacher_deals":640'));
+    final again = Settings.load(file);
+    expect(again.showTeacher, isTrue);
+    expect(again.teacherDeals, 640);
+    expect(again.showGuess, isFalse);
+  });
+
+  for (final stored in ['320', '0', '"640"', 'null']) {
+    test('a stored teacher_deals of $stored reads as 160', () {
+      final file = File('${device.dir.path}/settings.json')
+        ..writeAsStringSync('{"show_teacher":true,"teacher_deals":$stored}');
+      final s = Settings.load(file);
+      expect(s.teacherDeals, 160);
+      expect(s.showTeacher, isTrue);
+    });
+  }
 }

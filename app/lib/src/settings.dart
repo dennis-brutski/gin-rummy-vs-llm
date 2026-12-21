@@ -11,8 +11,16 @@ class Settings extends ChangeNotifier {
     this._showReasoningLive = false,
     this._mode = AnswerMode.jsonReason,
     this._showGuess = false,
+    this._showTeacher = false,
+    int teacherDeals = 160,
     this.file,
-  });
+  }) : _teacherDeals = _deals(teacherDeals);
+
+  /// The deals the Teacher's values may use; anything else is the default.
+  static const teacherDealChoices = [160, 640];
+
+  static int _deals(Object? v) =>
+      teacherDealChoices.contains(v) ? v! as int : teacherDealChoices.first;
 
   /// Reads [file]; defaults when it is missing or damaged. Saves to it.
   factory Settings.load(File file) {
@@ -27,6 +35,8 @@ class Settings extends ChangeNotifier {
             orElse: () => AnswerMode.jsonReason,
           ),
           showGuess: json['show_guess'] == true,
+          showTeacher: json['show_teacher'] == true,
+          teacherDeals: _deals(json['teacher_deals']),
           file: file,
         );
       }
@@ -42,6 +52,8 @@ class Settings extends ChangeNotifier {
   bool _showReasoningLive;
   AnswerMode _mode;
   bool _showGuess;
+  bool _showTeacher;
+  int _teacherDeals;
 
   /// Show the LLM's reason on the table during the hand.
   bool get showReasoningLive => _showReasoningLive;
@@ -65,6 +77,22 @@ class Settings extends ChangeNotifier {
     _changed();
   }
 
+  /// Debug: show on each of the player's moves the points the Teacher
+  /// expects for it, and mark the move it would play.
+  bool get showTeacher => _showTeacher;
+  set showTeacher(bool v) {
+    _showTeacher = v;
+    _changed();
+  }
+
+  /// How many deals the Teacher behind [showTeacher] imagines: one of
+  /// [teacherDealChoices]; anything else sets the default.
+  int get teacherDeals => _teacherDeals;
+  set teacherDeals(int v) {
+    _teacherDeals = _deals(v);
+    _changed();
+  }
+
   void _changed() {
     final f = file;
     if (f != null) {
@@ -74,6 +102,8 @@ class Settings extends ChangeNotifier {
           'show_reasoning_live': _showReasoningLive,
           'mode': _mode.wire,
           'show_guess': _showGuess,
+          'show_teacher': _showTeacher,
+          'teacher_deals': _teacherDeals,
         }),
       );
     }

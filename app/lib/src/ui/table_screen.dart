@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import '../game/game_controller.dart';
 import '../game/hand_arrangement.dart';
 import '../game/table_session.dart';
+import '../models/background_teacher.dart';
 import '../models/hand_guess_net.dart';
 import '../models/model_catalog.dart';
+import '../models/teacher_values.dart';
 import 'arranged_hand.dart';
 import 'gin_warning.dart';
 import 'hand_history_sheet.dart';
@@ -17,6 +19,7 @@ import 'playing_card.dart';
 import 'rules_screen.dart';
 import 'seat_header.dart';
 import 'table_menu.dart';
+import 'teacher_chip.dart';
 import 'theme.dart';
 
 /// The table for a game against a bot or an LLM: scores, the opponent's
@@ -34,6 +37,9 @@ class TableScreen extends StatefulWidget {
     this.showReasoningLive = false,
     this.showGuess = false,
     this.guessWeights = loadGuessWeights,
+    this.showTeacher = false,
+    this.teacherDeals = 160,
+    this.teacher = overlayTeacher,
     this.mode = AnswerMode.jsonReason,
     this.onNewGame,
   });
@@ -52,6 +58,16 @@ class TableScreen extends StatefulWidget {
 
   /// Loads the guessing network for [showGuess]: from the app's assets.
   final Future<engine.NetWeights> Function() guessWeights;
+
+  /// Debug: shows on each of your moves the points the Teacher expects for
+  /// it, worked out from your view, and marks the move it would play.
+  final bool showTeacher;
+
+  /// The deals the Teacher of [showTeacher] imagines.
+  final int teacherDeals;
+
+  /// Makes the Teacher of [showTeacher] for [teacherDeals] deals.
+  final engine.Player Function(int deals) teacher;
 
   /// The app's answer mode: with [showReasoningLive], a model that plays
   /// without reasons under it is said to.
@@ -73,6 +89,15 @@ class _TableScreenState extends State<TableScreen> {
   /// The state [_guesses] were worked out for.
   engine.GameState? _guessedFor;
   Map<engine.Card, double>? _guesses;
+
+  /// The Teacher of [TableScreen.showTeacher], made when first asked.
+  engine.Player? _teacher;
+
+  /// The state the Teacher was last asked about, the question itself (a
+  /// fresh object each time, so a late answer is known) and what it said.
+  engine.GameState? _taughtFor;
+  Object? _question;
+  TeacherValues? _taught;
 
   final _stockKey = GlobalKey();
   final _discardKey = GlobalKey();
@@ -98,7 +123,45 @@ class _TableScreenState extends State<TableScreen> {
       _open();
     }
     if (widget.showGuess && !old.showGuess) _loadGuessNet();
+    if (widget.teacherDeals != old.teacherDeals) {
+      _teacher = null;
+      _forgetTeacher();
+    }
+    if (!widget.showTeacher) _forgetTeacher();
+    _teach();
   }
+
+  void _forgetTeacher() {
+    _taughtFor = null;
+    _question = null;
+    _taught = null;
+  }
+
+  /// Asks the Teacher about your move, once per state, while
+  /// [TableScreen.showTeacher] is on and you have a choice. Never waits for
+  /// an earlier question; an answer for a state that is gone is dropped.
+  void _teach() {
+    final s = _c.state;
+    final legal = _c.humanLegal;
+    if (!widget.showTeacher || legal.length < 2 || s.turn != _you) return;
+    if (identical(s, _taughtFor)) return;
+    final question = Object();
+    _taughtFor = s;
+    _question = question;
+    _taught = TeacherValues(legal);
+    final teacher = _teacher ??= widget.teacher(widget.teacherDeals);
+    teacher.decide(engine.viewFor(s, _you), legal).then((d) {
+      if (!mounted || !identical(_question, question)) return;
+      setState(() => _taught = TeacherValues(legal, d));
+    }, onError: (Object e) => debugPrint('Teacher failed: $e'));
+  }
+
+  /// The Teacher's values of your moves in [s]; null when off or when you
+  /// have no choice to make.
+  TeacherValues? _teacherValuesFor(engine.GameState s) =>
+      widget.showTeacher && identical(s, _taughtFor) && _c.humanLegal.length > 1
+      ? _taught
+      : null;
 
   /// Loads the guessing network once, only while [TableScreen.showGuess] is
   /// on. Without it the hand shows no guess.
@@ -158,11 +221,15 @@ class _TableScreenState extends State<TableScreen> {
       ),
       askPassGin: () => confirmPassGin(context),
     )..addListener(_changed);
+    _forgetTeacher();
+    _teach();
     unawaited(c.start());
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    _teach();
+    setState(() {});
   }
 
   /// Opens the menu and does what is picked there: leave the table (the
@@ -230,6 +297,7 @@ class _TableScreenState extends State<TableScreen> {
     final safeHeight =
         media.size.height - media.padding.top - media.padding.bottom;
     final cardWidth = safeHeight >= 700 ? 72.0 : 56.0;
+    final teacher = _teacherValuesFor(s);
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -269,6 +337,8 @@ class _TableScreenState extends State<TableScreen> {
                   top: s.discardPile.isEmpty ? null : s.discardPile.last,
                   onStock: session.onStock,
                   onDiscardPile: session.onDiscardPile,
+                  stockTeacher: teacher?.stock,
+                  pileTeacher: teacher?.pile,
                   status: session.status,
                 ),
               ),
@@ -283,13 +353,23 @@ class _TableScreenState extends State<TableScreen> {
                 drawnFrom: _drawnFrom(s),
                 discardPile: _rectOf(_discardKey),
                 guesses: _guessesFor(s),
+                teacher: teacher == null
+                    ? null
+                    : {
+                        for (final card in s.hands[_you])
+                          card: ?teacher.card(card),
+                      },
                 onTap: session.tap,
                 onMove: session.move,
                 onDropOnDiscard: (card) =>
                     unawaited(session.dropOnDiscard(card)),
               ),
               const SizedBox(height: 8),
-              _ActionBar(actions: session.actions, hint: session.hint),
+              _ActionBar(
+                actions: session.actions,
+                hint: session.hint,
+                teacher: teacher,
+              ),
             ],
           ),
         ),
@@ -411,6 +491,8 @@ class _Centre extends StatelessWidget {
     required this.onStock,
     required this.onDiscardPile,
     required this.status,
+    this.stockTeacher,
+    this.pileTeacher,
   });
 
   final GlobalKey stockKey;
@@ -420,6 +502,10 @@ class _Centre extends StatelessWidget {
   final VoidCallback? onStock;
   final VoidCallback? onDiscardPile;
   final String status;
+
+  /// The Teacher's values of drawing (or passing) and of taking the top card.
+  final TeacherChip? stockTeacher;
+  final TeacherChip? pileTeacher;
 
   static const double _w = 72;
 
@@ -445,6 +531,7 @@ class _Centre extends StatelessWidget {
                   _Pile(
                     label: 'Stock, $stockCount cards',
                     onTap: onStock,
+                    teacher: stockTeacher,
                     caption: Text('Stock · $stockCount', style: label),
                     child: PlayingCard(
                       key: stockKey,
@@ -459,6 +546,7 @@ class _Centre extends StatelessWidget {
                         ? 'Discard pile, empty'
                         : 'Discard pile, top $top',
                     onTap: onDiscardPile,
+                    teacher: pileTeacher,
                     caption: const Text('Discard', style: label),
                     child: KeyedSubtree(
                       key: discardKey,
@@ -504,6 +592,7 @@ class _Pile extends StatelessWidget {
     required this.onTap,
     required this.caption,
     required this.child,
+    this.teacher,
   });
 
   final String label;
@@ -511,11 +600,16 @@ class _Pile extends StatelessWidget {
   final Widget caption;
   final Widget child;
 
+  /// The Teacher's value of the pile's move, at the top centre.
+  final TeacherChip? teacher;
+
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
+    final teacher = this.teacher;
     return Semantics(
       label: label,
+      value: teacher?.semantics,
       button: true,
       enabled: enabled,
       excludeSemantics: true,
@@ -525,19 +619,36 @@ class _Pile extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: enabled
-                    ? [
-                        BoxShadow(
-                          color: AppColors.amber.withValues(alpha: 0.35),
-                          blurRadius: 14,
-                        ),
-                      ]
-                    : null,
-              ),
-              child: child,
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: enabled
+                        ? [
+                            BoxShadow(
+                              color: AppColors.amber.withValues(alpha: 0.35),
+                              blurRadius: 14,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: child,
+                ),
+                if (teacher != null)
+                  Positioned(
+                    left: -20,
+                    right: -20,
+                    top: -TeacherChipView.height / 2,
+                    child: Center(
+                      child: TeacherChipView(
+                        teacher,
+                        boxKey: const ValueKey('table-teacher'),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 6),
             caption,
@@ -612,12 +723,19 @@ class _HandBar extends StatelessWidget {
 
 /// The buttons for what you may do now, or a hint.
 class _ActionBar extends StatelessWidget {
-  const _ActionBar({required this.actions, required this.hint});
+  const _ActionBar({
+    required this.actions,
+    required this.hint,
+    required this.teacher,
+  });
 
   /// Each one a button: filled when primary, the pinned one on the right
   /// half; disabled when it cannot be taken.
   final List<TableAction> actions;
   final String? hint;
+
+  /// Puts the Teacher's value after the label of a knock or a gin.
+  final TeacherValues? teacher;
 
   @override
   Widget build(BuildContext context) {
@@ -666,13 +784,33 @@ class _ActionBar extends StatelessWidget {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
     );
+    final move = b.move;
+    final chip = move == null ? null : teacher?.button(move);
+    final text = Text(
+      b.label,
+      maxLines: 1,
+      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+    );
     final label = FittedBox(
       fit: BoxFit.scaleDown,
-      child: Text(
-        b.label,
-        maxLines: 1,
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-      ),
+      child: chip == null
+          ? text
+          : Semantics(
+              value: chip.semantics,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  text,
+                  const SizedBox(width: 6),
+                  ExcludeSemantics(
+                    child: TeacherChipView(
+                      chip,
+                      boxKey: const ValueKey('table-teacher'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
     );
     const size = Size.fromHeight(52);
     const pad = EdgeInsets.symmetric(horizontal: 6);
