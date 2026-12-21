@@ -393,7 +393,7 @@ void main() {
     await _show(tester, TableScreen(
         controller: c,
         catalog: builtInCatalog(),
-        showReasoningLive: true,
+        settings: Settings(showReasoningLive: true),
       ));
     await tester.pump(const Duration(seconds: 1));
     // Draw, then pick the card to discard.

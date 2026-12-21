@@ -409,47 +409,19 @@ void main() {
     expect(find.text('This model plays without reasons.'), findsOneWidget);
   });
 
-  for (final showGuess in [false, true]) {
-    testWidgets('the table gets the setting to show the guess: $showGuess', (
-      tester,
-    ) async {
-      setPhoneView(tester);
-      await tester.pumpWidget(
-        GinApp(
-          session: fakeSession(
-            device: device,
-            settings: Settings(showGuess: showGuess),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await _playBot(tester);
-      expect(
-        tester.widget<TableScreen>(find.byType(TableScreen)).showGuess,
-        showGuess,
-      );
-    });
-  }
-
-  for (final (show, deals) in [(false, 160), (true, 640)]) {
-    testWidgets("the table gets the Teacher's settings: $show, $deals", (
-      tester,
-    ) async {
-      setPhoneView(tester);
-      await tester.pumpWidget(
-        GinApp(
-          session: fakeSession(
-            device: device,
-            settings: Settings(showTeacher: show, teacherDeals: deals),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await _playBot(tester);
-      final table = tester.widget<TableScreen>(find.byType(TableScreen));
-      expect((table.showTeacher, table.teacherDeals), (show, deals));
-    });
-  }
+  testWidgets('the table gets the settings', (tester) async {
+    final settings = Settings();
+    setPhoneView(tester);
+    await tester.pumpWidget(
+      GinApp(session: fakeSession(device: device, settings: settings)),
+    );
+    await tester.pumpAndSettle();
+    await _playBot(tester);
+    expect(
+      tester.widget<TableScreen>(find.byType(TableScreen)).settings,
+      same(settings),
+    );
+  });
 
   testWidgets('Models opens from Home', (tester) async {
     await _pumpApp(

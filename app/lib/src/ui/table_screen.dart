@@ -1,16 +1,15 @@
 import 'dart:async';
 
 import 'package:gin_engine/gin_engine.dart' as engine;
-import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
 import '../game/hand_arrangement.dart';
+import '../game/table_insights.dart';
 import '../game/table_session.dart';
-import '../models/background_teacher.dart';
-import '../models/hand_guess_net.dart';
 import '../models/model_catalog.dart';
 import '../models/teacher_values.dart';
+import '../settings.dart';
 import 'arranged_hand.dart';
 import 'gin_warning.dart';
 import 'hand_history_sheet.dart';
@@ -34,13 +33,8 @@ class TableScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.catalog,
-    this.showReasoningLive = false,
-    this.showGuess = false,
-    this.guessWeights = loadGuessWeights,
-    this.showTeacher = false,
-    this.teacherDeals = 160,
-    this.teacher = overlayTeacher,
-    this.mode = AnswerMode.jsonReason,
+    required this.settings,
+    this.insights,
     this.onNewGame,
   });
 
@@ -49,29 +43,12 @@ class TableScreen extends StatefulWidget {
   /// Names the opponent.
   final ModelCatalog catalog;
 
-  /// Shows the opponent's last reason during the hand.
-  final bool showReasoningLive;
+  /// What the table shows besides the game. A change applies at once.
+  final Settings settings;
 
-  /// Debug: shows on each card of your hand how likely the opponent's
-  /// guessing network thinks you hold it, from what the opponent has seen.
-  final bool showGuess;
-
-  /// Loads the guessing network for [showGuess]: from the app's assets.
-  final Future<engine.NetWeights> Function() guessWeights;
-
-  /// Debug: shows on each of your moves the points the Teacher expects for
-  /// it, worked out from your view, and marks the move it would play.
-  final bool showTeacher;
-
-  /// The deals the Teacher of [showTeacher] imagines.
-  final int teacherDeals;
-
-  /// Makes the Teacher of [showTeacher] for [teacherDeals] deals.
-  final engine.Player Function(int deals) teacher;
-
-  /// The app's answer mode: with [showReasoningLive], a model that plays
-  /// without reasons under it is said to.
-  final AnswerMode mode;
+  /// The guess and the Teacher's values on the chips, for [controller] and
+  /// [settings]; the caller disposes it. By default the table makes its own.
+  final TableInsights? insights;
 
   /// Called after the menu's `New game` is confirmed and the table is left.
   final VoidCallback? onNewGame;
@@ -83,21 +60,8 @@ class TableScreen extends StatefulWidget {
 class _TableScreenState extends State<TableScreen> {
   late TableSession _session;
 
-  /// The guessing network, once loaded for [TableScreen.showGuess].
-  engine.NetWeights? _guessNet;
-
-  /// The state [_guesses] were worked out for.
-  engine.GameState? _guessedFor;
-  Map<engine.Card, double>? _guesses;
-
-  /// The Teacher of [TableScreen.showTeacher], made when first asked.
-  engine.Player? _teacher;
-
-  /// The state the Teacher was last asked about, the question itself (a
-  /// fresh object each time, so a late answer is known) and what it said.
-  engine.GameState? _taughtFor;
-  Object? _question;
-  TeacherValues? _taught;
+  /// [TableScreen.insights], or the table's own.
+  late TableInsights _insights;
 
   final _stockKey = GlobalKey();
   final _discardKey = GlobalKey();
@@ -111,99 +75,51 @@ class _TableScreenState extends State<TableScreen> {
   @override
   void initState() {
     super.initState();
+    _openInsights();
+    widget.settings.addListener(_changed);
     _open();
-    _loadGuessNet();
   }
 
   @override
   void didUpdateWidget(TableScreen old) {
     super.didUpdateWidget(old);
-    if (old.controller != widget.controller) {
+    final newGame = old.controller != widget.controller;
+    if (newGame ||
+        old.settings != widget.settings ||
+        old.insights != widget.insights) {
+      _closeInsights(old);
+      _openInsights();
+    }
+    if (old.settings != widget.settings) {
+      old.settings.removeListener(_changed);
+      widget.settings.addListener(_changed);
+    }
+    if (newGame) {
       _session.dispose();
       _open();
     }
-    if (widget.showGuess && !old.showGuess) _loadGuessNet();
-    if (widget.teacherDeals != old.teacherDeals) {
-      _teacher = null;
-      _forgetTeacher();
-    }
-    if (!widget.showTeacher) _forgetTeacher();
-    _teach();
-  }
-
-  void _forgetTeacher() {
-    _taughtFor = null;
-    _question = null;
-    _taught = null;
-  }
-
-  /// Asks the Teacher about your move, once per state, while
-  /// [TableScreen.showTeacher] is on and you have a choice. Never waits for
-  /// an earlier question; an answer for a state that is gone is dropped.
-  void _teach() {
-    final s = _c.state;
-    final legal = _c.humanLegal;
-    if (!widget.showTeacher || legal.length < 2 || s.turn != _you) return;
-    if (identical(s, _taughtFor)) return;
-    final question = Object();
-    _taughtFor = s;
-    _question = question;
-    _taught = TeacherValues(legal);
-    final teacher = _teacher ??= widget.teacher(widget.teacherDeals);
-    teacher.decide(engine.viewFor(s, _you), legal).then((d) {
-      if (!mounted || !identical(_question, question)) return;
-      setState(() => _taught = TeacherValues(legal, d));
-    }, onError: (Object e) => debugPrint('Teacher failed: $e'));
-  }
-
-  /// The Teacher's values of your moves in [s]; null when off or when you
-  /// have no choice to make.
-  TeacherValues? _teacherValuesFor(engine.GameState s) =>
-      widget.showTeacher && identical(s, _taughtFor) && _c.humanLegal.length > 1
-      ? _taught
-      : null;
-
-  /// Loads the guessing network once, only while [TableScreen.showGuess] is
-  /// on. Without it the hand shows no guess.
-  void _loadGuessNet() {
-    if (!widget.showGuess || _guessNet != null) return;
-    widget.guessWeights().then((net) {
-      if (mounted) setState(() => _guessNet = net);
-    }, onError: (Object e) => debugPrint('Guess weights not loaded: $e'));
-  }
-
-  /// For each card of your hand in [s], how likely the opponent thinks you
-  /// hold it; worked out once per move. Null when off, before the network is
-  /// loaded or once the hand is over.
-  Map<engine.Card, double>? _guessesFor(engine.GameState s) {
-    final net = _guessNet;
-    if (!widget.showGuess ||
-        net == null ||
-        s.phase == engine.Phase.handOver ||
-        s.phase == engine.Phase.gameOver) {
-      return null;
-    }
-    if (!identical(s, _guessedFor)) {
-      // 11 cards while you discard: the chances add up to your hand's size.
-      final chances = engine.guessChances(
-        engine.viewFor(s, _ai),
-        net,
-        handSize: s.hands[_you].length,
-      );
-      _guessedFor = s;
-      _guesses = {
-        // The chances are by card bit: suit × 13 + rank − 1.
-        for (final card in s.hands[_you])
-          card: chances[card.suit.index * 13 + card.rank - 1],
-      };
-    }
-    return _guesses;
   }
 
   @override
   void dispose() {
+    _closeInsights(widget);
+    widget.settings.removeListener(_changed);
     _session.dispose();
     super.dispose();
+  }
+
+  void _openInsights() {
+    _insights =
+        widget.insights ??
+        TableInsights(controller: widget.controller, settings: widget.settings);
+    _insights.addListener(_changed);
+  }
+
+  /// Leaves the insights opened for [of]; disposes them when they are the
+  /// table's own.
+  void _closeInsights(TableScreen of) {
+    _insights.removeListener(_changed);
+    if (of.insights == null) _insights.dispose();
   }
 
   /// A session for the controller, rebuilt whenever it changes, and the
@@ -221,15 +137,11 @@ class _TableScreenState extends State<TableScreen> {
       ),
       askPassGin: () => confirmPassGin(context),
     )..addListener(_changed);
-    _forgetTeacher();
-    _teach();
     unawaited(c.start());
   }
 
   void _changed() {
-    if (!mounted) return;
-    _teach();
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
   /// Opens the menu and does what is picked there: leave the table (the
@@ -284,20 +196,21 @@ class _TableScreenState extends State<TableScreen> {
   @override
   Widget build(BuildContext context) {
     final session = _session;
+    final settings = widget.settings;
     final s = _c.state;
     final ai = _c.seats[_ai];
-    final reason = widget.showReasoningLive
+    final reason = settings.showReasoningLive
         ? _c.lastDecision[_ai]?.reason
         : null;
     final noReasons =
-        widget.showReasoningLive &&
-        (widget.catalog.byId(ai.name)?.playsWithoutReasons(widget.mode) ??
+        settings.showReasoningLive &&
+        (widget.catalog.byId(ai.name)?.playsWithoutReasons(settings.mode) ??
             false);
     final media = MediaQuery.of(context);
     final safeHeight =
         media.size.height - media.padding.top - media.padding.bottom;
     final cardWidth = safeHeight >= 700 ? 72.0 : 56.0;
-    final teacher = _teacherValuesFor(s);
+    final teacher = _insights.teacher;
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -314,7 +227,7 @@ class _TableScreenState extends State<TableScreen> {
                   controller: _c,
                   you: _you,
                   opponent: widget.catalog.label(ai.name),
-                  showReasons: widget.showReasoningLive,
+                  showReasons: settings.showReasoningLive,
                   noReasons: noReasons,
                 ),
               ),
@@ -352,7 +265,7 @@ class _TableScreenState extends State<TableScreen> {
                 cardWidth: cardWidth,
                 drawnFrom: _drawnFrom(s),
                 discardPile: _rectOf(_discardKey),
-                guesses: _guessesFor(s),
+                guesses: _insights.guesses,
                 teacher: teacher == null
                     ? null
                     : {

@@ -4,6 +4,7 @@ import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/hand_arrangement.dart';
 import 'package:gin_app/src/game/human_player.dart';
+import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/knock_sheet.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
@@ -47,7 +48,11 @@ Future<void> _show(
   setPhoneView(tester, size: size);
   await pumpThemed(
     tester,
-    TableScreen(controller: c, catalog: builtInCatalog()),
+    TableScreen(
+      controller: c,
+      catalog: builtInCatalog(),
+      settings: Settings(),
+    ),
     textScale: textScale,
   );
   await tester.pump();

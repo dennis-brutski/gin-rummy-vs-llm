@@ -8,9 +8,9 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/hand_arrangement.dart';
 import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/game/pacing.dart';
-import 'package:gin_app/src/models/background_teacher.dart';
+import 'package:gin_app/src/game/table_insights.dart';
 import 'package:gin_app/src/models/hand_guess_net.dart';
-import 'package:gin_app/src/models/teacher_values.dart';
+import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/rules_screen.dart';
 import 'package:gin_app/src/ui/seat_header.dart';
@@ -20,67 +20,13 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 
 import 'support/fake_pacing.dart';
+import 'support/fake_teacher.dart';
 import 'support/memory_added_models_file.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
 import 'support/scripted_players.dart';
 
 import 'package:material_ui/material_ui.dart' hide Action, Card;
-
-/// A Teacher that answers each question with [valuesOf] and [bestOf] as
-/// soon as it is asked, or, when [hold] is set, only once the test completes
-/// the question's [Completer] in [held]. Logs every question and the deals it
-/// was made with.
-class _FakeTeacher {
-  _FakeTeacher({this.hold = false});
-
-  final bool hold;
-  final made = <int>[];
-  final asked = <({PlayerView view, List<Action> legal, int deals})>[];
-  final held = <Completer<Decision>>[];
-
-  /// The value of the [i]th legal action: −2.0, −0.5, +1.0, …
-  static double valueOf(int i) => -2 + 1.5 * i;
-
-  /// The Teacher's move: a knock when there is one, else the last action.
-  static Action bestOf(List<Action> legal) =>
-      legal.whereType<Knock>().firstOrNull ?? legal.last;
-
-  static Decision answer(List<Action> legal) => Decision(
-    bestOf(legal),
-    meta: {
-      'values': {for (final (i, a) in legal.indexed) a.id: valueOf(i)},
-    },
-  );
-
-  /// The chip text of [a] for [legal].
-  static String textOf(List<Action> legal, Action a) =>
-      teacherValueText(valueOf(legal.indexWhere((l) => l.id == a.id)));
-
-  Player call(int deals) {
-    made.add(deals);
-    return _FakeTeacherPlayer(this, deals);
-  }
-}
-
-class _FakeTeacherPlayer implements Player {
-  _FakeTeacherPlayer(this.fake, this.deals);
-
-  final _FakeTeacher fake;
-  final int deals;
-
-  @override
-  String get name => 'teacher';
-
-  @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) {
-    fake.asked.add((view: view, legal: legal, deals: deals));
-    if (!fake.hold) return Future.value(_FakeTeacher.answer(legal));
-    final c = Completer<Decision>();
-    fake.held.add(c);
-    return c.future;
-  }
-}
 
 /// You against [bot], who moves without waits; disposed after the test.
 GameController _controller(
@@ -112,16 +58,13 @@ GameController _at(Position position) => _controller(
   replay: position.actions,
 );
 
+/// Shows the table for [c] with [settings], or with those of [insights] when
+/// they are given.
 Future<void> _show(
   WidgetTester tester,
   GameController c, {
-  bool showReasoningLive = false,
-  bool showGuess = false,
-  Future<NetWeights> Function() guessWeights = loadGuessWeights,
-  bool showTeacher = false,
-  int teacherDeals = 160,
-  Player Function(int deals) teacher = overlayTeacher,
-  AnswerMode mode = AnswerMode.jsonReason,
+  Settings? settings,
+  TableInsights? insights,
   Size size = const Size(390, 844),
   double textScale = 1,
 }) async {
@@ -131,17 +74,29 @@ Future<void> _show(
     TableScreen(
       controller: c,
       catalog: builtInCatalog(),
-      showReasoningLive: showReasoningLive,
-      showGuess: showGuess,
-      guessWeights: guessWeights,
-      showTeacher: showTeacher,
-      teacherDeals: teacherDeals,
-      teacher: teacher,
-      mode: mode,
+      settings: settings ?? insights?.settings ?? Settings(),
+      insights: insights,
     ),
     textScale: textScale,
   );
   await tester.pump();
+}
+
+/// The insights for [c] over fakes; disposed after the test.
+TableInsights _insights(
+  GameController c,
+  Settings settings, {
+  Future<NetWeights> Function() guessWeights = loadGuessWeights,
+  Player Function(int deals)? teacher,
+}) {
+  final i = TableInsights(
+    controller: c,
+    settings: settings,
+    guessWeights: guessWeights,
+    teacher: teacher ?? FakeTeacher().call,
+  );
+  addTearDown(i.dispose);
+  return i;
 }
 
 /// Pushes the table over a `home` text, as the app does.
@@ -159,6 +114,7 @@ Future<void> _pushTable(
         builder: (_) => TableScreen(
           controller: c,
           catalog: builtInCatalog(),
+          settings: Settings(),
           onNewGame: onNewGame,
         ),
       ),
@@ -434,7 +390,7 @@ void main() {
   testWidgets('reason hidden unless showReasoningLive', (tester) async {
     for (final live in [false, true]) {
       final c = _controller(ScriptedPlayer(reason: 'Keeping my spades'));
-      await _show(tester, c, showReasoningLive: live);
+      await _show(tester, c, settings: Settings(showReasoningLive: live));
       await tester.tap(find.text('Pass'));
       await tester.pump();
       expect(c.lastDecision[1]?.reason, 'Keeping my spades');
@@ -457,7 +413,11 @@ void main() {
     testWidgets('the table says $name plays without reasons: $shown '
         '(app mode ${mode.wire}, live $live)', (tester) async {
       final c = _controller(ScriptedPlayer(), name: name);
-      await _show(tester, c, showReasoningLive: live, mode: mode);
+      await _show(
+        tester,
+        c,
+        settings: Settings(showReasoningLive: live, mode: mode),
+      );
       final note = find.descendant(
         of: find.byType(SeatHeader),
         matching: find.text('This model plays without reasons.'),
@@ -474,7 +434,11 @@ void main() {
     testWidgets('the hand history says $name plays without reasons: $shown '
         '(app mode ${mode.wire}, live $live)', (tester) async {
       final c = _controller(ScriptedPlayer(), name: name);
-      await _show(tester, c, showReasoningLive: live, mode: mode);
+      await _show(
+        tester,
+        c,
+        settings: Settings(showReasoningLive: live, mode: mode),
+      );
       await tester.tap(find.text('Pass'));
       await tester.pump();
       await tester.tap(find.byTooltip('Hand history'));
@@ -496,6 +460,37 @@ void main() {
       );
     });
   }
+
+  testWidgets('settings changed while the table is open apply at once', (
+    tester,
+  ) async {
+    final c = _controller(ScriptedPlayer(), name: 'gemma-4-e2b');
+    final settings = Settings();
+    await _show(tester, c, settings: settings);
+    final note = find.text('This model plays without reasons.');
+    settings.mode = AnswerMode.score;
+    await tester.pump();
+    expect(note, findsNothing);
+    settings.showReasoningLive = true;
+    await tester.pump();
+    expect(note, findsOneWidget);
+    settings.mode = AnswerMode.jsonReason;
+    await tester.pump();
+    expect(note, findsNothing);
+  });
+
+  testWidgets('other settings take the place of the old ones', (tester) async {
+    final c = _controller(ScriptedPlayer(reason: 'Keeping my spades'));
+    final old = Settings();
+    await _show(tester, c, settings: old);
+    await tester.tap(find.text('Pass'));
+    await tester.pump();
+    final settings = Settings();
+    await _show(tester, c, settings: settings);
+    settings.showReasoningLive = true;
+    await tester.pump();
+    expect(find.textContaining('Keeping my spades'), findsOneWidget);
+  });
 
   testWidgets('fits 360x640 at text scale 1.3', (tester) async {
     final c = _controller(ScriptedPlayer());
@@ -985,7 +980,7 @@ void main() {
   ) async {
     for (final live in [false, true]) {
       final c = _controller(ScriptedPlayer(reason: 'Keeping my spades'));
-      await _show(tester, c, showReasoningLive: live);
+      await _show(tester, c, settings: Settings(showReasoningLive: live));
       await tester.tap(find.text('Pass'));
       await tester.pump();
       await tester.tap(find.byTooltip('Hand history'));
@@ -1087,10 +1082,6 @@ void main() {
     Future<NetWeights> weights(WidgetTester tester) async =>
         (await tester.runAsync(loadGuessWeights))!;
 
-    /// Gives [net] as the table's loader would, inside the test's clock.
-    Future<NetWeights> Function() loaded(NetWeights net) =>
-        () async => net;
-
     /// Each card of your hand and its chip's text, as the table shows them.
     void expectGuesses(WidgetTester tester, GameController c, NetWeights net) {
       final hand = c.state.hands[0];
@@ -1122,7 +1113,15 @@ void main() {
     ) async {
       final net = await weights(tester);
       final c = _controller(ScriptedPlayer());
-      await _show(tester, c, showGuess: true, guessWeights: loaded(net));
+      await _show(
+        tester,
+        c,
+        insights: _insights(
+          c,
+          Settings(showGuess: true),
+          guessWeights: () async => net,
+        ),
+      );
       await tester.pump();
       expectGuesses(tester, c, net);
 
@@ -1134,76 +1133,40 @@ void main() {
       expectGuesses(tester, c, net);
     });
 
-    testWidgets('a card the opponent saw you take shows 100%', (tester) async {
+    testWidgets("the table's own insights follow its game and settings", (
+      tester,
+    ) async {
       final net = await weights(tester);
-      final c = _controller(ScriptedPlayer());
-      await _show(tester, c, showGuess: true, guessWeights: loaded(net));
-      await tester.pump();
-      final upcard = c.state.discardPile.last;
-      await tester.tap(find.text('Take $upcard'));
-      await tester.pump();
-      expect(
-        find.descendant(
-          of: find.descendant(
-            of: find.byType(ArrangedHand),
-            matching: find.bySemanticsLabel(upcard.toString()),
-          ),
-          matching: find.text('100%'),
-        ),
-        findsOneWidget,
-      );
-    });
+      // The app's weights are read outside the fake clock of the test.
+      Future<void> load() async {
+        await tester.runAsync(pumpEventQueue);
+        await tester.pump();
+      }
 
-    testWidgets('the chips come once the weights are loaded', (tester) async {
-      final net = await weights(tester);
-      final loading = Completer<NetWeights>();
-      final c = _controller(ScriptedPlayer());
-      await _show(
-        tester,
-        c,
-        showGuess: true,
-        guessWeights: () => loading.future,
-      );
-      await tester.pump();
+      final settings = Settings();
+      final c1 = _controller(ScriptedPlayer());
+      await _show(tester, c1, settings: settings);
+      await load();
       expect(chips, findsNothing);
-      loading.complete(net);
-      // One pump runs the loader's callback, the next builds the chips.
-      await tester.pump();
-      await tester.pump();
-      expectGuesses(tester, c, net);
-    });
+      settings.showGuess = true;
+      await load();
+      expectGuesses(tester, c1, net);
 
-    testWidgets('with the switch off, no chips', (tester) async {
-      final net = await weights(tester);
-      final c = _controller(ScriptedPlayer());
-      await _show(tester, c, guessWeights: loaded(net));
+      final c2 = _controller(ScriptedPlayer(), seed: 2);
+      await _show(tester, c2, settings: settings);
+      await load();
+      expectGuesses(tester, c2, net);
+      settings.showGuess = false;
       await tester.pump();
-      expect(chips, findsNothing);
-    });
-
-    testWidgets('no chips once the hand is over', (tester) async {
-      final net = await weights(tester);
-      final k = _at(ginPosition);
-      await _show(tester, k, showGuess: true, guessWeights: loaded(net));
-      await tester.pump();
-      expect(chips, findsWidgets);
-      final ginCard = legalActions(k.state).whereType<Gin>().first.discard;
-      await _tapCard(tester, ginCard);
-      await tester.tap(find.text('Discard $ginCard'));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('Gin'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
       expect(chips, findsNothing);
     });
   });
 
   group("the Teacher's values", () {
+    /// Insights with the Teacher's values on, from [fake].
+    TableInsights taught(GameController c, FakeTeacher fake) =>
+        _insights(c, Settings(showTeacher: true), teacher: fake.call);
+
     final tableChips = find.byKey(const ValueKey('table-teacher'));
     final handChips = find.byKey(const ValueKey('arranged-hand-teacher'));
     Finder chipIn(Finder of) =>
@@ -1222,42 +1185,37 @@ void main() {
         (tester.widget<Container>(chip).decoration! as BoxDecoration).color ==
         AppColors.teal;
 
-    testWidgets('the upcard: chips on the stock and the pile, from your view '
-        "with your legal actions; the Teacher's move filled", (tester) async {
-      final fake = _FakeTeacher();
+    testWidgets('the upcard: chips on the stock and the pile; the '
+        "Teacher's move filled", (tester) async {
+      final fake = FakeTeacher();
       final c = _controller(ScriptedPlayer());
-      await _show(tester, c, showTeacher: true, teacher: fake.call);
+      await _show(tester, c, insights: taught(c, fake));
       await tester.pump();
       final legal = c.humanLegal;
       expect(legal, hasLength(2));
-      expect(fake.asked, hasLength(1));
-      expect(fake.asked.single.legal, legal);
-      expect(fake.asked.single.view.seat, 0);
-      expect(fake.asked.single.view.hand, c.state.hands[0]);
-      expect(fake.made, [160]);
 
       final pass = legal.whereType<PassUpcard>().single;
       final take = legal.whereType<TakeUpcard>().single;
-      expect(textIn(tester, chipIn(_stock)), _FakeTeacher.textOf(legal, pass));
+      expect(textIn(tester, chipIn(_stock)), FakeTeacher.textOf(legal, pass));
       expect(
         textIn(tester, chipIn(_discardPile)),
-        _FakeTeacher.textOf(legal, take),
+        FakeTeacher.textOf(legal, take),
       );
-      final best = _FakeTeacher.bestOf(legal);
+      final best = FakeTeacher.bestOf(legal);
       expect(filled(tester, chipIn(_stock)), best == pass);
       expect(filled(tester, chipIn(_discardPile)), best == take);
       expect(handChips, findsNothing);
       expect(
         tester.getSemantics(_discardPile).value,
-        'Teacher ${_FakeTeacher.textOf(legal, take)}'
+        'Teacher ${FakeTeacher.textOf(legal, take)}'
         "${best == take ? ", Teacher's move" : ''}",
       );
     });
 
     testWidgets('the draw: chips on the stock and the pile', (tester) async {
-      final fake = _FakeTeacher();
+      final fake = FakeTeacher();
       final c = _controller(ScriptedPlayer());
-      await _show(tester, c, showTeacher: true, teacher: fake.call);
+      await _show(tester, c, insights: taught(c, fake));
       await _playTurn(tester, c);
       await tester.pump();
       final legal = c.humanLegal;
@@ -1265,11 +1223,11 @@ void main() {
       final take = legal.whereType<TakeDiscard>().single;
       expect(
         textIn(tester, chipIn(_stock)),
-        _FakeTeacher.textOf(legal, const DrawStock()),
+        FakeTeacher.textOf(legal, const DrawStock()),
       );
       expect(
         textIn(tester, chipIn(_discardPile)),
-        _FakeTeacher.textOf(legal, take),
+        FakeTeacher.textOf(legal, take),
       );
       expect(filled(tester, chipIn(_discardPile)), isTrue);
       expect(filled(tester, chipIn(_stock)), isFalse);
@@ -1277,19 +1235,19 @@ void main() {
 
     testWidgets('the discard: one chip per hand card; the Knock button shows '
         "its value; the Teacher's knock marks its card", (tester) async {
-      final fake = _FakeTeacher();
+      final fake = FakeTeacher();
       final k = _at(knockPosition);
-      await _show(tester, k, showTeacher: true, teacher: fake.call);
+      await _show(tester, k, insights: taught(k, fake));
       await tester.pump();
       final legal = k.humanLegal;
       final hand = k.state.hands[0];
       expect(handChips, findsNWidgets(hand.length));
       expect(tableChips, findsNothing);
-      final knock = _FakeTeacher.bestOf(legal) as Knock;
+      final knock = FakeTeacher.bestOf(legal) as Knock;
       for (final card in hand) {
         expect(
           textIn(tester, handChipOf(card)),
-          _FakeTeacher.textOf(legal, Discard(card)),
+          FakeTeacher.textOf(legal, Discard(card)),
           reason: '$card',
         );
         expect(
@@ -1307,7 +1265,7 @@ void main() {
       expect(button, findsOneWidget);
       expect(
         textIn(tester, chipIn(button)),
-        _FakeTeacher.textOf(legal, knock),
+        FakeTeacher.textOf(legal, knock),
       );
       expect(filled(tester, chipIn(button)), isTrue);
     });
@@ -1315,95 +1273,28 @@ void main() {
     testWidgets('until the Teacher answers, the chips show "…"', (
       tester,
     ) async {
-      final fake = _FakeTeacher(hold: true);
+      final fake = FakeTeacher(hold: true);
       final c = _controller(ScriptedPlayer());
-      await _show(tester, c, showTeacher: true, teacher: fake.call);
+      await _show(tester, c, insights: taught(c, fake));
       await tester.pump();
       expect(textIn(tester, chipIn(_stock)), '…');
       expect(textIn(tester, chipIn(_discardPile)), '…');
       // You can play meanwhile.
-      await tester.tap(find.text('Pass'));
-      await tester.pump();
-      expect(c.state.history.first.action, const PassUpcard());
-    });
-
-    testWidgets('with the switch off, no chips and no Teacher', (
-      tester,
-    ) async {
-      final fake = _FakeTeacher();
-      final k = _at(knockPosition);
-      await _show(tester, k, teacher: fake.call);
-      await tester.pump();
-      expect(handChips, findsNothing);
-      expect(tableChips, findsNothing);
-      expect(fake.asked, isEmpty);
-      expect(fake.made, isEmpty);
-    });
-
-    testWidgets('a result that arrives after you moved is not shown', (
-      tester,
-    ) async {
-      final fake = _FakeTeacher(hold: true);
-      final c = _controller(ScriptedPlayer());
-      await _show(tester, c, showTeacher: true, teacher: fake.call);
-      await tester.pump();
-      final legal = fake.asked.single.legal;
       final upcard = c.state.discardPile.last;
       await tester.tap(find.text('Take $upcard'));
       await tester.pump();
-      expect(c.state.phase, Phase.discard);
-      expect(fake.asked, hasLength(2));
+      expect(c.state.history.first.action, TakeUpcard(upcard));
+      final legal = c.humanLegal;
+      final card = legal.whereType<Discard>().first.card;
+      expect(textIn(tester, handChipOf(card)), '…');
 
-      fake.held.first.complete(_FakeTeacher.answer(legal));
+      fake.held.last.complete(FakeTeacher.answer(legal));
       await tester.pump();
       await tester.pump();
-      expect(tableChips, findsNothing);
-      final discards = c.humanLegal.whereType<Discard>().toList();
-      expect(handChips, findsNWidgets(discards.length));
-      for (final Discard(:card) in discards) {
-        expect(textIn(tester, handChipOf(card)), '…', reason: '$card');
-      }
-
-      fake.held.last.complete(_FakeTeacher.answer(fake.asked.last.legal));
-      await tester.pump();
-      await tester.pump();
-      final now = fake.asked.last.legal;
-      final card = now.whereType<Discard>().first.card;
       expect(
         textIn(tester, handChipOf(card)),
-        _FakeTeacher.textOf(now, Discard(card)),
+        FakeTeacher.textOf(legal, Discard(card)),
       );
-    });
-
-    testWidgets('the Teacher plays the chosen deals; a new choice asks again '
-        'for the same move', (tester) async {
-      final fake = _FakeTeacher(hold: true);
-      final c = _controller(ScriptedPlayer());
-      await _show(
-        tester,
-        c,
-        showTeacher: true,
-        teacherDeals: 640,
-        teacher: fake.call,
-      );
-      await tester.pump();
-      expect(fake.made, [640]);
-      expect(fake.asked.single.deals, 640);
-
-      await _show(tester, c, showTeacher: true, teacher: fake.call);
-      await tester.pump();
-      expect(fake.made, [640, 160]);
-      expect(fake.asked, hasLength(2));
-      expect(fake.asked.last.deals, 160);
-      expect(identical(fake.asked.last.legal, fake.asked.first.legal), isTrue);
-      expect(textIn(tester, chipIn(_stock)), '…');
-
-      // The 640-deal answer comes too late: it shows nothing.
-      final legal = fake.asked.first.legal;
-      fake.held.first.complete(_FakeTeacher.answer(legal));
-      await tester.pump();
-      await tester.pump();
-      expect(textIn(tester, chipIn(_stock)), '…');
     });
   });
 }
