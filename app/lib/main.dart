@@ -164,6 +164,8 @@ class _GinAppState extends State<GinApp> {
     catalog: _session.catalog,
     showReasoningLive: _session.settings.showReasoningLive,
     showGuess: _session.settings.showGuess,
+    showTeacher: _session.settings.showTeacher,
+    teacherDeals: _session.settings.teacherDeals,
     mode: _session.settings.mode,
     onNewGame: _session.pickNextOpponent,
   );

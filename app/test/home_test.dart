@@ -438,6 +438,28 @@ void main() {
     });
   }
 
+  for (final (show, deals) in [(false, 160), (true, 640)]) {
+    testWidgets("the table gets the Teacher's settings: $show, $deals", (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        GinApp(
+          session: fakeSession(
+            device: device,
+            settings: Settings(showTeacher: show, teacherDeals: deals),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _playBot(tester);
+      final table = tester.widget<TableScreen>(find.byType(TableScreen));
+      expect((table.showTeacher, table.teacherDeals), (show, deals));
+    });
+  }
+
   testWidgets('Models opens from Home', (tester) async {
     await _pumpApp(
       tester,

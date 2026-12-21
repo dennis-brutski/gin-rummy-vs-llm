@@ -8,7 +8,9 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/hand_arrangement.dart';
 import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/game/pacing.dart';
+import 'package:gin_app/src/models/background_teacher.dart';
 import 'package:gin_app/src/models/hand_guess_net.dart';
+import 'package:gin_app/src/models/teacher_values.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/rules_screen.dart';
 import 'package:gin_app/src/ui/seat_header.dart';
@@ -61,6 +63,61 @@ class _TakingBot implements Player {
       );
 }
 
+/// A Teacher that answers each question with [valuesOf] and [bestOf] as
+/// soon as it is asked, or, when [hold] is set, only once the test completes
+/// the question's [Completer] in [held]. Logs every question and the deals it
+/// was made with.
+class _FakeTeacher {
+  _FakeTeacher({this.hold = false});
+
+  final bool hold;
+  final made = <int>[];
+  final asked = <({PlayerView view, List<Action> legal, int deals})>[];
+  final held = <Completer<Decision>>[];
+
+  /// The value of the [i]th legal action: −2.0, −0.5, +1.0, …
+  static double valueOf(int i) => -2 + 1.5 * i;
+
+  /// The Teacher's move: a knock when there is one, else the last action.
+  static Action bestOf(List<Action> legal) =>
+      legal.whereType<Knock>().firstOrNull ?? legal.last;
+
+  static Decision answer(List<Action> legal) => Decision(
+    bestOf(legal),
+    meta: {
+      'values': {for (final (i, a) in legal.indexed) a.id: valueOf(i)},
+    },
+  );
+
+  /// The chip text of [a] for [legal].
+  static String textOf(List<Action> legal, Action a) =>
+      teacherValueText(valueOf(legal.indexWhere((l) => l.id == a.id)));
+
+  Player call(int deals) {
+    made.add(deals);
+    return _FakeTeacherPlayer(this, deals);
+  }
+}
+
+class _FakeTeacherPlayer implements Player {
+  _FakeTeacherPlayer(this.fake, this.deals);
+
+  final _FakeTeacher fake;
+  final int deals;
+
+  @override
+  String get name => 'teacher';
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) {
+    fake.asked.add((view: view, legal: legal, deals: deals));
+    if (!fake.hold) return Future.value(_FakeTeacher.answer(legal));
+    final c = Completer<Decision>();
+    fake.held.add(c);
+    return c.future;
+  }
+}
+
 /// You against [bot], who moves without waits; disposed after the test.
 GameController _controller(
   Player bot, {
@@ -94,6 +151,9 @@ Future<void> _show(
   bool showReasoningLive = false,
   bool showGuess = false,
   Future<NetWeights> Function() guessWeights = loadGuessWeights,
+  bool showTeacher = false,
+  int teacherDeals = 160,
+  Player Function(int deals) teacher = overlayTeacher,
   AnswerMode mode = AnswerMode.jsonReason,
   Size size = const Size(390, 844),
   double textScale = 1,
@@ -115,6 +175,9 @@ Future<void> _show(
         showReasoningLive: showReasoningLive,
         showGuess: showGuess,
         guessWeights: guessWeights,
+        showTeacher: showTeacher,
+        teacherDeals: teacherDeals,
+        teacher: teacher,
         mode: mode,
       ),
     ),
@@ -1208,6 +1271,210 @@ void main() {
       await tester.pumpAndSettle();
       expect(k.state.phase, anyOf(Phase.handOver, Phase.gameOver));
       expect(chips, findsNothing);
+    });
+  });
+
+  group("the Teacher's values", () {
+    final tableChips = find.byKey(const ValueKey('table-teacher'));
+    final handChips = find.byKey(const ValueKey('arranged-hand-teacher'));
+    Finder chipIn(Finder of) =>
+        find.descendant(of: of, matching: tableChips);
+    Finder handChipOf(Card card) => find.descendant(
+      of: find.descendant(
+        of: find.byType(ArrangedHand),
+        matching: find.bySemanticsLabel(card.toString()),
+      ),
+      matching: handChips,
+    );
+    String textIn(WidgetTester tester, Finder chip) => tester
+        .widget<Text>(find.descendant(of: chip, matching: find.byType(Text)))
+        .data!;
+    bool filled(WidgetTester tester, Finder chip) =>
+        (tester.widget<Container>(chip).decoration! as BoxDecoration).color ==
+        AppColors.teal;
+
+    testWidgets('the upcard: chips on the stock and the pile, from your view '
+        "with your legal actions; the Teacher's move filled", (tester) async {
+      final fake = _FakeTeacher();
+      final c = _controller(_ScriptedBot());
+      await _show(tester, c, showTeacher: true, teacher: fake.call);
+      await tester.pump();
+      final legal = c.humanLegal;
+      expect(legal, hasLength(2));
+      expect(fake.asked, hasLength(1));
+      expect(fake.asked.single.legal, legal);
+      expect(fake.asked.single.view.seat, 0);
+      expect(fake.asked.single.view.hand, c.state.hands[0]);
+      expect(fake.made, [160]);
+
+      final pass = legal.whereType<PassUpcard>().single;
+      final take = legal.whereType<TakeUpcard>().single;
+      expect(textIn(tester, chipIn(_stock)), _FakeTeacher.textOf(legal, pass));
+      expect(
+        textIn(tester, chipIn(_discardPile)),
+        _FakeTeacher.textOf(legal, take),
+      );
+      final best = _FakeTeacher.bestOf(legal);
+      expect(filled(tester, chipIn(_stock)), best == pass);
+      expect(filled(tester, chipIn(_discardPile)), best == take);
+      expect(handChips, findsNothing);
+      expect(
+        tester.getSemantics(_discardPile).value,
+        'Teacher ${_FakeTeacher.textOf(legal, take)}'
+        "${best == take ? ", Teacher's move" : ''}",
+      );
+    });
+
+    testWidgets('the draw: chips on the stock and the pile', (tester) async {
+      final fake = _FakeTeacher();
+      final c = _controller(_ScriptedBot());
+      await _show(tester, c, showTeacher: true, teacher: fake.call);
+      await _playTurn(tester, c);
+      await tester.pump();
+      final legal = c.humanLegal;
+      expect(legal.whereType<DrawStock>(), hasLength(1));
+      final take = legal.whereType<TakeDiscard>().single;
+      expect(
+        textIn(tester, chipIn(_stock)),
+        _FakeTeacher.textOf(legal, const DrawStock()),
+      );
+      expect(
+        textIn(tester, chipIn(_discardPile)),
+        _FakeTeacher.textOf(legal, take),
+      );
+      expect(filled(tester, chipIn(_discardPile)), isTrue);
+      expect(filled(tester, chipIn(_stock)), isFalse);
+    });
+
+    testWidgets('the discard: one chip per hand card; the Knock button shows '
+        "its value; the Teacher's knock marks its card", (tester) async {
+      final fake = _FakeTeacher();
+      final k = _at(knockPosition);
+      await _show(tester, k, showTeacher: true, teacher: fake.call);
+      await tester.pump();
+      final legal = k.humanLegal;
+      final hand = k.state.hands[0];
+      expect(handChips, findsNWidgets(hand.length));
+      expect(tableChips, findsNothing);
+      final knock = _FakeTeacher.bestOf(legal) as Knock;
+      for (final card in hand) {
+        expect(
+          textIn(tester, handChipOf(card)),
+          _FakeTeacher.textOf(legal, Discard(card)),
+          reason: '$card',
+        );
+        expect(
+          filled(tester, handChipOf(card)),
+          card == knock.discard,
+          reason: '$card',
+        );
+      }
+
+      await _tapCard(tester, knock.discard);
+      final button = find.ancestor(
+        of: find.text('Knock'),
+        matching: find.byType(OutlinedButton),
+      );
+      expect(button, findsOneWidget);
+      expect(
+        textIn(tester, chipIn(button)),
+        _FakeTeacher.textOf(legal, knock),
+      );
+      expect(filled(tester, chipIn(button)), isTrue);
+    });
+
+    testWidgets('until the Teacher answers, the chips show "…"', (
+      tester,
+    ) async {
+      final fake = _FakeTeacher(hold: true);
+      final c = _controller(_ScriptedBot());
+      await _show(tester, c, showTeacher: true, teacher: fake.call);
+      await tester.pump();
+      expect(textIn(tester, chipIn(_stock)), '…');
+      expect(textIn(tester, chipIn(_discardPile)), '…');
+      // You can play meanwhile.
+      await tester.tap(find.text('Pass'));
+      await tester.pump();
+      expect(c.state.history.first.action, const PassUpcard());
+    });
+
+    testWidgets('with the switch off, no chips and no Teacher', (
+      tester,
+    ) async {
+      final fake = _FakeTeacher();
+      final k = _at(knockPosition);
+      await _show(tester, k, teacher: fake.call);
+      await tester.pump();
+      expect(handChips, findsNothing);
+      expect(tableChips, findsNothing);
+      expect(fake.asked, isEmpty);
+      expect(fake.made, isEmpty);
+    });
+
+    testWidgets('a result that arrives after you moved is not shown', (
+      tester,
+    ) async {
+      final fake = _FakeTeacher(hold: true);
+      final c = _controller(_ScriptedBot());
+      await _show(tester, c, showTeacher: true, teacher: fake.call);
+      await tester.pump();
+      final legal = fake.asked.single.legal;
+      final upcard = c.state.discardPile.last;
+      await tester.tap(find.text('Take $upcard'));
+      await tester.pump();
+      expect(c.state.phase, Phase.discard);
+      expect(fake.asked, hasLength(2));
+
+      fake.held.first.complete(_FakeTeacher.answer(legal));
+      await tester.pump();
+      await tester.pump();
+      expect(tableChips, findsNothing);
+      final discards = c.humanLegal.whereType<Discard>().toList();
+      expect(handChips, findsNWidgets(discards.length));
+      for (final Discard(:card) in discards) {
+        expect(textIn(tester, handChipOf(card)), '…', reason: '$card');
+      }
+
+      fake.held.last.complete(_FakeTeacher.answer(fake.asked.last.legal));
+      await tester.pump();
+      await tester.pump();
+      final now = fake.asked.last.legal;
+      final card = now.whereType<Discard>().first.card;
+      expect(
+        textIn(tester, handChipOf(card)),
+        _FakeTeacher.textOf(now, Discard(card)),
+      );
+    });
+
+    testWidgets('the Teacher plays the chosen deals; a new choice asks again '
+        'for the same move', (tester) async {
+      final fake = _FakeTeacher(hold: true);
+      final c = _controller(_ScriptedBot());
+      await _show(
+        tester,
+        c,
+        showTeacher: true,
+        teacherDeals: 640,
+        teacher: fake.call,
+      );
+      await tester.pump();
+      expect(fake.made, [640]);
+      expect(fake.asked.single.deals, 640);
+
+      await _show(tester, c, showTeacher: true, teacher: fake.call);
+      await tester.pump();
+      expect(fake.made, [640, 160]);
+      expect(fake.asked, hasLength(2));
+      expect(fake.asked.last.deals, 160);
+      expect(identical(fake.asked.last.legal, fake.asked.first.legal), isTrue);
+      expect(textIn(tester, chipIn(_stock)), '…');
+
+      // The 640-deal answer comes too late: it shows nothing.
+      final legal = fake.asked.first.legal;
+      fake.held.first.complete(_FakeTeacher.answer(legal));
+      await tester.pump();
+      await tester.pump();
+      expect(textIn(tester, chipIn(_stock)), '…');
     });
   });
 }
