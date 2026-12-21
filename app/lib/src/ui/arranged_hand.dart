@@ -6,6 +6,7 @@ import '../game/hand_arrangement.dart';
 import 'hand_layout.dart';
 import 'hand_parts.dart';
 import 'playing_card.dart';
+import 'theme.dart';
 
 /// Moves [card] next to [beside]: after it when [after], else before it.
 typedef CardMove = void Function(
@@ -20,6 +21,8 @@ typedef CardMove = void Function(
 /// A tap reports the card through [onTap]. A dragged card dropped on another
 /// goes before or after it ([onMove]); dropped on the [discardPile] it is
 /// reported through [onDropOnDiscard]; anywhere else it goes back.
+///
+/// With [guesses], each card carries a chip with its chance in whole percent.
 class ArrangedHand extends StatefulWidget {
   const ArrangedHand({
     super.key,
@@ -29,6 +32,7 @@ class ArrangedHand extends StatefulWidget {
     required this.cardWidth,
     this.drawnFrom,
     this.discardPile,
+    this.guesses,
     required this.onTap,
     required this.onMove,
     required this.onDropOnDiscard,
@@ -46,6 +50,10 @@ class ArrangedHand extends StatefulWidget {
 
   /// The global rectangle of the discard pile.
   final Rect? discardPile;
+
+  /// For each card, the chance (0 to 1) that the opponent thinks you hold it;
+  /// null shows no chips.
+  final Map<engine.Card, double>? guesses;
   final ValueChanged<engine.Card> onTap;
   final CardMove onMove;
   final ValueChanged<engine.Card> onDropOnDiscard;
@@ -109,7 +117,7 @@ class _ArrangedHandState extends State<ArrangedHand> {
         final height = rowHeight * (layout.rows < 1 ? 1 : layout.rows);
         final cards = <Widget>[];
         Widget? dragged;
-        for (final c in layout.cards) {
+        for (final (i, c) in layout.cards.indexed) {
           final at = Offset(c.x, c.row * rowHeight);
           final isDragged = c.card == _dragged;
           final enter = _enterFrom[c.card];
@@ -127,6 +135,10 @@ class _ArrangedHandState extends State<ArrangedHand> {
               width: widget.cardWidth,
               selected: c.card == widget.selected,
               fresh: c.card == a.fresh,
+              guess: widget.guesses?[c.card],
+              visibleWidth: isDragged
+                  ? widget.cardWidth
+                  : _visibleWidth(layout, i, widget.cardWidth),
               onTap: () => widget.onTap(c.card),
               onDragStart: (finger) => _start(c.card, at, finger),
               onDragUpdate: _update,
@@ -161,6 +173,15 @@ class _ArrangedHandState extends State<ArrangedHand> {
         );
       },
     );
+  }
+
+  /// How much of card [i] the next card of its row leaves visible.
+  static double _visibleWidth(HandLayout layout, int i, double cardWidth) {
+    if (i + 1 >= layout.cards.length) return cardWidth;
+    final c = layout.cards[i];
+    final next = layout.cards[i + 1];
+    if (next.row != c.row) return cardWidth;
+    return (next.x - c.x).clamp(0.0, cardWidth);
   }
 
   void _start(engine.Card card, Offset at, Offset finger) {
@@ -221,13 +242,16 @@ class _ArrangedHandState extends State<ArrangedHand> {
   }
 }
 
-/// One card of the hand, with the ring and tag of a new card.
+/// One card of the hand, with the ring and tag of a new card, and the chip of
+/// the opponent's [guess] centred on the [visibleWidth] the next card leaves.
 class _HandCard extends StatelessWidget {
   const _HandCard({
     required this.card,
     required this.width,
     required this.selected,
     required this.fresh,
+    required this.guess,
+    required this.visibleWidth,
     required this.onTap,
     required this.onDragStart,
     required this.onDragUpdate,
@@ -239,6 +263,8 @@ class _HandCard extends StatelessWidget {
   final double width;
   final bool selected;
   final bool fresh;
+  final double? guess;
+  final double visibleWidth;
   final VoidCallback onTap;
   final ValueChanged<Offset> onDragStart;
   final ValueChanged<Offset> onDragUpdate;
@@ -249,9 +275,15 @@ class _HandCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final height = width * 74 / 52;
     final top = selected ? 0.0 : cardLift;
+    final chance = guess;
+    final percent = chance == null ? null : '${(chance * 100).round()}%';
+    final value = [
+      if (fresh) 'New',
+      if (percent != null) 'opponent guesses $percent',
+    ].join(', ');
     return Semantics(
       label: card.toString(),
-      value: fresh ? 'New' : null,
+      value: value.isEmpty ? null : value,
       button: true,
       selected: selected,
       excludeSemantics: true,
@@ -271,6 +303,20 @@ class _HandCard extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               PlayingCard(card: card, width: width, selected: selected),
+              if (percent != null)
+                AnimatedPositioned(
+                  // As the card lifts in PlayingCard.
+                  duration: const Duration(milliseconds: 150),
+                  curve: Curves.easeOut,
+                  left: 0,
+                  width: visibleWidth,
+                  height: _GuessChip.height,
+                  top: top + height - _GuessChip.height + _GuessChip.below,
+                  child: OverflowBox(
+                    maxWidth: double.infinity,
+                    child: _GuessChip(percent),
+                  ),
+                ),
               if (fresh)
                 Positioned(
                   left: 0,
@@ -278,6 +324,47 @@ class _HandCard extends StatelessWidget {
                   child: NewCardMark(width: width),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The opponent's guess of a card, such as `37%`, on the card's lower edge.
+class _GuessChip extends StatelessWidget {
+  const _GuessChip(this.percent);
+
+  final String percent;
+
+  static const double height = 18;
+
+  /// How far the chip reaches below the card.
+  static const double below = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        key: const ValueKey('arranged-hand-guess'),
+        height: height,
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(height / 2),
+          border: Border.all(color: AppColors.teal, width: 1),
+        ),
+        child: Text(
+          percent,
+          maxLines: 1,
+          softWrap: false,
+          textScaler: TextScaler.noScaling,
+          style: const TextStyle(
+            fontSize: 12,
+            height: 1,
+            fontWeight: FontWeight.w600,
+            color: AppColors.teal,
           ),
         ),
       ),
