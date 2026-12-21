@@ -134,12 +134,13 @@ final class GameState {
   );
 }
 
-/// Hand 1 of a new game: seat 1 deals, seat 0 is offered the upcard.
-GameState newGame(int seed) => _deal(
+/// Hand 1 of a new game: seat 1 deals, seat 0 is offered the upcard. SPIKE:
+/// [scores] starts it at another score, for tests of play near the end.
+GameState newGame(int seed, {List<int> scores = const [0, 0]}) => _deal(
   seed: seed,
   handNo: 1,
   dealer: 1,
-  scores: const [0, 0],
+  scores: scores,
   handsWon: const [0, 0],
   lastHand: null,
 );

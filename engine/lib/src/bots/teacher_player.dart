@@ -53,6 +53,11 @@ final class TeacherPlayer implements Player {
   final TeacherGoal goal;
   final CarefulOptions options;
 
+  /// SPIKE: also values every action by the chance to win the game, from the
+  /// same playouts, and knocks (or goes gin) where that values a knock above
+  /// the move it would make. Set by botByName for `<teacher>+safeknock`.
+  bool safeKnock = false;
+
   /// SPIKE: a guessing network (hand_guess.dart) that deals the candidates of
   /// imagineHand. Set by botByName for `<teacher>+guess:<weights.json>`.
   NetWeights? guess;
@@ -66,6 +71,7 @@ final class TeacherPlayer implements Player {
         TeacherGoal.winChance => 'teacher-win',
       } +
       options.suffix +
+      (safeKnock ? '+safeknock' : '') +
       (guess == null ? '' : '+guess');
 
   @override
@@ -77,20 +83,57 @@ final class TeacherPlayer implements Player {
     if (legal.length == 1) return Decision(legal.single);
 
     final base = _base.decideNow(view, legal).action;
-    final results = _resultsPerDeal(view, legal);
+    final points = _resultsPerDeal(view, legal);
+    final (:best, :values, :errors) = _pick(
+      legal,
+      base,
+      goal == TeacherGoal.points ? points : _winSteps(points, view),
+      goal == TeacherGoal.points ? 1 : WinChances.certain ~/ 100,
+    );
+    var picked = best;
+    var safe = false;
+    if (safeKnock &&
+        best is Discard &&
+        legal.any((a) => a is Knock || a is Gin)) {
+      final win = goal == TeacherGoal.winChance
+          ? best
+          : _pick(
+              legal,
+              base,
+              _winSteps(points, view),
+              WinChances.certain ~/ 100,
+            ).best;
+      if (win is Knock || win is Gin) (picked, safe) = (win, true);
+    }
+    return Decision(
+      picked,
+      meta: {
+        'values': values,
+        'std_errors': errors,
+        'base': base.id,
+        'deals': deals,
+        if (!options.isDefault) 'options': options.label,
+        if (safe) 'safe_knock': true,
+      },
+    );
+  }
+
+  /// The action to play by [results] per deal of each action of [legal]
+  /// ([unit] whole numbers make 1 in the values): [base], unless another is
+  /// better by more than [margin] standard errors; with values and errors.
+  ({Action best, Map<String, double> values, Map<String, double> errors}) _pick(
+    List<Action> legal,
+    Action base,
+    List<List<int>> results,
+    int unit,
+  ) {
     final baseResults = results[legal.indexOf(base)];
-    // How many of the whole numbers in the results make 1 in the values.
-    final unit = switch (goal) {
-      TeacherGoal.points => 1,
-      TeacherGoal.winChance => WinChances.certain ~/ 100,
-    };
     final values = <String, double>{};
     final errors = <String, double>{};
     for (final (i, action) in legal.indexed) {
       values[action.id] = _sum(results[i]) / deals / unit;
       errors[action.id] = _errorOfDifference(results[i], baseResults) / unit;
     }
-
     var best = base;
     for (final action in legal) {
       final value = values[action.id]!;
@@ -99,19 +142,16 @@ final class TeacherPlayer implements Player {
         best = action;
       }
     }
-    return Decision(
-      best,
-      meta: {
-        'values': values,
-        'std_errors': errors,
-        'base': base.id,
-        'deals': deals,
-        if (!options.isDefault) 'options': options.label,
-      },
-    );
+    return (best: best, values: values, errors: errors);
   }
 
-  /// For each action of [legal], its result ([_resultOf]) on each of the same
+  /// [points] per deal as steps of [WinChances]: the chance to win the game
+  /// from the score after the hand.
+  List<List<int>> _winSteps(List<List<int>> points, PlayerView view) => [
+    for (final list in points) [for (final p in list) _winStepsOf(p, view)],
+  ];
+
+  /// For each action of [legal], the points it brings on each of the same
   /// deals.
   List<List<int>> _resultsPerDeal(PlayerView view, List<Action> legal) {
     final random = Random(
@@ -156,16 +196,15 @@ final class TeacherPlayer implements Player {
       );
       for (final (i, action) in legal.indexed) {
         final points = (start.copy()..play(action)).playOut(view.seat);
-        results[i].add(_resultOf(points, view));
+        results[i].add(points);
       }
     }
     return results;
   }
 
-  /// What a hand that brings the player of [view] these [points] counts as, in
-  /// whole numbers: the points, or the steps of [WinChances] after it.
-  int _resultOf(int points, PlayerView view) {
-    if (goal == TeacherGoal.points) return points;
+  /// The steps of [WinChances] after a hand that brings the player of [view]
+  /// these [points].
+  int _winStepsOf(int points, PlayerView view) {
     // Seat 1 deals hand 1, and the deal alternates.
     final nextDealer = view.handNo.isOdd ? 0 : 1;
     return WinChances.careful.steps(

@@ -40,10 +40,11 @@ Future<GameRecord> playGame(
   List<Player> players,
   int seed, {
   int maxHands = 200,
+  List<int> startScores = const [0, 0],
   void Function(GameState before, int seat, List<Action> legal, Decision d)?
   onDecision,
 }) async {
-  var s = newGame(seed);
+  var s = newGame(seed, scores: startScores);
   final results = <HandResult>[];
   while (true) {
     if (s.phase == Phase.handOver || s.phase == Phase.gameOver) {

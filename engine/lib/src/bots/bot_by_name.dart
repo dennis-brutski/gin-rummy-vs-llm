@@ -35,6 +35,7 @@ final String botNamesHelp = [
 ].join(', ');
 
 const _guess = '+guess:';
+const _safeKnock = '+safeknock';
 final _guesses = <String, NetWeights>{};
 
 NetWeights _guessWeights(String path) => _guesses.putIfAbsent(
@@ -48,7 +49,7 @@ const String _net = 'net:';
 /// Whether [botByName] knows [name]. For a [NetPlayer], whether its weights
 /// load.
 bool isBotName(String name) {
-  if (name.contains(_guess)) {
+  if (name.contains(_guess) || name.endsWith(_safeKnock)) {
     try {
       botByName(name, 0);
       return true;
@@ -82,6 +83,18 @@ bool isBotName(String name) {
 ///
 /// Throws an [ArgumentError] for any other name, or weights that don't load.
 Player botByName(String name, int seed) {
+  // SPIKE: `<teacher>+safeknock`, a Teacher that knocks when the win chance
+  // says so (see TeacherPlayer.safeKnock).
+  if (name.endsWith(_safeKnock)) {
+    final teacher = botByName(
+      name.substring(0, name.length - _safeKnock.length),
+      seed,
+    );
+    if (teacher is! TeacherPlayer) {
+      throw ArgumentError.value(name, 'name', 'only a Teacher can safeknock');
+    }
+    return teacher..safeKnock = true;
+  }
   // SPIKE: `<teacher>+guess:<weights.json>`, a Teacher that deals by a guess.
   final at = name.indexOf(_guess);
   if (at > 0 && name.startsWith(_net)) {
