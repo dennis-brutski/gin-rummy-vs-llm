@@ -6,13 +6,13 @@ import 'package:gin_app/src/models/hugging_face.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/ui/models_screen.dart';
-import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/phone_view.dart';
 
 /// A [HuggingFace] with fixed answers, or [error] thrown by every call.
 class FakeHuggingFace implements HuggingFace {
@@ -54,18 +54,14 @@ Future<_Screen> _pump(
   FakeDeviceServices device, {
   ModelCatalog? catalog,
 }) async {
-  tester.view.physicalSize = const Size(390, 844);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  setPhoneView(tester);
   final store = FakeModelStore();
   final c = catalog ?? builtInCatalog();
   final downloads = ModelDownloads(store: store, catalog: c, device: device);
   await downloads.refresh();
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: buildTheme(),
-      home: ModelsScreen(downloads: downloads, catalog: c, hf: hf),
-    ),
+  await pumpThemed(
+    tester,
+    ModelsScreen(downloads: downloads, catalog: c, hf: hf),
   );
   await tester.pumpAndSettle();
   return _Screen(store, c, downloads);

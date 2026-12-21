@@ -1,24 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/ui/rules_screen.dart';
-import 'package:gin_app/src/ui/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/phone_view.dart';
+
 Future<void> _show(WidgetTester tester, {double textScale = 1}) async {
-  tester.view.physicalSize = const Size(360, 640);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: buildTheme(),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
-      ),
-      home: const RulesScreen(),
-    ),
-  );
+  setPhoneView(tester, size: const Size(360, 640));
+  await pumpThemed(tester, const RulesScreen(), textScale: textScale);
 }
 
 void main() {

@@ -30,7 +30,9 @@ import 'support/fake_model_store.dart';
 import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
+import 'support/phone_view.dart';
 import 'support/positions.dart';
+import 'support/scripted_players.dart';
 
 /// A tile or section header of the seat pickers whose label starts with
 /// [label] (`Seat 1: Greedy bot`, `Seat 2: Models`).
@@ -58,31 +60,6 @@ class _GatedModelStore extends ScriptedModelStore {
   }
 }
 
-/// Passes the upcard, then [takes] the discard or draws from the stock, and
-/// discards its first legal card.
-class _DrawingBot implements Player {
-  _DrawingBot({required this.takes});
-
-  final bool takes;
-
-  @override
-  String get name => 'drawing';
-
-  @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) async {
-    return Decision(
-      legal.firstWhere(
-        (a) =>
-            a is PassUpcard ||
-            (takes ? a is TakeDiscard : a is DrawStock) ||
-            a is Discard,
-        // The stock is the only draw after two passes.
-        orElse: () => const DrawStock(),
-      ),
-    );
-  }
-}
-
 /// Plays its first legal move without a reason, timed as a model's would be.
 class _Unreasoned implements Player {
   @override
@@ -96,20 +73,6 @@ class _Unreasoned implements Player {
           'latency_ms': {'total': 600},
         },
       );
-}
-
-/// Plays its first legal move once [gate] completes.
-class _Gated implements Player {
-  final gate = Completer<void>();
-
-  @override
-  String get name => 'gated';
-
-  @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) async {
-    await gate.future;
-    return Decision(legal.first);
-  }
 }
 
 /// A JSON reply naming the first choice, with [reason].
@@ -188,10 +151,8 @@ Future<void> _showFlow(WidgetTester tester, GameController c) => _showHome(
 );
 
 Future<void> _showHome(WidgetTester tester, Widget home) async {
-  tester.view.physicalSize = const Size(390, 844);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(theme: buildTheme(), home: home));
+  setPhoneView(tester);
+  await pumpThemed(tester, home);
   await tester.pump();
 }
 
@@ -324,13 +285,9 @@ void main() {
         SeatInfo(
           name: 'Greedy bot',
           kind: 'bot',
-          player: _DrawingBot(takes: true),
+          player: ScriptedPlayer.takingDiscards(),
         ),
-        SeatInfo(
-          name: 'Greedy bot',
-          kind: 'bot',
-          player: _DrawingBot(takes: false),
-        ),
+        SeatInfo(name: 'Greedy bot', kind: 'bot', player: ScriptedPlayer()),
       ]),
     )..pause();
     await _show(tester, c);
@@ -375,7 +332,7 @@ void main() {
           SeatInfo(
             name: 'Greedy bot',
             kind: 'bot',
-            player: _DrawingBot(takes: takes),
+            player: takes ? ScriptedPlayer.takingDiscards() : ScriptedPlayer(),
           ),
       ]),
     )..pause();
@@ -491,22 +448,18 @@ void main() {
   testWidgets('leaving the screen pauses', (tester) async {
     final pacing = SteppedPacing();
     final c = await _match(ScriptedModelStore(), pacing: pacing);
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(),
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    SpectatorScreen(controller: c, catalog: builtInCatalog()),
-              ),
+    setPhoneView(tester);
+    await pumpThemed(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  SpectatorScreen(controller: c, catalog: builtInCatalog()),
             ),
-            child: const Text('Watch'),
           ),
+          child: const Text('Watch'),
         ),
       ),
     );
@@ -724,7 +677,10 @@ void main() {
     tester,
   ) async {
     final pacing = SteppedPacing();
-    final gated = _Gated();
+    final gated = GatedPlayer(
+      ScriptedPlayer(plays: const [TakeUpcard, DrawStock, Discard]),
+      gate: Completer(),
+    );
     final c = _owned(
       _game([
         SeatInfo(name: _qwen.id, kind: 'llm', player: gated),
@@ -751,7 +707,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    gated.gate.complete();
+    gated.gate!.complete();
     await tester.pump();
     await tester.pump();
     expect(thinking, findsNothing);
@@ -760,25 +716,21 @@ void main() {
   testWidgets("a thinking seat's line fits a narrow phone with large text", (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(320, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(),
-        home: MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
-          child: Scaffold(
-            body: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ReplayHandView(
-                name: 'Qwen3.5 0.8B',
-                isAi: true,
-                score: 100,
-                cards: const [],
-                cardWidth: 40,
-                thinking: const Duration(milliseconds: 123400),
-              ),
+    setPhoneView(tester, size: const Size(320, 640));
+    await pumpThemed(
+      tester,
+      MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+        child: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: ReplayHandView(
+              name: 'Qwen3.5 0.8B',
+              isAi: true,
+              score: 100,
+              cards: const [],
+              cardWidth: 40,
+              thinking: const Duration(milliseconds: 123400),
             ),
           ),
         ),
@@ -809,18 +761,14 @@ void main() {
       );
       await tester.runAsync(downloads.refresh);
       (Opponent, Opponent)? started;
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildTheme(),
-          home: MatchSetup(
-            downloads: downloads,
-            catalog: catalog,
-            onStart: (a, b) => started = (a, b),
-            onModels: onModels ?? () {},
-          ),
+      setPhoneView(tester);
+      await pumpThemed(
+        tester,
+        MatchSetup(
+          downloads: downloads,
+          catalog: catalog,
+          onStart: (a, b) => started = (a, b),
+          onModels: onModels ?? () {},
         ),
       );
       await tester.pump();
@@ -1044,9 +992,7 @@ void main() {
     final models = _GatedModelStore(installed: {_qwen.id});
     final device = FakeDeviceServices();
     addTearDown(device.dispose);
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    setPhoneView(tester);
     await tester.pumpWidget(
       GinApp(
         session: fakeSession(
@@ -1093,9 +1039,7 @@ void main() {
     );
     final device = FakeDeviceServices();
     addTearDown(device.dispose);
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    setPhoneView(tester);
     await tester.pumpWidget(
       GinApp(
         session: fakeSession(
@@ -1149,9 +1093,7 @@ void main() {
   testWidgets('Watch a match marks the models without reasons', (tester) async {
     final device = FakeDeviceServices();
     addTearDown(device.dispose);
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    setPhoneView(tester);
     final small = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
     await tester.pumpWidget(
       GinApp(

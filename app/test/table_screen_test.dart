@@ -21,47 +21,11 @@ import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 
 import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/phone_view.dart';
 import 'support/positions.dart';
+import 'support/scripted_players.dart';
 
 import 'package:material_ui/material_ui.dart' hide Action, Card;
-
-/// A bot that passes the upcard, draws from the stock and discards its first
-/// legal card, with an optional [reason]; waits for [gate] when it is set.
-class _ScriptedBot implements Player {
-  _ScriptedBot({this.reason});
-
-  final String? reason;
-  Completer<void>? gate;
-
-  @override
-  String get name => 'scripted';
-
-  @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) async {
-    final g = gate;
-    if (g != null) await g.future;
-    final a = legal.firstWhere(
-      (a) => a is PassUpcard || a is DrawStock,
-      orElse: () => legal.whereType<Discard>().first,
-    );
-    return Decision(a, reason: reason);
-  }
-}
-
-/// A bot that takes every discard, passes the upcard and discards its first
-/// legal card.
-class _TakingBot implements Player {
-  @override
-  String get name => 'scripted';
-
-  @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) async =>
-      Decision(
-        legal.firstWhere(
-          (a) => a is TakeDiscard || a is PassUpcard || a is Discard,
-        ),
-      );
-}
 
 /// A Teacher that answers each question with [valuesOf] and [bestOf] as
 /// soon as it is asked, or, when [hold] is set, only once the test completes
@@ -142,8 +106,11 @@ GameController _controller(
 }
 
 /// [_controller] at [position].
-GameController _at(Position position) =>
-    _controller(_ScriptedBot(), seed: position.seed, replay: position.actions);
+GameController _at(Position position) => _controller(
+  ScriptedPlayer(),
+  seed: position.seed,
+  replay: position.actions,
+);
 
 Future<void> _show(
   WidgetTester tester,
@@ -158,29 +125,21 @@ Future<void> _show(
   Size size = const Size(390, 844),
   double textScale = 1,
 }) async {
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: buildTheme(),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
-      ),
-      home: TableScreen(
-        controller: c,
-        catalog: builtInCatalog(),
-        showReasoningLive: showReasoningLive,
-        showGuess: showGuess,
-        guessWeights: guessWeights,
-        showTeacher: showTeacher,
-        teacherDeals: teacherDeals,
-        teacher: teacher,
-        mode: mode,
-      ),
+  setPhoneView(tester, size: size);
+  await pumpThemed(
+    tester,
+    TableScreen(
+      controller: c,
+      catalog: builtInCatalog(),
+      showReasoningLive: showReasoningLive,
+      showGuess: showGuess,
+      guessWeights: guessWeights,
+      showTeacher: showTeacher,
+      teacherDeals: teacherDeals,
+      teacher: teacher,
+      mode: mode,
     ),
+    textScale: textScale,
   );
   await tester.pump();
 }
@@ -191,17 +150,9 @@ Future<void> _pushTable(
   GameController c, {
   VoidCallback? onNewGame,
 }) async {
-  tester.view.physicalSize = const Size(390, 844);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  setPhoneView(tester);
   final nav = GlobalKey<NavigatorState>();
-  await tester.pumpWidget(
-    MaterialApp(
-      navigatorKey: nav,
-      theme: buildTheme(),
-      home: const Text('home'),
-    ),
-  );
+  await pumpThemed(tester, const Text('home'), navigatorKey: nav);
   unawaited(
     nav.currentState!.push(
       MaterialPageRoute<void>(
@@ -269,7 +220,7 @@ final _discardPile = find.bySemanticsLabel(RegExp(r'^Discard pile'));
 
 void main() {
   testWidgets('draw from stock, select, discard', (tester) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c);
     await tester.tap(find.text('Pass'));
     await tester.pump();
@@ -297,7 +248,7 @@ void main() {
   });
 
   testWidgets('upcard offers take and pass', (tester) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c);
     final upcard = c.state.discardPile.last;
     expect(find.bySemanticsLabel('Discard pile, top $upcard'), findsOneWidget);
@@ -323,7 +274,11 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     });
     await tester.pump();
-    final c = _controller(_TakingBot(), name: 'gemma-4-e2b', kind: 'llm');
+    final c = _controller(
+      ScriptedPlayer.takingDiscards(),
+      name: 'gemma-4-e2b',
+      kind: 'llm',
+    );
     await _show(tester, c, size: const Size(360, 640), textScale: 1.3);
     await _playTurn(tester, c);
     final status = find.textContaining('Your turn: draw a card.');
@@ -440,7 +395,7 @@ void main() {
   });
 
   testWidgets('taps while the AI thinks do nothing', (tester) async {
-    final bot = _ScriptedBot()..gate = Completer();
+    final bot = GatedPlayer(ScriptedPlayer(), gate: Completer());
     final pacing = SteppedPacing();
     final c = _controller(bot, pacing: pacing);
     await _show(tester, c);
@@ -478,7 +433,7 @@ void main() {
 
   testWidgets('reason hidden unless showReasoningLive', (tester) async {
     for (final live in [false, true]) {
-      final c = _controller(_ScriptedBot(reason: 'Keeping my spades'));
+      final c = _controller(ScriptedPlayer(reason: 'Keeping my spades'));
       await _show(tester, c, showReasoningLive: live);
       await tester.tap(find.text('Pass'));
       await tester.pump();
@@ -501,7 +456,7 @@ void main() {
   ]) {
     testWidgets('the table says $name plays without reasons: $shown '
         '(app mode ${mode.wire}, live $live)', (tester) async {
-      final c = _controller(_ScriptedBot(), name: name);
+      final c = _controller(ScriptedPlayer(), name: name);
       await _show(tester, c, showReasoningLive: live, mode: mode);
       final note = find.descendant(
         of: find.byType(SeatHeader),
@@ -518,7 +473,7 @@ void main() {
 
     testWidgets('the hand history says $name plays without reasons: $shown '
         '(app mode ${mode.wire}, live $live)', (tester) async {
-      final c = _controller(_ScriptedBot(), name: name);
+      final c = _controller(ScriptedPlayer(), name: name);
       await _show(tester, c, showReasoningLive: live, mode: mode);
       await tester.tap(find.text('Pass'));
       await tester.pump();
@@ -543,7 +498,7 @@ void main() {
   }
 
   testWidgets('fits 360x640 at text scale 1.3', (tester) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c, size: const Size(360, 640), textScale: 1.3);
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Take ${c.state.discardPile.last}'));
@@ -560,9 +515,9 @@ void main() {
   });
 
   testWidgets('a new controller is started', (tester) async {
-    final c1 = _controller(_ScriptedBot());
+    final c1 = _controller(ScriptedPlayer());
     await _show(tester, c1);
-    final c2 = _controller(_ScriptedBot());
+    final c2 = _controller(ScriptedPlayer());
     await _show(tester, c2);
     await tester.pump();
     expect(c2.humanLegal, isNotEmpty);
@@ -576,26 +531,8 @@ void main() {
   testWidgets('top bar has menu and hand history and does not leave', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot());
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final nav = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(
-      MaterialApp(
-        navigatorKey: nav,
-        theme: buildTheme(),
-        home: const Text('home'),
-      ),
-    );
-    unawaited(
-      nav.currentState!.push(
-        MaterialPageRoute<void>(
-          builder: (_) => TableScreen(controller: c, catalog: builtInCatalog()),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    final c = _controller(ScriptedPlayer());
+    await _pushTable(tester, c);
     expect(find.byType(TableScreen), findsOneWidget);
     expect(find.byTooltip('Menu'), findsOneWidget);
     expect(find.byTooltip('Hand history'), findsOneWidget);
@@ -607,7 +544,7 @@ void main() {
   testWidgets('Menu opens a sheet with the hand, scores and three rows', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _pushTable(tester, c);
     await _openMenu(tester);
     expect(find.text('Hand 1 vs Greedy bot'), findsOneWidget);
@@ -629,7 +566,7 @@ void main() {
   });
 
   testWidgets('Back to home pops the table', (tester) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _pushTable(tester, c);
     await _openMenu(tester);
     await tester.tap(find.text('Back to home'));
@@ -641,7 +578,7 @@ void main() {
   testWidgets('Rules opens the Rules screen, and back returns to the table', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _pushTable(tester, c);
     await _openMenu(tester);
     await tester.tap(find.text('Rules'));
@@ -656,7 +593,7 @@ void main() {
   testWidgets('New game, then Cancel, keeps the table and the game', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     var asked = 0;
     await _pushTable(tester, c, onNewGame: () => asked++);
     final before = c.state;
@@ -675,7 +612,7 @@ void main() {
   testWidgets('New game, confirmed, leaves the table and asks for a game', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     var asked = 0;
     await _pushTable(tester, c, onNewGame: () => asked++);
     await _openMenu(tester);
@@ -689,7 +626,7 @@ void main() {
   });
 
   testWidgets('opponent cards are 28 wide, 10 apart', (tester) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c);
     final backs = find.bySemanticsLabel('Face-down card');
     expect(backs, findsNWidgets(10));
@@ -702,7 +639,7 @@ void main() {
   testWidgets('opponent cards sit in the name bar, right of the name', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c);
     final backs = find.descendant(
       of: find.byType(SeatHeader),
@@ -716,42 +653,34 @@ void main() {
   testWidgets('the thinking chip takes the place of the opponent cards', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(),
-        home: const Scaffold(
-          body: SeatHeader(
-            name: 'Greedy bot',
-            score: 0,
-            cards: 10,
-            thinking: Duration(milliseconds: 1200),
-          ),
+    await pumpThemed(
+      tester,
+      const Scaffold(
+        body: SeatHeader(
+          name: 'Greedy bot',
+          score: 0,
+          cards: 10,
+          thinking: Duration(milliseconds: 1200),
         ),
       ),
     );
     expect(find.text('Thinking 1.2s'), findsOneWidget);
     expect(find.bySemanticsLabel('Face-down card'), findsNothing);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(),
-        home: const Scaffold(
-          body: SeatHeader(name: 'Greedy bot', score: 0, cards: 10),
-        ),
-      ),
+    await pumpThemed(
+      tester,
+      const Scaffold(body: SeatHeader(name: 'Greedy bot', score: 0, cards: 10)),
     );
     expect(find.bySemanticsLabel('Face-down card'), findsNWidgets(10));
   });
 
   testWidgets('thinking chip shows three dots', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(),
-        home: const Scaffold(
-          body: SeatHeader(
-            name: 'Greedy bot',
-            score: 0,
-            thinking: Duration(milliseconds: 1200),
-          ),
+    await pumpThemed(
+      tester,
+      const Scaffold(
+        body: SeatHeader(
+          name: 'Greedy bot',
+          score: 0,
+          thinking: Duration(milliseconds: 1200),
         ),
       ),
     );
@@ -764,7 +693,7 @@ void main() {
   testWidgets('a drawn card is last and New, the others stay in their groups', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c);
     await tester.tap(find.text('Pass'));
     await tester.pump();
@@ -791,7 +720,7 @@ void main() {
   });
 
   testWidgets('a drop on the discard pile discards the card', (tester) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c);
     await tester.tap(find.text('Pass'));
     await tester.pump();
@@ -809,7 +738,7 @@ void main() {
   testWidgets('the card taken this turn stays: no discard, by tap', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c);
     final upcard = c.state.discardPile.last;
     await tester.tap(find.text('Take $upcard'));
@@ -828,7 +757,7 @@ void main() {
   testWidgets('a drop in the middle of the table puts the card back', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c);
     await tester.tap(find.text('Pass'));
     await tester.pump();
@@ -847,7 +776,7 @@ void main() {
   testWidgets('Sort · 2 ways switches the grouping and the deadwood follows', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot(), seed: twoWaysSeed);
+    final c = _controller(ScriptedPlayer(), seed: twoWaysSeed);
     await _show(tester, c);
     final ways = meldChoices(c.state.hands[0]);
     final sort = find.text('Sort · ${ways.length} ways');
@@ -885,7 +814,7 @@ void main() {
   });
 
   testWidgets('you can rearrange while the opponent thinks', (tester) async {
-    final bot = _ScriptedBot()..gate = Completer();
+    final bot = GatedPlayer(ScriptedPlayer(), gate: Completer());
     final c = _controller(bot);
     await _show(tester, c);
     await tester.tap(find.text('Pass'));
@@ -910,7 +839,7 @@ void main() {
   testWidgets('a drag goes on when the opponent moves meanwhile', (
     tester,
   ) async {
-    final bot = _ScriptedBot()..gate = Completer();
+    final bot = GatedPlayer(ScriptedPlayer(), gate: Completer());
     final c = _controller(bot);
     await _show(tester, c);
     await tester.tap(find.text('Pass'));
@@ -942,7 +871,7 @@ void main() {
   testWidgets('a new controller while a card is selected starts sorted', (
     tester,
   ) async {
-    final c1 = _controller(_ScriptedBot());
+    final c1 = _controller(ScriptedPlayer());
     await _show(tester, c1);
     final cards = _shown(tester).cards;
     await _tapCard(tester, cards.first);
@@ -952,7 +881,7 @@ void main() {
     await _tapCard(tester, cards[3]);
     expect(find.text('Move'), findsOneWidget);
 
-    final c2 = _controller(_ScriptedBot(), seed: 2);
+    final c2 = _controller(ScriptedPlayer(), seed: 2);
     await _show(tester, c2);
     await tester.pump();
     expect(_shown(tester), HandArrangement.sorted(c2.state.hands[0]));
@@ -977,7 +906,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     });
     await tester.pump();
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c, size: const Size(360, 640), textScale: 1.3);
     await tester.tap(find.text('Pass'));
     await tester.pump();
@@ -1006,7 +935,7 @@ void main() {
   testWidgets('Hand history lists this hand newest first, stock card hidden', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c);
     final upcard = c.state.discardPile.last;
     final mine = await _playTurn(tester, c);
@@ -1037,7 +966,7 @@ void main() {
   testWidgets('Hand history shows a card taken from the discard', (
     tester,
   ) async {
-    final c = _controller(_TakingBot());
+    final c = _controller(ScriptedPlayer.takingDiscards());
     await _show(tester, c);
     final taken = await _playTurn(tester, c);
     final discarded = c.state.discardPile.last;
@@ -1055,7 +984,7 @@ void main() {
     tester,
   ) async {
     for (final live in [false, true]) {
-      final c = _controller(_ScriptedBot(reason: 'Keeping my spades'));
+      final c = _controller(ScriptedPlayer(reason: 'Keeping my spades'));
       await _show(tester, c, showReasoningLive: live);
       await tester.tap(find.text('Pass'));
       await tester.pump();
@@ -1083,7 +1012,7 @@ void main() {
   testWidgets('Hand history follows moves made while it is open', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c);
     final upcard = c.state.discardPile.last;
     await tester.tap(find.byTooltip('Hand history'));
@@ -1106,7 +1035,7 @@ void main() {
     tester,
   ) async {
     final upcard = newGame(1).discardPile.last;
-    final c = _controller(_ScriptedBot(), replay: const ['pass']);
+    final c = _controller(ScriptedPlayer(), replay: const ['pass']);
     await _show(tester, c);
     await tester.pump();
     await tester.tap(find.byTooltip('Hand history'));
@@ -1124,7 +1053,7 @@ void main() {
   testWidgets('Hand history closes with Close, a swipe down or a tap outside', (
     tester,
   ) async {
-    final c = _controller(_ScriptedBot());
+    final c = _controller(ScriptedPlayer());
     await _show(tester, c);
     Future<void> open() async {
       await tester.tap(find.byTooltip('Hand history'));
@@ -1192,7 +1121,7 @@ void main() {
       tester,
     ) async {
       final net = await weights(tester);
-      final c = _controller(_ScriptedBot());
+      final c = _controller(ScriptedPlayer());
       await _show(tester, c, showGuess: true, guessWeights: loaded(net));
       await tester.pump();
       expectGuesses(tester, c, net);
@@ -1207,7 +1136,7 @@ void main() {
 
     testWidgets('a card the opponent saw you take shows 100%', (tester) async {
       final net = await weights(tester);
-      final c = _controller(_ScriptedBot());
+      final c = _controller(ScriptedPlayer());
       await _show(tester, c, showGuess: true, guessWeights: loaded(net));
       await tester.pump();
       final upcard = c.state.discardPile.last;
@@ -1228,7 +1157,7 @@ void main() {
     testWidgets('the chips come once the weights are loaded', (tester) async {
       final net = await weights(tester);
       final loading = Completer<NetWeights>();
-      final c = _controller(_ScriptedBot());
+      final c = _controller(ScriptedPlayer());
       await _show(
         tester,
         c,
@@ -1246,7 +1175,7 @@ void main() {
 
     testWidgets('with the switch off, no chips', (tester) async {
       final net = await weights(tester);
-      final c = _controller(_ScriptedBot());
+      final c = _controller(ScriptedPlayer());
       await _show(tester, c, guessWeights: loaded(net));
       await tester.pump();
       expect(chips, findsNothing);
@@ -1296,7 +1225,7 @@ void main() {
     testWidgets('the upcard: chips on the stock and the pile, from your view '
         "with your legal actions; the Teacher's move filled", (tester) async {
       final fake = _FakeTeacher();
-      final c = _controller(_ScriptedBot());
+      final c = _controller(ScriptedPlayer());
       await _show(tester, c, showTeacher: true, teacher: fake.call);
       await tester.pump();
       final legal = c.humanLegal;
@@ -1327,7 +1256,7 @@ void main() {
 
     testWidgets('the draw: chips on the stock and the pile', (tester) async {
       final fake = _FakeTeacher();
-      final c = _controller(_ScriptedBot());
+      final c = _controller(ScriptedPlayer());
       await _show(tester, c, showTeacher: true, teacher: fake.call);
       await _playTurn(tester, c);
       await tester.pump();
@@ -1387,7 +1316,7 @@ void main() {
       tester,
     ) async {
       final fake = _FakeTeacher(hold: true);
-      final c = _controller(_ScriptedBot());
+      final c = _controller(ScriptedPlayer());
       await _show(tester, c, showTeacher: true, teacher: fake.call);
       await tester.pump();
       expect(textIn(tester, chipIn(_stock)), '…');
@@ -1415,7 +1344,7 @@ void main() {
       tester,
     ) async {
       final fake = _FakeTeacher(hold: true);
-      final c = _controller(_ScriptedBot());
+      final c = _controller(ScriptedPlayer());
       await _show(tester, c, showTeacher: true, teacher: fake.call);
       await tester.pump();
       final legal = fake.asked.single.legal;
@@ -1449,7 +1378,7 @@ void main() {
     testWidgets('the Teacher plays the chosen deals; a new choice asks again '
         'for the same move', (tester) async {
       final fake = _FakeTeacher(hold: true);
-      final c = _controller(_ScriptedBot());
+      final c = _controller(ScriptedPlayer());
       await _show(
         tester,
         c,

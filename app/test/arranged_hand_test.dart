@@ -6,6 +6,8 @@ import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:material_ui/material_ui.dart' hide Card;
 
+import 'support/phone_view.dart';
+
 Card _c(String text) => Card.parse(text);
 
 /// Hand A from the plan with K♦: groups `4♣ 4♥ 4♠`, `7♦ 8♦ 9♦ 10♦`,
@@ -32,52 +34,48 @@ Future<void Function(HandArrangement)> _show(
   Map<Card, TeacherChip>? teacher,
   Card? selected,
 }) async {
-  tester.view.physicalSize = const Size(390, 844);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  setPhoneView(tester);
   late void Function(HandArrangement) set;
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: buildTheme(),
-      home: MediaQuery(
-        data: MediaQueryData(
-          size: const Size(390, 844),
-          disableAnimations: disableAnimations,
-        ),
-        child: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) {
-              set = (a) => setState(() => arrangement = a);
-              return Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: ArrangedHand(
-                      arrangement: arrangement,
-                      selected: selected,
-                      guesses: guesses,
-                      teacher: teacher,
-                      cardWidth: 72,
-                      drawnFrom: drawnFrom,
-                      discardPile: _pile,
-                      onTap: log.taps.add,
-                      onMove: (card, {required beside, required after}) =>
-                          setState(
-                            () => arrangement = arrangement.move(
-                              card,
-                              beside: beside,
-                              after: after,
-                            ),
+  await pumpThemed(
+    tester,
+    MediaQuery(
+      data: MediaQueryData(
+        size: const Size(390, 844),
+        disableAnimations: disableAnimations,
+      ),
+      child: Scaffold(
+        body: StatefulBuilder(
+          builder: (context, setState) {
+            set = (a) => setState(() => arrangement = a);
+            return Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: ArrangedHand(
+                    arrangement: arrangement,
+                    selected: selected,
+                    guesses: guesses,
+                    teacher: teacher,
+                    cardWidth: 72,
+                    drawnFrom: drawnFrom,
+                    discardPile: _pile,
+                    onTap: log.taps.add,
+                    onMove: (card, {required beside, required after}) =>
+                        setState(
+                          () => arrangement = arrangement.move(
+                            card,
+                            beside: beside,
+                            after: after,
                           ),
-                      onDropOnDiscard: log.discards.add,
-                    ),
+                        ),
+                    onDropOnDiscard: log.discards.add,
                   ),
-                  const SizedBox(height: 80),
-                ],
-              );
-            },
-          ),
+                ),
+                const SizedBox(height: 80),
+              ],
+            );
+          },
         ),
       ),
     ),

@@ -7,12 +7,12 @@ import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/knock_sheet.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
-import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/phone_view.dart';
 import 'support/positions.dart';
 
 const _title = 'Which melds do you lay down?';
@@ -44,19 +44,11 @@ Future<void> _show(
   Size size = const Size(390, 844),
   double textScale = 1,
 }) async {
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: buildTheme(),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
-      ),
-      home: TableScreen(controller: c, catalog: builtInCatalog()),
-    ),
+  setPhoneView(tester, size: size);
+  await pumpThemed(
+    tester,
+    TableScreen(controller: c, catalog: builtInCatalog()),
+    textScale: textScale,
   );
   await tester.pump();
 }
@@ -286,22 +278,20 @@ void main() {
     final ways = meldChoices(_handA);
     MeldResult? chosen;
     var closed = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(),
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () async {
-              chosen = await showKnockSheet(
-                context,
-                choices: ways,
-                onTable: [ways[1].melds[1], ways[1].melds[0]],
-                seen: _handA.toSet(),
-              );
-              closed = true;
-            },
-            child: const Text('open'),
-          ),
+    await pumpThemed(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            chosen = await showKnockSheet(
+              context,
+              choices: ways,
+              onTable: [ways[1].melds[1], ways[1].melds[0]],
+              seen: _handA.toSet(),
+            );
+            closed = true;
+          },
+          child: const Text('open'),
         ),
       ),
     );

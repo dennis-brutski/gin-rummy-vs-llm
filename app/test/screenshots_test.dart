@@ -29,6 +29,7 @@ import 'support/fake_model_store.dart';
 import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
+import 'support/phone_view.dart';
 
 // Renders every screen at a phone size, in the app's own fonts. Regenerate
 // the README's screenshots, from the repo root, with
@@ -140,9 +141,7 @@ final _boundary = GlobalKey();
 
 /// Shows [screen] in the app's theme on a 390×844 phone.
 Future<void> _show(WidgetTester tester, Widget screen) async {
-  tester.view.physicalSize = const Size(780, 1688);
-  tester.view.devicePixelRatio = 2;
-  addTearDown(tester.view.reset);
+  setPhoneView(tester, pixelRatio: 2);
   await tester.pumpWidget(
     RepaintBoundary(
       key: _boundary,

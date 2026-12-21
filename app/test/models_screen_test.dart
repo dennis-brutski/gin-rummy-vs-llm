@@ -5,7 +5,6 @@ import 'package:gin_app/src/models/hugging_face.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/ui/models_screen.dart';
-import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:gin_llm_llamadart/gin_llm_llamadart.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/phone_view.dart';
 
 ModelInfo _model(String id) => modelCatalog.firstWhere((m) => m.id == id);
 
@@ -22,23 +22,19 @@ Future<ModelDownloads> _pump(
   FakeDeviceServices device, {
   ModelCatalog? catalog,
 }) async {
-  tester.view.physicalSize = const Size(390, 844);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  setPhoneView(tester);
   final downloads = ModelDownloads(
     store: store,
     catalog: catalog ?? builtInCatalog(),
     device: device,
   );
   await downloads.refresh();
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: buildTheme(),
-      home: ModelsScreen(
-        downloads: downloads,
-        catalog: downloads.catalog,
-        hf: HttpHuggingFace(),
-      ),
+  await pumpThemed(
+    tester,
+    ModelsScreen(
+      downloads: downloads,
+      catalog: downloads.catalog,
+      hf: HttpHuggingFace(),
     ),
   );
   await tester.pumpAndSettle();
