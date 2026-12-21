@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/hand_arrangement.dart';
+import 'package:gin_app/src/models/teacher_values.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
@@ -28,6 +29,7 @@ Future<void Function(HandArrangement)> _show(
   bool disableAnimations = false,
   Rect? drawnFrom,
   Map<Card, double>? guesses,
+  Map<Card, TeacherChip>? teacher,
   Card? selected,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -55,6 +57,7 @@ Future<void Function(HandArrangement)> _show(
                       arrangement: arrangement,
                       selected: selected,
                       guesses: guesses,
+                      teacher: teacher,
                       cardWidth: 72,
                       drawnFrom: drawnFrom,
                       discardPile: _pile,
@@ -84,6 +87,12 @@ Future<void Function(HandArrangement)> _show(
     set(a);
   };
 }
+
+/// The rectangle of each widget [finder] finds.
+List<Rect> _rects(WidgetTester tester, Finder finder) => [
+  for (final e in finder.evaluate())
+    tester.getRect(find.byElementPredicate((x) => x == e)),
+];
 
 Rect _rect(WidgetTester tester, Card card) =>
     tester.getRect(find.bySemanticsLabel(card.toString()));
@@ -421,6 +430,213 @@ void main() {
         HandArrangement.sorted(_handA),
         _Log(),
         guesses: guesses,
+      );
+      final card = _rect(tester, _c('K♦'));
+      final chip = tester.getRect(chipOf(_c('K♦')));
+      final gesture = await tester.startGesture(
+        card.topLeft + const Offset(8, 60),
+      );
+      await gesture.moveBy(const Offset(-30, -100));
+      await tester.pump();
+      final moved = _rect(tester, _c('K♦'));
+      expect(
+        tester.getRect(chipOf(_c('K♦'))).topLeft - chip.topLeft,
+        moved.topLeft - card.topLeft,
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group("the Teacher's values", () {
+    /// A different value for each card of [_handA], −12.5 up to +12.5; the
+    /// Teacher would discard 4♥.
+    final teacher = {
+      for (final (i, card) in _handA.indexed)
+        card: TeacherChip(-12.5 + 2.5 * i, best: card == _c('4♥')),
+    };
+    final chips = find.byKey(const ValueKey('arranged-hand-teacher'));
+    Finder chipOf(Card card) => find.descendant(
+      of: find.bySemanticsLabel(card.toString()),
+      matching: chips,
+    );
+    Finder partOf(Card card, String key) => find.descendant(
+      of: find.bySemanticsLabel(card.toString()),
+      matching: find.byKey(ValueKey(key)),
+    );
+
+    testWidgets('one chip per card shows the value', (tester) async {
+      await _show(
+        tester,
+        HandArrangement.sorted(_handA),
+        _Log(),
+        teacher: teacher,
+      );
+      expect(chips, findsNWidgets(_handA.length));
+      for (final card in _handA) {
+        expect(
+          find.descendant(
+            of: chipOf(card),
+            matching: find.text(teacher[card]!.text),
+          ),
+          findsOneWidget,
+          reason: '$card',
+        );
+      }
+    });
+
+    testWidgets("a chip is teal on the surface; the Teacher's move filled", (
+      tester,
+    ) async {
+      await _show(
+        tester,
+        HandArrangement.sorted(_handA),
+        _Log(),
+        teacher: teacher,
+      );
+      (Color?, Color?, double?) look(Card card) {
+        final box = tester.widget<Container>(chipOf(card));
+        final text = tester.widget<Text>(
+          find.descendant(of: chipOf(card), matching: find.byType(Text)),
+        );
+        return (
+          (box.decoration! as BoxDecoration).color,
+          text.style!.color,
+          text.style!.fontSize,
+        );
+      }
+
+      final (plainBack, plainText, size) = look(_c('K♦'));
+      expect((plainBack, plainText), (AppColors.surface, AppColors.teal));
+      expect(size, greaterThanOrEqualTo(12));
+      final (bestBack, bestText, _) = look(_c('4♥'));
+      expect((bestBack, bestText), (AppColors.teal, AppColors.surface));
+    });
+
+    testWidgets('no chips without values', (tester) async {
+      await _show(tester, HandArrangement.sorted(_handA), _Log());
+      expect(chips, findsNothing);
+    });
+
+    testWidgets('the semantics value says the Teacher', (tester) async {
+      final before = HandArrangement.sorted(_handA.take(10));
+      final set = await _show(
+        tester,
+        before,
+        _Log(),
+        guesses: {_c('4♥'): 0.37},
+        teacher: teacher,
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('4♥')).value,
+        "opponent guesses 37%, Teacher −2.5, Teacher's move",
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('A♠')).value,
+        'Teacher −12.5',
+      );
+      set(before.withHand([...before.cards, _c('K♦')]));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('K♦')).value,
+        'New, Teacher +12.5',
+      );
+    });
+
+    testWidgets('a chip sits on the upper edge, centred on what shows of the '
+        'card or beside the New tag, clear of the rank, the guess and the '
+        'group labels', (tester) async {
+      final before = HandArrangement.sorted(_handA.take(10));
+      final set = await _show(
+        tester,
+        before,
+        _Log(),
+        guesses: {for (final card in _handA) card: 0.5},
+        teacher: teacher,
+      );
+      set(before.withHand([...before.cards, _c('K♦')]));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final faces = {
+        for (final card in _handA)
+          card: tester.getRect(partOf(card, 'playing-card-body')),
+      };
+      final newTag = tester.getRect(
+        find.descendant(
+          of: find.bySemanticsLabel('K♦'),
+          matching: find.text('New'),
+        ),
+      );
+      for (final card in _handA) {
+        final chip = tester.getRect(chipOf(card));
+        final face = faces[card]!;
+        expect(chip.top, lessThan(face.top), reason: '$card');
+        expect(chip.bottom, greaterThan(face.top), reason: '$card');
+        for (final part in ['playing-card-rank', 'playing-card-big-suit']) {
+          expect(
+            chip.overlaps(tester.getRect(partOf(card, part))),
+            isFalse,
+            reason: '$card $part',
+          );
+        }
+        expect(
+          chip.overlaps(tester.getRect(partOf(card, 'arranged-hand-guess'))),
+          isFalse,
+          reason: '$card guess',
+        );
+        expect(chip.overlaps(newTag), isFalse, reason: '$card');
+        if (card == _c('K♦')) {
+          // The new card's chip: right of its New tag, level with it.
+          expect(chip.left, greaterThan(newTag.right), reason: '$card');
+          expect(chip.center.dy, moreOrLessEquals(newTag.center.dy, epsilon: 1));
+          continue;
+        }
+        // Centred on the part of the card the next one leaves visible.
+        final next = faces.values
+            .where((f) => f.left > face.left && f.overlaps(face))
+            .map((f) => f.left)
+            .fold(face.right, (a, b) => a < b ? a : b);
+        expect(
+          chip.center.dx,
+          moreOrLessEquals((face.left + next) / 2, epsilon: 0.5),
+          reason: '$card',
+        );
+        for (final label in ['Set', 'Run', 'Loose']) {
+          for (final at in _rects(tester, find.text(label))) {
+            expect(chip.overlaps(at), isFalse, reason: '$card and $label');
+          }
+        }
+      }
+    });
+
+    testWidgets('a chip rises with the selected card', (tester) async {
+      await _show(
+        tester,
+        HandArrangement.sorted(_handA),
+        _Log(),
+        teacher: teacher,
+      );
+      final down = tester.getRect(chipOf(_c('4♥')));
+      await _show(
+        tester,
+        HandArrangement.sorted(_handA),
+        _Log(),
+        teacher: teacher,
+        selected: _c('4♥'),
+      );
+      await tester.pumpAndSettle();
+      final up = tester.getRect(chipOf(_c('4♥')));
+      expect(up.left, down.left);
+      expect(up.top, lessThan(down.top));
+    });
+
+    testWidgets('a chip moves with the dragged card', (tester) async {
+      await _show(
+        tester,
+        HandArrangement.sorted(_handA),
+        _Log(),
+        teacher: teacher,
       );
       final card = _rect(tester, _c('K♦'));
       final chip = tester.getRect(chipOf(_c('K♦')));
