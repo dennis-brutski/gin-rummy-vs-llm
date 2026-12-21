@@ -162,11 +162,7 @@ class _GinAppState extends State<GinApp> {
   Widget _table(GameController controller) => TableScreen(
     controller: controller,
     catalog: _session.catalog,
-    showReasoningLive: _session.settings.showReasoningLive,
-    showGuess: _session.settings.showGuess,
-    showTeacher: _session.settings.showTeacher,
-    teacherDeals: _session.settings.teacherDeals,
-    mode: _session.settings.mode,
+    settings: _session.settings,
     onNewGame: _session.pickNextOpponent,
   );
 
