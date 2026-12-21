@@ -317,47 +317,11 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
                 ),
               ),
               const SizedBox(height: 12),
-              Semantics(
-                label: 'Show reasoning live',
-                toggled: settings.showReasoningLive,
-                button: true,
-                excludeSemantics: true,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () =>
-                      settings.showReasoningLive = !settings.showReasoningLive,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Show reasoning live',
-                                style: TextStyle(fontSize: 15),
-                              ),
-                              Text(
-                                "The model's reason on the table, during the "
-                                'hand',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.muted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Switch(
-                          value: settings.showReasoningLive,
-                          activeThumbColor: AppColors.amber,
-                          onChanged: (v) => settings.showReasoningLive = v,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              _SettingSwitch(
+                title: 'Show reasoning live',
+                subtitle: "The model's reason on the table, during the hand",
+                value: settings.showReasoningLive,
+                onChanged: (v) => settings.showReasoningLive = v,
               ),
               const SizedBox(height: 16),
               const Text(
@@ -383,12 +347,81 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
                   ],
                 ],
               ),
+              const SizedBox(height: 16),
+              const Text(
+                'Debug',
+                style: TextStyle(fontSize: 13, color: AppColors.muted),
+              ),
+              const SizedBox(height: 4),
+              _SettingSwitch(
+                title: "Show opponent's guess",
+                subtitle: 'How likely the opponent thinks you hold each card',
+                value: settings.showGuess,
+                onChanged: (v) => settings.showGuess = v,
+              ),
             ],
           ),
         ),
       ),
     ),
   );
+}
+
+/// A row of the settings sheet: [title] over a muted [subtitle], and a
+/// switch; tapping anywhere on the row flips it.
+class _SettingSwitch extends StatelessWidget {
+  const _SettingSwitch({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: title,
+      toggled: value,
+      button: true,
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontSize: 15)),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: value,
+                activeThumbColor: AppColors.amber,
+                onChanged: onChanged,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Choice extends StatelessWidget {
