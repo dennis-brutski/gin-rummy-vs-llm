@@ -8,7 +8,8 @@ import 'options.dart';
 
 final _usage =
     'usage: dart run bin/evaluate.dart --players <name,name,...> '
-    '[--games N] [--seed S] [--jobs N]\n'
+    '[--games N] [--seed S] [--jobs N] [--scores A-B]\n'
+    'scores (SPIKE): start every game with the first player at A, the second at B\n'
     'players: two or more different ones of $botNamesHelp';
 
 /// Runs the command with [args], writing normal output to [out] and errors
@@ -20,7 +21,7 @@ Future<int> evaluateCommand(
 ) async {
   final Map<String, String> opts;
   try {
-    opts = parseOptions(args, {'players', 'games', 'seed', 'jobs'});
+    opts = parseOptions(args, {'players', 'games', 'seed', 'jobs', 'scores'});
   } on FormatException catch (e) {
     err
       ..writeln(e.message)
@@ -31,6 +32,15 @@ Future<int> evaluateCommand(
   final games = int.tryParse(opts['games'] ?? '100');
   final seed = int.tryParse(opts['seed'] ?? '1');
   final jobs = int.tryParse(opts['jobs'] ?? '${Platform.numberOfProcessors}');
+  final scores = (opts['scores'] ?? '0-0')
+      .split('-')
+      .map(int.tryParse)
+      .toList();
+  if (scores.length != 2 || scores.any((s) => s == null || s < 0 || s >= 100)) {
+    err.writeln(_usage);
+    return 64;
+  }
+  final start = [scores[0]!, scores[1]!];
   if (players.length < 2 ||
       players.toSet().length != players.length ||
       players.any((p) => !isBotName(p)) ||
@@ -53,7 +63,7 @@ Future<int> evaluateCommand(
   });
   final records = await Future.wait([
     for (var job = 0; job < jobs; job++)
-      _job(players, games, seed, job, jobs, progress.sendPort),
+      _job(players, games, seed, job, jobs, start, progress.sendPort),
   ]);
   // The records and the progress messages come through different ports.
   await allDone;
@@ -70,8 +80,9 @@ Future<List<GameRecord>> _job(
   int seed,
   int job,
   int jobs,
+  List<int> start,
   SendPort progress,
-) => Isolate.run(() => _play(players, games, seed, job, jobs, progress));
+) => Isolate.run(() => _play(players, games, seed, job, jobs, start, progress));
 
 /// Every [jobs]-th game of the evaluation, from number [job] on.
 Future<List<GameRecord>> _play(
@@ -80,6 +91,7 @@ Future<List<GameRecord>> _play(
   int seed,
   int job,
   int jobs,
+  List<int> start,
   SendPort progress,
 ) async {
   final pairs = pairsOf(players);
@@ -93,6 +105,7 @@ Future<List<GameRecord>> _play(
     final record = await playGame(
       g.isOdd ? pair.reversed.toList() : pair,
       gameSeed,
+      startScores: g.isOdd ? start.reversed.toList() : start,
     );
     final named = _named(record, g.isOdd ? [b, a] : [a, b]);
     records.add(named);
