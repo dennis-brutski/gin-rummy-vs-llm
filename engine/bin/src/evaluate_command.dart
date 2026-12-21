@@ -43,13 +43,35 @@ Future<int> evaluateCommand(
     return 64;
   }
 
+  final total = pairsOf(players).length * games;
+  final progress = ReceivePort();
+  final clock = Stopwatch()..start();
+  var done = 0;
+  final allDone = progress.take(total).forEach((message) {
+    done++;
+    err.writeln(_progressLine(message as GameRecord, done, total, clock));
+  });
   final records = await Future.wait([
     for (var job = 0; job < jobs; job++)
-      Isolate.run(() => _play(players, games, seed, job, jobs)),
+      _job(players, games, seed, job, jobs, progress.sendPort),
   ]);
+  // The records and the progress messages come through different ports.
+  await allDone;
+  progress.close();
   _report(out, evaluate(players, [for (final r in records) ...r]));
   return 0;
 }
+
+/// [_play] in its own isolate. A function of its own, so that the closure
+/// sent to the isolate captures nothing but these arguments.
+Future<List<GameRecord>> _job(
+  List<String> players,
+  int games,
+  int seed,
+  int job,
+  int jobs,
+  SendPort progress,
+) => Isolate.run(() => _play(players, games, seed, job, jobs, progress));
 
 /// Every [jobs]-th game of the evaluation, from number [job] on.
 Future<List<GameRecord>> _play(
@@ -58,6 +80,7 @@ Future<List<GameRecord>> _play(
   int seed,
   int job,
   int jobs,
+  SendPort progress,
 ) async {
   final pairs = pairsOf(players);
   final records = <GameRecord>[];
@@ -71,7 +94,9 @@ Future<List<GameRecord>> _play(
       g.isOdd ? pair.reversed.toList() : pair,
       gameSeed,
     );
-    records.add(_named(record, g.isOdd ? [b, a] : [a, b]));
+    final named = _named(record, g.isOdd ? [b, a] : [a, b]);
+    records.add(named);
+    progress.send(named);
   }
   return records;
 }
@@ -86,6 +111,41 @@ GameRecord _named(GameRecord record, List<String> players) => GameRecord(
   hands: record.hands,
   handResults: record.handResults,
 );
+
+/// One line on a game that has just ended, as the [done]th of [total].
+String _progressLine(GameRecord game, int done, int total, Stopwatch clock) {
+  final [p0, p1] = game.players;
+  final [s0, s1] = game.finalScores;
+  final result = switch (game.winner) {
+    0 => '$p0 beat $p1 $s0–$s1',
+    1 => '$p1 beat $p0 $s1–$s0',
+    _ => '$p0 and $p1 ended without a winner $s0–$s1',
+  };
+  final elapsed = clock.elapsed;
+  final left = elapsed * ((total - done) / done);
+  return 'game $done of $total done · $result · '
+      '${_duration(elapsed)} so far · about ${_estimate(left)} left';
+}
+
+/// 3 min 10 s, 1 h 2 min 5 s, 7 s.
+String _duration(Duration d) {
+  final h = d.inHours;
+  final min = d.inMinutes % 60;
+  final s = d.inSeconds % 60;
+  return [
+    if (h > 0) '$h h',
+    if (h > 0 || min > 0) '$min min',
+    '$s s',
+  ].join(' ');
+}
+
+/// To the second under a minute, else to the minute: 56 min, 1 h 5 min.
+String _estimate(Duration d) {
+  if (d.inSeconds < 60) return '${d.inSeconds} s';
+  final minutes = (d.inSeconds / 60).round();
+  final h = minutes ~/ 60;
+  return [if (h > 0) '$h h', '${minutes % 60} min'].join(' ');
+}
 
 void _report(StringSink out, Evaluation result) {
   final width = result.opponentsBeaten.keys

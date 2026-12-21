@@ -275,7 +275,7 @@ void main() {
       expect(ok.exitCode, 0, reason: '${ok.stderr}');
       expect(expected.stdout, contains('greedy – random, 2 games'));
       expect(ok.stdout, expected.stdout);
-      expect(ok.stderr, '');
+      expect(ok.stderr, matches(RegExp(r'^(game \d of 2 done · .*\n){2}$')));
       expect(bad.exitCode, 64);
       expect(bad.stdout, '');
       expect(bad.stderr, (await run('evaluate', wrong)).stderr);
@@ -295,6 +295,35 @@ void main() {
       final one = await output(1);
       expect(one, contains('careful'));
       expect(await output(4), one);
+    });
+
+    test('evaluate writes a progress line per game across all jobs', () async {
+      const args = [
+        '--players', 'greedy,random', '--games', '4', '--seed', '1', //
+        '--jobs', '2',
+      ];
+      final r = await run('evaluate', args);
+      expect(r.exitCode, 0, reason: r.stderr);
+      final lines = r.stderr.trimRight().split('\n');
+      expect(lines, hasLength(4));
+      for (final (i, line) in lines.indexed) {
+        expect(
+          line,
+          matches(
+            RegExp(
+              '^game ${i + 1} of 4 done · '
+              r'(greedy beat random|random beat greedy) \d+–\d+ · '
+              r'(\d+ h )?(\d+ min )?\d+ s so far · '
+              r'about ((\d+ h )?\d+ min|\d+ s) left$',
+            ),
+          ),
+        );
+      }
+      expect(
+        r.stdout,
+        (await run('evaluate', [...args.take(6), '--jobs', '1'])).stdout,
+      );
+      expect(r.stdout, startsWith('greedy – random, 4 games\n'));
     });
 
     test('evaluate tells Teachers with different settings apart', () async {
