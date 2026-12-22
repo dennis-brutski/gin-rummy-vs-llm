@@ -31,6 +31,10 @@ final class ContestPlayer implements Player {
   /// How many moves of this hand's history the bot knows.
   int _told = 0;
 
+  /// Whether the bot was in a hand yet: the opponent can end one before the
+  /// bot's first move, and then the bot has not heard of it.
+  bool _started = false;
+
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async {
     final lines = <String>[];
@@ -38,7 +42,8 @@ final class ContestPlayer implements Player {
     if (!view.history.any((m) => m.seat == view.seat)) {
       _told = 0;
       // Some bots reset themselves when they hear the scores after a hand.
-      if (view.handNo > 1) lines.add('scores ${view.scores.join(' ')}');
+      if (_started) lines.add('scores ${view.scores.join(' ')}');
+      _started = true;
       final starter = view.history.firstOrNull?.seat ?? view.seat;
       lines.add(
         'start ${view.seat} $starter ${view.hand.map(_text).join(' ')}',

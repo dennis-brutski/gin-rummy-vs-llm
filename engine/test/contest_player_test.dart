@@ -92,7 +92,7 @@ void main() {
       sent.add(line);
       return 'no';
     });
-    await bot.decide(
+    Future<Decision> decide() => bot.decide(
       view(
         dealt,
         Phase.draw,
@@ -106,9 +106,13 @@ void main() {
       ),
       [const DrawStock(), TakeDiscard(c('J♥'))],
     );
-    // First the scores after the last hand, then who starts this one.
-    expect(sent.single, startsWith('scores 12 40;start 0 1 AC '));
-    expect(sent.single, endsWith(';draw 1 KS;discard 1 JH;offer JH'));
+    // The opponent ended hand 1 before the bot's first move: no scores yet.
+    await decide();
+    expect(sent.single, startsWith('start 0 1 AC '));
+    // Later the scores after the last hand, then who starts this one.
+    await decide();
+    expect(sent.last, startsWith('scores 12 40;start 0 1 AC '));
+    expect(sent.last, endsWith(';draw 1 KS;discard 1 JH;offer JH'));
   });
 
   test(
