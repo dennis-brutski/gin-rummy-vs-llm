@@ -8,9 +8,10 @@ tags:
 # Gin Rummy MLP
 
 A small network (640 inputs → 512 → 512 → 160 moves, about 670,000 weights) that picks moves in
-two-player gin rummy. It is the Neural bot of the app
-[Gin Rummy vs Local AI](https://github.com/dennis-brutski/gin-rummy-vs-llm): it answers in about a
-millisecond and is the strongest fast player there.
+two-player gin rummy. This is E2, which was the Neural bot of the app
+[Gin Rummy vs Local AI](https://github.com/dennis-brutski/gin-rummy-vs-llm) before the self-play
+network: the app now plays with a stronger network of the same size that started from E2 and
+trained by playing against itself. E2 answers in about a millisecond.
 
 | Opponent | Wins | Games |
 |---|---|---|
