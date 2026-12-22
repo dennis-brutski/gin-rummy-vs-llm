@@ -39,4 +39,44 @@ final class FastNet {
     _forward(_net);
     return _output;
   }
+
+  static final _lib = DynamicLibrary.open(Platform.environment['FASTNET']!);
+  static final _alloc = DynamicLibrary.process().lookupFunction<_P Function(Size), _P Function(int)>('malloc');
+  static final _free = DynamicLibrary.process().lookupFunction<Void Function(_P), void Function(_P)>('free');
+  static final _playOut = _lib.lookupFunction<
+    Void Function(_P, Pointer<Int64>, Size, Pointer<Int64>, Pointer<Int64>, Pointer<Int64>, Size, Pointer<Int64>),
+    void Function(_P, Pointer<Int64>, int, Pointer<Int64>, Pointer<Int64>, Pointer<Int64>, int, Pointer<Int64>)
+  >('play_out');
+  static final _deal = _lib.lookupFunction<
+    Void Function(_P, Uint64, Uint64, Size, Size, Uint64, Pointer<Int64>, Pointer<Int64>),
+    void Function(_P, int, int, int, int, int, Pointer<Int64>, Pointer<Int64>)
+  >('deal_hands');
+
+  /// Points and a trace of the moves, per deal and move: see native/playout.rs.
+  List<int> playOut(List<int> state, List<int> hands, List<int> stocks, List<int> moves) {
+    final out = 2 * hands.length * moves.length;
+    final block = _alloc(8 * (state.length + hands.length + stocks.length + moves.length + out)).cast<Int64>();
+    final all = block.asTypedList(state.length + hands.length + stocks.length + moves.length + out);
+    final h = state.length, s = h + hands.length, m = s + stocks.length, o = m + moves.length;
+    all..setAll(0, state)..setAll(h, hands)..setAll(s, stocks)..setAll(m, moves);
+    _playOut(_net, block, hands.length, block + h, block + s, block + m, moves.length, block + o);
+    final result = all.sublist(o);
+    _free(block.cast());
+    return result;
+  }
+
+  /// [count] opponent hands and their stocks, by the card-by-card guessing network.
+  (List<int>, List<int>) deal(Float64List features, {required int known, required int unseen, required int missing, required int count, required int seed}) {
+    var stock = -missing;
+    for (var r = unseen; r != 0; r &= r - 1) {
+      stock++;
+    }
+    final block = _alloc(8 * count * (1 + stock)).cast<Int64>();
+    _input.setAll(0, features);
+    _deal(_net, known, unseen, missing, count, seed, block, block + count);
+    final all = block.asTypedList(count * (1 + stock));
+    final result = (all.sublist(0, count), all.sublist(count));
+    _free(block.cast());
+    return result;
+  }
 }

@@ -165,6 +165,12 @@ final class FastHand {
     top = order.isEmpty ? 0 : order.last;
   }
 
+  /// For native/playout.rs, seen by the player whose turn it is.
+  List<int> state() => [
+    turn, phase.index, forced ? 1 : 0, hands[turn], stockCount, pile, top, ...known, ...threw, ...refused, offered, taken,
+    thrown, ...scores, passes, order.length, ...order,
+  ];
+
   int playOut(FastNet net, int seat) {
     while (points == null) {
       play(choose(net));
@@ -177,7 +183,10 @@ final class FastHand {
 typedef ImaginedDeal = ({int hand, double weight, List<int> stock});
 
 final class NetSearchPlayer implements Player {
-  NetSearchPlayer(this.name, this.net, {required this.deals, required this.margin, required this.seed, this.keep = 4, this.floor = 0.01, this.worlds});
+  NetSearchPlayer(this.name, this.net, {required this.deals, required this.margin, required this.seed, this.keep = 4, this.floor = 0.01, this.worlds, this.guesser});
+
+  /// Our card-by-card guessing network, dealing in native code; goes before [worlds].
+  final FastNet? guesser;
 
   /// Where the imagined deals come from; null for the Teacher's guess.
   final Future<List<ImaginedDeal>> Function(PlayerView, List<Action>, int count)? worlds;
@@ -228,19 +237,32 @@ final class NetSearchPlayer implements Player {
     final pile = [for (final c in view.discardPile) cardsToBits([c])];
     final nextDealer = view.handNo.isOdd ? 0 : 1;
     final results = [for (final _ in moves) <int>[]];
-    final imagined = await worlds?.call(view, legal, deals);
-    final weights = [for (var n = 0; n < deals; n++) imagined?[n].weight ?? 1.0];
-    for (var n = 0; n < deals; n++) {
-      final opponent = imagined?[n].hand ?? imagineHand(known: known, unseen: unseen, turns: turns, random: random);
-      final stock = imagined?[n].stock ?? ([for (var r = unseen & ~opponent; r != 0; r &= r - 1) r & -r]..shuffle(random));
-      if (bitsToCards(opponent).length != 10 || opponent & known != known || opponent & ~(known | unseen) != 0 || stock.fold(0, (a, b) => a | b) != unseen & ~opponent || stock.length != view.stockCount) {
+    final own = guesser;
+    final hands = <int>[], stocks = <int>[];
+    var weights = List.filled(deals, 1.0);
+    if (own != null) {
+      final (h, s) = own.deal(guessFeatures(view), known: known, unseen: unseen, missing: 10 - bitsToCards(known).length, count: deals, seed: random.nextInt(1 << 32));
+      hands.addAll(h);
+      stocks.addAll(s);
+    } else {
+      final imagined = await worlds?.call(view, legal, deals);
+      weights = [for (var n = 0; n < deals; n++) imagined?[n].weight ?? 1.0];
+      for (var n = 0; n < deals; n++) {
+        hands.add(imagined?[n].hand ?? imagineHand(known: known, unseen: unseen, turns: turns, random: random));
+        stocks.addAll(imagined?[n].stock ?? ([for (var r = unseen & ~hands[n]; r != 0; r &= r - 1) r & -r]..shuffle(random)));
+      }
+    }
+    for (final (n, opponent) in hands.indexed) {
+      final stock = stocks.sublist(n * view.stockCount, (n + 1) * view.stockCount);
+      if (bitsToCards(opponent).length != 10 || opponent & known != known || opponent & ~(known | unseen) != 0 || stock.fold(0, (a, b) => a | b) != unseen & ~opponent) {
         throw StateError('an impossible deal');
       }
-      final start = FastHand.of(view, legal, opponent, stock);
-      for (final (i, move) in moves.indexed) {
-        final h = start.copy()..order = List.of(pile);
-        h.play(netActionIndex(move));
-        final points = h.playOut(net, view.seat);
+    }
+    final start = FastHand.of(view, legal, hands[0], stocks.sublist(0, view.stockCount))..order = pile;
+    final out = net.playOut(start.state(), hands, stocks, [for (final m in moves) netActionIndex(m)]);
+    for (var n = 0; n < deals; n++) {
+      for (var i = 0; i < moves.length; i++) {
+        final points = out[2 * (n * moves.length + i)];
         results[i].add(WinChances.careful.steps(
           mine: view.scores[view.seat] + max(points, 0), theirs: view.scores[1 - view.seat] + max(-points, 0),
           dealing: view.seat == nextDealer,

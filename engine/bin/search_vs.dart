@@ -36,9 +36,11 @@ Future<_Played> _game(_Setup o, int g) async {
     // `guess:` takes the opponent's hands from the Rust bridge, `search:` from the Teacher's rule.
     final [kind, deals, margin] = name.split(':');
     // `once:` and `steps:` take them from our own guessing networks (env GUESS: their folder).
-    final own = kind == 'once' || kind == 'steps' ? OwnGuess('${Platform.environment['GUESS']}/$kind.json', steps: kind == 'steps', seed: o.seed * 1000 + g) : null;
+    final own = kind == 'once' || kind == 'steps' || kind == 'mixed' ? OwnGuess('${Platform.environment['GUESS']}/$kind.json', steps: kind != 'once', seed: o.seed * 1000 + g) : null;
     final guesser = kind == 'guess' ? await start(['${o.bridge}/worlds', '${o.seed * 1000 + g}']) : null;
-    searches.add(NetSearchPlayer(name, FastNet(NetWeights.cached(o.net)), deals: int.parse(deals), margin: double.parse(margin), seed: gameSeed * 2 + g % 2, worlds: guesser?.worlds ?? own?.worlds));
+    // `fast:` is `mixed:` with the deals made in native code too.
+    final dealer = kind == 'fast' ? FastNet(NetWeights.load('${Platform.environment['GUESS']}/mixed.json', inputs: guessInputs + 53, outputs: guessOutputs), inputs: guessInputs + 53, outputs: guessOutputs) : null;
+    searches.add(NetSearchPlayer(name, FastNet(NetWeights.cached(o.net)), deals: int.parse(deals), margin: double.parse(margin), seed: gameSeed * 2 + g % 2, worlds: guesser?.worlds ?? own?.worlds, guesser: dealer));
     if (guesser != null) houses[guesser] = searches.last;
     return searches.last;
   }

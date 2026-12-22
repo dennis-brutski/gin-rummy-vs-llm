@@ -1,4 +1,4 @@
-//! The network's arithmetic: same order of sums as NetWeights.forward, so the same float32 results.
+// The network's arithmetic: same order of sums as NetWeights.forward, so the same float32 results.
 pub struct Net { layers: Vec<(Vec<f32>, Vec<f32>)>, input: Vec<f64>, output: Vec<f32> }
 #[no_mangle] pub extern "C" fn net_new(inputs: usize, outputs: usize) -> *mut Net {
     Box::into_raw(Box::new(Net { layers: vec![], input: vec![0.0; inputs], output: vec![0.0; outputs] }))
