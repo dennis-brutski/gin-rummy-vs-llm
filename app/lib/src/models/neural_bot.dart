@@ -21,6 +21,6 @@ Future<NetWeights> loadNeuralWeights([AssetBundle? bundle]) async {
 
 /// The Neural bot, deciding on the main isolate: a move takes about a
 /// millisecond. Throws a [StateError] before [loadNeuralWeights] ended.
-Player newNeuralPlayer() => NetPlayer.withWeights(
+NetPlayer newNeuralPlayer() => NetPlayer.withWeights(
   _weights ?? (throw StateError('The Neural bot weights are not loaded yet')),
 );

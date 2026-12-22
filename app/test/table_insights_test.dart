@@ -1,7 +1,7 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
@@ -12,7 +12,7 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 
 import 'support/fake_pacing.dart';
-import 'support/fake_teacher.dart';
+import 'support/fixed_net.dart';
 import 'support/positions.dart';
 import 'support/scripted_players.dart';
 
@@ -76,25 +76,30 @@ TableInsights _insights(
   GameController c,
   Settings settings, {
   _FakeWeights? weights,
-  FakeTeacher? teacher,
+  NetPlayer Function()? neuralBot,
 }) {
   final i = TableInsights(
     controller: c,
     settings: settings,
     guessWeights: (weights ?? _FakeWeights()).call,
-    teacher: (teacher ?? FakeTeacher()).call,
+    neuralBot: neuralBot ?? FixedNet({}).call,
   );
   addTearDown(i.dispose);
   return i;
 }
 
-/// What is logged with [debugPrint] from now until the test ends.
-List<String?> _logged() {
-  final lines = <String?>[];
-  final original = debugPrint;
-  debugPrint = (line, {wrapWidth}) => lines.add(line);
-  addTearDown(() => debugPrint = original);
-  return lines;
+/// A Neural bot of one layer of random weights: its chances depend on
+/// everything it is shown.
+NetPlayer _randomNet() {
+  final random = Random(1);
+  Float64List numbers(int n) => Float64List.fromList([
+    for (var i = 0; i < n; i++) random.nextDouble() - 0.5,
+  ]);
+  return NetPlayer.withWeights(
+    NetWeights([
+      (w: numbers(netInputs * netOutputs), b: numbers(netOutputs)),
+    ]),
+  );
 }
 
 /// What the opponent guesses of each card of your hand in [s].
@@ -221,228 +226,94 @@ void main() {
     });
   });
 
-  group("the Teacher's values", () {
-    test(
-      'are asked from your view with your legal actions, and told',
-      () async {
-        final fake = FakeTeacher();
-        final c = await _controller();
-        final i = _insights(c, Settings(showTeacher: true), teacher: fake);
-        var told = 0;
-        i.addListener(() => told++);
-        final legal = c.humanLegal;
-        expect(legal, hasLength(2));
-        expect(fake.made, [160]);
-        expect(fake.asked.single.legal, legal);
-        expect(fake.asked.single.view.seat, 0);
-        expect(fake.asked.single.view.hand, c.state.hands[0]);
-
-        await pumpEventQueue();
-        expect(told, 1);
-        expect(i.teacher!.legal, legal);
-        expect(i.teacher!.decision!.action, FakeTeacher.bestOf(legal));
-      },
-    );
-
-    test('are asked once per state, by one Teacher', () async {
-      final fake = FakeTeacher();
+  group("the Neural bot's chances", () {
+    test('are there at once, for every legal move, from your view, after '
+        'every move', () async {
       final c = await _controller();
-      final settings = Settings(showTeacher: true);
-      final i = _insights(c, settings, teacher: fake);
-      await pumpEventQueue();
-      c.setSpeed(2); // Tells the listeners; the state stays.
-      settings.mode = AnswerMode.score;
-      await pumpEventQueue();
-      expect(fake.asked, hasLength(1));
-      expect(i.teacher!.ready, isTrue);
-
-      // After two passes there is only the stock to draw from: no choice.
-      await _act(c, const PassUpcard());
-      expect(c.humanLegal, [const DrawStock()]);
-      expect(i.teacher, isNull);
-      expect(fake.asked, hasLength(1));
-
-      await _act(c, const DrawStock());
-      expect(fake.asked, hasLength(2));
-      expect(fake.asked.last.legal, c.humanLegal);
-      expect(fake.made, [160]);
-    });
-
-    test('a late answer is dropped, and the next question does not wait for '
-        'it', () async {
-      final fake = FakeTeacher(hold: true);
-      final c = await _controller();
-      final i = _insights(c, Settings(showTeacher: true), teacher: fake);
-      expect(i.teacher!.ready, isFalse);
-      await _act(c, TakeUpcard(c.state.discardPile.last));
-      expect(c.state.phase, Phase.discard);
-      expect(fake.asked, hasLength(2));
-
-      fake.held.first.complete(FakeTeacher.answer(fake.asked.first.legal));
-      await pumpEventQueue();
-      expect(i.teacher!.legal, c.humanLegal);
-      expect(i.teacher!.ready, isFalse);
-
-      fake.held.last.complete(FakeTeacher.answer(c.humanLegal));
-      await pumpEventQueue();
-      expect(i.teacher!.legal, c.humanLegal);
-      expect(i.teacher!.ready, isTrue);
-    });
-
-    test('are of the chosen deals; a new choice asks again for the same move '
-        'and drops the old answer', () async {
-      final fake = FakeTeacher(hold: true);
-      final settings = Settings(showTeacher: true, teacherDeals: 640);
-      final i = _insights(await _controller(), settings, teacher: fake);
-      expect(fake.made, [640]);
-      expect(fake.asked.single.deals, 640);
-
-      settings.teacherDeals = 160;
-      expect(fake.made, [640, 160]);
-      expect(fake.asked, hasLength(2));
-      expect(fake.asked.last.deals, 160);
-      expect(fake.asked.last.legal, same(fake.asked.first.legal));
-      expect(i.teacher!.ready, isFalse);
-
-      // The 640-deal answer comes too late.
-      final legal = fake.asked.first.legal;
-      fake.held.first.complete(FakeTeacher.answer(legal));
-      await pumpEventQueue();
-      expect(i.teacher!.ready, isFalse);
-      fake.held.last.complete(FakeTeacher.answer(legal));
-      await pumpEventQueue();
-      expect(i.teacher!.ready, isTrue);
-    });
-
-    test('while off, there are none and no Teacher is made', () async {
-      final fake = FakeTeacher();
-      final c = await _controller(knockPosition);
-      final i = _insights(c, Settings(), teacher: fake);
-      await _act(c, c.humanLegal.whereType<Discard>().first);
-      expect(c.humanLegal, hasLength(greaterThan(1)));
-      expect(i.teacher, isNull);
-      expect(fake.made, isEmpty);
-      expect(fake.asked, isEmpty);
-    });
-
-    test(
-      'switched off, they are forgotten; switched on, asked again',
-      () async {
-        final fake = FakeTeacher(hold: true);
-        final settings = Settings(showTeacher: true);
-        final i = _insights(await _controller(), settings, teacher: fake);
-        settings.showTeacher = false;
-        expect(i.teacher, isNull);
-        settings.showTeacher = true;
-        expect(fake.asked, hasLength(2));
-
-        // The answer to the forgotten question.
-        final legal = fake.asked.first.legal;
-        fake.held.first.complete(FakeTeacher.answer(legal));
-        await pumpEventQueue();
-        expect(i.teacher!.ready, isFalse);
-      },
-    );
-
-    test('are gone once the hand is over, and nothing more is asked', () async {
-      final fake = FakeTeacher();
-      final c = await _controller(ginPosition);
-      final i = _insights(c, Settings(showTeacher: true), teacher: fake);
-      await pumpEventQueue();
-      expect(i.teacher, isNotNull);
-      await _act(c, c.humanLegal.whereType<Gin>().first);
-      expect(c.state.phase, anyOf(Phase.handOver, Phase.gameOver));
-      expect(i.teacher, isNull);
-      expect(fake.asked, hasLength(1));
-    });
-
-    group('a question still running', () {
-      late FakeTeacher fake;
-      late GameController c;
-      late Settings settings;
-      late TableInsights i;
-
-      Future<void> ask({Player? opponent}) async {
-        fake = FakeTeacher(hold: true);
-        c = await _controller(null, opponent);
-        settings = Settings(showTeacher: true);
-        i = TableInsights(
-          controller: c,
-          settings: settings,
-          guessWeights: _FakeWeights().call,
-          teacher: fake.call,
-        );
-        expect(fake.asked, hasLength(1));
-        expect(fake.stopped, isEmpty);
+      final bot = _randomNet();
+      final i = _insights(
+        c,
+        Settings(showNeuralMoves: true),
+        neuralBot: () => bot,
+      );
+      void expectChances() {
+        final (view, legal) = (viewFor(c.state, 0), c.humanLegal);
+        final shown = i.moveChances!;
+        final chances = bot.chances(view, legal);
+        expect(shown.chances, {for (final a in legal) a: chances[a.id]});
+        expect(shown.move, bot.decideNow(view, legal).action);
       }
 
-      test('is stopped when you move and have a new choice', () async {
-        await ask();
-        addTearDown(i.dispose);
-        await _act(c, TakeUpcard(c.state.discardPile.last));
-        expect(fake.asked, hasLength(2));
-        expect(fake.stopped, [0]);
-      });
+      expect(c.humanLegal, hasLength(2));
+      expectChances();
+      await _act(c, const PassUpcard());
+      // After two passes there is only the stock to draw from.
+      expect(c.humanLegal, [const DrawStock()]);
+      expectChances();
+      await _act(c, const DrawStock());
+      expect(c.humanLegal, hasLength(greaterThan(2)));
+      expectChances();
+    });
 
-      test("is stopped when it is the opponent's turn", () async {
-        final gate = Completer<void>();
-        await ask(opponent: GatedPlayer(ScriptedPlayer(), gate: gate));
-        addTearDown(i.dispose);
-        await _act(c, const PassUpcard());
-        expect(c.state.turn, 1);
-        expect(fake.stopped, [0]);
-        expect(fake.asked, hasLength(1));
-      });
+    test('are worked out once per state, by one bot', () async {
+      final net = FixedNet({});
+      final c = await _controller();
+      final settings = Settings(showNeuralMoves: true);
+      final i = _insights(c, settings, neuralBot: net.call);
+      final first = i.moveChances;
+      expect(first, isNotNull);
+      c.setSpeed(2); // Tells the listeners; the state stays.
+      settings.mode = AnswerMode.score;
+      expect(i.moveChances, same(first));
 
-      test('is stopped when the values are switched off', () async {
-        await ask();
-        addTearDown(i.dispose);
-        settings.showTeacher = false;
-        expect(fake.stopped, [0]);
-      });
+      await _act(c, const PassUpcard());
+      expect(i.moveChances, isNot(same(first)));
+      expect(net.made, 1);
+    });
 
-      test('is stopped when the number of deals changes', () async {
-        await ask();
-        addTearDown(i.dispose);
-        settings.teacherDeals = 640;
-        expect(fake.stopped, [0]);
-        expect(fake.asked, hasLength(2));
-      });
-
-      test('is stopped when the insights are disposed', () async {
-        await ask();
-        i.dispose();
-        expect(fake.stopped, [0]);
-      });
-
-      test(
-        'goes on when neither the position nor its settings change',
-        () async {
-          await ask();
-          addTearDown(i.dispose);
-          c.setSpeed(2);
-          settings
-            ..mode = AnswerMode.score
-            ..showGuess = true;
-          await pumpEventQueue();
-          expect(fake.stopped, isEmpty);
-          expect(fake.asked, hasLength(1));
-        },
+    test("are gone on the opponent's turn", () async {
+      final gate = Completer<void>();
+      final c = await _controller(
+        null,
+        GatedPlayer(ScriptedPlayer(), gate: gate),
       );
+      final i = _insights(c, Settings(showNeuralMoves: true));
+      expect(i.moveChances, isNotNull);
+      await _act(c, const PassUpcard());
+      expect(c.state.turn, 1);
+      expect(i.moveChances, isNull);
+    });
 
-      test('logs a failure, but not once it is stopped', () async {
-        final logged = _logged();
-        await ask();
-        addTearDown(i.dispose);
-        await _act(c, TakeUpcard(c.state.discardPile.last));
-        fake.held.first.completeError(StateError('too late'));
-        await pumpEventQueue();
-        expect(logged, isEmpty);
+    test('while off, there are none and no bot is made; switching it on or '
+        'off applies at once, and tells', () async {
+      final net = FixedNet({});
+      final c = await _controller(knockPosition);
+      final settings = Settings();
+      final i = _insights(c, settings, neuralBot: net.call);
+      var told = 0;
+      i.addListener(() => told++);
+      expect(i.moveChances, isNull);
+      await _act(c, c.humanLegal.whereType<Discard>().first);
+      expect(c.humanLegal, isNotEmpty);
+      expect(i.moveChances, isNull);
+      expect(net.made, 0);
 
-        fake.held.last.completeError(StateError('broken'));
-        await pumpEventQueue();
-        expect(logged, ['Teacher failed: Bad state: broken']);
-      });
+      told = 0;
+      settings.showNeuralMoves = true;
+      expect(told, 1);
+      expect(i.moveChances, isNotNull);
+      settings.showNeuralMoves = false;
+      expect(told, 2);
+      expect(i.moveChances, isNull);
+    });
+
+    test('are gone once the hand is over', () async {
+      final c = await _controller(ginPosition);
+      final i = _insights(c, Settings(showNeuralMoves: true));
+      expect(i.moveChances, isNotNull);
+      await _act(c, c.humanLegal.whereType<Gin>().first);
+      expect(c.state.phase, anyOf(Phase.handOver, Phase.gameOver));
+      expect(i.moveChances, isNull);
     });
   });
 
@@ -450,22 +321,21 @@ void main() {
     'once disposed, it follows nothing and drops what is still to come',
     () async {
       final loading = Completer<NetWeights>();
-      final fake = FakeTeacher(hold: true);
+      final net = FixedNet({});
       final c = await _controller();
-      final settings = Settings(showGuess: true, showTeacher: true);
+      final settings = Settings(showGuess: true, showNeuralMoves: true);
       TableInsights(
         controller: c,
         settings: settings,
         guessWeights: () => loading.future,
-        teacher: fake.call,
+        neuralBot: net.call,
       ).dispose();
 
       // A told listener after dispose would throw.
       loading.complete(_net);
-      fake.held.single.complete(FakeTeacher.answer(c.humanLegal));
-      settings.teacherDeals = 640;
+      settings.mode = AnswerMode.score;
       await _act(c, const PassUpcard());
-      expect(fake.asked, hasLength(1));
+      expect(net.made, 0);
     },
   );
 }

@@ -362,36 +362,13 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
                 onChanged: (v) => settings.showGuess = v,
               ),
               _SettingSwitch(
-                title: "Show Teacher's values",
+                title: "Show Neural bot's moves",
                 subtitle:
-                    'Points the Teacher expects for each of your moves; its '
-                    'move is marked',
-                value: settings.showTeacher,
-                onChanged: (v) => settings.showTeacher = v,
+                    'How likely the Neural bot is to choose each of your moves; '
+                    'its move is marked',
+                value: settings.showNeuralMoves,
+                onChanged: (v) => settings.showNeuralMoves = v,
               ),
-              if (settings.showTeacher) ...[
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    for (final (i, deals)
-                        in Settings.teacherDealChoices.indexed) ...[
-                      if (i > 0) const SizedBox(width: 10),
-                      Expanded(
-                        child: _Choice(
-                          label: '$deals',
-                          selected: settings.teacherDeals == deals,
-                          onTap: () => settings.teacherDeals = deals,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  '640 is steadier but about 4× slower (around 40 s a move)',
-                  style: TextStyle(fontSize: 12, color: AppColors.muted),
-                ),
-              ],
             ],
           ),
         ),

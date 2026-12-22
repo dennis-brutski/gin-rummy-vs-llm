@@ -10,6 +10,7 @@ import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/game/table_insights.dart';
 import 'package:gin_app/src/models/hand_guess_net.dart';
+import 'package:gin_app/src/models/neural_bot.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/rules_screen.dart';
@@ -20,7 +21,7 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 
 import 'support/fake_pacing.dart';
-import 'support/fake_teacher.dart';
+import 'support/fixed_net.dart';
 import 'support/memory_added_models_file.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
@@ -87,13 +88,13 @@ TableInsights _insights(
   GameController c,
   Settings settings, {
   Future<NetWeights> Function() guessWeights = loadGuessWeights,
-  Player Function(int deals)? teacher,
+  NetPlayer Function()? neuralBot,
 }) {
   final i = TableInsights(
     controller: c,
     settings: settings,
     guessWeights: guessWeights,
-    teacher: teacher ?? FakeTeacher().call,
+    neuralBot: neuralBot ?? FixedNet({}).call,
   );
   addTearDown(i.dispose);
   return i;
@@ -1182,13 +1183,17 @@ void main() {
     });
   });
 
-  group("the Teacher's values", () {
-    /// Insights with the Teacher's values on, from [fake].
-    TableInsights taught(GameController c, FakeTeacher fake) =>
-        _insights(c, Settings(showTeacher: true), teacher: fake.call);
+  group("the Neural bot's chances", () {
+    /// Insights with the setting on, over a network with these [chances].
+    TableInsights scored(GameController c, Map<Action, double> chances) =>
+        _insights(
+          c,
+          Settings(showNeuralMoves: true),
+          neuralBot: FixedNet(chances).call,
+        );
 
-    final tableChips = find.byKey(const ValueKey('table-teacher'));
-    final handChips = find.byKey(const ValueKey('arranged-hand-teacher'));
+    final tableChips = find.byKey(const ValueKey('table-move-chance'));
+    final handChips = find.byKey(const ValueKey('arranged-hand-move-chance'));
     Finder chipIn(Finder of) =>
         find.descendant(of: of, matching: tableChips);
     Finder handChipOf(Card card) => find.descendant(
@@ -1205,69 +1210,76 @@ void main() {
         (tester.widget<Container>(chip).decoration! as BoxDecoration).color ==
         AppColors.teal;
 
-    testWidgets('the upcard: chips on the stock and the pile; the '
-        "Teacher's move filled", (tester) async {
-      final fake = FakeTeacher();
+    testWidgets("the upcard: chips on the stock and the pile; the Neural "
+        "bot's move filled", (tester) async {
       final c = _controller(ScriptedPlayer());
-      await _show(tester, c, insights: taught(c, fake));
-      await tester.pump();
-      final legal = c.humanLegal;
-      expect(legal, hasLength(2));
-
-      final pass = legal.whereType<PassUpcard>().single;
-      final take = legal.whereType<TakeUpcard>().single;
-      expect(textIn(tester, chipIn(_stock)), FakeTeacher.textOf(legal, pass));
-      expect(
-        textIn(tester, chipIn(_discardPile)),
-        FakeTeacher.textOf(legal, take),
+      await _show(
+        tester,
+        c,
+        insights: scored(c, {
+          const PassUpcard(): 0.38,
+          TakeUpcard(c.state.discardPile.last): 0.62,
+        }),
       );
-      final best = FakeTeacher.bestOf(legal);
-      expect(filled(tester, chipIn(_stock)), best == pass);
-      expect(filled(tester, chipIn(_discardPile)), best == take);
+      expect(c.humanLegal, hasLength(2));
+      expect(textIn(tester, chipIn(_stock)), '38%');
+      expect(textIn(tester, chipIn(_discardPile)), '62%');
+      expect(filled(tester, chipIn(_stock)), isFalse);
+      expect(filled(tester, chipIn(_discardPile)), isTrue);
       expect(handChips, findsNothing);
+      expect(tester.getSemantics(_stock).value, 'Neural bot 38%');
       expect(
         tester.getSemantics(_discardPile).value,
-        'Teacher ${FakeTeacher.textOf(legal, take)}'
-        "${best == take ? ", Teacher's move" : ''}",
+        "Neural bot 62%, Neural bot's move",
       );
     });
 
     testWidgets('the draw: chips on the stock and the pile', (tester) async {
-      final fake = FakeTeacher();
       final c = _controller(ScriptedPlayer());
-      await _show(tester, c, insights: taught(c, fake));
+      await _show(
+        tester,
+        c,
+        insights: scored(c, {
+          const DrawStock(): 0.2,
+          // Any card: the network has one output for taking.
+          TakeDiscard(c.state.discardPile.last): 0.8,
+        }),
+      );
       await _playTurn(tester, c);
       await tester.pump();
-      final legal = c.humanLegal;
-      expect(legal.whereType<DrawStock>(), hasLength(1));
-      final take = legal.whereType<TakeDiscard>().single;
-      expect(
-        textIn(tester, chipIn(_stock)),
-        FakeTeacher.textOf(legal, const DrawStock()),
-      );
-      expect(
-        textIn(tester, chipIn(_discardPile)),
-        FakeTeacher.textOf(legal, take),
-      );
+      expect(c.humanLegal.whereType<DrawStock>(), hasLength(1));
+      expect(c.humanLegal.whereType<TakeDiscard>(), hasLength(1));
+      expect(textIn(tester, chipIn(_stock)), '20%');
+      expect(textIn(tester, chipIn(_discardPile)), '80%');
       expect(filled(tester, chipIn(_discardPile)), isTrue);
       expect(filled(tester, chipIn(_stock)), isFalse);
     });
 
     testWidgets('the discard: one chip per hand card; the Knock button shows '
-        "its value; the Teacher's knock marks its card", (tester) async {
-      final fake = FakeTeacher();
+        "its chance; the Neural bot's knock marks its card", (tester) async {
       final k = _at(knockPosition);
-      await _show(tester, k, insights: taught(k, fake));
-      await tester.pump();
-      final legal = k.humanLegal;
       final hand = k.state.hands[0];
+      final knock = legalActions(k.state).whereType<Knock>().first;
+      final other = hand.firstWhere((card) => card != knock.discard);
+      await _show(
+        tester,
+        k,
+        insights: scored(k, {
+          knock: 0.6,
+          Discard(knock.discard): 0.1,
+          Discard(other): 0.3,
+        }),
+      );
       expect(handChips, findsNWidgets(hand.length));
       expect(tableChips, findsNothing);
-      final knock = FakeTeacher.bestOf(legal) as Knock;
       for (final card in hand) {
         expect(
           textIn(tester, handChipOf(card)),
-          FakeTeacher.textOf(legal, Discard(card)),
+          card == knock.discard
+              ? '10%'
+              : card == other
+              ? '30%'
+              : '<1%',
           reason: '$card',
         );
         expect(
@@ -1283,38 +1295,25 @@ void main() {
         matching: find.byType(OutlinedButton),
       );
       expect(button, findsOneWidget);
-      expect(
-        textIn(tester, chipIn(button)),
-        FakeTeacher.textOf(legal, knock),
-      );
+      expect(textIn(tester, chipIn(button)), '60%');
       expect(filled(tester, chipIn(button)), isTrue);
     });
 
-    testWidgets('until the Teacher answers, the chips show "…"', (
+    testWidgets("the table's own insights ask the app's Neural bot", (
       tester,
     ) async {
-      final fake = FakeTeacher(hold: true);
+      await tester.runAsync(loadNeuralWeights);
       final c = _controller(ScriptedPlayer());
-      await _show(tester, c, insights: taught(c, fake));
+      final settings = Settings();
+      await _show(tester, c, settings: settings);
+      expect(tableChips, findsNothing);
+      settings.showNeuralMoves = true;
       await tester.pump();
-      expect(textIn(tester, chipIn(_stock)), '…');
-      expect(textIn(tester, chipIn(_discardPile)), '…');
-      // You can play meanwhile.
-      final upcard = c.state.discardPile.last;
-      await tester.tap(find.text('Take $upcard'));
-      await tester.pump();
-      expect(c.state.history.first.action, TakeUpcard(upcard));
-      final legal = c.humanLegal;
-      final card = legal.whereType<Discard>().first.card;
-      expect(textIn(tester, handChipOf(card)), '…');
-
-      fake.held.last.complete(FakeTeacher.answer(legal));
-      await tester.pump();
-      await tester.pump();
-      expect(
-        textIn(tester, handChipOf(card)),
-        FakeTeacher.textOf(legal, Discard(card)),
-      );
+      final move = newNeuralPlayer()
+          .decideNow(viewFor(c.state, 0), c.humanLegal)
+          .action;
+      expect(filled(tester, chipIn(_stock)), move is PassUpcard);
+      expect(filled(tester, chipIn(_discardPile)), move is TakeUpcard);
     });
   });
 }

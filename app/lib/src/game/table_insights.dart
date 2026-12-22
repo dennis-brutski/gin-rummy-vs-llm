@@ -1,32 +1,28 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:gin_engine/gin_engine.dart';
 
-import '../models/background_teacher.dart';
 import '../models/hand_guess_net.dart';
-import '../models/teacher_values.dart';
+import '../models/move_chances.dart';
+import '../models/neural_bot.dart';
 import '../settings.dart';
 import 'game_controller.dart';
 
 /// What the debug settings show on the table, without widgets: the
-/// opponent's guess of your hand and the Teacher's values of your moves, for
-/// the state the game is in. Loads and asks nothing while a setting is off.
+/// opponent's guess of your hand and how likely the Neural bot is to choose
+/// each of your moves, for the state the game is in. Loads and works out
+/// nothing while a setting is off.
 ///
 /// Follows the game and the settings, and tells its listeners when either
-/// changes or an answer comes in. [dispose] stops following them.
+/// changes or the guessing network is loaded. [dispose] stops following them.
 class TableInsights extends ChangeNotifier {
   TableInsights({
     required this.controller,
     required this.settings,
     this._guessWeights = loadGuessWeights,
-    Player Function(int deals) teacher = overlayTeacher,
-  }) : _makeTeacher = teacher,
-       _guessOn = settings.showGuess,
-       _deals = settings.teacherDeals {
+    this._neuralBot = newNeuralPlayer,
+  }) : _guessOn = settings.showGuess {
     if (_guessOn) _loadGuessNet();
-    _ask();
-    controller.addListener(_gameChanged);
+    controller.addListener(notifyListeners);
     settings.addListener(_settingsChanged);
   }
 
@@ -36,13 +32,11 @@ class TableInsights extends ChangeNotifier {
   /// Loads the guessing network for [Settings.showGuess].
   final Future<NetWeights> Function() _guessWeights;
 
-  /// Makes the Teacher of [Settings.showTeacher] for a number of deals. A
-  /// [StoppablePlayer] is stopped when its answer is no longer wanted.
-  final Player Function(int deals) _makeTeacher;
+  /// Makes the Neural bot of [Settings.showNeuralMoves].
+  final NetPlayer Function() _neuralBot;
 
-  /// The settings last followed, to see which of them changed.
+  /// [Settings.showGuess] as last followed, to see when it is switched on.
   bool _guessOn;
-  int _deals;
 
   /// The guessing network, once loaded.
   NetWeights? _guessNet;
@@ -51,14 +45,12 @@ class TableInsights extends ChangeNotifier {
   GameState? _guessedFor;
   Map<Card, double>? _guesses;
 
-  /// The Teacher, made when first asked.
-  Player? _teacher;
+  /// The Neural bot, made when first needed.
+  late final NetPlayer _bot = _neuralBot();
 
-  /// The state the Teacher was last asked about, the question itself (a
-  /// fresh object each time, so a late answer is known) and what it said.
-  GameState? _askedFor;
-  Object? _question;
-  TeacherValues? _values;
+  /// The state [_moveChances] were worked out for.
+  GameState? _scoredFor;
+  MoveChances? _moveChances;
 
   bool _disposed = false;
 
@@ -95,32 +87,28 @@ class TableInsights extends ChangeNotifier {
     return _guesses;
   }
 
-  /// The Teacher's values of your moves, not [TeacherValues.ready] while it
-  /// thinks. Null when off or when you have no choice to make.
-  TeacherValues? get teacher =>
-      settings.showTeacher &&
-          identical(controller.state, _askedFor) &&
-          controller.humanLegal.length > 1
-      ? _values
-      : null;
-
-  void _gameChanged() {
-    if (!identical(controller.state, _askedFor)) _forget();
-    _ask();
-    notifyListeners();
+  /// How likely the Neural bot is to choose each of your legal moves, seeing
+  /// only what you see, and the move it would play; worked out once per state.
+  /// Null when off or when it is not your turn.
+  MoveChances? get moveChances {
+    final s = controller.state;
+    final legal = controller.humanLegal;
+    if (!settings.showNeuralMoves || legal.isEmpty) return null;
+    if (!identical(s, _scoredFor)) {
+      final view = viewFor(s, _you);
+      final chances = _bot.chances(view, legal);
+      _moveChances = MoveChances({
+        for (final a in legal) a: chances[a.id]!,
+      }, _bot.decideNow(view, legal).action);
+      _scoredFor = s;
+    }
+    return _moveChances;
   }
 
   void _settingsChanged() {
     final guessOn = settings.showGuess;
     if (guessOn && !_guessOn) _loadGuessNet();
     _guessOn = guessOn;
-    if (settings.teacherDeals != _deals) {
-      _deals = settings.teacherDeals;
-      _forget();
-      _teacher = null;
-    }
-    if (!settings.showTeacher) _forget();
-    _ask();
     notifyListeners();
   }
 
@@ -135,51 +123,11 @@ class TableInsights extends ChangeNotifier {
     }, onError: (Object e) => debugPrint('Guess weights not loaded: $e'));
   }
 
-  /// Drops the question and its answer, and stops the Teacher if it is still
-  /// working on it.
-  void _forget() {
-    if (_teacher case final StoppablePlayer teacher) {
-      unawaited(teacher.stop());
-    }
-    _askedFor = null;
-    _question = null;
-    _values = null;
-  }
-
-  /// Asks the Teacher about your move, once per state, while
-  /// [Settings.showTeacher] is on and you have a choice. Never waits for an
-  /// earlier question; an answer or a failure of one that is gone is dropped.
-  void _ask() {
-    final s = controller.state;
-    final legal = controller.humanLegal;
-    if (!settings.showTeacher || legal.length < 2 || s.turn != _you) return;
-    if (identical(s, _askedFor)) return;
-    final question = Object();
-    _askedFor = s;
-    _question = question;
-    _values = TeacherValues(legal);
-    final teacher = _teacher ??= _makeTeacher(_deals);
-    teacher
-        .decide(viewFor(s, _you), legal)
-        .then(
-          (d) {
-            if (!identical(_question, question)) return;
-            _values = TeacherValues(legal, d);
-            notifyListeners();
-          },
-          onError: (Object e) {
-            if (!identical(_question, question)) return;
-            debugPrint('Teacher failed: $e');
-          },
-        );
-  }
-
   @override
   void dispose() {
     _disposed = true;
-    controller.removeListener(_gameChanged);
+    controller.removeListener(notifyListeners);
     settings.removeListener(_settingsChanged);
-    _forget();
     super.dispose();
   }
 }
