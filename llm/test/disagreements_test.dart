@@ -49,7 +49,7 @@ LlmReply _pick(String id) => LlmReply(raw: 'A', action: id);
 String _other(_Logged d) => d.legal.firstWhere((a) => a.id != d.action).id;
 
 DecisionPositions _read(Iterable<_Logged> ds) {
-  final positions = DecisionPositions();
+  final positions = loggedPositions();
   for (final d in ds) {
     positions.add(_record(d));
   }
@@ -123,7 +123,7 @@ void main() {
   });
 
   test('records of other types are skipped', () {
-    final positions = DecisionPositions()
+    final positions = loggedPositions()
       ..add({'type': 'game', 'game_id': 'g', 'seed': 3});
     expect(positions.read, 0);
     expect(positions.positions, isEmpty);
@@ -132,21 +132,21 @@ void main() {
   test('a record with an evaluation seed throws', () async {
     final eval = (await _decisions(9000000)).first;
     expect(
-      () => DecisionPositions().add(_record(eval)),
+      () => loggedPositions().add(_record(eval)),
       throwsA(isA<ArgumentError>()),
     );
   });
 
   test('a record without its action throws', () {
     expect(
-      () => DecisionPositions().add(_record(choices.first)..remove('action')),
+      () => loggedPositions().add(_record(choices.first)..remove('action')),
       throwsA(isA<FormatException>()),
     );
   });
 
   test('a record whose action is not legal throws', () {
     expect(
-      () => DecisionPositions().add(_record(choices.first)..['action'] = 'x'),
+      () => loggedPositions().add(_record(choices.first)..['action'] = 'x'),
       throwsA(isA<FormatException>()),
     );
   });

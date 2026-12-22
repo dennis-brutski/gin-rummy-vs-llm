@@ -1,5 +1,4 @@
 // The own_positions command of bin/own_positions.dart.
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:gin_engine/cli.dart';
@@ -33,53 +32,26 @@ Future<int> ownPositionsCommand(
     return 64;
   }
 
-  final kept = <String>[];
-  final seen = <String>{};
-  var read = 0;
-  var duplicates = 0;
-  var single = 0;
-  for (final input in inputs) {
-    final lines = await File(input).readAsLines();
-    for (var i = 0; i < lines.length; i++) {
-      if (lines[i].trim().isEmpty) continue;
-      final String? line;
-      try {
-        final record = jsonDecode(lines[i]) as Map<String, Object?>;
-        if (record['type'] != 'decision') continue;
-        read++;
-        final (s, legal) = positionOfDecision(record);
-        line = legal.length < 2 ? null : positionJson(s, legal);
-        // Any bad record, whatever it throws, is reported by its line number.
-        // ignore: avoid_catches_without_on_clauses
-      } catch (e) {
-        err.writeln('$input line ${i + 1}: ${_message(e)}. No file written.');
-        return 1;
-      }
-      if (line == null) {
-        single++;
-      } else if (seen.add(line)) {
-        kept.add(line);
-      } else {
-        duplicates++;
-      }
+  final positions = DecisionPositions();
+  try {
+    for (final input in inputs) {
+      positions.addLines(input, await File(input).readAsLines());
     }
+  } on FormatException catch (e) {
+    err.writeln('${e.message}. No file written.');
+    return 1;
   }
 
+  final kept = positions.positions;
   final file = File(path).openWrite();
-  for (final line in kept) {
-    file.writeln(line);
+  for (final position in kept) {
+    file.writeln(position.line);
   }
   await file.close();
   err.writeln(
-    '$read records read, ${kept.length} positions kept, '
-    '$duplicates duplicates dropped, '
-    '$single positions with one legal action skipped',
+    '${positions.read} records read, ${kept.length} positions kept, '
+    '${positions.duplicates} duplicates dropped, '
+    '${positions.single} positions with one legal action skipped',
   );
   return 0;
 }
-
-String _message(Object e) => switch (e) {
-  FormatException(:final message) => message,
-  ArgumentError(:final message) => '$message',
-  _ => 'not a decision record ($e)',
-};

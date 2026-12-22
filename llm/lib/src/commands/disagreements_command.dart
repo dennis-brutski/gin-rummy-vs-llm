@@ -1,5 +1,4 @@
 // The disagreements command of llm_llamadart's bin/disagreements.dart.
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:gin_engine/cli.dart';
@@ -49,24 +48,18 @@ Future<int> disagreementsCommand(
   }
 
   // A wrong log stops here, before the model is loaded.
-  final positions = DecisionPositions();
+  final positions = loggedPositions();
   for (final input in inputs) {
     final file = File(input);
     if (!file.existsSync()) {
       err.writeln('no file $input');
       return 64;
     }
-    final lines = file.readAsLinesSync();
-    for (var i = 0; i < lines.length; i++) {
-      if (lines[i].trim().isEmpty) continue;
-      try {
-        positions.add(jsonDecode(lines[i]) as Map<String, Object?>);
-        // Any bad record, whatever it throws, is reported by its line number.
-        // ignore: avoid_catches_without_on_clauses
-      } catch (e) {
-        err.writeln('$input line ${i + 1}: ${_message(e)}. No file written.');
-        return 1;
-      }
+    try {
+      positions.addLines(input, file.readAsLinesSync());
+    } on FormatException catch (e) {
+      err.writeln('${e.message}. No file written.');
+      return 1;
     }
   }
 
@@ -113,9 +106,3 @@ Future<int> disagreementsCommand(
 }
 
 String _secs(double x) => x.toStringAsFixed(2);
-
-String _message(Object e) => switch (e) {
-  FormatException(:final message) => message,
-  ArgumentError(:final message) => '$message',
-  _ => 'not a decision record ($e)',
-};

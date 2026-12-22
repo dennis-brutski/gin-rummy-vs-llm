@@ -110,6 +110,65 @@ void main() {
     });
   });
 
+  group('DecisionPositions', () {
+    test('keeps each position with a choice once and counts the rest',
+        () async {
+      final game = await _decisions(3);
+      final choice = game.firstWhere((d) => d.$2.length > 1);
+      final forced = game.firstWhere((d) => d.$2.length == 1);
+      final record = _record(choice.$1, choice.$2)..['action'] = 'x';
+      final positions = DecisionPositions()
+        ..addLines('a.jsonl', [
+          jsonEncode({'type': 'game', 'seed': 3}),
+          jsonEncode(record),
+          '  ',
+          jsonEncode(_record(forced.$1, forced.$2)),
+        ])
+        ..addLines('b.jsonl', [jsonEncode(record)]);
+      expect(positions.read, 3);
+      expect(positions.single, 1);
+      expect(positions.duplicates, 1);
+      final kept = positions.positions.single;
+      expect(kept.line, positionJson(choice.$1, choice.$2));
+      expect(positionJson(kept.state, kept.legal), kept.line);
+      expect(kept.played, 'x');
+    });
+
+    test('names the file and line of a bad record', () async {
+      final (s, legal) = (await _decisions(3)).first;
+      final (evalState, evalLegal) = (await _decisions(9000000)).first;
+      for (final (bad, why) in [
+        ('nope', 'Unexpected character'),
+        ('[1]', 'not a decision record ('),
+        (jsonEncode(_record(s, legal)..remove('phase')), 'missing field "phase"'),
+        (jsonEncode(_record(evalState, evalLegal)), 'game seed 9000000'),
+      ]) {
+        expect(
+          () => DecisionPositions().addLines('a.jsonl', ['', bad]),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              startsWith('a.jsonl line 2: $why'),
+            ),
+          ),
+        );
+      }
+    });
+
+    test('a check sees every decision, also those not kept', () async {
+      final forced = (await _decisions(3)).firstWhere((d) => d.$2.length == 1);
+      final positions = DecisionPositions(
+        check: (record, legal) => throw FormatException('${legal.single}'),
+      );
+      expect(
+        () => positions.add(_record(forced.$1, forced.$2)),
+        throwsFormatException,
+      );
+      positions.add({'type': 'game'});
+    });
+  });
+
   group('own_positions.dart', () {
     late Directory dir;
     setUp(() async {
