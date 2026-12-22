@@ -55,7 +55,8 @@ Future<GameRecord> playGame(
     final legal = legalActions(s);
     final player = players[s.turn];
     final d = await player.decide(viewFor(s, s.turn), legal);
-    if (!legal.contains(d.action)) {
+    // isLegal also knows a knock with chosen melds, which the list leaves out.
+    if (!legal.contains(d.action) && !isLegal(s, d.action)) {
       throw StateError(
         '${player.name} (seat ${s.turn}) played illegal "${d.action.id}"',
       );
