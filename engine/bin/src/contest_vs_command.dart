@@ -116,7 +116,9 @@ Future<GameRecord> _game(
   final gameSeed = seed + g ~/ 2;
   final running = <ContestBot>[];
   Future<Player> player(String name) async {
-    if (!name.startsWith(_contest)) return botByName(name, gameSeed);
+    if (!name.startsWith(_contest)) {
+      return ContestRules(name, botByName(name, gameSeed));
+    }
     final bot = await ContestBot.start(
       classes,
       name.substring(_contest.length),
@@ -135,5 +137,25 @@ Future<GameRecord> _game(
     for (final bot in running) {
       await bot.stop();
     }
+  }
+}
+
+/// One of our bots under the contest's rules, which have no big gin: it goes
+/// gin instead, for 25 points and not 31. [name] is the full name given on the
+/// command line, which tells the sides apart.
+final class ContestRules implements Player {
+  ContestRules(this.name, this._player);
+
+  @override
+  final String name;
+  final Player _player;
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+    final decision = await _player.decide(view, legal);
+    // With 11 cards melded some discard always leaves 10 melded.
+    return decision.action is BigGin
+        ? Decision(legal.firstWhere((a) => a is Gin))
+        : decision;
   }
 }

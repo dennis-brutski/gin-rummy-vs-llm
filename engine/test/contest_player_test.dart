@@ -149,6 +149,37 @@ void main() {
     expect(out, contains('greedy won '));
   });
 
+  test('contest rules: big gin becomes a plain gin, the rest stays', () async {
+    final legal = [const BigGin(), Discard(c('A♣')), Gin(c('4♣'))];
+    for (final (chosen, played) in [
+      (const BigGin(), Gin(c('4♣'))),
+      (Discard(c('A♣')), Discard(c('A♣'))),
+    ]) {
+      final player = ContestRules('mine', _Always(chosen));
+      expect(player.name, 'mine');
+      expect(
+        (await player.decide(view(dealt, Phase.discard), legal)).action,
+        played,
+      );
+    }
+  });
+
+  test('counts the wins of a bot whose own name is shorter', () async {
+    final out = StringBuffer();
+    const net = 'net:test/net/tiny.json';
+    await contestVsCommand(
+      ['unused', net, 'random', '2', '5', '1'],
+      out,
+      StringBuffer(),
+    );
+    expect(RegExp(RegExp.escape('$net won ')).hasMatch('$out'), isTrue);
+    final wins = [
+      for (final m in RegExp(r'won (\d) of 2').allMatches('$out'))
+        int.parse(m[1]!),
+    ];
+    expect(wins.reduce((a, b) => a + b), 2);
+  });
+
   test('wrong arguments print the usage and exit with 64', () async {
     for (final args in [
       <String>[],
@@ -180,4 +211,17 @@ final class _Spelled implements Player {
     }
     return d;
   }
+}
+
+final class _Always implements Player {
+  _Always(this.action);
+
+  final Action action;
+
+  @override
+  String get name => 'always';
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) async =>
+      Decision(action);
 }
