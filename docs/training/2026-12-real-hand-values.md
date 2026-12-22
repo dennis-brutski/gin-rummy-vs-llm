@@ -48,7 +48,7 @@ the 160-deal Teacher from seed 9,600,000.
 
 - C is worse everywhere: one real hand per position makes the targets noisy, and they assume
   knowledge the net never has.
-- K is the best net so far against Careful (it waits longer and goes gin more often: 20.6%), but
+- K is the highest so far against Careful, within the noise of E2's 57.7% (it waits longer and goes gin more often: 20.6%), but
   against the Teacher it equals E (45.7%). Waiting longer pays against Careful, not against the
   Teacher.
 - So the real-hand values do not close the gap to the Teacher as training targets. They stay useful

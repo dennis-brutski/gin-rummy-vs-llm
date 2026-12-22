@@ -31,8 +31,9 @@ are published alongside the code.
 
 ## Anti-goals
 
-- Overselling. The cards say plainly that the fine-tuned LLM is weaker than the bots and that the
-  small MLP is the stronger and much faster player.
+- Overselling. The cards say plainly that the fine-tuned LLM loses to the Teacher and is no better
+  than the small MLP, which plays about as well and much faster (the two are level within the noise:
+  ruled after the final review, 2026-12-22).
 - A Hugging Face token anywhere in the repo, the sandbox or a script. The owner uploads with their own
   login.
 - Breaking the app for players if a Hugging Face file changes: the app entry is pinned to a commit
@@ -63,8 +64,8 @@ are published alongside the code.
 
 ### 1. Fine-tuned Qwen (`c200k-meld`)
 
-- Files: `train/c200k-meld-Q4_K_M.gguf` (535 MB, SHA-256 `f19ac9ef…964c2`) and
-  `train/c200k-meld-Q8_0.gguf` (812 MB, SHA-256 `cdd18931…4c2c2`). Upload names:
+- Files: `train/c200k-meld-Q4_K_M.gguf` (535 MB, SHA-256 `f19ac9ef…fb1f49`) and
+  `train/c200k-meld-Q8_0.gguf` (812 MB, SHA-256 `cdd18931…964c2`). Upload names:
   `gin-rummy-qwen3.5-0.8b-Q4_K_M.gguf` and `…-Q8_0.gguf`.
 - Card (README.md with Hugging Face metadata: `base_model: Qwen/Qwen3.5-0.8B`, `license: mit`, tags
   `gguf`, `gin-rummy`, `card-game`):
@@ -75,7 +76,7 @@ are published alongside the code.
     played. Point to `llm/` for the prompt and `llm_llamadart/README.md` for `bin/match.dart
     --mode score --rules no`.
   - Results already measured: 70.0% [65.3–74.3] vs Greedy (400 games); 41.3% vs the 160-deal Teacher
-    (300 games). Untrained Qwen3.5 0.8B: 0/100 vs Greedy. Mark the MLP as stronger.
+    (300 games). Untrained Qwen3.5 0.8B: 0/100 vs Greedy. Mark the MLP as about as strong and much faster.
   - Training: how it was trained (Unsloth/LoRA on the RTX 3080 PC, as in `docs/training/`), with
     links to the docs, not a re-telling.
   - Limits: plays only through the score mode and the repo's prompt; not a chat model.
@@ -127,7 +128,7 @@ are published alongside the code.
   Qwen3.5 0.8B entry: `id: 'gin-qwen3.5-0.8b'`, label "Gin Qwen 0.8B", `uri` pinned to the commit,
   `approxMb: 535`, `sha256` of the Q4_K_M file, `mode: AnswerMode.score`, `withRules: false`.
   Description along the lines of "Qwen3.5 0.8B trained on 200,000 Teacher moves. Plays without
-  reasons; weaker than the Neural bot." Plus the catalog test.
+  reasons; about as strong as the Neural bot, but slower." Plus the catalog test.
 
 ### 5. E2's recipe on master (owner, 2026-12-21)
 

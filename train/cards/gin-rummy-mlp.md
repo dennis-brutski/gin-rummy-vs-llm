@@ -16,11 +16,13 @@ millisecond and is the strongest fast player there.
 |---|---|---|
 | Careful bot | 57.7% [56.7–58.7] | 10,000 |
 | Greedy bot | 70.1% [69.2–71.0] | 10,000 |
-| Teacher (160 deals) | its predecessor E: 45.7% (E2 has no match of its own) | 300 |
+| Teacher (160 deals) | its predecessor E: 45.7% [40.1–51.3] (E2 has no match of its own) | 300 |
 
-It is stronger than the fine-tuned language model
-[gin-rummy-qwen3.5-0.8b-gguf](https://huggingface.co/dennis-brutski/gin-rummy-qwen3.5-0.8b-gguf), but
-still behind the Teacher it learned from.
+It plays about as well as the fine-tuned language model
+[gin-rummy-qwen3.5-0.8b-gguf](https://huggingface.co/dennis-brutski/gin-rummy-qwen3.5-0.8b-gguf)
+(70.1% against 70.0% versus Greedy; against the Teacher 45.7% against 41.3%, within the noise), and it answers
+in about a millisecond where the language model needs seconds. Against the Teacher it learned from it is probably still behind; 300 games don't
+prove it.
 
 ## Files
 

@@ -29,8 +29,7 @@ according to the Teacher, a bot that plays each move out over many imagined deal
 to train your own player and see whether it beats those, or the Teacher.
 
 The 300,000 newer positions also carry each move's value **with the opponent's real hand known**:
-what a player who could see the cards would get. As far as we know, no other public gin rummy data has
-this.
+what a player who could see the cards would get.
 
 | Part | Positions | Teacher deals per move | Game seeds | Extra |
 |---|---|---|---|---|
@@ -47,7 +46,7 @@ The full position, both hands and the stock included, as the repo's engine write
 |---|---|
 | `seed`, `hand_no`, `dealer`, `turn`, `phase` | which game, which hand, who deals, whose turn, and the turn's phase (`upcard`, `draw`, `discard`) |
 | `hands`, `stock`, `discard_pile` | both hands (seat 0, seat 1), the stock in order, the discard pile (top last) |
-| `scores`, `hands_won` | the game score before this hand, for seats 0 and 1 (game to 100) |
+| `scores`, `hands_won` | the game score before this hand (game to 100) and the hands won so far, for seats 0 and 1 |
 | `history` | the hand's moves so far: `seat` and `action` |
 | `taken_this_turn` | the card taken from the pile this turn, if any |
 | `legal` | the legal moves, as text (`draw stock`, `discard 7♣`, `knock, discarding 2♦`, …) |
@@ -64,7 +63,7 @@ not read the other hand or the stock.
 ## What the real-hand values show
 
 The Teacher loses 2.64 points per decision against the player who sees the cards; knock timing is
-about 39% of that, though the two disagree there in only 1 position in 15. Training a network on these values
+about 39% of that, though such positions are only 1 in 15. Training a network on these values
 directly made it weaker. Details:
 [`docs/training/2026-12-real-hand-values.md`](https://github.com/dennis-brutski/gin-rummy-vs-llm/blob/master/docs/training/2026-12-real-hand-values.md).
 
@@ -72,8 +71,9 @@ directly made it weaker. Details:
 
 The repo's tools turn rows back into what the models were trained on: the `llm` package's prompts
 command for the language model's prompts, and `engine/bin/net_data.dart` for the network's inputs
-(see `train/README.md`). Written back as JSON lines (the per-move lists as maps by move), the rows are
-the engine's own position-line format.
+(see `train/README.md`). `train/from_parquet.py` writes the rows back as the engine's own
+position-line files: `teacher-160` is `train-200k-meld.jsonl`, `teacher-640` is
+`train-500k-part0…5.jsonl` (50,000 rows each, in order), the test split is `choose-meld.jsonl`.
 
 ## Licence
 

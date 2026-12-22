@@ -38,14 +38,22 @@ def lines(*paths):
                 yield json.loads(text)
 
 
-def write(rows, dest, schema):
+def write(rows, dest, schema, base=HERE):
+    """Writes to a temporary file and renames it only when every row is in: a
+    run that stops on bad data leaves no half dataset to upload."""
     dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + '.partial')
     count = 0
-    with pq.ParquetWriter(dest, schema, compression='zstd') as w:
-        while batch := list(itertools.islice(rows, 20000)):
-            w.write_table(pa.Table.from_pylist(batch, schema=schema))
-            count += len(batch)
-    print(f'{dest.relative_to(HERE)}: {count} rows')
+    try:
+        with pq.ParquetWriter(part, schema, compression='zstd') as w:
+            while batch := list(itertools.islice(rows, 20000)):
+                w.write_table(pa.Table.from_pylist(batch, schema=schema))
+                count += len(batch)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    part.replace(dest)
+    print(f'{dest.relative_to(base)}: {count} rows')
     return count
 
 

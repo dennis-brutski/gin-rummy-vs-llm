@@ -1,6 +1,6 @@
 import unittest
 
-from dataset_rows import join_real_hand, row
+from dataset_rows import join_real_hand, label_line, row
 
 
 def position(seed, moves=2, legal=('draw stock', 'take discard 5♥')):
@@ -23,6 +23,12 @@ class RowTest(unittest.TestCase):
         self.assertEqual(r['std_errors'], [0.0, 0.5])
         self.assertEqual(r['hands'], [['10♥'], ['A♣']])
 
+    def test_label_line_undoes_row_and_drops_real_hand_columns(self):
+        p = position(3)
+        self.assertEqual(label_line(row(p)), p)
+        joined = next(join_real_hand([p], [real(p, {'draw stock': 1.0, 'take discard 5♥': 2.0})]))
+        self.assertEqual(label_line(joined), p)
+
     def test_row_rejects_values_for_other_moves(self):
         p = position(7)
         p['values'] = {'draw stock': 1.0, 'pass': 2.0}
@@ -31,6 +37,13 @@ class RowTest(unittest.TestCase):
 
 
 class JoinTest(unittest.TestCase):
+    def test_join_stops_when_the_real_row_lists_moves_differently(self):
+        a = position(1)
+        r = real(a, {'draw stock': 1.0, 'take discard 5♥': 2.0})
+        r['legal'] = list(reversed(r['legal']))
+        with self.assertRaisesRegex(ValueError, r'\(1, 1, 2\)'):
+            list(join_real_hand([a], [r]))
+
     def test_join_adds_real_hand_columns_in_any_order(self):
         a, b = position(1), position(2)
         rows = list(join_real_hand(

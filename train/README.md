@@ -283,13 +283,17 @@ times F16's), use Q8_0; otherwise Q4_K_M.
 
 The app's Neural bot plays with E2, a 640 → 512 → 512 → 160 network trained
 on 500,000 labelled positions (`docs/training/2026-12-small-net-spike.md`).
-From the label files (or the published dataset's `teacher-160` and
-`teacher-640` parts written back as label lines), in `engine/`:
+Start from the label files, or get them back from the published dataset
+([gin-rummy-teacher-positions](https://huggingface.co/datasets/dennis-brutski/gin-rummy-teacher-positions)):
+`python from_parquet.py <dataset folder> .` in `train/` writes `train-200k-meld.jsonl`
+(the `teacher-160` part), `train-500k-part0…5.jsonl` (the `teacher-640` part, 50,000
+rows each in order) and `choose-meld.jsonl` (the test split). Then in `engine/` (bash):
 
-```sh
+```bash
 for p in 0 1 2 3 4 5; do dart run bin/net_data.dart ../train/train-500k-part$p.jsonl ../train/net-train-part$p.jsonl; done
 cat ../train/net-train-part{0,1,2,3}.jsonl > ../train/net-train-new-200k.jsonl
 dart run bin/net_data.dart ../train/train-200k-meld.jsonl ../train/net-train-200k-meld.jsonl
+dart run bin/net_data.dart ../train/choose-meld.jsonl ../train/net-choose-meld.jsonl
 ```
 
 Then in `train/` (the network scripts need torch and numpy, see `.venv`):
@@ -304,9 +308,8 @@ python net/train_net.py --train net-train-mix-e2.jsonl --choose net-choose-meld.
 python net/export_bin.py net-e2.json neural-bot.bin   # the app's GNN1 file
 ```
 
-`net-choose-meld.jsonl` is `net_data.dart` on `choose-meld.jsonl` (the
-dataset's test split); training keeps the epoch with the lowest value lost on
-it. The order and the halving were checked line by line against the mix E2
+Training keeps the epoch with the lowest value lost on
+`net-choose-meld.jsonl`. The order and the halving were checked line by line against the mix E2
 was trained on (2026-12-21); training itself is not bit-for-bit repeatable.
 
 ## Tests

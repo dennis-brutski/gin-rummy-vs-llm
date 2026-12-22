@@ -9,19 +9,20 @@ tags:
 
 # Gin Rummy Qwen3.5 0.8B (GGUF)
 
-Qwen3.5 0.8B fine-tuned to pick moves in two-player gin rummy. It plays in the app
-[Gin Rummy vs Local AI](https://github.com/dennis-brutski/gin-rummy-vs-llm) as "Gin Qwen 0.8B", on the
+Qwen3.5 0.8B fine-tuned to pick moves in two-player gin rummy. It is made for the app
+[Gin Rummy vs Local AI](https://github.com/dennis-brutski/gin-rummy-vs-llm), where it runs on the
 phone's CPU through llama.cpp.
 
-**It is weaker than the app's bots.** It beats the simple Greedy bot, but loses to the Teacher it
-learned from, and the small network [gin-rummy-mlp](https://huggingface.co/dennis-brutski/gin-rummy-mlp)
-plays better and answers in a millisecond. It is an experiment in how well a small language model
+**It is not the strongest player.** It beats the simple Greedy bot, but loses to the Teacher it
+learned from. The small network [gin-rummy-mlp](https://huggingface.co/dennis-brutski/gin-rummy-mlp)
+plays about as well (the same against Greedy, a little better against the Teacher, within the noise)
+and answers in a millisecond. It is an experiment in how well a small language model
 learns a card game, not the strongest player.
 
 | Opponent | Model wins | Games |
 |---|---|---|
 | Greedy bot | 70.0% [65.3–74.3] | 400 |
-| Teacher (160 deals) | 41.3% | 300 |
+| Teacher (160 deals) | 41.3% [35.9–47.0] | 300 |
 | Greedy bot, *untrained* Qwen3.5 0.8B | 0% | 100 |
 
 ## Files
