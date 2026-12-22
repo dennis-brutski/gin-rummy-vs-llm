@@ -2,9 +2,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:gin_engine/cli.dart';
 import 'package:gin_engine/gin_engine.dart';
-
-import 'options.dart';
 
 final _usage =
     'usage: dart run bin/simulate.dart --p0 <bot> --p1 <bot> '

@@ -2,9 +2,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:gin_engine/cli.dart';
 import 'package:gin_engine/gin_engine.dart';
-
-import 'options.dart';
 
 const _usage =
     'usage: dart run bin/cheat_values.dart --in labels.jsonl --deals N '

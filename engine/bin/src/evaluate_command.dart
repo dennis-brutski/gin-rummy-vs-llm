@@ -2,9 +2,8 @@
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:gin_engine/cli.dart';
 import 'package:gin_engine/gin_engine.dart';
-
-import 'options.dart';
 
 final _usage =
     'usage: dart run bin/evaluate.dart --players <name,name,...> '

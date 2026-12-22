@@ -2,9 +2,8 @@
 //
 // Imports only the counting, not the whole package: the package needs the file
 // this writes, which the shell has already emptied when the script starts.
+import 'package:gin_engine/cli.dart';
 import 'package:gin_engine/src/hand_outcomes.dart';
-
-import 'options.dart';
 
 const _usage =
     'usage: dart run bin/hand_outcomes.dart --hands N --seed S '
