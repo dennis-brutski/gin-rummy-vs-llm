@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/hand_arrangement.dart';
-import 'package:gin_app/src/models/teacher_values.dart';
+import 'package:gin_app/src/models/move_chances.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
@@ -31,7 +31,7 @@ Future<void Function(HandArrangement)> _show(
   bool disableAnimations = false,
   Rect? drawnFrom,
   Map<Card, double>? guesses,
-  Map<Card, TeacherChip>? teacher,
+  Map<Card, MoveChance>? moveChances,
   Card? selected,
 }) async {
   setPhoneView(tester);
@@ -56,7 +56,7 @@ Future<void Function(HandArrangement)> _show(
                     arrangement: arrangement,
                     selected: selected,
                     guesses: guesses,
-                    teacher: teacher,
+                    moveChances: moveChances,
                     cardWidth: 72,
                     drawnFrom: drawnFrom,
                     discardPile: _pile,
@@ -446,14 +446,14 @@ void main() {
     });
   });
 
-  group("the Teacher's values", () {
-    /// A different value for each card of [_handA], −12.5 up to +12.5; the
-    /// Teacher would discard 4♥.
-    final teacher = {
+  group("the Neural bot's chances", () {
+    /// A different chance for each card of [_handA], 0 up to 1; the Neural
+    /// bot would discard 4♥.
+    final moveChances = {
       for (final (i, card) in _handA.indexed)
-        card: TeacherChip(-12.5 + 2.5 * i, best: card == _c('4♥')),
+        card: MoveChance(i / 10, best: card == _c('4♥')),
     };
-    final chips = find.byKey(const ValueKey('arranged-hand-teacher'));
+    final chips = find.byKey(const ValueKey('arranged-hand-move-chance'));
     Finder chipOf(Card card) => find.descendant(
       of: find.bySemanticsLabel(card.toString()),
       matching: chips,
@@ -463,19 +463,19 @@ void main() {
       matching: find.byKey(ValueKey(key)),
     );
 
-    testWidgets('one chip per card shows the value', (tester) async {
+    testWidgets('one chip per card shows its chance', (tester) async {
       await _show(
         tester,
         HandArrangement.sorted(_handA),
         _Log(),
-        teacher: teacher,
+        moveChances: moveChances,
       );
       expect(chips, findsNWidgets(_handA.length));
       for (final card in _handA) {
         expect(
           find.descendant(
             of: chipOf(card),
-            matching: find.text(teacher[card]!.text),
+            matching: find.text(moveChances[card]!.text),
           ),
           findsOneWidget,
           reason: '$card',
@@ -483,14 +483,13 @@ void main() {
       }
     });
 
-    testWidgets("a chip is teal on the surface; the Teacher's move filled", (
-      tester,
-    ) async {
+    testWidgets("a chip is teal on the surface; the Neural bot's move "
+        'filled', (tester) async {
       await _show(
         tester,
         HandArrangement.sorted(_handA),
         _Log(),
-        teacher: teacher,
+        moveChances: moveChances,
       );
       (Color?, Color?, double?) look(Card card) {
         final box = tester.widget<Container>(chipOf(card));
@@ -511,34 +510,34 @@ void main() {
       expect((bestBack, bestText), (AppColors.teal, AppColors.surface));
     });
 
-    testWidgets('no chips without values', (tester) async {
+    testWidgets('no chips without chances', (tester) async {
       await _show(tester, HandArrangement.sorted(_handA), _Log());
       expect(chips, findsNothing);
     });
 
-    testWidgets('the semantics value says the Teacher', (tester) async {
+    testWidgets('the semantics value says the Neural bot', (tester) async {
       final before = HandArrangement.sorted(_handA.take(10));
       final set = await _show(
         tester,
         before,
         _Log(),
         guesses: {_c('4♥'): 0.37},
-        teacher: teacher,
+        moveChances: moveChances,
       );
       expect(
         tester.getSemantics(find.bySemanticsLabel('4♥')).value,
-        "opponent guesses 37%, Teacher −2.5, Teacher's move",
+        "opponent guesses 37%, Neural bot 40%, Neural bot's move",
       );
       expect(
         tester.getSemantics(find.bySemanticsLabel('A♠')).value,
-        'Teacher −12.5',
+        'Neural bot <1%',
       );
       set(before.withHand([...before.cards, _c('K♦')]));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(
         tester.getSemantics(find.bySemanticsLabel('K♦')).value,
-        'New, Teacher +12.5',
+        'New, Neural bot >99%',
       );
     });
 
@@ -551,7 +550,7 @@ void main() {
         before,
         _Log(),
         guesses: {for (final card in _handA) card: 0.5},
-        teacher: teacher,
+        moveChances: moveChances,
       );
       set(before.withHand([...before.cards, _c('K♦')]));
       await tester.pump();
@@ -618,7 +617,7 @@ void main() {
         tester,
         before,
         _Log(),
-        teacher: {...teacher, _c('2♣'): const TeacherChip(1.5, best: false)},
+        moveChances: {...moveChances, _c('2♣'): const MoveChance(0.15)},
       );
       for (final (card, way) in [
         // Sorted: the deadwood A♠ 2♣ 2♥ 3♥.
@@ -663,14 +662,14 @@ void main() {
         tester,
         HandArrangement.sorted(_handA),
         _Log(),
-        teacher: teacher,
+        moveChances: moveChances,
       );
       final down = tester.getRect(chipOf(_c('4♥')));
       await _show(
         tester,
         HandArrangement.sorted(_handA),
         _Log(),
-        teacher: teacher,
+        moveChances: moveChances,
         selected: _c('4♥'),
       );
       await tester.pumpAndSettle();
@@ -684,7 +683,7 @@ void main() {
         tester,
         HandArrangement.sorted(_handA),
         _Log(),
-        teacher: teacher,
+        moveChances: moveChances,
       );
       final card = _rect(tester, _c('K♦'));
       final chip = tester.getRect(chipOf(_c('K♦')));

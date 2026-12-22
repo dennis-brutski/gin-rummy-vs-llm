@@ -8,17 +8,17 @@ import '../game/hand_arrangement.dart';
 import '../game/table_insights.dart';
 import '../game/table_session.dart';
 import '../models/model_catalog.dart';
-import '../models/teacher_values.dart';
+import '../models/move_chances.dart';
 import '../settings.dart';
 import 'arranged_hand.dart';
 import 'gin_warning.dart';
 import 'hand_history_sheet.dart';
 import 'knock_sheet.dart';
+import 'move_chance_chip.dart';
 import 'playing_card.dart';
 import 'rules_screen.dart';
 import 'seat_header.dart';
 import 'table_menu.dart';
-import 'teacher_chip.dart';
 import 'theme.dart';
 
 /// The table for a game against a bot or an LLM: scores, the opponent's
@@ -46,7 +46,7 @@ class TableScreen extends StatefulWidget {
   /// What the table shows besides the game. A change applies at once.
   final Settings settings;
 
-  /// The guess and the Teacher's values on the chips, for [controller] and
+  /// The guess and the Neural bot's chances on the chips, for [controller] and
   /// [settings]; the caller disposes it. By default the table makes its own.
   final TableInsights? insights;
 
@@ -210,7 +210,7 @@ class _TableScreenState extends State<TableScreen> {
     final safeHeight =
         media.size.height - media.padding.top - media.padding.bottom;
     final cardWidth = safeHeight >= 700 ? 72.0 : 56.0;
-    final teacher = _insights.teacher;
+    final moveChances = _insights.moveChances;
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -250,8 +250,8 @@ class _TableScreenState extends State<TableScreen> {
                   top: s.discardPile.isEmpty ? null : s.discardPile.last,
                   onStock: session.onStock,
                   onDiscardPile: session.onDiscardPile,
-                  stockTeacher: teacher?.stock,
-                  pileTeacher: teacher?.pile,
+                  stockChance: moveChances?.stock,
+                  pileChance: moveChances?.pile,
                   status: session.status,
                 ),
               ),
@@ -266,11 +266,11 @@ class _TableScreenState extends State<TableScreen> {
                 drawnFrom: _drawnFrom(s),
                 discardPile: _rectOf(_discardKey),
                 guesses: _insights.guesses,
-                teacher: teacher == null
+                moveChances: moveChances == null
                     ? null
                     : {
                         for (final card in s.hands[_you])
-                          card: ?teacher.card(card),
+                          card: ?moveChances.card(card),
                       },
                 onTap: session.tap,
                 onMove: session.move,
@@ -281,7 +281,7 @@ class _TableScreenState extends State<TableScreen> {
               _ActionBar(
                 actions: session.actions,
                 hint: session.hint,
-                teacher: teacher,
+                moveChances: moveChances,
               ),
             ],
           ),
@@ -404,8 +404,8 @@ class _Centre extends StatelessWidget {
     required this.onStock,
     required this.onDiscardPile,
     required this.status,
-    this.stockTeacher,
-    this.pileTeacher,
+    this.stockChance,
+    this.pileChance,
   });
 
   final GlobalKey stockKey;
@@ -416,9 +416,9 @@ class _Centre extends StatelessWidget {
   final VoidCallback? onDiscardPile;
   final String status;
 
-  /// The Teacher's values of drawing (or passing) and of taking the top card.
-  final TeacherChip? stockTeacher;
-  final TeacherChip? pileTeacher;
+  /// How likely the Neural bot is to draw (or pass) and to take the top card.
+  final MoveChance? stockChance;
+  final MoveChance? pileChance;
 
   static const double _w = 72;
 
@@ -444,7 +444,7 @@ class _Centre extends StatelessWidget {
                   _Pile(
                     label: 'Stock, $stockCount cards',
                     onTap: onStock,
-                    teacher: stockTeacher,
+                    chance: stockChance,
                     caption: Text('Stock · $stockCount', style: label),
                     child: PlayingCard(
                       key: stockKey,
@@ -459,7 +459,7 @@ class _Centre extends StatelessWidget {
                         ? 'Discard pile, empty'
                         : 'Discard pile, top $top',
                     onTap: onDiscardPile,
-                    teacher: pileTeacher,
+                    chance: pileChance,
                     caption: const Text('Discard', style: label),
                     child: KeyedSubtree(
                       key: discardKey,
@@ -505,7 +505,7 @@ class _Pile extends StatelessWidget {
     required this.onTap,
     required this.caption,
     required this.child,
-    this.teacher,
+    this.chance,
   });
 
   final String label;
@@ -513,16 +513,16 @@ class _Pile extends StatelessWidget {
   final Widget caption;
   final Widget child;
 
-  /// The Teacher's value of the pile's move, at the top centre.
-  final TeacherChip? teacher;
+  /// The Neural bot's chance for the pile's move, at the top centre.
+  final MoveChance? chance;
 
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
-    final teacher = this.teacher;
+    final chance = this.chance;
     return Semantics(
       label: label,
-      value: teacher?.semantics,
+      value: chance?.semantics,
       button: true,
       enabled: enabled,
       excludeSemantics: true,
@@ -549,15 +549,15 @@ class _Pile extends StatelessWidget {
                   ),
                   child: child,
                 ),
-                if (teacher != null)
+                if (chance != null)
                   Positioned(
                     left: -20,
                     right: -20,
-                    top: -TeacherChipView.height / 2,
+                    top: -MoveChanceChip.height / 2,
                     child: Center(
-                      child: TeacherChipView(
-                        teacher,
-                        boxKey: const ValueKey('table-teacher'),
+                      child: MoveChanceChip(
+                        chance,
+                        boxKey: const ValueKey('table-move-chance'),
                       ),
                     ),
                   ),
@@ -639,7 +639,7 @@ class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.actions,
     required this.hint,
-    required this.teacher,
+    required this.moveChances,
   });
 
   /// Each one a button: filled when primary, the pinned one on the right
@@ -647,8 +647,8 @@ class _ActionBar extends StatelessWidget {
   final List<TableAction> actions;
   final String? hint;
 
-  /// Puts the Teacher's value after the label of a knock or a gin.
-  final TeacherValues? teacher;
+  /// Puts the Neural bot's chance after the label of a knock or a gin.
+  final MoveChances? moveChances;
 
   @override
   Widget build(BuildContext context) {
@@ -698,7 +698,7 @@ class _ActionBar extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
     );
     final move = b.move;
-    final chip = move == null ? null : teacher?.button(move);
+    final chip = move == null ? null : moveChances?.button(move);
     final text = Text(
       b.label,
       maxLines: 1,
@@ -716,9 +716,9 @@ class _ActionBar extends StatelessWidget {
                   text,
                   const SizedBox(width: 6),
                   ExcludeSemantics(
-                    child: TeacherChipView(
+                    child: MoveChanceChip(
                       chip,
-                      boxKey: const ValueKey('table-teacher'),
+                      boxKey: const ValueKey('table-move-chance'),
                     ),
                   ),
                 ],

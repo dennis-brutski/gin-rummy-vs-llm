@@ -1,14 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../models/teacher_values.dart';
+import '../models/move_chances.dart';
 import 'theme.dart';
 
-/// The Teacher's value of a move, such as `+4.2`: teal on the surface, or
-/// filled teal for the move the Teacher would play. Lets taps through.
-class TeacherChipView extends StatelessWidget {
-  const TeacherChipView(this.chip, {super.key, this.boxKey});
+/// How likely the Neural bot is to choose a move, such as `62%`: teal on the
+/// surface, or filled teal for the move it would play. Lets taps through.
+class MoveChanceChip extends StatelessWidget {
+  const MoveChanceChip(this.chip, {super.key, this.boxKey});
 
-  final TeacherChip chip;
+  final MoveChance chip;
 
   /// The key of the chip's box, to find it.
   final Key? boxKey;
