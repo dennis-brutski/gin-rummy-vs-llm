@@ -13,7 +13,8 @@ const _usage =
 /// (the stock still shuffled), the Teacher seeded with the line's seed. For
 /// every [step]th line from [offset] of `--in`, writes the line to [out] with
 /// `cheat` (the pick), `cheat_values` and `cheat_std_errors` added, so the
-/// output is still a label file. Returns the exit code.
+/// output is still a label file. Stops at the first bad line of `--in`, also
+/// one it would skip. Returns the exit code.
 Future<int> cheatValuesCommand(
   List<String> args,
   StringSink out,
@@ -42,26 +43,28 @@ Future<int> cheatValuesCommand(
     err.writeln(_usage);
     return 64;
   }
-  final lines = await File(input).readAsLines();
-  for (var at = offset; at < lines.length; at += step) {
-    final line = jsonDecode(lines[at]) as Map<String, Object?>;
-    final s = stateFromPositionLine(line);
-    final legal = [
-      for (final id in line['legal']! as List) actionFromId(id as String),
-    ];
-    final d = TeacherPlayer(
-      seed: s.seed,
-      deals: deals,
-      opponentHand: s.hands[1 - s.turn],
-    ).decideNow(viewFor(s, s.turn), legal);
-    out.writeln(
-      jsonEncode({
-        ...line,
-        'cheat': d.action.id,
-        'cheat_values': d.meta['values'],
-        'cheat_std_errors': d.meta['std_errors'],
-      }),
-    );
+  try {
+    await for (final p in readPositionLines(input, File(input).openRead())) {
+      final at = p.number - 1;
+      if (at < offset || (at - offset) % step != 0) continue;
+      final s = p.state;
+      final d = TeacherPlayer(
+        seed: s.seed,
+        deals: deals,
+        opponentHand: s.hands[1 - s.turn],
+      ).decideNow(viewFor(s, s.turn), p.legal);
+      out.writeln(
+        jsonEncode({
+          ...p.fields,
+          'cheat': d.action.id,
+          'cheat_values': d.meta['values'],
+          'cheat_std_errors': d.meta['std_errors'],
+        }),
+      );
+    }
+  } on FormatException catch (e) {
+    err.writeln(e.message);
+    return 1;
   }
   return 0;
 }

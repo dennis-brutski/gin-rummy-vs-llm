@@ -55,6 +55,46 @@ void main() {
     expect((jsonDecode(written.single) as Map)['seed'], 2);
   });
 
+  test('a bad line stops the run with its number', () async {
+    final dir = await Directory.systemTemp.createTemp('cheat');
+    addTearDown(() => dir.delete(recursive: true));
+    final input = File('${dir.path}/in.jsonl')
+      ..writeAsStringSync('${await positionLine(1)}\n{}\n');
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final code = await cheatValuesCommand(
+      ['--in', input.path, '--deals', '2'],
+      out,
+      err,
+    );
+    expect(code, 1);
+    expect('$err', contains('${input.path} line 2: missing field'));
+    expect(const LineSplitter().convert('$out'), hasLength(1));
+  });
+
+  test('fields it does not know are passed on, and blank lines count '
+      'for --step', () async {
+    final dir = await Directory.systemTemp.createTemp('cheat');
+    addTearDown(() => dir.delete(recursive: true));
+    final lines = [for (var s = 1; s <= 2; s++) await positionLine(s)];
+    final last = {...jsonDecode(lines[1]) as Map<String, Object?>, 'extra': 7};
+    final input = File('${dir.path}/in.jsonl')
+      ..writeAsStringSync('${lines[0]}\n\n${jsonEncode(last)}\n');
+    final out = StringBuffer();
+    final code = await cheatValuesCommand(
+      ['--in', input.path, '--deals', '2', '--step', '2', '--offset', '0'],
+      out,
+      StringBuffer(),
+    );
+    expect(code, 0);
+    final written = [
+      for (final l in const LineSplitter().convert('$out'))
+        jsonDecode(l) as Map,
+    ];
+    expect([for (final l in written) l['seed']], [1, 2]);
+    expect(written.last['extra'], 7);
+  });
+
   test('missing --in or --deals is a usage error', () async {
     final err = StringBuffer();
     expect(await cheatValuesCommand(['--deals', '4'], StringBuffer(), err), 64);

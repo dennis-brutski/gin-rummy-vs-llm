@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
@@ -66,22 +67,34 @@ void main() {
     );
   });
 
-  test('labelled lines', () {
-    final lines = labelledPositionsFrom('f.jsonl', [
-      '{"legal": ["pass", "take upcard 5♣"], '
-          '"values": {"pass": 1, "take upcard 5♣": -0.5}}',
-      '  ',
-    ]);
+  test('labelled lines', () async {
+    final s = newGame(1);
+    final fields =
+        jsonDecode(positionJson(s, legalActions(s))) as Map<String, Object?>;
+    final ids = (fields['legal']! as List).cast<String>();
+    final values = {ids[0]: 1, ids[1]: -0.5};
+    final file = File('${dir.path}/lines.jsonl');
+    Future<List<PositionLine>> read(List<String> texts) {
+      file.writeAsStringSync(texts.map((t) => '$t\n').join());
+      return readPositionLines(
+        'f.jsonl',
+        file.openRead(),
+        labels: Labels.valuesOnly,
+      ).toList();
+    }
+
+    final good = jsonEncode({...fields, 'values': values});
+    final lines = await read([good, '  ']);
     expect(lines, hasLength(1));
-    expect(legalOf(lines.single), [PassUpcard(), TakeUpcard(Card.parse('5♣'))]);
-    expect(valuesOf(lines.single), {'pass': 1, 'take upcard 5♣': -0.5});
+    expect(lines.single.legal, [for (final id in ids) actionFromId(id)]);
+    expect(lines.single.values, values);
     for (final (texts, message) in [
-      (['{"values": {}}', 'nope'], 'f.jsonl line 2: not JSON'),
+      ([good, 'nope'], 'f.jsonl line 2: not JSON'),
       (['[1]'], 'f.jsonl line 1: not a JSON object'),
-      (['{"legal": []}'], 'f.jsonl line 1: no Teacher values'),
+      ([jsonEncode(fields)], 'f.jsonl line 1: no Teacher values'),
     ]) {
-      expect(
-        () => labelledPositionsFrom('f.jsonl', texts),
+      await expectLater(
+        read(texts),
         throwsA(
           isA<FormatException>().having(
             (e) => e.message,

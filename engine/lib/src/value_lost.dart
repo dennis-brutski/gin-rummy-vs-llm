@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'actions.dart';
 import 'game.dart';
 import 'positions.dart';
@@ -54,46 +52,3 @@ String valueLostLine(String player, List<(DecisionKind, double)> lost) {
   ];
   return parts.join(' | ');
 }
-
-/// The decoded lines of a position file at [path] with lines [texts], blank
-/// lines skipped.
-///
-/// Throws a [FormatException] naming the line for a line that is not a JSON
-/// object or has no Teacher `values`.
-List<Map<String, Object?>> labelledPositionsFrom(
-  String path,
-  List<String> texts,
-) {
-  final lines = <Map<String, Object?>>[];
-  for (final (i, text) in texts.indexed) {
-    if (text.trim().isEmpty) continue;
-    final Object? line;
-    try {
-      line = jsonDecode(text);
-    } on FormatException {
-      throw FormatException('$path line ${i + 1}: not JSON');
-    }
-    if (line is! Map<String, Object?>) {
-      throw FormatException('$path line ${i + 1}: not a JSON object');
-    }
-    if (line['values'] is! Map) {
-      throw FormatException(
-        '$path line ${i + 1}: no Teacher values; '
-        'write the file with positions.dart --teacher',
-      );
-    }
-    lines.add(line);
-  }
-  return lines;
-}
-
-/// The legal moves of a position line, in its order.
-List<Action> legalOf(Map<String, Object?> line) => [
-  for (final id in line['legal']! as List) actionFromId(id as String),
-];
-
-/// The Teacher's value of every legal move of a position line, by action id.
-Map<String, num> valuesOf(Map<String, Object?> line) => {
-  for (final MapEntry(:key, :value) in (line['values']! as Map).entries)
-    key as String: value as num,
-};

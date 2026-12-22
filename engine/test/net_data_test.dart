@@ -35,7 +35,11 @@ void main() {
     expect(outputs, hasLength(inputs.length));
     for (var n = 0; n < inputs.length; n++) {
       final line = jsonDecode(inputs[n]) as Map<String, Object?>;
-      final s = stateFromPositionLine(line);
+      final s = readPositionLine(
+        inputs[n],
+        path: labelled,
+        number: n + 1,
+      ).state;
       final ids = (line['legal']! as List).cast<String>();
       final legal = [for (final id in ids) actionFromId(id)];
       final x = netFeatures(viewFor(s, s.turn), legal);
@@ -54,6 +58,31 @@ void main() {
       final errors = line['std_errors']! as Map;
       expect(written['v'], [for (final id in ids) values[id]]);
       expect(written['se'], [for (final id in ids) errors[id]]);
+    }
+  });
+
+  test('a bad line stops the run with its number and no file', () async {
+    final s = newGame(1);
+    final legal = legalActions(s);
+    final good = positionJson(
+      s,
+      legal,
+      teacher: (seed) => TeacherPlayer(seed: seed, deals: 2),
+    );
+    final input = File('${dir.path}/bad.jsonl');
+    for (final (bad, why) in [
+      ('nope', 'not JSON'),
+      (positionJson(s, legal), 'no Teacher values'),
+    ]) {
+      input.writeAsStringSync('$good\n\n$bad\n');
+      final out = File('${dir.path}/bad-net.jsonl');
+      final err = StringBuffer();
+      expect(
+        await netDataCommand([input.path, out.path], StringBuffer(), err),
+        1,
+      );
+      expect('$err', contains('${input.path} line 3: $why'));
+      expect(out.existsSync(), isFalse);
     }
   });
 

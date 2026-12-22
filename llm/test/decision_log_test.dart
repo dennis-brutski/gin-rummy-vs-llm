@@ -344,9 +344,7 @@ void _roundTripTests() {
       final (rebuilt, rebuiltLegal) = positionOfDecision(records[i]);
       final line = positionJson(rebuilt, rebuiltLegal);
       expect(line, positionJson(s, legal));
-      final back = stateFromPositionLine(
-        jsonDecode(line) as Map<String, Object?>,
-      );
+      final back = readPositionLine(line, path: 'log', number: i + 1).state;
       expect(
         _viewText(viewFor(back, back.turn)),
         _viewText(viewFor(s, s.turn)),

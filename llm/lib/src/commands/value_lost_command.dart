@@ -42,11 +42,15 @@ Future<int> valueLostCommand(
     return 64;
   }
   // A wrong file stops here, before the model is loaded.
-  final List<Map<String, Object?>> lines;
+  final List<PositionLine> lines;
   try {
     final file = File(path);
     if (!file.existsSync()) throw FormatException('no file $path');
-    lines = labelledPositionsFrom(path, file.readAsLinesSync());
+    lines = await readPositionLines(
+      path,
+      file.openRead(),
+      labels: Labels.valuesOnly,
+    ).toList();
   } on FormatException catch (e) {
     err.writeln(e.message);
     return 64;
@@ -57,23 +61,18 @@ Future<int> valueLostCommand(
     (client) async {
       final lost = <(DecisionKind, double)>[];
       final outcomes = <DecisionOutcome>[];
-      for (final line in lines) {
-        final s = stateFromPositionLine(line);
-        final legal = legalOf(line);
-        final values = valuesOf(line);
+      for (final PositionLine(state: s, :legal, :greedy, :values) in lines) {
         final llm = LlmPlayer(
           client: client,
           mode: AnswerMode.score,
-          gameSeed: line['seed']! as int,
+          gameSeed: s.seed,
           withRules: withRules,
         );
         final d = await llm.decide(viewFor(s, s.turn), legal);
         final outcome = DecisionOutcome.of(d);
         outcomes.add(outcome);
-        final played = outcome.fallback
-            ? line['greedy']! as String
-            : d.action.id;
-        lost.add((decisionKindOf(s.phase, legal), valueLost(values, played)));
+        final played = outcome.fallback ? greedy : d.action.id;
+        lost.add((decisionKindOf(s.phase, legal), valueLost(values!, played)));
       }
 
       final stats = MoveStats(outcomes);

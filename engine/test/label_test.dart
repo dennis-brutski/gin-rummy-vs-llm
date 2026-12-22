@@ -184,8 +184,8 @@ void teacherByNameTests() {
       ]);
       expect(r0.exitCode, 0, reason: r0.stderr);
       final positions = [
-        for (final line in await File(plain).readAsLines())
-          stateFromPositionLine(jsonDecode(line) as Map<String, Object?>),
+        await for (final p in readPositionLines(plain, File(plain).openRead()))
+          p.state,
       ];
       const options = CarefulOptions(endKnockAt: 80);
       final outputs = <List<String>>[];

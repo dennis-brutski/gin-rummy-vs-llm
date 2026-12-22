@@ -1,5 +1,6 @@
 import 'actions.dart';
 import 'game.dart';
+import 'position_line.dart';
 import 'positions.dart';
 
 /// The position of a `type: decision` record of the decision log, and its
@@ -13,7 +14,8 @@ import 'positions.dart';
 (GameState, List<Action>) positionOfDecision(Map<String, Object?> record) {
   final position = _map(record, 'position');
   final view = _map(record, 'view');
-  final s = stateFromPositionLine({
+  checkTrainingSeed(_needed(position, 'seed', 'position.') as int);
+  return positionFromFields({
     for (final key in [
       'seed',
       'dealer',
@@ -29,20 +31,8 @@ import 'positions.dart';
     'phase': _needed(record, 'phase'),
     'history': _needed(view, 'history', 'view.'),
     'taken_this_turn': _present(view, 'taken_this_turn', 'view.'),
+    'legal': _needed(record, 'legal'),
   });
-  checkTrainingSeed(s.seed);
-  final legal = legalActions(s);
-  final ids = _needed(record, 'legal') as List;
-  final legalIds = [for (final a in legal) a.id];
-  if (ids.length != legalIds.length ||
-      [for (var i = 0; i < ids.length; i++) i]
-          .any((i) => ids[i] != legalIds[i])) {
-    throw FormatException(
-      'legal $ids differs from the legal actions of the position: '
-      '$legalIds',
-    );
-  }
-  return (s, legal);
 }
 
 Map<String, Object?> _map(Map<String, Object?> record, String key) {

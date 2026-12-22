@@ -86,6 +86,28 @@ void main() {
     }
   });
 
+  test('passes on a field it does not know', () async {
+    final (s, legal) = (await decisions()).first;
+    final fields = jsonDecode(positionJson(s, legal)) as Map<String, Object?>;
+    final lines = await prompted([
+      jsonEncode({...fields, 'extra': 7}),
+    ]);
+    expect((jsonDecode(lines.single) as Map)['extra'], 7);
+  });
+
+  test('a bad line stops the run with its number and no file', () async {
+    final dir = await Directory.systemTemp.createTemp('prompts');
+    addTearDown(() => dir.delete(recursive: true));
+    final (s, legal) = (await decisions()).first;
+    final input = File('${dir.path}/in.jsonl')
+      ..writeAsStringSync('${positionJson(s, legal)}\n{}\n');
+    final out = File('${dir.path}/out.jsonl');
+    final r = await run(['--in', input.path, '--out', out.path]);
+    expect(r.exitCode, 1);
+    expect(r.stderr, contains('${input.path} line 2: missing field'));
+    expect(out.existsSync(), isFalse);
+  });
+
   // The one test that starts a script: main hands its arguments to the
   // command and passes its output and exit code through.
   test('the prompts script runs the command', () async {
