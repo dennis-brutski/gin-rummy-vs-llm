@@ -1,0 +1,27 @@
+# Runs the repo's checks (tool/check.sh) on every pull request and on master.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+# A new push to a pull request stops its older run; every commit on master is checked to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  check:
+    runs-on: ubuntu-24.04 # its Python is 3.12, as in train/pyproject.toml
+    timeout-minutes: 30
+    env:
+      FLUTTER_VERSION: 3.50.3
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --version # downloads the Dart SDK once, before the checks start in parallel
+      - run: bash tool/check.sh get
+      - run: bash tool/check.sh
