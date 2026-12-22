@@ -72,7 +72,7 @@ Future<void> _play(
         'game ${g + 1} seed ${r.seed}: '
         '${r.winner == null ? 'nobody' : r.players[r.winner!]} won '
         '${r.finalScores[g % 2]}–${r.finalScores[1 - g % 2]} in ${r.hands} '
-        'hands  [${records.length}/$games, ${minutes.toStringAsFixed(1)} min, '
+        'hands${r.hands == 0 ? ' (forfeit)' : ''}  [${records.length}/$games, ${minutes.toStringAsFixed(1)} min, '
         'about ${left.toStringAsFixed(1)} min left]',
       );
     }
@@ -129,7 +129,7 @@ Future<GameRecord> _game(
 
   try {
     final players = [await player(a), await player(b)];
-    return await playGame(
+    return await playOrForfeit(
       g.isEven ? players : players.reversed.toList(),
       gameSeed,
     );
@@ -137,6 +137,24 @@ Future<GameRecord> _game(
     for (final bot in running) {
       await bot.stop();
     }
+  }
+}
+
+/// [playGame], but a [ContestForfeit] gives the game to the opponent, as in
+/// the contest: a record without hands or points.
+Future<GameRecord> playOrForfeit(List<Player> players, int seed) async {
+  try {
+    return await playGame(players, seed);
+  } on ContestForfeit catch (e) {
+    final names = [for (final p in players) p.name];
+    return GameRecord(
+      seed: seed,
+      players: names,
+      winner: 1 - names.indexOf(e.name),
+      finalScores: const [0, 0],
+      hands: 0,
+      handResults: const [],
+    );
   }
 }
 

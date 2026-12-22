@@ -10,7 +10,8 @@ import java.util.StringJoiner;
  * Lets a bot of the EAAI 2021 gin rummy contest play in our engine. Reads one
  * line per decision and answers with one line; see
  * engine/bin/src/contest_player.dart. The bot sees the same calls, in the same
- * order, as in the contest's GinRummyGame.
+ * order, as in the contest's GinRummyGame, except for the melds and layoffs at
+ * the end of a hand.
  */
 public class Bridge {
 	public static void main(String[] args) throws Exception {
@@ -27,12 +28,14 @@ public class Bridge {
 				switch (w[0]) {
 				case "start": {
 					seat = Integer.parseInt(w[1]);
-					Card[] cards = new Card[w.length - 2];
-					for (int i = 0; i < cards.length; i++) cards[i] = card(w[i + 2]);
-					// The contest bots ignore who starts; the line does not say it.
-					bot.startGame(seat, seat, cards);
+					Card[] cards = new Card[w.length - 3];
+					for (int i = 0; i < cards.length; i++) cards[i] = card(w[i + 3]);
+					bot.startGame(seat, Integer.parseInt(w[2]), cards);
 					break;
 				}
+				case "scores":
+					bot.reportScores(new int[] { Integer.parseInt(w[1]), Integer.parseInt(w[2]) });
+					break;
 				case "draw":
 					bot.reportDraw(Integer.parseInt(w[1]), w[2].equals("-") ? null : card(w[2]));
 					break;

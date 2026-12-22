@@ -14,15 +14,17 @@ PlayerView view(
   List<({int seat, Action action})> history = const [],
   String discards = '',
   Card? taken,
+  List<int> scores = const [0, 0],
+  int handNo = 1,
 }) => PlayerView(
   seat: 0,
   hand: Card.parseAll(hand),
   discardPile: Card.parseAll(discards),
   stockCount: 31,
   history: history,
-  scores: const [0, 0],
+  scores: scores,
   phase: phase,
-  handNo: 1,
+  handNo: handNo,
   takenThisTurn: taken,
 );
 
@@ -77,7 +79,7 @@ void main() {
       expect(d.action, TakeDiscard(c('J♥')));
 
       expect(sent, [
-        'start 0 AC 2D 3H 4S 5C 6D 7H 8S 9C TD;offer KS',
+        'start 0 0 AC 2D 3H 4S 5C 6D 7H 8S 9C TD;offer KS',
         'draw 0 QH;turn',
         'draw 1 -;discard 1 JH;offer JH',
       ]);
@@ -99,9 +101,13 @@ void main() {
           (seat: 1, action: Discard(c('J♥'))),
         ],
         discards: 'J♥',
+        scores: const [12, 40],
+        handNo: 2,
       ),
       [const DrawStock(), TakeDiscard(c('J♥'))],
     );
+    // First the scores after the last hand, then who starts this one.
+    expect(sent.single, startsWith('scores 12 40;start 0 1 AC '));
     expect(sent.single, endsWith(';draw 1 KS;discard 1 JH;offer JH'));
   });
 
@@ -124,6 +130,22 @@ void main() {
       expect(() => reply('oops', [Gin(c('K♦'))]), throwsStateError);
     },
   );
+
+  test('an illegal discard loses the game', () async {
+    final bot = ContestPlayer('bot', (_) async => 'discard KD');
+    await expectLater(
+      bot.decide(view(dealt, Phase.discard), [Discard(c('A♣'))]),
+      throwsA(isA<ContestForfeit>()),
+    );
+    for (final players in [
+      [_Forfeits(), GreedyPlayer()],
+      [GreedyPlayer(), _Forfeits()],
+    ]) {
+      final record = await playOrForfeit(players, 5);
+      expect(record.players[record.winner!], 'greedy');
+      expect(evaluate(['greedy', 'forfeits'], [record]).pairs.single.a.wins, 1);
+    }
+  });
 
   test('playGame takes a knock with chosen melds', () async {
     // Greedy's moves, with every knock spelled out with its melds.
@@ -224,4 +246,13 @@ final class _Always implements Player {
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async =>
       Decision(action);
+}
+
+final class _Forfeits implements Player {
+  @override
+  String get name => 'forfeits';
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) =>
+      throw ContestForfeit(name, 'discard KD');
 }

@@ -4,6 +4,18 @@ import 'dart:io';
 
 import 'package:gin_engine/gin_engine.dart';
 
+/// The bot [name] threw a card it may not throw, which loses the whole game in
+/// the contest.
+final class ContestForfeit implements Exception {
+  ContestForfeit(this.name, this.answer);
+
+  final String name;
+  final String answer;
+
+  @override
+  String toString() => '$name forfeits with "$answer"';
+}
+
 /// A bot of the EAAI 2021 gin rummy contest, behind `tool/contest/Bridge.java`.
 ///
 /// Each decision is one line to the bot: the events it has not seen yet and a
@@ -25,7 +37,12 @@ final class ContestPlayer implements Player {
     // Before its first move of a hand, a seat holds the cards it was dealt.
     if (!view.history.any((m) => m.seat == view.seat)) {
       _told = 0;
-      lines.add('start ${view.seat} ${view.hand.map(_text).join(' ')}');
+      // Some bots reset themselves when they hear the scores after a hand.
+      if (view.handNo > 1) lines.add('scores ${view.scores.join(' ')}');
+      final starter = view.history.firstOrNull?.seat ?? view.seat;
+      lines.add(
+        'start ${view.seat} $starter ${view.hand.map(_text).join(' ')}',
+      );
     }
     for (final (:seat, :action) in view.history.skip(_told)) {
       final own = seat == view.seat;
@@ -69,7 +86,9 @@ final class ContestPlayer implements Player {
     final parts = answer.split(' ');
     switch (parts.first) {
       case 'discard' when parts.length == 2:
-        return Discard(_card(parts[1]));
+        final discard = Discard(_card(parts[1]));
+        if (!legal.contains(discard)) throw ContestForfeit(name, answer);
+        return discard;
       case 'knock' when parts.length > 2:
         final discard = _card(parts[1]);
         if (legal.contains(Gin(discard))) return Gin(discard);
