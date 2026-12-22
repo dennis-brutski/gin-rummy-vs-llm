@@ -1,0 +1,270 @@
+// Spike: the network with search. It deals likely opponent hands, plays its best moves out with
+// the network in both seats and takes the best by chance to win the game.
+import 'dart:math';
+
+import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_engine/src/careful_rules.dart';
+import 'package:gin_engine/src/fast_hand.dart';
+import 'package:gin_engine/src/opponent_reading.dart';
+import 'package:gin_engine/src/win_chances.dart';
+
+import 'fast_net.dart';
+
+const _moveOfCareful = {CarefulMove.discard: 3, CarefulMove.knock: 55, CarefulMove.gin: 107};
+
+/// A hand on bits, with all the network needs to see. No legality checks.
+final class FastHand {
+  FastHand({
+    required this.turn, required this.phase, required this.forced, required this.hands, required this.stock,
+    required this.stockCount, required this.pile, required this.top, required this.known, required this.threw,
+    required this.refused, required this.offered, required this.taken, required this.thrown, required this.scores,
+    required this.passes,
+  });
+
+  factory FastHand.of(PlayerView v, List<Action> legal, int opponent, List<int> stock) {
+    final shown = shownCards(v.history);
+    final last = v.history.lastOrNull?.action;
+    final hand = cardsToBits(v.hand);
+    return FastHand(
+      turn: v.seat, phase: v.phase, forced: v.phase == Phase.draw && legal.length == 1,
+      hands: v.seat == 0 ? [hand, opponent] : [opponent, hand], stock: stock, stockCount: stock.length,
+      pile: cardsToBits(v.discardPile), top: v.discardPile.isEmpty ? 0 : cardsToBits([v.discardPile.last]),
+      known: List.of(shown.known), threw: List.of(shown.threw), refused: List.of(shown.refused),
+      offered: last is Discard ? cardsToBits([last.card]) : 0,
+      taken: v.takenThisTurn == null ? 0 : cardsToBits([v.takenThisTurn!]),
+      thrown: v.history.where((m) => m.action is Discard).length, scores: v.scores,
+      passes: v.history.where((m) => m.action is PassUpcard).length,
+    );
+  }
+
+  int turn;
+  Phase phase;
+  bool forced;
+  final List<int> hands;
+  final List<int> stock;
+  int stockCount;
+  int pile, top;
+  final List<int> known, threw, refused;
+  int offered, taken, thrown, passes;
+  final List<int> scores;
+
+  /// Points for seat 0 once the hand is over.
+  int? points;
+
+  FastHand copy() => FastHand(
+    turn: turn, phase: phase, forced: forced, hands: List.of(hands), stock: stock, stockCount: stockCount, pile: pile,
+    top: top, known: List.of(known), threw: List.of(threw), refused: List.of(refused), offered: offered, taken: taken,
+    thrown: thrown, scores: scores, passes: passes,
+  );
+
+  List<double> features() => netFeaturesOf(
+    hand: hands[turn], pile: pile, top: top, known: known[1 - turn], threw: threw[1 - turn], refused: refused[1 - turn],
+    taken: taken, phase: phase, mine: scores[turn], theirs: scores[1 - turn], stockCount: stockCount, thrown: thrown,
+    carefulMove: _careful(),
+  );
+
+  int _careful() {
+    if (phase == Phase.discard) {
+      final (:move, :card) = carefulThrow(
+        hand: hands[turn], pile: pile, thrown: thrown, taken: taken, options: const CarefulOptions(), highestScore: scores.reduce(max),
+      );
+      return move == CarefulMove.bigGin ? 159 : _moveOfCareful[move]! + card.bitLength - 1;
+    }
+    if (!forced && carefulTakes(hands[turn], top)) return 2;
+    return phase == Phase.upcard ? 1 : 0;
+  }
+
+  /// The network's move, as an output index; big gin counts as gin.
+  int choose(FastNet net) {
+    if (forced) return 0;
+    final y = net.forward(netFeaturesOf(
+      hand: hands[turn], pile: pile, top: top, known: known[1 - turn], threw: threw[1 - turn], refused: refused[1 - turn],
+      taken: taken, phase: phase, mine: scores[turn], theirs: scores[1 - turn], stockCount: stockCount, thrown: thrown,
+      carefulMove: _careful(),
+    ));
+    if (phase != Phase.discard) return phase == Phase.upcard ? (y[2] > y[1] ? 2 : 1) : (y[2] > y[0] ? 2 : 0);
+    var best = -1;
+    var value = double.negativeInfinity;
+    void offer(int move) {
+      if (y[move] > value) {
+        value = y[move];
+        best = move;
+      }
+    }
+    var gin = -1;
+    for (var rest = hands[turn] & ~taken; rest != 0; rest &= rest - 1) {
+      final bit = rest & -rest;
+      final i = bit.bitLength - 1;
+      final d = deadwoodOf(hands[turn] & ~bit);
+      offer(3 + i);
+      if (d == 0) {
+        gin = 107 + i;
+        offer(gin);
+      } else if (d <= 10) {
+        offer(55 + i);
+      }
+    }
+    if (gin >= 0 && deadwoodOf(hands[turn]) == 0) offer(159);
+    return best == 159 ? gin : best;
+  }
+
+  void play(int move) {
+    switch (move) {
+      case 0:
+        refused[turn] |= offered;
+        hands[turn] |= stock[--stockCount];
+        phase = Phase.discard;
+        forced = false;
+        offered = 0;
+      case 1:
+        passes++;
+        turn = 1 - turn;
+        offered = 0;
+        if (passes == 2) {
+          phase = Phase.draw;
+          forced = true;
+        }
+      case 2:
+        hands[turn] |= top;
+        known[turn] |= top;
+        pile &= ~top;
+        taken = top;
+        top = 0; // The view shows the card below; [below] puts it back.
+        phase = Phase.discard;
+        offered = 0;
+        _below();
+      case >= 3 && < 55:
+        final bit = 1 << (move - 3);
+        hands[turn] &= ~bit;
+        known[turn] &= ~bit;
+        threw[turn] |= bit;
+        order.add(bit);
+        pile |= bit;
+        top = bit;
+        offered = bit;
+        thrown++;
+        taken = 0;
+        turn = 1 - turn;
+        phase = Phase.draw;
+        if (stockCount <= 2) points = 0;
+      default:
+        final gin = move >= 107;
+        final bit = 1 << (move - (gin ? 107 : 55));
+        final r = scoreHand(
+          knocker: turn, knockerHand: bitsToCards(hands[turn] & ~bit), defenderHand: bitsToCards(hands[1 - turn]),
+          kind: gin ? EndKind.gin : EndKind.knock,
+        );
+        points = r.winner == 0 ? r.points : -r.points;
+    }
+  }
+
+  /// The pile's cards in order, bottom first.
+  List<int> order = [];
+  void _below() {
+    order.removeLast();
+    top = order.isEmpty ? 0 : order.last;
+  }
+
+  int playOut(FastNet net, int seat) {
+    while (points == null) {
+      play(choose(net));
+    }
+    return seat == 0 ? points! : -points!;
+  }
+}
+
+/// Cards as bits; the top of [stock] is last.
+typedef ImaginedDeal = ({int hand, double weight, List<int> stock});
+
+final class NetSearchPlayer implements Player {
+  NetSearchPlayer(this.name, this.net, {required this.deals, required this.margin, required this.seed, this.keep = 4, this.floor = 0.01, this.worlds});
+
+  /// Where the imagined deals come from; null for the Teacher's guess.
+  final Future<List<ImaginedDeal>> Function(PlayerView, List<Action>, int count)? worlds;
+
+  @override
+  final String name;
+  final FastNet net;
+  final int deals;
+  final double margin;
+  final int seed;
+
+  /// At most this many moves are compared, each with at least [floor] chance by the network.
+  final int keep;
+  final double floor;
+  int asked = 0, searched = 0, changed = 0;
+  final watch = Stopwatch();
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+    watch.start();
+    final d = Decision(await _pick(view, [for (final a in legal) if (a is! BigGin) a]));
+    watch.stop();
+    return d;
+  }
+
+  Future<Action> _pick(PlayerView view, List<Action> legal) async {
+    asked++;
+    final gin = legal.whereType<Gin>().firstOrNull;
+    if (gin != null) return gin;
+    if (legal.length == 1) return legal.single;
+    final y = List.of(net.forward(netFeatures(view, legal)));
+    double score(Action a) => y[netActionIndex(a)];
+    final order = [...legal]..sort((a, b) => score(b).compareTo(score(a)));
+    final top = score(order.first);
+    final total = legal.fold(0.0, (t, a) => t + exp(score(a) - top));
+    final moves = [for (final a in order.take(keep)) if (exp(score(a) - top) / total >= floor) a];
+    // Whether to knock is always a question, however sure the network is.
+    for (final kind in [order.whereType<Knock>().firstOrNull, order.whereType<Discard>().firstOrNull]) {
+      if (kind != null && order.any((a) => a is Knock) && !moves.contains(kind)) moves.add(kind);
+    }
+    if (moves.length == 1) return moves.single;
+    searched++;
+
+    final random = Random(seed * 100003 + view.handNo * 1009 + view.history.length);
+    final known = cardsToBits(knownOpponentCards(view));
+    final unseen = cardsToBits(fullDeck()) & ~(cardsToBits(view.hand) | cardsToBits(view.discardPile) | known);
+    final turns = opponentTurns(view);
+    final pile = [for (final c in view.discardPile) cardsToBits([c])];
+    final nextDealer = view.handNo.isOdd ? 0 : 1;
+    final results = [for (final _ in moves) <int>[]];
+    final imagined = await worlds?.call(view, legal, deals);
+    final weights = [for (var n = 0; n < deals; n++) imagined?[n].weight ?? 1.0];
+    for (var n = 0; n < deals; n++) {
+      final opponent = imagined?[n].hand ?? imagineHand(known: known, unseen: unseen, turns: turns, random: random);
+      final stock = imagined?[n].stock ?? ([for (var r = unseen & ~opponent; r != 0; r &= r - 1) r & -r]..shuffle(random));
+      if (bitsToCards(opponent).length != 10 || opponent & known != known || opponent & ~(known | unseen) != 0 || stock.fold(0, (a, b) => a | b) != unseen & ~opponent || stock.length != view.stockCount) {
+        throw StateError('an impossible deal');
+      }
+      final start = FastHand.of(view, legal, opponent, stock);
+      for (final (i, move) in moves.indexed) {
+        final h = start.copy()..order = List.of(pile);
+        h.play(netActionIndex(move));
+        final points = h.playOut(net, view.seat);
+        results[i].add(WinChances.careful.steps(
+          mine: view.scores[view.seat] + max(points, 0), theirs: view.scores[1 - view.seat] + max(-points, 0),
+          dealing: view.seat == nextDealer,
+        ));
+      }
+    }
+    var best = 0;
+    var bestLead = 0.0;
+    for (var i = 1; i < moves.length; i++) {
+      final diff = [for (var n = 0; n < deals; n++) results[i][n] - results[0][n]];
+      final total = weights.reduce((a, b) => a + b);
+      var mean = 0.0, squares = 0.0;
+      for (var n = 0; n < deals; n++) {
+        mean += weights[n] * diff[n] / total;
+      }
+      for (var n = 0; n < deals; n++) {
+        squares += pow(weights[n] / total * (diff[n] - mean), 2);
+      }
+      if (mean > margin * sqrt(squares * deals / (deals - 1)) && mean > bestLead) {
+        best = i;
+        bestLead = mean;
+      }
+    }
+    if (best > 0) changed++;
+    return moves[best];
+  }
+}

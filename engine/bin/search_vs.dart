@@ -1,0 +1,98 @@
+// Scratch tool: matches of `net`, `search:DEALS:MARGIN` and `house` (Rust bridge), contest scoring, each deal twice.
+// search_vs BRIDGE NET A B GAMES SEED JOBS
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:gin_engine/gin_engine.dart';
+
+import 'gath_vs.dart' show House;
+import 'src/contest_vs_command.dart';
+import 'src/fast_net.dart';
+import 'src/net_search.dart';
+import 'src/own_guess.dart';
+
+typedef _Setup = ({String bridge, String net, String a, String b, int seed});
+typedef _Played = (GameRecord, int ms, int asked, int searched, int changed);
+
+Future<_Played> _game(_Setup o, int g) async {
+  final gameSeed = o.seed + g ~/ 2;
+  final searches = <NetSearchPlayer>[];
+  final houses = <House, Player>{};
+  Future<House> start(List<String> command) async {
+    final p = await Process.start(command.first, command.sublist(1));
+    unawaited(p.stderr.forEach(stderr.add));
+    processes.add(p);
+    return House(p, StreamIterator(p.stdout.transform(utf8.decoder).transform(const LineSplitter())));
+  }
+
+  Future<Player> player(String name) async {
+    if (name == 'net') return ContestRules(name, NetPlayer(o.net));
+    if (name == 'house') {
+      final h = await start(['${o.bridge}/bridge', 'tournament', '${o.seed * 1000 + g}']);
+      return houses[h] = h;
+    }
+    // `guess:` takes the opponent's hands from the Rust bridge, `search:` from the Teacher's rule.
+    final [kind, deals, margin] = name.split(':');
+    // `once:` and `steps:` take them from our own guessing networks (env GUESS: their folder).
+    final own = kind == 'once' || kind == 'steps' ? OwnGuess('${Platform.environment['GUESS']}/$kind.json', steps: kind == 'steps', seed: o.seed * 1000 + g) : null;
+    final guesser = kind == 'guess' ? await start(['${o.bridge}/worlds', '${o.seed * 1000 + g}']) : null;
+    searches.add(NetSearchPlayer(name, FastNet(NetWeights.cached(o.net)), deals: int.parse(deals), margin: double.parse(margin), seed: gameSeed * 2 + g % 2, worlds: guesser?.worlds ?? own?.worlds));
+    if (guesser != null) houses[guesser] = searches.last;
+    return searches.last;
+  }
+
+  final a = await player(o.a), b = await player(o.b);
+  final seats = g.isEven ? [a, b] : [b, a];
+  try {
+    final r = await playGame(seats, gameSeed, onDecision: (s, turn, legal, d) {
+      if (d.action is! Knock && d.action is! Gin) return;
+      for (final MapEntry(key: h, value: p) in houses.entries) {
+        h.sawHand(apply(s, d.action).lastHand!, seats.indexOf(p));
+      }
+    });
+    int sum(int Function(NetSearchPlayer) f) => searches.fold(0, (t, p) => t + f(p));
+    return (r, sum((p) => p.watch.elapsedMilliseconds), sum((p) => p.asked), sum((p) => p.searched), sum((p) => p.changed));
+  } finally {
+    for (final p in processes) {
+      await p.stdin.close();
+      await p.exitCode;
+    }
+  }
+}
+
+final processes = <Process>[];
+
+Future<_Played> _isolated(_Setup o, int g) => Isolate.run(() => _game(o, g));
+
+Future<void> main(List<String> args) async {
+  final [bridge, net, a, b, gamesText, seedText, jobsText] = args;
+  final games = int.parse(gamesText);
+  final o = (bridge: bridge, net: net, a: a, b: b, seed: int.parse(seedText));
+  final records = <GameRecord>[];
+  final watch = Stopwatch()..start();
+  var next = 0, ms = 0, asked = 0, searched = 0, changed = 0, won = 0;
+  Future<void> work() async {
+    while (next < games) {
+      final g = next++;
+      final (r, t, n, s, c) = await _isolated(o, g);
+      records.add(r);
+      ms += t;
+      asked += n;
+      searched += s;
+      changed += c;
+      if (r.winner != null && r.players[r.winner!] == a) won++;
+      final min = watch.elapsedMilliseconds / 60000;
+      print('game ${g + 1} seed ${r.seed}: ${r.winner == null ? 'nobody' : r.players[r.winner!]} won ${r.finalScores[g % 2]}–${r.finalScores[1 - g % 2]} in ${r.hands} hands  [${records.length}/$games, $a $won, ${min.toStringAsFixed(1)} min, about ${(min / records.length * (games - records.length)).toStringAsFixed(1)} min left]');
+    }
+  }
+
+  await Future.wait([for (var j = 0; j < int.parse(jobsText); j++) work()]);
+  String p(double x) => '${(x * 100).toStringAsFixed(1)}%';
+  final pair = evaluate([a, b], records).pairs.single;
+  for (final s in [pair.a, pair.b]) {
+    print('${s.player} won ${s.wins} of ${s.games}: ${p(s.winRate)} [${p(s.interval.lo)}–${p(s.interval.hi)}], hands ${p(s.handWinRate)}, gin ${p(s.ginShare)}, undercuts ${p(s.undercutShare)}, ${s.averagePoints.round()} points per game');
+  }
+  if (asked > 0) print('search: ${(ms / asked).round()} ms per decision, looked at ${p(searched / asked)}, changed ${p(changed / asked)}');
+}
