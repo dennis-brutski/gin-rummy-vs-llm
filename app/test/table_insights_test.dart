@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
@@ -17,11 +18,18 @@ import 'support/scripted_players.dart';
 
 /// You against a scripted bot at [position], or at a first deal; started,
 /// and disposed after the test.
-Future<GameController> _controller([Position? position]) async {
+Future<GameController> _controller([
+  Position? position,
+  Player? opponent,
+]) async {
   final c = GameController(
     seats: [
       SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
-      SeatInfo(name: 'Greedy bot', kind: 'bot', player: ScriptedPlayer()),
+      SeatInfo(
+        name: 'Greedy bot',
+        kind: 'bot',
+        player: opponent ?? ScriptedPlayer(),
+      ),
     ],
     seed: position?.seed ?? 1,
     store: MemoryGameStore(),
@@ -78,6 +86,15 @@ TableInsights _insights(
   );
   addTearDown(i.dispose);
   return i;
+}
+
+/// What is logged with [debugPrint] from now until the test ends.
+List<String?> _logged() {
+  final lines = <String?>[];
+  final original = debugPrint;
+  debugPrint = (line, {wrapWidth}) => lines.add(line);
+  addTearDown(() => debugPrint = original);
+  return lines;
 }
 
 /// What the opponent guesses of each card of your hand in [s].
@@ -337,6 +354,95 @@ void main() {
       expect(c.state.phase, anyOf(Phase.handOver, Phase.gameOver));
       expect(i.teacher, isNull);
       expect(fake.asked, hasLength(1));
+    });
+
+    group('a question still running', () {
+      late FakeTeacher fake;
+      late GameController c;
+      late Settings settings;
+      late TableInsights i;
+
+      Future<void> ask({Player? opponent}) async {
+        fake = FakeTeacher(hold: true);
+        c = await _controller(null, opponent);
+        settings = Settings(showTeacher: true);
+        i = TableInsights(
+          controller: c,
+          settings: settings,
+          guessWeights: _FakeWeights().call,
+          teacher: fake.call,
+        );
+        expect(fake.asked, hasLength(1));
+        expect(fake.stopped, isEmpty);
+      }
+
+      test('is stopped when you move and have a new choice', () async {
+        await ask();
+        addTearDown(i.dispose);
+        await _act(c, TakeUpcard(c.state.discardPile.last));
+        expect(fake.asked, hasLength(2));
+        expect(fake.stopped, [0]);
+      });
+
+      test("is stopped when it is the opponent's turn", () async {
+        final gate = Completer<void>();
+        await ask(opponent: GatedPlayer(ScriptedPlayer(), gate: gate));
+        addTearDown(i.dispose);
+        await _act(c, const PassUpcard());
+        expect(c.state.turn, 1);
+        expect(fake.stopped, [0]);
+        expect(fake.asked, hasLength(1));
+      });
+
+      test('is stopped when the values are switched off', () async {
+        await ask();
+        addTearDown(i.dispose);
+        settings.showTeacher = false;
+        expect(fake.stopped, [0]);
+      });
+
+      test('is stopped when the number of deals changes', () async {
+        await ask();
+        addTearDown(i.dispose);
+        settings.teacherDeals = 640;
+        expect(fake.stopped, [0]);
+        expect(fake.asked, hasLength(2));
+      });
+
+      test('is stopped when the insights are disposed', () async {
+        await ask();
+        i.dispose();
+        expect(fake.stopped, [0]);
+      });
+
+      test(
+        'goes on when neither the position nor its settings change',
+        () async {
+          await ask();
+          addTearDown(i.dispose);
+          c.setSpeed(2);
+          settings
+            ..mode = AnswerMode.score
+            ..showGuess = true;
+          await pumpEventQueue();
+          expect(fake.stopped, isEmpty);
+          expect(fake.asked, hasLength(1));
+        },
+      );
+
+      test('logs a failure, but not once it is stopped', () async {
+        final logged = _logged();
+        await ask();
+        addTearDown(i.dispose);
+        await _act(c, TakeUpcard(c.state.discardPile.last));
+        fake.held.first.completeError(StateError('too late'));
+        await pumpEventQueue();
+        expect(logged, isEmpty);
+
+        fake.held.last.completeError(StateError('broken'));
+        await pumpEventQueue();
+        expect(logged, ['Teacher failed: Bad state: broken']);
+      });
     });
   });
 
