@@ -66,19 +66,16 @@ PositionLine readPositionLine(
   if (decoded is! Map<String, Object?>) refuse('not a JSON object');
   final fields = decoded;
 
-  // The one field `positionFromFields` does not need.
-  final greedy = fields['greedy'];
-  if (greedy is! String) {
-    refuse(
-      fields.containsKey('greedy')
-          ? 'field "greedy" is not an action id'
-          : 'missing field "greedy"',
-    );
-  }
-
+  final String greedy;
   final GameState state;
   final List<Action> legal;
   try {
+    // The one field `positionFromFields` does not need.
+    final id = presentField(fields, 'greedy');
+    if (id is! String) {
+      throw const FormatException('field "greedy" is not an action id');
+    }
+    greedy = id;
     (state, legal) = positionFromFields(fields);
   } on FormatException catch (e) {
     refuse(e.source == null ? e.message : '${e.message}: ${e.source}');
@@ -153,22 +150,13 @@ String? _utf8(String latin1Line) {
 /// from the legal actions, and what the cast or parser throws for a value of
 /// the wrong form.
 (GameState, List<Action>) positionFromFields(Map<String, Object?> fields) {
-  Object needed(String key) {
-    if (!fields.containsKey(key)) {
-      throw FormatException('missing field "$key"');
-    }
-    return fields[key] ?? (throw FormatException('field "$key" is null'));
-  }
-
+  Object needed(String key) => neededField(fields, key);
   List<Card> cards(Object? texts) => [
     for (final t in texts! as List) Card.parse(t as String),
   ];
   List<int> ints(Object list) => [for (final n in list as List) n as int];
 
-  if (!fields.containsKey('taken_this_turn')) {
-    throw const FormatException('missing field "taken_this_turn"');
-  }
-  final taken = fields['taken_this_turn'] as String?;
+  final taken = presentField(fields, 'taken_this_turn') as String?;
   final s = GameState.debug(
     seed: needed('seed') as int,
     handNo: needed('hand_no') as int,
@@ -205,4 +193,18 @@ String? _utf8(String latin1Line) {
     );
   }
   return (s, legal);
+}
+
+/// The value of [key] in [m], which must be there and not null; an error names
+/// it with [prefix] before it. Not exported.
+Object neededField(Map<String, Object?> m, String key, [String prefix = '']) =>
+    presentField(m, key, prefix) ??
+    (throw FormatException('field "$prefix$key" is null'));
+
+/// Like [neededField], but the value may be null. Not exported.
+Object? presentField(Map<String, Object?> m, String key, [String prefix = '']) {
+  if (!m.containsKey(key)) {
+    throw FormatException('missing field "$prefix$key"');
+  }
+  return m[key];
 }

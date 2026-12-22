@@ -20,7 +20,8 @@ export 'src/match.dart';
 export 'src/own_positions.dart';
 export 'src/melds.dart';
 export 'src/player.dart';
-export 'src/position_line.dart' hide positionFromFields;
+export 'src/position_line.dart'
+    hide neededField, positionFromFields, presentField;
 export 'src/positions.dart';
 export 'src/scoring.dart';
 export 'src/series.dart';
