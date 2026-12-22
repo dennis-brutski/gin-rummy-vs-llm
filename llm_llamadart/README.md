@@ -10,9 +10,11 @@ thinking turned off. Every command takes `--device gpu` to run it on a GPU
 backend (Vulkan on the PC) instead; GPU arithmetic can differ slightly from the
 CPU's, so a rare move may differ from the phone's: use it for speed (game
 tests, value lost), not for exact replays. Without a usable GPU the command
-stops with a message naming `--device gpu`; it never falls back to the CPU. Not covered by the repo's checks: llamadart needs native
-runtimes and model downloads, so this package is only analyzed there and run
-by hand.
+stops with a message naming `--device gpu`; it never falls back to the CPU. The commands
+themselves are in `gin_llm` (`package:gin_llm/commands.dart`) and tested there
+with a fake model. This package only opens the real one: llamadart needs native
+runtimes and model downloads, so it is only analyzed in the repo's checks and
+run by hand. An option given twice stops a command (exit code 64).
 
 ## Running a match
 

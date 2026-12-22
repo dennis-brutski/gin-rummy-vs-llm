@@ -11,6 +11,15 @@ final class FakeLlmClient implements LlmClient {
     this.provider = 'fake',
   }) : _script = List.of(script);
 
+  /// Answers every request with the item [answer] gives, for whole games.
+  FakeLlmClient.answering(
+    Object Function(LlmRequest request) answer, {
+    this.model = 'fake',
+    this.provider = 'fake',
+  }) : _script = const [],
+       _answer = answer;
+
+  Object Function(LlmRequest request)? _answer;
   final List<Object> _script;
   var _next = 0;
 
@@ -26,6 +35,13 @@ final class FakeLlmClient implements LlmClient {
   @override
   Future<LlmReply> complete(LlmRequest request) async {
     requests.add(request);
+    if (_answer case final answer?) {
+      return switch (answer(request)) {
+        final LlmReply reply => reply,
+        final Exception e => throw e,
+        final item => throw ArgumentError('FakeLlmClient: bad answer $item'),
+      };
+    }
     if (_next >= _script.length) {
       throw StateError('FakeLlmClient: script exhausted after $_next replies');
     }

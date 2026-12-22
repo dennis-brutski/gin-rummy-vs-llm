@@ -115,6 +115,12 @@ void main() {
     expect(bad.stderr, contains('usage: dart run bin/prompts.dart'));
   });
 
+  test('an option given twice stops with the usage and exit code 64', () async {
+    final r = await run(['--in', 'a', '--in', 'b', '--out', 'c']);
+    expect(r.exitCode, 64);
+    expect(r.stderr, startsWith('--in given more than once\nusage: '));
+  });
+
   test('wrong arguments', () async {
     final dir = await Directory.systemTemp.createTemp('prompts');
     addTearDown(() => dir.delete(recursive: true));
