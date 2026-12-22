@@ -11,3 +11,4 @@ __pycache__/
 /train/runs/
 /train/base/
 /train/merged/
+/train/hf/
