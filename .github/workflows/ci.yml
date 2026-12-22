@@ -1,4 +1,5 @@
 # Runs the repo's checks (tool/check.sh) on every pull request and on master.
+# A push to master skips them when a pull request run already passed them on the very same code (the same git tree).
 name: CI
 on:
   pull_request:
@@ -6,6 +7,7 @@ on:
     branches: [master]
 permissions:
   contents: read
+  actions: read # to look for the marker of a passed run
 # A new push to a pull request stops its older run; every commit on master is checked to the end.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -18,10 +20,35 @@ jobs:
       FLUTTER_VERSION: 3.50.3
     steps:
       - uses: actions/checkout@v7
+      # A passed pull request run leaves an artifact named after the tree it tested (last step). Any doubt or error: run the checks.
+      - name: Was this code already tested?
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          skip=false
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            skip=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$tree" --jq 'any(.artifacts[]; .expired | not)') || skip=false
+          fi
+          echo "tree $tree, already tested: $skip"
+          printf 'tree=%s\nskip=%s\n' "$tree" "$skip" >> "$GITHUB_OUTPUT"
       - name: Install Flutter
+        if: steps.tested.outputs.skip != 'true'
         run: |
           git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter --version # downloads the Dart SDK once, before the checks start in parallel
+        if: steps.tested.outputs.skip != 'true'
       - run: bash tool/check.sh get
+        if: steps.tested.outputs.skip != 'true'
       - run: bash tool/check.sh
+        if: steps.tested.outputs.skip != 'true'
+      - if: github.event_name == 'pull_request'
+        run: echo "passed tool/check.sh" > tested.txt
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tested-${{ steps.tested.outputs.tree }}
+          path: tested.txt
+          overwrite: true # when the same run is started again
