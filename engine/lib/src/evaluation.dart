@@ -1,16 +1,18 @@
-import 'match.dart';
 import 'scoring.dart';
+import 'series.dart';
 import 'stats.dart';
 
-/// How one player did against one other.
+/// How one side did against the other over the games of a series.
 final class SideResult {
-  SideResult._(this.player, Iterable<GameRecord> records) {
-    for (final r in records) {
-      final seat = r.players.indexOf(player);
-      games++;
-      if (r.winner == seat) wins++;
-      points += r.finalScores[seat];
-      for (final hand in r.handResults) {
+  /// Counts [side]'s results in [games], in any order. [player] is only the
+  /// name to report it by: both sides may have the same.
+  SideResult(this.player, Side side, Iterable<SeriesRecord> games) {
+    for (final game in games) {
+      final seat = game.game.seatOf(side);
+      this.games++;
+      if (game.countedWinner == side) wins++;
+      points += game.pointsOf(side);
+      for (final hand in game.record.handResults) {
         hands++;
         if (hand.kind == EndKind.draw) drawnHands++;
         if (hand.winner != seat) continue;
@@ -25,6 +27,8 @@ final class SideResult {
 
   /// Games played, those without a winner included.
   int games = 0;
+
+  /// Games won, those whose win does not count left out.
   int wins = 0;
 
   /// Over all games, with the bonuses at game over.
@@ -87,17 +91,17 @@ List<(String, String)> pairsOf(List<String> players) => [
     for (var j = i + 1; j < players.length; j++) (players[i], players[j]),
 ];
 
-/// Counts [records], in any order, for every pair of [players]. Names must
-/// differ: they tell the sides apart, whichever seat each had.
-Evaluation evaluate(List<String> players, List<GameRecord> records) {
+/// Counts the games of every pair of [players]: `games[i]` holds those of
+/// `pairsOf(players)[i]`, in any order, the pair's first player as side A.
+/// Names must differ, for the count of opponents beaten.
+Evaluation evaluate(List<String> players, List<List<SeriesRecord>> games) {
   final pairs = <PairResult>[];
   final beaten = {for (final p in players) p: 0};
-  for (final (a, b) in pairsOf(players)) {
-    final games = [
-      for (final r in records)
-        if (r.players.contains(a) && r.players.contains(b)) r,
-    ];
-    final pair = (a: SideResult._(a, games), b: SideResult._(b, games));
+  for (final (i, (a, b)) in pairsOf(players).indexed) {
+    final pair = (
+      a: SideResult(a, Side.a, games[i]),
+      b: SideResult(b, Side.b, games[i]),
+    );
     pairs.add(pair);
     for (final side in [pair.a, pair.b]) {
       if (side.beats) beaten[side.player] = beaten[side.player]! + 1;

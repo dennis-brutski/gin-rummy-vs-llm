@@ -21,6 +21,7 @@ export 'src/melds.dart';
 export 'src/player.dart';
 export 'src/positions.dart';
 export 'src/scoring.dart';
+export 'src/series.dart';
 export 'src/stats.dart';
 export 'src/value_lost.dart';
 export 'src/view.dart';

@@ -44,6 +44,12 @@ List<GameRecord> score(int wins, int losses) => [
     game(['a', 'b'], i < wins ? 0 : 1, [0, 0], const []),
 ];
 
+/// [games] by side, whoever is called [a] as side A.
+List<SeriesRecord> bySide(String a, List<GameRecord> games) => [
+  for (final r in games)
+    SeriesRecord(SeriesGame(r.seed, seatOfA: r.players.indexOf(a)), r),
+];
+
 const commands = {
   'evaluate': evaluateCommand,
   'positions': positionsCommand,
@@ -88,7 +94,7 @@ void main() {
     ];
 
     test('counts each side of a pair', () {
-      final pair = evaluate(['a', 'b'], games).pairs.single;
+      final pair = evaluate(['a', 'b'], [bySide('a', games)]).pairs.single;
 
       expect(pair.a.player, 'a');
       expect(pair.a.games, 4);
@@ -108,7 +114,7 @@ void main() {
     });
 
     test('counts the hands each side won and the drawn hands', () {
-      final pair = evaluate(['a', 'b'], games).pairs.single;
+      final pair = evaluate(['a', 'b'], [bySide('a', games)]).pairs.single;
 
       expect(pair.a.hands, 10);
       expect(pair.a.drawnHands, 1);
@@ -127,7 +133,9 @@ void main() {
       final a = evaluate(
         ['a', 'b'],
         [
-          game(['a', 'b'], 0, [100, 0], hands),
+          bySide('a', [
+            game(['a', 'b'], 0, [100, 0], hands),
+          ]),
         ],
       ).pairs.single.a;
       expect(a.handWins, 50);
@@ -138,15 +146,21 @@ void main() {
     });
 
     test('gives the 95% Wilson interval of the win rate', () {
-      final a = evaluate(['a', 'b'], score(50, 50)).pairs.single.a;
+      final a = evaluate(
+        ['a', 'b'],
+        [bySide('a', score(50, 50))],
+      ).pairs.single.a;
       expect(a.interval.lo, closeTo(0.404, 0.001));
       expect(a.interval.hi, closeTo(0.596, 0.001));
     });
 
     test('beats is false when the interval includes 50%', () {
       // 59 of 100: 49.2% to 68.1%; 60 of 100: 50.2% to 69.1%.
-      expect(evaluate(['a', 'b'], score(59, 41)).pairs.single.a.beats, isFalse);
-      final won = evaluate(['a', 'b'], score(60, 40));
+      expect(
+        evaluate(['a', 'b'], [bySide('a', score(59, 41))]).pairs.single.a.beats,
+        isFalse,
+      );
+      final won = evaluate(['a', 'b'], [bySide('a', score(60, 40))]);
       expect(won.pairs.single.a.beats, isTrue);
       expect(won.pairs.single.b.beats, isFalse);
       expect(won.opponentsBeaten, {'a': 1, 'b': 0});
@@ -158,11 +172,12 @@ void main() {
       final result = evaluate(
         ['a', 'b', 'c'],
         [
-          for (var i = 0; i < 20; i++) ...[
-            won('a', 'b'),
-            won('a', 'c'),
-            i.isEven ? won('b', 'c') : won('c', 'b'),
-          ],
+          bySide('a', [for (var i = 0; i < 20; i++) won('a', 'b')]),
+          bySide('a', [for (var i = 0; i < 20; i++) won('a', 'c')]),
+          bySide('b', [
+            for (var i = 0; i < 20; i++)
+              i.isEven ? won('b', 'c') : won('c', 'b'),
+          ]),
         ],
       );
       expect(
@@ -280,6 +295,84 @@ void main() {
       expect(bad.stdout, '');
       expect(bad.stderr, (await run('evaluate', wrong)).stderr);
       expect(bad.stderr, contains('usage: dart run bin/evaluate.dart'));
+    });
+
+    // The numbers of the fixed runs come from the code before the tools shared
+    // one game series.
+    test('evaluate prints the numbers of a fixed run', () async {
+      final r = await run('evaluate', [
+        '--players', 'greedy,careful,random', '--games', '5', //
+        '--seed', '1', '--jobs', '2',
+      ]);
+      expect(r.exitCode, 0, reason: r.stderr);
+      expect(r.stdout, '''
+greedy – careful, 5 games
+  greedy   wins 20.0% [3.6–62.4]  avg points 188  gin 0.0%  undercut 0.0%
+  careful  wins 80.0% [37.6–96.4]  avg points 271  gin 7.7%  undercut 10.3%
+greedy – random, 5 games
+  greedy   wins 100.0% [56.6–100.0]  avg points 289  gin 6.7%  undercut 0.0%
+  random   wins 0.0% [0.0–43.4]  avg points 17  gin 0.0%  undercut 0.0%
+careful – random, 5 games
+  careful  wins 100.0% [56.6–100.0]  avg points 268  gin 45.5%  undercut 0.0%
+  random   wins 0.0% [0.0–43.4]  avg points 12  gin 0.0%  undercut 0.0%
+opponents beaten
+  greedy   1 of 2
+  careful  1 of 2
+  random   0 of 2
+''');
+      expect(
+        [for (final line in r.stderr.trim().split('\n')) line.split(' · ')[1]],
+        unorderedEquals([
+          'greedy beat careful 433–218',
+          'careful beat greedy 276–153',
+          'careful beat greedy 304–137',
+          'careful beat greedy 301–216',
+          'careful beat greedy 256–0',
+          'greedy beat random 261–0',
+          'greedy beat random 327–0',
+          'greedy beat random 314–86',
+          'greedy beat random 291–0',
+          'greedy beat random 251–0',
+          'careful beat random 260–0',
+          'careful beat random 304–0',
+          'careful beat random 279–0',
+          'careful beat random 228–0',
+          'careful beat random 268–58',
+        ]),
+      );
+    });
+
+    test('simulate prints and logs the numbers of a fixed run', () async {
+      final dir = await Directory.systemTemp.createTemp('simulate');
+      addTearDown(() => dir.delete(recursive: true));
+      final log = File('${dir.path}/games.jsonl');
+      final r = await run('simulate', [
+        '--p0', 'greedy', '--p1', 'careful', '--games', '5', //
+        '--seed', '1', '--out', log.path,
+      ]);
+      expect(r.exitCode, 0, reason: r.stderr);
+      expect(r.stdout, '''
+greedy   wins 1/5  20.0% [3.6–62.4]  avg points 188
+careful  wins 4/5  80.0% [37.6–96.4]  avg points 271
+''');
+      expect(log.readAsStringSync(), '''
+{"seed":1,"players":["greedy","careful"],"winner":0,"finalScores":[433,218],"hands":14}
+{"seed":2,"players":["careful","greedy"],"winner":0,"finalScores":[276,153],"hands":7}
+{"seed":3,"players":["greedy","careful"],"winner":1,"finalScores":[137,304],"hands":7}
+{"seed":4,"players":["careful","greedy"],"winner":0,"finalScores":[301,216],"hands":9}
+{"seed":5,"players":["greedy","careful"],"winner":1,"finalScores":[0,256],"hands":2}
+''');
+    });
+
+    test('simulate tells two players of the same name apart', () async {
+      final r = await run('simulate', [
+        '--p0', 'greedy', '--p1', 'greedy', '--games', '3', '--seed', '7', //
+      ]);
+      expect(r.exitCode, 0, reason: r.stderr);
+      expect(r.stdout, '''
+greedy(p0)  wins 2/3  66.7% [20.8–93.9]  avg points 265
+greedy(p1)  wins 1/3  33.3% [6.1–79.2]  avg points 136
+''');
     });
 
     test('evaluate prints the same for any number of jobs', () async {

@@ -53,43 +53,38 @@ Future<void> _play(
   StringSink out,
 ) async {
   final watch = Stopwatch()..start();
-  var netWins = 0, done = 0;
-  final points = [0, 0];
+  final played = <SeriesRecord>[];
   await Future.wait([
-    for (var g = 0; g < games; g++)
-      Isolate.run(() => _game(weights, opponent, seed, g)).then((result) {
-        final (netSeat, winner, scores, hands) = result;
-        final netWon = winner == netSeat;
-        if (netWon) netWins++;
-        points[0] += scores[netSeat];
-        points[1] += scores[1 - netSeat];
-        done++;
+    for (final (g, game) in alternatingGames(seed, games).indexed)
+      _game(weights, opponent, game).then((result) {
+        played.add(result);
         final m = (watch.elapsed.inSeconds / 60).toStringAsFixed(1);
         out.writeln(
-          'game ${g + 1} seed ${seed + g} (net in seat $netSeat): '
-          '${netWon ? 'net' : opponent} won ${scores[netSeat]}–${scores[1 - netSeat]} '
-          'in $hands hands  [$done/$games, $m min]',
+          'game ${g + 1} seed ${game.seed} (net in seat ${game.seatOfA}): '
+          '${result.winner == Side.a ? 'net' : opponent} won '
+          '${result.pointsOf(Side.a)}–${result.pointsOf(Side.b)} '
+          'in ${result.record.hands} hands  '
+          '[${played.length}/$games, $m min]',
         );
       }),
   ]);
+  final net = SideResult('net', Side.a, played);
+  final bot = SideResult(opponent, Side.b, played);
   out.writeln(
-    'net won $netWins of $games; points per game net ${points[0] ~/ games}, '
-    '$opponent ${points[1] ~/ games}',
+    'net won ${net.wins} of $games; '
+    'points per game net ${net.points ~/ games}, '
+    '$opponent ${bot.points ~/ games}',
   );
 }
 
-/// Game [g]: the network's seat, the winner, the final scores and the hands.
-Future<(int, int?, List<int>, int)> _game(
-  String weights,
-  String opponent,
-  int seed,
-  int g,
-) async {
-  final netSeat = g.isEven ? 0 : 1;
-  final players = [NetPlayer(weights), botByName(opponent, (seed + g) * 2)];
-  final r = await playGame(
-    netSeat == 0 ? players : players.reversed.toList(),
-    seed + g,
-  );
-  return (netSeat, r.winner, r.finalScores, r.hands);
-}
+/// Plays [game] in its own isolate, with the network as side A. A function of
+/// its own, so that the closure sent to the isolate captures nothing but these
+/// arguments.
+Future<SeriesRecord> _game(String weights, String opponent, SeriesGame game) =>
+    Isolate.run(
+      () => playSeriesGame(
+        game,
+        a: (_) => NetPlayer(weights),
+        b: (gameSeed) => botByName(opponent, gameSeed * 2),
+      ),
+    );

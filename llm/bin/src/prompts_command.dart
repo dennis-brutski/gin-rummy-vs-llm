@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:gin_engine/cli.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 
@@ -18,7 +19,7 @@ Future<int> promptsCommand(
 ) async {
   final Map<String, String> opts;
   try {
-    opts = _parse(args);
+    opts = parseOptions(args, {'in', 'out'});
   } on FormatException catch (e) {
     err
       ..writeln(e.message)
@@ -75,18 +76,4 @@ String _prompted(Map<String, Object?> line) {
     'user': prompt.user,
     'letters': [for (final a in prompt.order) a.id],
   });
-}
-
-Map<String, String> _parse(List<String> args) {
-  const known = {'in', 'out'};
-  final opts = <String, String>{};
-  for (var i = 0; i < args.length; i++) {
-    final a = args[i];
-    if (!a.startsWith('--') || !known.contains(a.substring(2))) {
-      throw FormatException('unknown argument "$a"');
-    }
-    if (i + 1 >= args.length) throw FormatException('missing value for $a');
-    opts[a.substring(2)] = args[++i];
-  }
-  return opts;
 }

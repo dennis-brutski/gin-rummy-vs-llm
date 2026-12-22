@@ -2,9 +2,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:gin_engine/cli.dart';
 import 'package:gin_engine/gin_engine.dart';
-
-import 'options.dart';
 
 const _usage =
     'usage: dart run bin/own_positions.dart '
@@ -18,14 +17,6 @@ Future<int> ownPositionsCommand(
   StringSink out,
   StringSink err,
 ) async {
-  // parseOptions keeps only the last value of a repeated option, so a second
-  // --in would silently drop the first file.
-  if (args.where((a) => a == '--in').length > 1) {
-    err
-      ..writeln('--in given more than once')
-      ..writeln(_usage);
-    return 64;
-  }
   final Map<String, String> opts;
   try {
     opts = parseOptions(args, {'in', 'out'});

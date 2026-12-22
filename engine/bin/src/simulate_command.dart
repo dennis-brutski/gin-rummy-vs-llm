@@ -2,9 +2,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:gin_engine/cli.dart';
 import 'package:gin_engine/gin_engine.dart';
-
-import 'options.dart';
 
 final _usage =
     'usage: dart run bin/simulate.dart --p0 <bot> --p1 <bot> '
@@ -39,21 +38,15 @@ Future<int> simulateCommand(
   }
 
   final gameLog = opts['out'] == null ? null : File(opts['out']!).openWrite();
-  final wins = [0, 0];
-  final points = [0, 0];
-  for (var g = 0; g < games; g++) {
-    final gameSeed = seed + g;
-    // Seats alternate: on odd games p1 sits in seat 0.
-    final swap = g.isOdd;
-    final bySeat = swap ? [1, 0] : [0, 1];
-    final players = [
-      for (final p in bySeat) botByName(kinds[p], gameSeed * 2 + p),
-    ];
-    final record = await playGame(players, gameSeed);
-    for (var seat = 0; seat < 2; seat++) {
-      points[bySeat[seat]] += record.finalScores[seat];
-    }
-    if (record.winner != null) wins[bySeat[record.winner!]]++;
+  final played = <SeriesRecord>[];
+  for (final game in alternatingGames(seed, games)) {
+    final result = await playSeriesGame(
+      game,
+      a: (gameSeed) => botByName(kinds[0], gameSeed * 2),
+      b: (gameSeed) => botByName(kinds[1], gameSeed * 2 + 1),
+    );
+    played.add(result);
+    final record = result.record;
     gameLog?.writeln(
       jsonEncode({
         'seed': record.seed,
@@ -71,13 +64,13 @@ Future<int> simulateCommand(
       kinds[0] == kinds[1] ? '${kinds[p]}(p$p)' : kinds[p],
   ];
   final width = labels.map((l) => l.length).reduce((a, b) => a > b ? a : b);
-  for (var p = 0; p < 2; p++) {
-    final label = labels[p];
-    final w = wilson(wins[p], games);
+  for (final side in Side.values) {
+    final result = SideResult(labels[side.index], side, played);
+    final (:lo, :hi) = result.interval;
     out.writeln(
-      '${label.padRight(width)}  wins ${wins[p]}/$games  '
-      '${_pct(wins[p] / games)}% [${_pct(w.lo)}–${_pct(w.hi)}]  '
-      'avg points ${(points[p] / games).round()}',
+      '${result.player.padRight(width)}  wins ${result.wins}/$games  '
+      '${_pct(result.winRate)}% [${_pct(lo)}–${_pct(hi)}]  '
+      'avg points ${result.averagePoints.round()}',
     );
   }
   return 0;
