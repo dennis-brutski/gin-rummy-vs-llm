@@ -1,0 +1,32 @@
+{
+  "inputs": [
+    {"name":"hand","start":0,"length":52,"per_card":true},
+    {"name":"discard_pile","start":52,"length":52,"per_card":true},
+    {"name":"discard_top","start":104,"length":52,"per_card":true},
+    {"name":"opponent_holds","start":156,"length":52,"per_card":true},
+    {"name":"opponent_threw","start":208,"length":52,"per_card":true},
+    {"name":"taken","start":260,"length":52,"per_card":true},
+    {"name":"phase","start":312,"length":3,"per_card":false},
+    {"name":"scores","start":315,"length":2,"per_card":false},
+    {"name":"stock","start":317,"length":1,"per_card":false},
+    {"name":"thrown","start":318,"length":1,"per_card":false},
+    {"name":"deadwood_without","start":319,"length":52,"per_card":true},
+    {"name":"completing","start":371,"length":52,"per_card":true},
+    {"name":"deadwood","start":423,"length":1,"per_card":false},
+    {"name":"lowest_after_throw","start":424,"length":1,"per_card":false},
+    {"name":"lowest_after_take","start":425,"length":1,"per_card":false},
+    {"name":"top_joins","start":426,"length":1,"per_card":false},
+    {"name":"completing_count","start":427,"length":1,"per_card":false},
+    {"name":"refused","start":428,"length":52,"per_card":true},
+    {"name":"careful_move","start":480,"length":160,"per_card":false}
+  ],
+  "outputs": [
+    {"name":"draw_stock","start":0,"length":1,"per_card":false},
+    {"name":"pass","start":1,"length":1,"per_card":false},
+    {"name":"take","start":2,"length":1,"per_card":false},
+    {"name":"discard","start":3,"length":52,"per_card":true},
+    {"name":"knock","start":55,"length":52,"per_card":true},
+    {"name":"gin","start":107,"length":52,"per_card":true},
+    {"name":"big_gin","start":159,"length":1,"per_card":false}
+  ]
+}

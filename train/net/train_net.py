@@ -9,14 +9,12 @@ minus the raw value of the move it picks) and keeps the best epoch's weights.
         --choose net-choose-meld.jsonl --out net-200k.json
 """
 import argparse
-import itertools
 import json
 import time
 
 import torch
 
-OUTPUTS = 3 + 52 * 3 + 1
-INPUTS = 52 * 8 + 3 + 4 + 5 + 52 + OUTPUTS
+from layout import CAREFUL_MOVE, INPUTS, KNOCK_OR_GIN, OUTPUTS, suit_swaps
 
 
 def load(path):
@@ -32,24 +30,6 @@ def load(path):
         raw[n, a] = torch.tensor(p['v'], dtype=torch.float)
         cautious[n, a] = torch.tensor(p['v'], dtype=torch.float) - 2 * torch.tensor(p['se'], dtype=torch.float)
     return x, legal, raw, cautious
-
-
-def suit_swaps():
-    """For each of the 24 orders of the suits, where each input and each output
-    comes from: `x.gather(1, inputs[swap])` is the position with its suits swapped."""
-    outputs, inputs = [], []
-    for order in itertools.permutations(range(4)):
-        cards = torch.tensor([13 * suit + rank for suit in order for rank in range(13)])
-        out = torch.arange(OUTPUTS)
-        for at in (3, 55, 107):  # discard, knock, gin
-            out[at:at + 52] = at + cards
-        ins = torch.arange(INPUTS)
-        for at in (*range(0, 312, 52), 319, 371, 428):  # the blocks of netFeatures with one input per card
-            ins[at:at + 52] = at + cards
-        ins[INPUTS - OUTPUTS:] = INPUTS - OUTPUTS + out  # Careful's move
-        outputs.append(out)
-        inputs.append(ins)
-    return torch.stack(inputs), torch.stack(outputs)
 
 
 def value_lost(net, x, legal, raw):
@@ -79,8 +59,8 @@ def main():
     x, legal, _, cautious = load(args.train)
     cx, clegal, craw, _ = load(args.choose)
     target = torch.softmax(cautious / args.temperature, 1)  # 0 off the legal moves
-    weight = 1 + (args.knock_weight - 1) * legal[:, 55:].any(1).float()
-    deviates = cautious.argmax(1) != x[:, INPUTS - OUTPUTS:].argmax(1)  # Careful's move is the last input block
+    weight = 1 + (args.knock_weight - 1) * legal[:, KNOCK_OR_GIN].any(1).float()
+    deviates = cautious.argmax(1) != x[:, CAREFUL_MOVE].argmax(1)
     weight = weight * (1 + (args.deviate_weight - 1) * deviates.float())
     print(f'{len(x)} training positions, {len(cx)} choose positions')
 
@@ -94,7 +74,7 @@ def main():
     opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.epochs)
 
-    swap_in, swap_out = suit_swaps()
+    swap_in, swap_out = (torch.tensor(swaps) for swaps in suit_swaps())
     best, best_state = float('inf'), None
     for epoch in range(1, args.epochs + 1):
         start, total = time.time(), 0.0
