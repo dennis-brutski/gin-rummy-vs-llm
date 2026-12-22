@@ -3,15 +3,12 @@
 // data and when NetPlayer plays: change them only with new weights.
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'dart:typed_data';
 
 import '../actions.dart';
 import '../card.dart';
 import '../fast_hand.dart';
 import '../game.dart';
-import '../known_cards.dart';
-import '../opponent_reading.dart';
 import '../player.dart';
 import '../view.dart';
 import 'careful_player.dart';
@@ -37,57 +34,116 @@ int _card(Card card) => cardsToBits([card]).bitLength - 1;
 
 /// The inputs of the network for [view], with [legal] its legal moves.
 Float64List netFeatures(PlayerView view, List<Action> legal) {
+  final (:known, :threw, :refused) = shownCards(view.history);
+  final opponent = 1 - view.seat;
+  return netFeaturesOf(
+    hand: cardsToBits(view.hand),
+    pile: cardsToBits(view.discardPile),
+    top: view.discardPile.isEmpty ? 0 : cardsToBits([view.discardPile.last]),
+    known: known[opponent],
+    threw: threw[opponent],
+    refused: refused[opponent],
+    taken: view.takenThisTurn == null ? 0 : cardsToBits([view.takenThisTurn!]),
+    phase: view.phase,
+    mine: view.scores[view.seat],
+    theirs: view.scores[opponent],
+    stockCount: view.stockCount,
+    thrown: view.history.where((m) => m.action is Discard).length,
+    carefulMove: netActionIndex(_careful.decideNow(view, legal).action),
+  );
+}
+
+/// What the moves of a hand have shown, by seat, as bits: the cards it must
+/// hold, all it has thrown, and those it refused by drawing from the stock.
+typedef ShownCards = ({List<int> known, List<int> threw, List<int> refused});
+
+/// The [ShownCards] after [history], the moves of one hand.
+ShownCards shownCards(List<({int seat, Action action})> history) {
+  final known = [0, 0];
+  final threw = [0, 0];
+  final refused = [0, 0];
+  // The card the previous move threw, so the one on offer.
+  var offered = 0;
+  for (final (:seat, :action) in history) {
+    var thrown = 0;
+    switch (action) {
+      case TakeUpcard(:final card) || TakeDiscard(:final card):
+        known[seat] |= cardsToBits([card]);
+      case DrawStock():
+        refused[seat] |= offered;
+      case Discard(:final card):
+        thrown = cardsToBits([card]);
+        known[seat] &= ~thrown;
+        threw[seat] |= thrown;
+      case PassUpcard() || Knock() || Gin() || BigGin():
+        break;
+    }
+    offered = thrown;
+  }
+  return (known: known, threw: threw, refused: refused);
+}
+
+/// [netFeatures] on cards as bits (see `fast_hand.dart`), for playouts.
+/// [known], [threw] and [refused] are the opponent's [ShownCards], and
+/// [carefulMove] is the output ([netActionIndex]) of Careful's move.
+Float64List netFeaturesOf({
+  required int hand,
+  required int pile,
+  required int top,
+  required int known,
+  required int threw,
+  required int refused,
+  required int taken,
+  required Phase phase,
+  required int mine,
+  required int theirs,
+  required int stockCount,
+  required int thrown,
+  required int carefulMove,
+}) {
   final x = Float64List(netInputs);
-  void cards(int block, Iterable<Card> cards) {
-    for (final card in cards) {
-      x[block * 52 + _card(card)] = 1;
+  void cards(int start, int bits) {
+    for (var rest = bits; rest != 0; rest &= rest - 1) {
+      x[start + (rest & -rest).bitLength - 1] = 1;
     }
   }
 
-  final threw = [
-    for (final (:seat, :action) in view.history)
-      if (seat != view.seat)
-        if (action case Discard(:final card)) card,
-  ];
-  cards(0, view.hand);
-  cards(1, view.discardPile);
-  if (view.discardPile.isNotEmpty) cards(2, [view.discardPile.last]);
-  cards(3, knownOpponentCards(view));
-  cards(4, threw);
-  if (view.takenThisTurn case final card?) cards(5, [card]);
-  switch (view.phase) {
-    case Phase.upcard:
-      x[312] = 1;
-    case Phase.draw:
-      x[313] = 1;
-    case _:
-      x[314] = 1;
-  }
-  x[315] = view.scores[view.seat] / 100;
-  x[316] = view.scores[1 - view.seat] / 100;
-  x[317] = view.stockCount / 31;
-  x[318] = view.history.where((m) => m.action is Discard).length / 30;
+  cards(0, hand);
+  cards(52, pile);
+  cards(104, top);
+  cards(156, known);
+  cards(208, threw);
+  cards(260, taken);
+  x[switch (phase) {
+        Phase.upcard => 312,
+        Phase.draw => 313,
+        _ => 314,
+      }] =
+      1;
+  x[315] = mine / 100;
+  x[316] = theirs / 100;
+  x[317] = stockCount / 31;
+  x[318] = thrown / 30;
 
-  final hand = cardsToBits(view.hand);
-  final pile = cardsToBits(view.discardPile);
   var lowest = 999;
+  var handCount = 0;
   for (var rest = hand; rest != 0; rest &= rest - 1) {
     final card = rest & -rest;
     final deadwood = deadwoodOf(hand & ~card);
     x[319 + card.bitLength - 1] = deadwood / 100;
     if (deadwood < lowest) lowest = deadwood;
+    handCount++;
   }
   final completing = completingCards(hand) & ~pile;
   var completingCount = 0;
   for (var rest = completing; rest != 0; rest &= rest - 1) {
-    x[371 + (rest & -rest).bitLength - 1] = 1;
     completingCount++;
   }
+  cards(371, completing);
   const at = 423;
   x[at] = deadwoodOf(hand) / 100;
-  if (view.hand.length == 11) x[at + 1] = lowest / 100;
-  if (view.phase != Phase.discard && view.discardPile.isNotEmpty) {
-    final top = cardsToBits([view.discardPile.last]);
+  if (handCount == 11) x[at + 1] = lowest / 100;
+  if (phase != Phase.discard && top != 0) {
     var afterTake = 999;
     for (var rest = hand; rest != 0; rest &= rest - 1) {
       final d = deadwoodOf((hand | top) & ~(rest & -rest));
@@ -97,10 +153,8 @@ Float64List netFeatures(PlayerView view, List<Action> legal) {
     x[at + 3] = completingCards(hand) & top != 0 ? 1 : 0;
   }
   x[at + 4] = completingCount / 20;
-  for (final turn in opponentTurns(view)) {
-    if (turn.refused != 0) x[428 + turn.refused.bitLength - 1] = 1;
-  }
-  x[480 + netActionIndex(_careful.decideNow(view, legal).action)] = 1;
+  cards(428, refused);
+  x[480 + carefulMove] = 1;
   return x;
 }
 
@@ -221,25 +275,60 @@ final class NetWeights {
     return NetWeights(layers);
   }
 
+  /// [NetWeights.load], but players of the same file share one copy, loaded
+  /// once per isolate and kept for its lifetime, as a run of games needs.
+  factory NetWeights.cached(String path) =>
+      _cache.putIfAbsent(path, () => NetWeights.load(path));
+
+  static final _cache = <String, NetWeights>{};
+
   final List<({Float64List w, Float64List b})> layers;
 
-  /// The outputs for [input]: each layer's weights times its input plus its
-  /// biases, through a ReLU except after the last layer.
-  Float64List forward(Float64List input) {
-    var x = input;
-    for (final (i, layer) in layers.indexed) {
-      final outs = layer.b.length;
-      final ins = x.length;
-      final y = Float64List(outs);
-      for (var o = 0; o < outs; o++) {
-        var sum = layer.b[o];
-        final row = o * ins;
-        for (var k = 0; k < ins; k++) {
-          sum += layer.w[row + k] * x[k];
+  /// [layers] for [forward]: float32, by columns, so that an input of 0 skips
+  /// its whole column, and each column is whole groups of four.
+  late final _columns = [
+    for (final (:w, :b) in layers)
+      () {
+        final outs = b.length;
+        final ins = w.length ~/ outs;
+        final width = (outs + 3) ~/ 4 * 4;
+        final columns = Float32List(ins * width);
+        for (var o = 0; o < outs; o++) {
+          for (var k = 0; k < ins; k++) {
+            columns[k * width + o] = w[o * ins + k];
+          }
         }
-        y[o] = i < layers.length - 1 ? max(sum, 0) : sum;
+        return (
+          w: columns.buffer.asFloat32x4List(),
+          b: (Float32List(width)..setAll(0, b)).buffer.asFloat32x4List(),
+        );
+      }(),
+  ];
+
+  /// The outputs for [input]: each layer's weights times its input plus its
+  /// biases, through a ReLU except after the last layer. In float32, as
+  /// trained.
+  List<double> forward(Float64List input) {
+    List<double> x = input;
+    final zero = Float32x4.zero();
+    for (final (i, (:w, :b)) in _columns.indexed) {
+      final groups = b.length;
+      final y = Float32x4List.fromList(b);
+      for (var k = 0; k < x.length; k++) {
+        final v = x[k];
+        if (v == 0) continue;
+        final times = Float32x4.splat(v);
+        final column = k * groups;
+        for (var o = 0; o < groups; o++) {
+          y[o] += w[column + o] * times;
+        }
       }
-      x = y;
+      if (i < layers.length - 1) {
+        for (var o = 0; o < groups; o++) {
+          y[o] = y[o].max(zero);
+        }
+      }
+      x = y.buffer.asFloat32List(0, layers[i].b.length);
     }
     return x;
   }
@@ -249,15 +338,10 @@ final class NetWeights {
 final class NetPlayer implements Player {
   /// Plays with the weights at [path]; throws the [ArgumentError] of
   /// [NetWeights.load] if they don't load.
-  NetPlayer(String this.path)
-    : _net = _cache.putIfAbsent(path, () => NetWeights.load(path));
+  NetPlayer(String this.path) : _net = NetWeights.cached(path);
 
   /// Plays with [weights] loaded by the caller, as the app does from its asset.
   NetPlayer.withWeights(NetWeights weights) : path = null, _net = weights;
-
-  /// Weights by path: players of the same file share one copy, loaded once
-  /// per isolate and kept for its lifetime, as a run of games needs.
-  static final _cache = <String, NetWeights>{};
 
   /// The JSON file the weights came from; null for [NetPlayer.withWeights].
   final String? path;
