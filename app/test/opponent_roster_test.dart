@@ -67,15 +67,22 @@ void main() {
     expect(added.description, 'Added by you');
   });
 
-  test('the Neural bot sits between Careful and Teacher', () {
+  test('the Neural bot comes last, after Teacher', () {
     expect([for (final b in builtInBots) b.id], [
       'greedy',
       'careful',
-      'neural',
       'teacher',
+      'neural',
     ]);
-    expect(builtInBots[2].label, 'Neural bot');
-    expect(builtInBots[2].detail, 'Built in · instant');
-    expect(builtInBots[3].detail, 'Built in · up to 10 s a move');
+    expect(builtInBots[2].detail, 'Built in · up to 10 s a move');
+    expect(builtInBots[3].label, 'Neural bot');
+    expect(builtInBots[3].detail, 'Built in · instant');
+  });
+
+  test('only the Neural bot is called the strongest', () {
+    expect([
+      for (final b in builtInBots)
+        if (b.description.toLowerCase().contains('strongest')) b.id,
+    ], ['neural']);
   });
 }

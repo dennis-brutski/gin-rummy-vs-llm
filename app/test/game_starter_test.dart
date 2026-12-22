@@ -248,13 +248,13 @@ void main() {
       [
         ('greedy', 'Greedy bot', 'Built in · instant'),
         ('careful', 'Careful bot', 'Built in · instant'),
-        ('neural', 'Neural bot', 'Built in · instant'),
         ('teacher', 'Teacher bot', 'Built in · up to 10 s a move'),
+        ('neural', 'Neural bot', 'Built in · instant'),
       ],
     );
-    expect(botById('teacher'), same(builtInBots[3]));
+    expect(botById('teacher'), same(builtInBots[2]));
     expect(
-      builtInBots[3].newPlayer(),
+      builtInBots[2].newPlayer(),
       isA<BackgroundTeacher>()
           .having((t) => t.deals, 'deals', 160)
           .having((t) => t.margin, 'margin', 2),
