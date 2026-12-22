@@ -5,6 +5,7 @@ export 'src/actions.dart';
 export 'src/bots/bot_by_name.dart';
 export 'src/bots/careful_player.dart';
 export 'src/bots/greedy_player.dart';
+export 'src/bots/net_layout.dart';
 export 'src/bots/net_player.dart';
 export 'src/bots/patient_player.dart';
 export 'src/bots/random_player.dart';
@@ -19,6 +20,8 @@ export 'src/match.dart';
 export 'src/own_positions.dart';
 export 'src/melds.dart';
 export 'src/player.dart';
+export 'src/position_line.dart'
+    hide neededField, positionFromFields, presentField;
 export 'src/positions.dart';
 export 'src/scoring.dart';
 export 'src/series.dart';

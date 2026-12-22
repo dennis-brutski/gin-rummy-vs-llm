@@ -72,38 +72,6 @@ String positionJson(
   });
 }
 
-/// The position of a decoded [positionJson] line, with its history, so that
-/// `viewFor(s, s.turn)` is what the player saw.
-GameState stateFromPositionLine(Map<String, Object?> line) {
-  List<Card> cards(Object? texts) => [
-    for (final t in texts! as List) Card.parse(t as String),
-  ];
-  List<int> ints(Object? list) => [for (final n in list! as List) n as int];
-  final taken = line['taken_this_turn'] as String?;
-  return GameState.debug(
-    seed: line['seed']! as int,
-    handNo: line['hand_no']! as int,
-    dealer: line['dealer']! as int,
-    turn: line['turn']! as int,
-    phase: Phase.values.byName(line['phase']! as String),
-    hands: [for (final h in line['hands']! as List) cards(h)],
-    stock: cards(line['stock']),
-    discardPile: cards(line['discard_pile']),
-    scores: ints(line['scores']),
-    handsWon: ints(line['hands_won']),
-    history: [
-      for (final m in line['history']! as List)
-        (
-          seat: (m as Map)['seat'] as int,
-          action: actionFromId(m['action'] as String),
-        ),
-    ],
-    takenThisTurn: taken == null ? null : Card.parse(taken),
-    lastHand: null,
-    finalScores: null,
-  );
-}
-
 /// The players of the training game with [gameSeed], by seat: by
 /// `gameSeed % 4`, 0 is Careful against Patient, 1 Patient against Careful,
 /// 2 and 3 Careful against Careful. Each plays a random legal move in 10% of

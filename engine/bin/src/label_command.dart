@@ -1,5 +1,4 @@
 // The label command of bin/label.dart.
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:gin_engine/cli.dart';
@@ -41,18 +40,15 @@ Future<int> labelCommand(
     return 64;
   }
 
-  final positions = <(GameState, List<Action>)>[];
-  final lines = await File(input).readAsLines();
-  for (var i = 0; i < lines.length; i++) {
-    final position = _read(lines[i]);
-    if (position == null) {
-      err.writeln(
-        '$input line ${i + 1}: not a position line with its legal actions. '
-        'No file written.',
-      );
-      return 1;
-    }
-    positions.add(position);
+  final List<(GameState, List<Action>)> positions;
+  try {
+    positions = await readPositionLines(
+      input,
+      File(input).openRead(),
+    ).map((p) => (p.state, p.legal)).toList();
+  } on FormatException catch (e) {
+    err.writeln('${e.message}. No file written.');
+    return 1;
   }
 
   final labelled = await _label(positions, teacher, jobs);
@@ -67,26 +63,6 @@ Future<int> labelCommand(
     'offer a knock or gin',
   );
   return 0;
-}
-
-/// The position of [line] and its legal actions, or null if [line] does not
-/// read back to a position or its `legal` differs from `legalActions`.
-(GameState, List<Action>)? _read(String line) {
-  try {
-    final decoded = jsonDecode(line) as Map<String, Object?>;
-    final s = stateFromPositionLine(decoded);
-    final legal = legalActions(s);
-    final ids = [for (final id in decoded['legal']! as List) id as String];
-    if (ids.length != legal.length) return null;
-    for (var i = 0; i < ids.length; i++) {
-      if (ids[i] != legal[i].id) return null;
-    }
-    return (s, legal);
-    // Any malformed line, whatever it throws, is reported by its number.
-    // ignore: avoid_catches_without_on_clauses
-  } catch (_) {
-    return null;
-  }
 }
 
 Future<List<String>> _label(

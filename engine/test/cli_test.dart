@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:gin_engine/cli.dart';
 import 'package:test/test.dart';
 
@@ -35,6 +37,29 @@ void main() {
         () => parseOptions(['--in', 'a', '--in', 'a'], {'in'}),
         refuses('--in given more than once'),
       );
+    });
+  });
+
+  group('writeLines', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('write_lines'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('writes each line as it comes', () async {
+      final path = '${dir.path}/out';
+      await writeLines(path, Stream.fromIterable(['a', 'b']));
+      expect(File(path).readAsStringSync(), 'a\nb\n');
+    });
+
+    test('leaves no file after an error, and passes it on', () async {
+      final path = '${dir.path}/out';
+      Stream<String> lines() async* {
+        yield 'a';
+        throw const FormatException('bad');
+      }
+
+      await expectLater(writeLines(path, lines()), throwsFormatException);
+      expect(File(path).existsSync(), isFalse);
     });
   });
 

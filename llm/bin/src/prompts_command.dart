@@ -40,37 +40,29 @@ Future<int> promptsCommand(
     return 64;
   }
 
-  final file = File(outPath).openWrite();
   try {
-    await for (final text
-        in input
-            .openRead()
-            .transform(utf8.decoder)
-            .transform(const LineSplitter())) {
-      if (text.trim().isEmpty) continue;
-      file.writeln(_prompted(jsonDecode(text) as Map<String, Object?>));
-    }
-  } finally {
-    await file.close();
+    await writeLines(
+      outPath,
+      readPositionLines(inPath, input.openRead()).map(_prompted),
+    );
+  } on FormatException catch (e) {
+    err.writeln('${e.message}. No file written.');
+    return 1;
   }
   return 0;
 }
 
-/// [line] with the prompt of its position added at the end.
-String _prompted(Map<String, Object?> line) {
-  final s = stateFromPositionLine(line);
-  final view = viewFor(s, s.turn);
-  final legal = [
-    for (final id in line['legal']! as List) actionFromId(id as String),
-  ];
+/// The line of [p] with the prompt of its position added at the end.
+String _prompted(PositionLine p) {
+  final view = viewFor(p.state, p.state.turn);
   final prompt = buildPrompt(
     view,
-    legal,
+    p.legal,
     mode: AnswerMode.score,
-    shuffleSeed: shuffleSeedFor(line['seed']! as int, view),
+    shuffleSeed: shuffleSeedFor(p.state.seed, view),
   );
   return jsonEncode({
-    ...line,
+    ...p.fields,
     'prompt_version': promptVersionFor(withRules: true),
     'system': prompt.system,
     'user': prompt.user,

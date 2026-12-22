@@ -77,7 +77,7 @@ void main() {
     expect(lines.length, greaterThanOrEqualTo(20));
     for (final line in lines) {
       final decoded = jsonDecode(line) as Map<String, Object?>;
-      final s = stateFromPositionLine(decoded);
+      final s = readPositionLine(line, path: 'f', number: 1).state;
       final legal = [for (final id in decoded['legal'] as List) '$id'];
       expect([for (final a in legalActions(s)) a.id], legal);
       expect(

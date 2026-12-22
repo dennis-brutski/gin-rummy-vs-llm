@@ -548,8 +548,8 @@ void main() {
       for (final (i, MapEntry(key: seed, value: move))
           in expected.entries.indexed) {
         if (i % 4 != 0) continue;
-        final line = jsonDecode(await positionLine(int.parse(seed)));
-        final s = stateFromPositionLine(line as Map<String, Object?>);
+        final line = await positionLine(int.parse(seed));
+        final s = readPositionLine(line, path: 'f', number: 1).state;
         final legal = legalActions(s);
         expect(
           player.decideNow(viewFor(s, s.turn), legal).action.id,

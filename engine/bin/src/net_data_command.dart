@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:gin_engine/cli.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 const _usage = 'usage: dart run bin/net_data.dart labelled.jsonl out.jsonl';
@@ -17,42 +18,47 @@ Future<int> netDataCommand(
     err.writeln(_usage);
     return 64;
   }
-  final file = File(args[1]).openWrite();
+  final [input, path] = args;
   var n = 0;
-  await for (final text in File(
-    args[0],
-  ).openRead().transform(utf8.decoder).transform(const LineSplitter())) {
-    if (text.isEmpty) continue;
-    final line = jsonDecode(text) as Map<String, Object?>;
-    final s = stateFromPositionLine(line);
-    final legal = (line['legal']! as List).cast<String>();
-    final x = netFeatures(viewFor(s, s.turn), [
-      for (final id in legal) actionFromId(id),
-    ]);
-    final values = line['values']! as Map;
-    final errors = line['std_errors']! as Map;
-    final outputs = [for (final id in legal) netActionIndex(actionFromId(id))];
-    if (outputs.toSet().length != outputs.length) {
-      throw StateError('two legal moves share an output: $legal');
-    }
-    file.writeln(
-      jsonEncode({
-        'i': [
-          for (var k = 0; k < x.length; k++)
-            if (x[k] != 0) k,
-        ],
-        'f': [
-          for (final v in x)
-            if (v != 0) v,
-        ],
-        'a': outputs,
-        'v': [for (final id in legal) values[id]],
-        'se': [for (final id in legal) errors[id]],
+  try {
+    await writeLines(
+      path,
+      readPositionLines(
+        input,
+        File(input).openRead(),
+        labels: Labels.valuesAndErrors,
+      ).map((p) {
+        n++;
+        return _netLine(p);
       }),
     );
-    n++;
+  } on FormatException catch (e) {
+    err.writeln('${e.message}. No file written.');
+    return 1;
   }
-  await file.close();
   out.writeln('$n positions');
   return 0;
+}
+
+/// The network's inputs and the labels of the legal moves of [p].
+String _netLine(PositionLine p) {
+  final x = netFeatures(viewFor(p.state, p.state.turn), p.legal);
+  final outputs = [for (final a in p.legal) netActionIndex(a)];
+  if (outputs.toSet().length != outputs.length) {
+    throw StateError('two legal moves share an output: ${p.legal}');
+  }
+  return jsonEncode({
+    'i': [
+      for (var k = 0; k < x.length; k++)
+        if (x[k] != 0) k,
+    ],
+    'f': [
+      for (final v in x)
+        if (v != 0) v,
+    ],
+    'a': outputs,
+    // In the order of the legal moves.
+    'v': [...p.values!.values],
+    'se': [...p.stdErrors!.values],
+  });
 }

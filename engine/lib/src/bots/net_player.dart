@@ -15,32 +15,19 @@ import '../opponent_reading.dart';
 import '../player.dart';
 import '../view.dart';
 import 'careful_player.dart';
-
-/// Inputs: six blocks of 52 cards (hand, discard pile, its top, cards the
-/// opponent must hold, cards it threw this hand, the card taken this turn),
-/// the phase (3), then scores, stock and cards thrown, scaled to about 0–1.
-/// Then help the network can't easily work out itself: per hand card the
-/// deadwood without it, the unseen cards that would join a meld, and 5 numbers
-/// (deadwood now, lowest after a throw, after taking the top card, whether
-/// that card joins a meld, how many unseen cards would).
-/// Last, the cards the opponent refused by drawing from the stock (52).
-/// Then Careful's move (without reading the opponent), the Teacher's base
-/// move, as one of the [netOutputs].
-const netInputs = 52 * 8 + 3 + 4 + 5 + 52 + netOutputs;
-
-/// Outputs: draw stock, pass, take, then discard, knock and gin per card, big gin.
-const netOutputs = 3 + 52 * 3 + 1;
+import 'net_layout.dart';
 
 final _careful = CarefulPlayer(readsOpponent: false);
 
 int _card(Card card) => cardsToBits([card]).bitLength - 1;
 
-/// The inputs of the network for [view], with [legal] its legal moves.
+/// The inputs of the network for [view], with [legal] its legal moves, placed
+/// as [NetInput] says.
 Float64List netFeatures(PlayerView view, List<Action> legal) {
   final x = Float64List(netInputs);
-  void cards(int block, Iterable<Card> cards) {
+  void cards(NetBlock block, Iterable<Card> cards) {
     for (final card in cards) {
-      x[block * 52 + _card(card)] = 1;
+      x[block.start + _card(card)] = 1;
     }
   }
 
@@ -49,24 +36,25 @@ Float64List netFeatures(PlayerView view, List<Action> legal) {
       if (seat != view.seat)
         if (action case Discard(:final card)) card,
   ];
-  cards(0, view.hand);
-  cards(1, view.discardPile);
-  if (view.discardPile.isNotEmpty) cards(2, [view.discardPile.last]);
-  cards(3, knownOpponentCards(view));
-  cards(4, threw);
-  if (view.takenThisTurn case final card?) cards(5, [card]);
-  switch (view.phase) {
-    case Phase.upcard:
-      x[312] = 1;
-    case Phase.draw:
-      x[313] = 1;
-    case _:
-      x[314] = 1;
+  cards(NetInput.hand, view.hand);
+  cards(NetInput.discardPile, view.discardPile);
+  if (view.discardPile.isNotEmpty) {
+    cards(NetInput.discardTop, [view.discardPile.last]);
   }
-  x[315] = view.scores[view.seat] / 100;
-  x[316] = view.scores[1 - view.seat] / 100;
-  x[317] = view.stockCount / 31;
-  x[318] = view.history.where((m) => m.action is Discard).length / 30;
+  cards(NetInput.opponentHolds, knownOpponentCards(view));
+  cards(NetInput.opponentThrew, threw);
+  if (view.takenThisTurn case final card?) cards(NetInput.taken, [card]);
+  final phase = switch (view.phase) {
+    Phase.upcard => 0,
+    Phase.draw => 1,
+    _ => 2,
+  };
+  x[NetInput.phase.start + phase] = 1;
+  x[NetInput.scores.start] = view.scores[view.seat] / 100;
+  x[NetInput.scores.start + 1] = view.scores[1 - view.seat] / 100;
+  x[NetInput.stock.start] = view.stockCount / 31;
+  x[NetInput.thrown.start] =
+      view.history.where((m) => m.action is Discard).length / 30;
 
   final hand = cardsToBits(view.hand);
   final pile = cardsToBits(view.discardPile);
@@ -74,18 +62,19 @@ Float64List netFeatures(PlayerView view, List<Action> legal) {
   for (var rest = hand; rest != 0; rest &= rest - 1) {
     final card = rest & -rest;
     final deadwood = deadwoodOf(hand & ~card);
-    x[319 + card.bitLength - 1] = deadwood / 100;
+    x[NetInput.deadwoodWithout.start + card.bitLength - 1] = deadwood / 100;
     if (deadwood < lowest) lowest = deadwood;
   }
   final completing = completingCards(hand) & ~pile;
   var completingCount = 0;
   for (var rest = completing; rest != 0; rest &= rest - 1) {
-    x[371 + (rest & -rest).bitLength - 1] = 1;
+    x[NetInput.completing.start + (rest & -rest).bitLength - 1] = 1;
     completingCount++;
   }
-  const at = 423;
-  x[at] = deadwoodOf(hand) / 100;
-  if (view.hand.length == 11) x[at + 1] = lowest / 100;
+  x[NetInput.deadwood.start] = deadwoodOf(hand) / 100;
+  if (view.hand.length == 11) {
+    x[NetInput.lowestAfterThrow.start] = lowest / 100;
+  }
   if (view.phase != Phase.discard && view.discardPile.isNotEmpty) {
     final top = cardsToBits([view.discardPile.last]);
     var afterTake = 999;
@@ -93,26 +82,29 @@ Float64List netFeatures(PlayerView view, List<Action> legal) {
       final d = deadwoodOf((hand | top) & ~(rest & -rest));
       if (d < afterTake) afterTake = d;
     }
-    x[at + 2] = afterTake / 100;
-    x[at + 3] = completingCards(hand) & top != 0 ? 1 : 0;
+    x[NetInput.lowestAfterTake.start] = afterTake / 100;
+    x[NetInput.topJoins.start] = completingCards(hand) & top != 0 ? 1 : 0;
   }
-  x[at + 4] = completingCount / 20;
+  x[NetInput.completingCount.start] = completingCount / 20;
   for (final turn in opponentTurns(view)) {
-    if (turn.refused != 0) x[428 + turn.refused.bitLength - 1] = 1;
+    if (turn.refused != 0) {
+      x[NetInput.refused.start + turn.refused.bitLength - 1] = 1;
+    }
   }
-  x[480 + netActionIndex(_careful.decideNow(view, legal).action)] = 1;
+  final careful = _careful.decideNow(view, legal).action;
+  x[NetInput.carefulMove.start + netActionIndex(careful)] = 1;
   return x;
 }
 
-/// The output of the network that scores [action].
+/// The output of the network that scores [action], one of [NetOutput].
 int netActionIndex(Action action) => switch (action) {
-  DrawStock() => 0,
-  PassUpcard() => 1,
-  TakeDiscard() || TakeUpcard() => 2,
-  Discard(:final card) => 3 + _card(card),
-  Knock(discard: final card) => 55 + _card(card),
-  Gin(discard: final card) => 107 + _card(card),
-  BigGin() => 159,
+  DrawStock() => NetOutput.drawStock.start,
+  PassUpcard() => NetOutput.pass.start,
+  TakeDiscard() || TakeUpcard() => NetOutput.take.start,
+  Discard(:final card) => NetOutput.discard.start + _card(card),
+  Knock(discard: final card) => NetOutput.knock.start + _card(card),
+  Gin(discard: final card) => NetOutput.gin.start + _card(card),
+  BigGin() => NetOutput.bigGin.start,
 };
 
 /// The layers of a network written by train/net/train_net.py: weights out × in

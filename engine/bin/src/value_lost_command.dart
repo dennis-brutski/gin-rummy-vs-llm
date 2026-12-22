@@ -37,11 +37,15 @@ Future<int> valueLostCommand(
     err.writeln(_usage);
     return 64;
   }
-  final List<Map<String, Object?>> lines;
+  final List<PositionLine> lines;
   try {
     final file = File(path);
     if (!file.existsSync()) throw FormatException('no file $path');
-    lines = labelledPositionsFrom(path, file.readAsLinesSync());
+    lines = await readPositionLines(
+      path,
+      file.openRead(),
+      labels: Labels.valuesOnly,
+    ).toList();
   } on FormatException catch (e) {
     err.writeln(e.message);
     return 64;
@@ -64,26 +68,23 @@ Future<int> valueLostCommand(
 /// decision and value lost, in the order of [players].
 Future<List<List<(DecisionKind, double)>>> _measure(
   List<String> players,
-  List<Map<String, Object?>> lines,
+  List<PositionLine> lines,
   int job,
   int jobs,
 ) async {
   final result = <List<(DecisionKind, double)>>[];
   for (var i = job; i < lines.length; i += jobs) {
-    final line = lines[i];
-    final s = stateFromPositionLine(line);
-    final legal = legalOf(line);
+    final PositionLine(state: s, :legal, :values) = lines[i];
     final kind = decisionKindOf(s.phase, legal);
-    final values = valuesOf(line);
     result.add([
       for (final name in players)
         (
           kind,
           valueLost(
-            values,
+            values!,
             (await botByName(
               name,
-              line['seed']! as int,
+              s.seed,
             ).decide(viewFor(s, s.turn), legal)).action.id,
           ),
         ),
