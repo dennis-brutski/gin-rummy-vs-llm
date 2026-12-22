@@ -275,6 +275,19 @@ final class NetPlayer implements Player {
     }
     return Decision(best);
   }
+
+  /// How likely the network is to choose each of the [legal] moves, by action
+  /// id: the softmax of its scores over these moves only, as in self-play.
+  /// The chances add up to 1. They are not chances to win.
+  Map<String, double> chances(PlayerView view, List<Action> legal) {
+    final scores = _net.forward(netFeatures(view, legal));
+    double score(Action action) => scores[netActionIndex(action)];
+    // Without the highest score subtracted, exp could overflow.
+    final highest = legal.map(score).reduce(max);
+    final weights = [for (final a in legal) exp(score(a) - highest)];
+    final sum = weights.reduce((a, b) => a + b);
+    return {for (final (i, a) in legal.indexed) a.id: weights[i] / sum};
+  }
 }
 
 /// The weights and biases of [layer], a layer with [ins] inputs: as many

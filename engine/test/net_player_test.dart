@@ -522,6 +522,44 @@ void main() {
       expect(player.name, 'net');
     });
 
+    test('chances are the softmax of the scores of the legal moves only', () {
+      // Taking twice as likely as drawing; passing and big gin are not legal.
+      final player = NetPlayer(biasOnly({0: 1, 1: 9, 2: 1 + ln2, 159: 9}));
+      final chances = player.chances(drawView(), drawLegal);
+      expect(chances.keys, ['draw stock', 'take discard J♣']);
+      expect(chances['draw stock'], closeTo(1 / 3, 1e-12));
+      expect(chances['take discard J♣'], closeTo(2 / 3, 1e-12));
+    });
+
+    test('chances cover the legal moves, add up to 1 and are highest for the '
+        'move decideNow picks', () {
+      final player = NetPlayer('test/net/tiny.json');
+      for (final (view, legal) in [
+        (drawView(), drawLegal),
+        (discardView(), discardLegal),
+      ]) {
+        final chances = player.chances(view, legal);
+        expect(chances.keys, [for (final a in legal) a.id]);
+        expect(chances.values.reduce((a, b) => a + b), closeTo(1, 1e-9));
+        final best = player.decideNow(view, legal).action;
+        expect(chances[best.id], chances.values.reduce(max));
+      }
+    });
+
+    test('chances stay finite for very large scores', () {
+      for (final (draw, take) in [(1e6, 1e6 - 1), (-1e6 + 1, -1e6)]) {
+        final chances = NetPlayer(
+          biasOnly({0: draw, 2: take}),
+        ).chances(drawView(), drawLegal);
+        expect(chances['draw stock'], closeTo(1 / (1 + exp(-1)), 1e-9));
+        expect(chances['take discard J♣'], closeTo(1 / (1 + e), 1e-9));
+      }
+      final apart = NetPlayer(
+        biasOnly({0: -1e6, 2: 1e6}),
+      ).chances(drawView(), drawLegal);
+      expect(apart.values, [0, 1]);
+    });
+
     test('two players with the same file share one loaded copy', () {
       final path = biasOnly({});
       expect(
