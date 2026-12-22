@@ -44,6 +44,12 @@ List<GameRecord> score(int wins, int losses) => [
     game(['a', 'b'], i < wins ? 0 : 1, [0, 0], const []),
 ];
 
+/// [games] by side, whoever is called [a] as side A.
+List<SeriesRecord> bySide(String a, List<GameRecord> games) => [
+  for (final r in games)
+    SeriesRecord(SeriesGame(r.seed, seatOfA: r.players.indexOf(a)), r),
+];
+
 const commands = {
   'evaluate': evaluateCommand,
   'positions': positionsCommand,
@@ -88,7 +94,7 @@ void main() {
     ];
 
     test('counts each side of a pair', () {
-      final pair = evaluate(['a', 'b'], games).pairs.single;
+      final pair = evaluate(['a', 'b'], [bySide('a', games)]).pairs.single;
 
       expect(pair.a.player, 'a');
       expect(pair.a.games, 4);
@@ -108,7 +114,7 @@ void main() {
     });
 
     test('counts the hands each side won and the drawn hands', () {
-      final pair = evaluate(['a', 'b'], games).pairs.single;
+      final pair = evaluate(['a', 'b'], [bySide('a', games)]).pairs.single;
 
       expect(pair.a.hands, 10);
       expect(pair.a.drawnHands, 1);
@@ -127,7 +133,9 @@ void main() {
       final a = evaluate(
         ['a', 'b'],
         [
-          game(['a', 'b'], 0, [100, 0], hands),
+          bySide('a', [
+            game(['a', 'b'], 0, [100, 0], hands),
+          ]),
         ],
       ).pairs.single.a;
       expect(a.handWins, 50);
@@ -138,15 +146,21 @@ void main() {
     });
 
     test('gives the 95% Wilson interval of the win rate', () {
-      final a = evaluate(['a', 'b'], score(50, 50)).pairs.single.a;
+      final a = evaluate(
+        ['a', 'b'],
+        [bySide('a', score(50, 50))],
+      ).pairs.single.a;
       expect(a.interval.lo, closeTo(0.404, 0.001));
       expect(a.interval.hi, closeTo(0.596, 0.001));
     });
 
     test('beats is false when the interval includes 50%', () {
       // 59 of 100: 49.2% to 68.1%; 60 of 100: 50.2% to 69.1%.
-      expect(evaluate(['a', 'b'], score(59, 41)).pairs.single.a.beats, isFalse);
-      final won = evaluate(['a', 'b'], score(60, 40));
+      expect(
+        evaluate(['a', 'b'], [bySide('a', score(59, 41))]).pairs.single.a.beats,
+        isFalse,
+      );
+      final won = evaluate(['a', 'b'], [bySide('a', score(60, 40))]);
       expect(won.pairs.single.a.beats, isTrue);
       expect(won.pairs.single.b.beats, isFalse);
       expect(won.opponentsBeaten, {'a': 1, 'b': 0});
@@ -158,11 +172,12 @@ void main() {
       final result = evaluate(
         ['a', 'b', 'c'],
         [
-          for (var i = 0; i < 20; i++) ...[
-            won('a', 'b'),
-            won('a', 'c'),
-            i.isEven ? won('b', 'c') : won('c', 'b'),
-          ],
+          bySide('a', [for (var i = 0; i < 20; i++) won('a', 'b')]),
+          bySide('a', [for (var i = 0; i < 20; i++) won('a', 'c')]),
+          bySide('b', [
+            for (var i = 0; i < 20; i++)
+              i.isEven ? won('b', 'c') : won('c', 'b'),
+          ]),
         ],
       );
       expect(
@@ -306,10 +321,7 @@ opponents beaten
   random   0 of 2
 ''');
       expect(
-        [
-          for (final line in r.stderr.trim().split('\n'))
-            line.split(' · ')[1],
-        ],
+        [for (final line in r.stderr.trim().split('\n')) line.split(' · ')[1]],
         unorderedEquals([
           'greedy beat careful 433–218',
           'careful beat greedy 276–153',

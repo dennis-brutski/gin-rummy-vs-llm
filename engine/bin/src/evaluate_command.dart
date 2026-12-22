@@ -43,28 +43,36 @@ Future<int> evaluateCommand(
     return 64;
   }
 
-  final total = pairsOf(players).length * games;
+  final pairs = pairsOf(players);
+  final total = pairs.length * games;
   final progress = ReceivePort();
   final clock = Stopwatch()..start();
   var done = 0;
   final allDone = progress.take(total).forEach((message) {
     done++;
-    err.writeln(_progressLine(message as GameRecord, done, total, clock));
+    err.writeln(_progressLine(pairs, message as _Played, done, total, clock));
   });
-  final records = await Future.wait([
+  final jobResults = await Future.wait([
     for (var job = 0; job < jobs; job++)
       _job(players, games, seed, job, jobs, progress.sendPort),
   ]);
   // The records and the progress messages come through different ports.
   await allDone;
   progress.close();
-  _report(out, evaluate(players, [for (final r in records) ...r]));
+  final records = [for (final _ in pairs) <SeriesRecord>[]];
+  for (final (pair, record) in jobResults.expand((r) => r)) {
+    records[pair].add(record);
+  }
+  _report(out, evaluate(players, records));
   return 0;
 }
 
+/// A finished game and the number of its pair in [pairsOf].
+typedef _Played = (int pair, SeriesRecord record);
+
 /// [_play] in its own isolate. A function of its own, so that the closure
 /// sent to the isolate captures nothing but these arguments.
-Future<List<GameRecord>> _job(
+Future<List<_Played>> _job(
   List<String> players,
   int games,
   int seed,
@@ -74,7 +82,7 @@ Future<List<GameRecord>> _job(
 ) => Isolate.run(() => _play(players, games, seed, job, jobs, progress));
 
 /// Every [jobs]-th game of the evaluation, from number [job] on.
-Future<List<GameRecord>> _play(
+Future<List<_Played>> _play(
   List<String> players,
   int games,
   int seed,
@@ -83,40 +91,39 @@ Future<List<GameRecord>> _play(
   SendPort progress,
 ) async {
   final pairs = pairsOf(players);
-  final records = <GameRecord>[];
+  final schedule = alternatingGames(seed, games);
+  final played = <_Played>[];
   for (var i = job; i < pairs.length * games; i += jobs) {
-    final (a, b) = pairs[i ~/ games];
-    final g = i % games;
-    final gameSeed = seed + g;
-    final pair = [botByName(a, gameSeed * 2), botByName(b, gameSeed * 2 + 1)];
-    // Seats alternate: on odd games b sits in seat 0.
-    final record = await playGame(
-      g.isOdd ? pair.reversed.toList() : pair,
-      gameSeed,
+    final pair = i ~/ games;
+    final (a, b) = pairs[pair];
+    final record = await playSeriesGame(
+      schedule[i % games],
+      a: (gameSeed) => botByName(a, gameSeed * 2),
+      b: (gameSeed) => botByName(b, gameSeed * 2 + 1),
     );
-    final named = _named(record, g.isOdd ? [b, a] : [a, b]);
-    records.add(named);
-    progress.send(named);
+    played.add((pair, record));
+    progress.send((pair, record));
   }
-  return records;
+  return played;
 }
 
-/// [record] with the names given on the command line: a Teacher's own name
-/// does not tell its settings.
-GameRecord _named(GameRecord record, List<String> players) => GameRecord(
-  seed: record.seed,
-  players: players,
-  winner: record.winner,
-  finalScores: record.finalScores,
-  hands: record.hands,
-  handResults: record.handResults,
-);
-
-/// One line on a game that has just ended, as the [done]th of [total].
-String _progressLine(GameRecord game, int done, int total, Stopwatch clock) {
-  final [p0, p1] = game.players;
-  final [s0, s1] = game.finalScores;
-  final result = switch (game.winner) {
+/// One line on a game that has just ended, as the [done]th of [total]. It
+/// names the players as the command line does: a Teacher's own name does not
+/// tell its settings.
+String _progressLine(
+  List<(String, String)> pairs,
+  _Played played,
+  int done,
+  int total,
+  Stopwatch clock,
+) {
+  final (pair, SeriesRecord(:game, :record)) = played;
+  final (a, b) = pairs[pair];
+  final [p0, p1] = [
+    for (var seat = 0; seat < 2; seat++) game.sideAt(seat) == Side.a ? a : b,
+  ];
+  final [s0, s1] = record.finalScores;
+  final result = switch (record.winner) {
     0 => '$p0 beat $p1 $s0–$s1',
     1 => '$p1 beat $p0 $s1–$s0',
     _ => '$p0 and $p1 ended without a winner $s0–$s1',

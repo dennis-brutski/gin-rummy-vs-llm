@@ -49,10 +49,9 @@ void main() {
         'game 4 seed 8 (net in seat 1): random won 84–326 in 29 hands',
       ]),
     );
-    expect(
-      lines.skip(4),
-      ['net won 0 of 4; points per game net 59, random 324'],
-    );
+    expect(lines.skip(4), [
+      'net won 0 of 4; points per game net 59, random 324',
+    ]);
   });
 
   test('wrong arguments print the usage and exit with 64', () async {
