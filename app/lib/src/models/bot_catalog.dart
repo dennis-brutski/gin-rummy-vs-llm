@@ -58,24 +58,24 @@ const List<BotInfo> builtInBots = [
     newPlayer: CarefulPlayer.new,
   ),
   BotInfo(
-    id: 'neural',
-    label: 'Neural bot',
-    level: Level.hard,
-    description:
-        'A small neural network that learned from 500,000 Teacher moves. '
-        'Close to the Teacher, but answers at once.',
-    detail: _instant,
-    newPlayer: newNeuralPlayer,
-  ),
-  BotInfo(
     id: 'teacher',
     label: 'Teacher bot',
-    level: Level.hardest,
+    level: Level.hard,
     description:
         'Plays each move out hundreds of times before it picks one, so a '
-        'move can take up to 10 seconds. The strongest bot.',
+        'move can take up to 10 seconds.',
     detail: 'Built in · up to 10 s a move',
     newPlayer: BackgroundTeacher.new,
+  ),
+  BotInfo(
+    id: 'neural',
+    label: 'Neural bot',
+    level: Level.hardest,
+    description:
+        'A small neural network that got better by playing against itself. '
+        'The strongest bot, and it answers at once.',
+    detail: _instant,
+    newPlayer: newNeuralPlayer,
   ),
 ];
 

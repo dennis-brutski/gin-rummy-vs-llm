@@ -281,8 +281,12 @@ times F16's), use Q8_0; otherwise Q4_K_M.
 
 ## Rebuilding the Neural bot's network (E2)
 
-The app's Neural bot plays with E2, a 640 → 512 → 512 → 160 network trained
-on 500,000 labelled positions (`docs/training/2026-12-small-net-spike.md`).
+E2 is a 640 → 512 → 512 → 160 network trained on 500,000 labelled positions
+(`docs/training/2026-12-small-net-spike.md`). It was the app's Neural bot; the
+app now plays with a network of the same layout that started from E2 and got
+better by playing against itself. The self-play script is not on `master` yet,
+so the steps below rebuild E2, the starting point, not the app's network.
+
 Start from the label files, or get them back from the published dataset
 ([gin-rummy-teacher-positions](https://huggingface.co/datasets/dennis-brutski/gin-rummy-teacher-positions)):
 `python from_parquet.py <dataset folder> .` in `train/` writes `train-200k-meld.jsonl`
@@ -305,7 +309,7 @@ python net/halve_errors.py net-train-200k-meld.jsonl net-train-200k-meld-halved.
 cat net-train-new-200k.jsonl net-train-200k-meld-halved.jsonl net-train-part4.jsonl net-train-part5.jsonl > net-train-mix-e2.jsonl
 python net/train_net.py --train net-train-mix-e2.jsonl --choose net-choose-meld.jsonl \
   --out net-e2.json --epochs 80 --swap-suits
-python net/export_bin.py net-e2.json neural-bot.bin   # the app's GNN1 file
+python net/export_bin.py net-e2.json net-e2.bin   # E2 in the app's GNN1 format
 ```
 
 Training keeps the epoch with the lowest value lost on

@@ -175,8 +175,8 @@ void main() {
   for (final (bot, engine) in [
     (builtInBots[0], isA<GreedyPlayer>()),
     (builtInBots[1], isA<CarefulPlayer>()),
-    (builtInBots[2], isA<NetPlayer>()),
-    (builtInBots[3], isA<BackgroundTeacher>()),
+    (builtInBots[2], isA<BackgroundTeacher>()),
+    (builtInBots[3], isA<NetPlayer>()),
   ]) {
     testWidgets('new game against the ${bot.label} opens the table', (
       tester,
@@ -1080,20 +1080,20 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('shows the Neural bot between Careful and Teacher, with its '
+    testWidgets('shows the Neural bot after Careful and Teacher, with its '
         'level and description', (tester) async {
       await openSheet(tester);
       const neural =
-          'A small neural network that learned from 500,000 Teacher moves. '
-          'Close to the Teacher, but answers at once.';
+          'A small neural network that got better by playing against itself. '
+          'The strongest bot, and it answers at once.';
       final tops = [
-        for (final name in ['Careful bot', 'Neural bot', 'Teacher bot'])
+        for (final name in ['Careful bot', 'Teacher bot', 'Neural bot'])
           tester.getTopLeft(_opponentTile(name)).dy,
       ];
       expect(tops[0], lessThan(tops[1]));
       expect(tops[1], lessThan(tops[2]));
       expect(find.text(neural), findsOneWidget);
-      expect(find.text('Hard'), findsOneWidget);
+      expect(find.text('Hardest'), findsOneWidget);
       expect(find.text('Built in · instant'), findsNWidgets(3));
       expect(find.text('Built in · up to 10 s a move'), findsOneWidget);
     });
@@ -1151,7 +1151,7 @@ void main() {
       await toggle(tester, 'Bots');
       expect(_opponentTile('Greedy bot'), findsNothing);
       expect(
-        find.text('Greedy bot, Careful bot, Neural bot, Teacher bot'),
+        find.text('Greedy bot, Careful bot, Teacher bot, Neural bot'),
         findsOneWidget,
       );
 
