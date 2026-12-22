@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:gin_engine/gin_engine.dart';
 
@@ -34,7 +36,8 @@ class TableInsights extends ChangeNotifier {
   /// Loads the guessing network for [Settings.showGuess].
   final Future<NetWeights> Function() _guessWeights;
 
-  /// Makes the Teacher of [Settings.showTeacher] for a number of deals.
+  /// Makes the Teacher of [Settings.showTeacher] for a number of deals. A
+  /// [StoppablePlayer] is stopped when its answer is no longer wanted.
   final Player Function(int deals) _makeTeacher;
 
   /// The settings last followed, to see which of them changed.
@@ -102,6 +105,7 @@ class TableInsights extends ChangeNotifier {
       : null;
 
   void _gameChanged() {
+    if (!identical(controller.state, _askedFor)) _forget();
     _ask();
     notifyListeners();
   }
@@ -112,8 +116,8 @@ class TableInsights extends ChangeNotifier {
     _guessOn = guessOn;
     if (settings.teacherDeals != _deals) {
       _deals = settings.teacherDeals;
-      _teacher = null;
       _forget();
+      _teacher = null;
     }
     if (!settings.showTeacher) _forget();
     _ask();
@@ -131,7 +135,12 @@ class TableInsights extends ChangeNotifier {
     }, onError: (Object e) => debugPrint('Guess weights not loaded: $e'));
   }
 
+  /// Drops the question and its answer, and stops the Teacher if it is still
+  /// working on it.
   void _forget() {
+    if (_teacher case final StoppablePlayer teacher) {
+      unawaited(teacher.stop());
+    }
     _askedFor = null;
     _question = null;
     _values = null;
@@ -139,7 +148,7 @@ class TableInsights extends ChangeNotifier {
 
   /// Asks the Teacher about your move, once per state, while
   /// [Settings.showTeacher] is on and you have a choice. Never waits for an
-  /// earlier question; an answer for a state that is gone is dropped.
+  /// earlier question; an answer or a failure of one that is gone is dropped.
   void _ask() {
     final s = controller.state;
     final legal = controller.humanLegal;
@@ -150,11 +159,19 @@ class TableInsights extends ChangeNotifier {
     _question = question;
     _values = TeacherValues(legal);
     final teacher = _teacher ??= _makeTeacher(_deals);
-    teacher.decide(viewFor(s, _you), legal).then((d) {
-      if (_disposed || !identical(_question, question)) return;
-      _values = TeacherValues(legal, d);
-      notifyListeners();
-    }, onError: (Object e) => debugPrint('Teacher failed: $e'));
+    teacher
+        .decide(viewFor(s, _you), legal)
+        .then(
+          (d) {
+            if (!identical(_question, question)) return;
+            _values = TeacherValues(legal, d);
+            notifyListeners();
+          },
+          onError: (Object e) {
+            if (!identical(_question, question)) return;
+            debugPrint('Teacher failed: $e');
+          },
+        );
   }
 
   @override
@@ -162,6 +179,7 @@ class TableInsights extends ChangeNotifier {
     _disposed = true;
     controller.removeListener(_gameChanged);
     settings.removeListener(_settingsChanged);
+    _forget();
     super.dispose();
   }
 }
