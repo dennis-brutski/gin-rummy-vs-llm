@@ -60,24 +60,50 @@ for path in sorted(pathlib.Path('train').rglob('*.py')):
 EOF
 }
 
-# Every package's checks run at the same time; each one's output is printed whole when all are done.
+# Every package's checks run at the same time. When one finishes, its result is printed: after its whole output if it
+# passed; if it failed, its output is printed at the very end, because the factory keeps only the end of a failed check.
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
-names=() pids=()
+# Each package writes "<name> <exit code>" here when it finishes.
+mkfifo "$out/finished"
+exec 3<>"$out/finished"
+
+# Run a package's checks in the background: start <name> <command...>.
+start() {
+  names+=("$1")
+  (
+    set +e
+    (set -e; "${@:2}") >"$out/$1" 2>&1 3>&-
+    echo "$1 $?" >&3
+  ) &
+}
+
+names=()
+SECONDS=0
 for pkg in engine llm llm_llamadart app; do
   [ -f "$root/$pkg/pubspec.yaml" ] || continue
-  (set -e; check_package "$pkg") >"$out/$pkg" 2>&1 &
-  names+=("$pkg") pids+=($!)
+  start "$pkg" check_package "$pkg"
 done
-if [ -d "$root/train" ]; then
-  (set -e; check_train) >"$out/train" 2>&1 &
-  names+=(train) pids+=($!)
-fi
+if [ -d "$root/train" ]; then start train check_train; fi
+list="$(printf ', %s' "${names[@]}")"
+echo "check.sh: checking ${list:2}"
+
+declare -A code=()
+for _ in "${names[@]}"; do
+  read -r name status <&3
+  code[$name]=$status
+  running=""
+  for n in "${names[@]}"; do [ -n "${code[$n]:-}" ] || running+=", $n"; done
+  if [ "$status" = 0 ]; then result=passed; cat "$out/$name"; else result=FAILED; fi
+  echo "=== $name: $result (${SECONDS}s)${running:+, still running: ${running:2}} ==="
+done
+
 failed=()
-for i in "${!pids[@]}"; do
-  if wait "${pids[$i]}"; then result=passed; else result=FAILED; failed+=("${names[$i]}"); fi
-  echo "=== ${names[$i]}: $result ==="
-  cat "$out/${names[$i]}"
+for name in "${names[@]}"; do
+  [ "${code[$name]}" != 0 ] || continue
+  failed+=("$name")
+  echo "=== $name: output ==="
+  cat "$out/$name"
 done
 if [ ${#failed[@]} -gt 0 ]; then
   echo "check.sh: failed: ${failed[*]}" >&2
