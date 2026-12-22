@@ -149,6 +149,55 @@ void main() {
       });
     });
 
+    group('with the opponent\'s real hand', () {
+      // As above, but the opponent's cards are unseen: no takes in history.
+      PlayerView unseen() {
+        final v = late(opponentHas: nothing, stock: '2♠ 3♠');
+        return PlayerView(
+          seat: 0,
+          hand: v.hand,
+          discardPile: v.discardPile,
+          stockCount: v.stockCount,
+          history: [
+            for (final m in v.history)
+              if (m.action is! TakeDiscard) m,
+          ],
+          scores: v.scores,
+          phase: v.phase,
+          handNo: v.handNo,
+          takenThisTurn: null,
+        );
+      }
+
+      test('plays every deal against it', () async {
+        final view = unseen();
+        final d = await TeacherPlayer(
+          seed: 1,
+          deals: 4,
+          opponentHand: Card.parseAll(nothing),
+        ).decide(view, lateLegal(view));
+        expect(values(d)['knock, discarding K♠'], 48.0);
+        expect(errors(d)['knock, discarding K♠'], 0.0);
+        final imagined = await TeacherPlayer(
+          seed: 1,
+          deals: 4,
+        ).decide(view, lateLegal(view));
+        expect(values(imagined)['knock, discarding K♠'], isNot(48.0));
+      });
+
+      test('that shares a card with yours is an error', () {
+        final view = unseen();
+        expect(
+          () => TeacherPlayer(
+            seed: 1,
+            deals: 4,
+            opponentHand: Card.parseAll('K♠ 2♣ 4♣ 6♦ 9♦ J♦ 2♥ 5♥ 7♥ 4♠'),
+          ).decideNow(view, lateLegal(view)),
+          throwsArgumentError,
+        );
+      });
+    });
+
     test('a view whose cards do not add up is an error', () {
       final view = late(opponentHas: nothing, stock: '2♠ 3♠');
       final wrong = PlayerView(
