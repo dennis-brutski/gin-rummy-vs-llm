@@ -279,6 +279,39 @@ dart run bin/value_lost.dart --model ../train/merged-Q4_K_M.gguf \
 If Q4_K_M loses more than 5% more value than F16 (its value lost is above 1.05
 times F16's), use Q8_0; otherwise Q4_K_M.
 
+## Rebuilding the Neural bot's network (E2)
+
+The app's Neural bot plays with E2, a 640 → 512 → 512 → 160 network trained
+on 500,000 labelled positions (`docs/training/2026-12-small-net-spike.md`).
+Start from the label files, or get them back from the published dataset
+([gin-rummy-teacher-positions](https://huggingface.co/datasets/dennis-brutski/gin-rummy-teacher-positions)):
+`python from_parquet.py <dataset folder> .` in `train/` writes `train-200k-meld.jsonl`
+(the `teacher-160` part), `train-500k-part0…5.jsonl` (the `teacher-640` part, 50,000
+rows each in order) and `choose-meld.jsonl` (the test split). Then in `engine/` (bash):
+
+```bash
+for p in 0 1 2 3 4 5; do dart run bin/net_data.dart ../train/train-500k-part$p.jsonl ../train/net-train-part$p.jsonl; done
+cat ../train/net-train-part{0,1,2,3}.jsonl > ../train/net-train-new-200k.jsonl
+dart run bin/net_data.dart ../train/train-200k-meld.jsonl ../train/net-train-200k-meld.jsonl
+dart run bin/net_data.dart ../train/choose-meld.jsonl ../train/net-choose-meld.jsonl
+```
+
+Then in `train/` (the network scripts need torch and numpy, see `.venv`):
+
+```sh
+# The 160-deal errors are about twice the 640-deal ones: halve them before mixing.
+python net/halve_errors.py net-train-200k-meld.jsonl net-train-200k-meld-halved.jsonl
+# This order: the new 200k, the halved 200k, parts 4 and 5 (500,000 lines).
+cat net-train-new-200k.jsonl net-train-200k-meld-halved.jsonl net-train-part4.jsonl net-train-part5.jsonl > net-train-mix-e2.jsonl
+python net/train_net.py --train net-train-mix-e2.jsonl --choose net-choose-meld.jsonl \
+  --out net-e2.json --epochs 80 --swap-suits
+python net/export_bin.py net-e2.json neural-bot.bin   # the app's GNN1 file
+```
+
+Training keeps the epoch with the lowest value lost on
+`net-choose-meld.jsonl`. The order and the halving were checked line by line against the mix E2
+was trained on (2026-12-21); training itself is not bit-for-bit repeatable.
+
 ## Tests
 
 From the repo root, with Python 3.12 and nothing else installed:

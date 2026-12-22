@@ -9,6 +9,7 @@ dependencies = [
     "transformers==5.27.1",
     "peft==0.22.0",
     "flash-linear-attention==0.6.1",
+    "pyarrow==27.0.0",
 ]
 
 [tool.uv]

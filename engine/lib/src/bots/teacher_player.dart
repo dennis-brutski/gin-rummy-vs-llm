@@ -39,6 +39,7 @@ final class TeacherPlayer implements Player {
     this.margin = 2,
     this.goal = TeacherGoal.points,
     this.options = const CarefulOptions(),
+    this.opponentHand,
   }) : _base = CarefulPlayer(readsOpponent: false, options: options) {
     if (deals < 2) {
       throw ArgumentError.value(deals, 'deals', 'a standard error needs 2');
@@ -50,6 +51,11 @@ final class TeacherPlayer implements Player {
   final double margin;
   final TeacherGoal goal;
   final CarefulOptions options;
+
+  /// The opponent's real cards, for measuring what seeing them is worth:
+  /// every deal plays against them instead of an imagined hand; the stock is
+  /// still shuffled. An [ArgumentError] if one of them is in the player's hand.
+  final List<Card>? opponentHand;
 
   final CarefulPlayer _base;
 
@@ -117,15 +123,25 @@ final class TeacherPlayer implements Player {
     _checkCount(view, unseen: unseen, known: known);
     final turns = opponentTurns(view);
     final thrown = view.history.where((m) => m.action is Discard).length;
+    final real = opponentHand == null ? null : cardsToBits(opponentHand!);
+    if (real != null && real & hand != 0) {
+      throw ArgumentError.value(
+        opponentHand,
+        'opponentHand',
+        'shares a card with the hand',
+      );
+    }
 
     final results = [for (final _ in legal) <int>[]];
     for (var deal = 0; deal < deals; deal++) {
-      final opponent = imagineHand(
-        known: known,
-        unseen: unseen,
-        turns: turns,
-        random: random,
-      );
+      final opponent =
+          real ??
+          imagineHand(
+            known: known,
+            unseen: unseen,
+            turns: turns,
+            random: random,
+          );
       final start = HandInPlay(
         turn: view.seat,
         point: _pointOf(view, legal),
