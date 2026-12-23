@@ -106,6 +106,7 @@ abstract class Player {
 - Knock when deadwood ≤ 10. Gin = 0 deadwood: bonus 25, defender may not lay off. Big gin (all 11 cards melded after the draw) = bonus 31.
 - On a knock the defender lays off onto the knocker's melds. Undercut (defender's deadwood ≤ knocker's): defender scores the difference + 25.
 - If only 2 cards remain in the stock and no one has knocked, the hand is a draw (no score).
+- After 20 turns in a row in which nobody drew from the stock, counted over both players, the hand is also a draw (no score). Taking the discard or the upcard counts as such a turn; passing the upcard does not. A knock or gin on the 20th turn still counts.
 - Game to 100. Game bonus 100, plus 25 per hand won ("box"). Shutout bonuses: none in v1.
 - Meld arrangement for scoring is computed by the engine (the arrangement with minimum deadwood). A human may choose another one when knocking: see `2026-12-14-play-screen-hand-design.md`.
 
