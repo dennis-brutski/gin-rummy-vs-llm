@@ -48,6 +48,9 @@ final class FastHand {
   int offered, taken, thrown, passes;
   final List<int> scores;
 
+  /// Per seat, the most points it knocks with: 10, or 0 to wait for gin until its last turn.
+  List<int> knockAt = const [10, 10];
+
   /// Points for seat 0 once the hand is over.
   int? points;
 
@@ -83,6 +86,7 @@ final class FastHand {
       carefulMove: _careful(),
     ));
     if (phase != Phase.discard) return phase == Phase.upcard ? (y[2] > y[1] ? 2 : 1) : (y[2] > y[0] ? 2 : 0);
+    final most = stockCount <= 3 ? 10 : knockAt[turn];
     var best = -1;
     var value = double.negativeInfinity;
     void offer(int move) {
@@ -100,7 +104,7 @@ final class FastHand {
       if (d == 0) {
         gin = 107 + i;
         offer(gin);
-      } else if (d <= 10) {
+      } else if (d <= most) {
         offer(55 + i);
       }
     }
@@ -183,7 +187,13 @@ final class FastHand {
 typedef ImaginedDeal = ({int hand, double weight, List<int> stock});
 
 final class NetSearchPlayer implements Player {
-  NetSearchPlayer(this.name, this.net, {required this.deals, required this.margin, required this.seed, this.keep = 4, this.floor = 0.01, this.worlds, this.guesser});
+  NetSearchPlayer(this.name, this.net, {required this.deals, required this.margin, required this.seed, this.keep = 4, this.floor = 0.01, this.worlds, this.guesser, this.waits = false, this.opponentWaits = 0});
+
+  /// Whether it also tries to wait for gin after its two best discards when it could knock.
+  final bool waits;
+
+  /// The share of the imagined opponents that wait for gin, in percent.
+  final int opponentWaits;
 
   /// Our card-by-card guessing network, dealing in native code; goes before [worlds].
   final FastNet? guesser;
@@ -201,7 +211,7 @@ final class NetSearchPlayer implements Player {
   /// At most this many moves are compared, each with at least [floor] chance by the network.
   final int keep;
   final double floor;
-  int asked = 0, searched = 0, changed = 0;
+  int asked = 0, searched = 0, changed = 0, waited = 0;
   final watch = Stopwatch();
 
   @override
@@ -229,6 +239,13 @@ final class NetSearchPlayer implements Player {
     }
     if (moves.length == 1) return moves.single;
     searched++;
+    final knockAt = List.filled(moves.length, 10, growable: true);
+    if (waits && legal.any((a) => a is Knock)) {
+      for (final a in moves.whereType<Discard>().take(2).toList()) {
+        moves.add(a);
+        knockAt.add(0);
+      }
+    }
 
     final random = Random(seed * 100003 + view.handNo * 1009 + view.history.length);
     final known = cardsToBits(knownOpponentCards(view));
@@ -259,7 +276,10 @@ final class NetSearchPlayer implements Player {
       }
     }
     final start = FastHand.of(view, legal, hands[0], stocks.sublist(0, view.stockCount))..order = pile;
-    final out = net.playOut(start.state(), hands, stocks, [for (final m in moves) netActionIndex(m)]);
+    final out = net.playOut(start.state(), hands, stocks, [for (final m in moves) netActionIndex(m)], [
+      ...knockAt,
+      for (var n = 0; n < deals; n++) n * 100 < opponentWaits * deals ? 0 : 10,
+    ]);
     for (var n = 0; n < deals; n++) {
       for (var i = 0; i < moves.length; i++) {
         final points = out[2 * (n * moves.length + i)];
@@ -286,7 +306,8 @@ final class NetSearchPlayer implements Player {
         bestLead = mean;
       }
     }
-    if (best > 0) changed++;
+    if (moves[best] != moves[0]) changed++;
+    if (knockAt[best] == 0) waited++;
     return moves[best];
   }
 }

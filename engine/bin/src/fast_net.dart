@@ -44,8 +44,8 @@ final class FastNet {
   static final _alloc = DynamicLibrary.process().lookupFunction<_P Function(Size), _P Function(int)>('malloc');
   static final _free = DynamicLibrary.process().lookupFunction<Void Function(_P), void Function(_P)>('free');
   static final _playOut = _lib.lookupFunction<
-    Void Function(_P, Pointer<Int64>, Size, Pointer<Int64>, Pointer<Int64>, Pointer<Int64>, Size, Pointer<Int64>),
-    void Function(_P, Pointer<Int64>, int, Pointer<Int64>, Pointer<Int64>, Pointer<Int64>, int, Pointer<Int64>)
+    Void Function(_P, Pointer<Int64>, Size, Pointer<Int64>, Pointer<Int64>, Pointer<Int64>, Size, Pointer<Int64>, Pointer<Int64>),
+    void Function(_P, Pointer<Int64>, int, Pointer<Int64>, Pointer<Int64>, Pointer<Int64>, int, Pointer<Int64>, Pointer<Int64>)
   >('play_out');
   static final _deal = _lib.lookupFunction<
     Void Function(_P, Uint64, Uint64, Size, Size, Uint64, Pointer<Int64>, Pointer<Int64>),
@@ -53,13 +53,15 @@ final class FastNet {
   >('deal_hands');
 
   /// Points and a trace of the moves, per deal and move: see native/playout.rs.
-  List<int> playOut(List<int> state, List<int> hands, List<int> stocks, List<int> moves) {
+  /// [knockAt]: `FastHand.knockAt` of the player after each move, then of the opponent on each deal.
+  List<int> playOut(List<int> state, List<int> hands, List<int> stocks, List<int> moves, List<int> knockAt) {
     final out = 2 * hands.length * moves.length;
-    final block = _alloc(8 * (state.length + hands.length + stocks.length + moves.length + out)).cast<Int64>();
-    final all = block.asTypedList(state.length + hands.length + stocks.length + moves.length + out);
-    final h = state.length, s = h + hands.length, m = s + stocks.length, o = m + moves.length;
-    all..setAll(0, state)..setAll(h, hands)..setAll(s, stocks)..setAll(m, moves);
-    _playOut(_net, block, hands.length, block + h, block + s, block + m, moves.length, block + o);
+    final size = state.length + hands.length + stocks.length + moves.length + knockAt.length + out;
+    final block = _alloc(8 * size).cast<Int64>();
+    final all = block.asTypedList(size);
+    final h = state.length, s = h + hands.length, m = s + stocks.length, w = m + moves.length, o = w + knockAt.length;
+    all..setAll(0, state)..setAll(h, hands)..setAll(s, stocks)..setAll(m, moves)..setAll(w, knockAt);
+    _playOut(_net, block, hands.length, block + h, block + s, block + m, moves.length, block + w, block + o);
     final result = all.sublist(o);
     _free(block.cast());
     return result;

@@ -194,6 +194,8 @@ struct Hand {
     turn: usize, phase: usize, forced: bool, hands: [u64; 2], stock_count: usize, pile: u64, top: u64,
     known: [u64; 2], threw: [u64; 2], refused: [u64; 2], offered: u64, taken: u64, thrown: i32,
     scores: [i64; 2], passes: i64, order: Vec<u64>, points: Option<i32>,
+    /// Per seat, the most points it knocks with: 10, or 0 to wait for gin until its last turn.
+    knock_at: [i32; 2],
 }
 impl Hand {
     /// The network's move.
@@ -239,12 +241,13 @@ impl Hand {
         let y = forward(net, &x);
         if self.phase == 0 { return if y[2] > y[1] { 2 } else { 1 }; }
         if self.phase == 1 { return if y[2] > y[0] { 2 } else { 0 }; }
+        let knock_at = if self.stock_count <= 3 { 10 } else { self.knock_at[t] };
         let (mut best, mut value, mut gin) = (0, f32::NEG_INFINITY, None);
         let mut offer = |m: usize| if y[m] > value { value = y[m]; best = m; };
         for c in bits(hand & !self.taken) {
             let i = idx(c);
             offer(3 + i);
-            if left[i] == 0 { gin = Some(107 + i); offer(107 + i); } else if left[i] <= 10 { offer(55 + i); }
+            if left[i] == 0 { gin = Some(107 + i); offer(107 + i); } else if left[i] <= knock_at { offer(55 + i); }
         }
         if gin.is_some() && deadwood(hand) == 0 { offer(159); }
         if best == 159 { gin.unwrap() } else { best }
@@ -304,10 +307,11 @@ impl Hand {
 
 /// Plays `moves` out on every deal. `state`: turn, phase, forced, own hand, stock cards, pile, top, known 0/1,
 /// threw 0/1, refused 0/1, offered, taken, thrown, scores 0/1, passes, pile cards, then those, bottom first.
+/// `knock_at`: the player's `Hand::knock_at` after each move, then the opponent's on each deal.
 /// `hands`: the opponent's per deal; `stocks`: its stock, top last. Per deal and move, `out` gets the
 /// points of the player whose turn it is and a number that depends on all moves played.
 #[no_mangle]
-pub unsafe extern "C" fn play_out(net: *const Net, state: *const i64, deals: usize, hands: *const i64, stocks: *const i64, moves: *const i64, move_count: usize, out: *mut i64) {
+pub unsafe extern "C" fn play_out(net: *const Net, state: *const i64, deals: usize, hands: *const i64, stocks: *const i64, moves: *const i64, move_count: usize, knock_at: *const i64, out: *mut i64) {
     let s = |i: usize| *state.add(i);
     let u = |i: usize| s(i) as u64;
     let me = s(0) as usize;
@@ -315,13 +319,15 @@ pub unsafe extern "C" fn play_out(net: *const Net, state: *const i64, deals: usi
     let start = Hand {
         turn: me, phase: s(1) as usize, forced: s(2) != 0, hands: [u(3); 2], stock_count: count, pile: u(5), top: u(6),
         known: [u(7), u(8)], threw: [u(9), u(10)], refused: [u(11), u(12)], offered: u(13), taken: u(14), thrown: s(15) as i32,
-        scores: [s(16), s(17)], passes: s(18), order: (0..s(19) as usize).map(|i| u(20 + i)).collect(), points: None,
+        scores: [s(16), s(17)], passes: s(18), order: (0..s(19) as usize).map(|i| u(20 + i)).collect(), points: None, knock_at: [10; 2],
     };
     for d in 0..deals {
         let stock = std::slice::from_raw_parts(stocks.add(d * count) as *const u64, count);
         for k in 0..move_count {
             let mut h = start.clone();
             h.hands[1 - me] = *hands.add(d) as u64;
+            h.knock_at[me] = *knock_at.add(k) as i32;
+            h.knock_at[1 - me] = *knock_at.add(move_count + d) as i32;
             let mut trace = 0i64;
             let mut m = *moves.add(k) as usize;
             // shortcut: 300 moves end a hand nobody ends, as a draw; the engine has no such rule yet (#258).

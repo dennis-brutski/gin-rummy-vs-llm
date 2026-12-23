@@ -14,7 +14,7 @@ import 'src/net_search.dart';
 import 'src/own_guess.dart';
 
 typedef _Setup = ({String bridge, String net, String a, String b, int seed});
-typedef _Played = (GameRecord, int ms, int asked, int searched, int changed);
+typedef _Played = (GameRecord, int ms, int asked, int searched, int changed, int waited);
 
 Future<_Played> _game(_Setup o, int g) async {
   final gameSeed = o.seed + g ~/ 2;
@@ -34,13 +34,14 @@ Future<_Played> _game(_Setup o, int g) async {
       return houses[h] = h;
     }
     // `guess:` takes the opponent's hands from the Rust bridge, `search:` from the Teacher's rule.
-    final [kind, deals, margin] = name.split(':');
+    // `wait:DEALS:MARGIN:SHARE` is `fast:` that also tries to wait for gin, against a SHARE in percent of opponents that do.
+    final [kind, deals, margin, ...share] = name.split(':');
     // `once:` and `steps:` take them from our own guessing networks (env GUESS: their folder).
     final own = kind == 'once' || kind == 'steps' || kind == 'mixed' ? OwnGuess('${Platform.environment['GUESS']}/$kind.json', steps: kind != 'once', seed: o.seed * 1000 + g) : null;
     final guesser = kind == 'guess' ? await start(['${o.bridge}/worlds', '${o.seed * 1000 + g}']) : null;
     // `fast:` is `mixed:` with the deals made in native code too.
-    final dealer = kind == 'fast' ? FastNet(NetWeights.load('${Platform.environment['GUESS']}/mixed.json', inputs: guessInputs + 53, outputs: guessOutputs), inputs: guessInputs + 53, outputs: guessOutputs) : null;
-    searches.add(NetSearchPlayer(name, FastNet(NetWeights.cached(o.net)), deals: int.parse(deals), margin: double.parse(margin), seed: gameSeed * 2 + g % 2, worlds: guesser?.worlds ?? own?.worlds, guesser: dealer));
+    final dealer = kind == 'fast' || kind == 'wait' ? FastNet(NetWeights.load('${Platform.environment['GUESS']}/mixed.json', inputs: guessInputs + 53, outputs: guessOutputs), inputs: guessInputs + 53, outputs: guessOutputs) : null;
+    searches.add(NetSearchPlayer(name, FastNet(NetWeights.cached(o.net)), deals: int.parse(deals), margin: double.parse(margin), seed: gameSeed * 2 + g % 2, worlds: guesser?.worlds ?? own?.worlds, guesser: dealer, waits: kind == 'wait', opponentWaits: share.isEmpty ? 0 : int.parse(share.single)));
     if (guesser != null) houses[guesser] = searches.last;
     return searches.last;
   }
@@ -55,7 +56,7 @@ Future<_Played> _game(_Setup o, int g) async {
       }
     });
     int sum(int Function(NetSearchPlayer) f) => searches.fold(0, (t, p) => t + f(p));
-    return (r, sum((p) => p.watch.elapsedMilliseconds), sum((p) => p.asked), sum((p) => p.searched), sum((p) => p.changed));
+    return (r, sum((p) => p.watch.elapsedMilliseconds), sum((p) => p.asked), sum((p) => p.searched), sum((p) => p.changed), sum((p) => p.waited));
   } finally {
     for (final p in processes) {
       await p.stdin.close();
@@ -74,16 +75,17 @@ Future<void> main(List<String> args) async {
   final o = (bridge: bridge, net: net, a: a, b: b, seed: int.parse(seedText));
   final records = <GameRecord>[];
   final watch = Stopwatch()..start();
-  var next = 0, ms = 0, asked = 0, searched = 0, changed = 0, won = 0;
+  var next = 0, ms = 0, asked = 0, searched = 0, changed = 0, waited = 0, won = 0;
   Future<void> work() async {
     while (next < games) {
       final g = next++;
-      final (r, t, n, s, c) = await _isolated(o, g);
+      final (r, t, n, s, c, w) = await _isolated(o, g);
       records.add(r);
       ms += t;
       asked += n;
       searched += s;
       changed += c;
+      waited += w;
       if (r.winner != null && r.players[r.winner!] == a) won++;
       final min = watch.elapsedMilliseconds / 60000;
       print('game ${g + 1} seed ${r.seed}: ${r.winner == null ? 'nobody' : r.players[r.winner!]} won ${r.finalScores[g % 2]}–${r.finalScores[1 - g % 2]} in ${r.hands} hands  [${records.length}/$games, $a $won, ${min.toStringAsFixed(1)} min, about ${(min / records.length * (games - records.length)).toStringAsFixed(1)} min left]');
@@ -96,5 +98,5 @@ Future<void> main(List<String> args) async {
   for (final s in [pair.a, pair.b]) {
     print('${s.player} won ${s.wins} of ${s.games}: ${p(s.winRate)} [${p(s.interval.lo)}–${p(s.interval.hi)}], hands ${p(s.handWinRate)}, gin ${p(s.ginShare)}, undercuts ${p(s.undercutShare)}, ${s.averagePoints.round()} points per game');
   }
-  if (asked > 0) print('search: ${(ms / asked).round()} ms per decision, looked at ${p(searched / asked)}, changed ${p(changed / asked)}');
+  if (asked > 0) print('search: ${(ms / asked).round()} ms per decision, looked at ${p(searched / asked)}, changed ${p(changed / asked)}, waited for gin ${p(waited / asked)}');
 }

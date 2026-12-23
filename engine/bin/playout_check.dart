@@ -38,12 +38,14 @@ void main(List<String> args) {
       final moves = [for (final a in legal) netActionIndex(a)];
       final order = [for (final c in v.discardPile) cardsToBits([c])];
       final start = FastHand.of(v, legal, hands[0], perDeal[0])..order = order;
+      final own = [for (final _ in moves) r.nextBool() ? 0 : 10], theirs = [for (final _ in hands) r.nextBool() ? 0 : 10];
       rust.start();
-      final got = net.playOut(start.state(), hands, stocks, moves);
+      final got = net.playOut(start.state(), hands, stocks, moves, [...own, ...theirs]);
       rust.stop();
       for (var d = 0; d < hands.length; d++) {
         for (var k = 0; k < moves.length; k++) {
-          final h = FastHand.of(v, legal, hands[d], perDeal[d])..order = List.of(order);
+          final h = FastHand.of(v, legal, hands[d], perDeal[d])..order = List.of(order)
+            ..knockAt = v.seat == 0 ? [own[k], theirs[d]] : [theirs[d], own[k]];
           dart.start();
           var trace = 0, m = moves[k];
           // Rust ends a playout after 301 moves as a draw.
