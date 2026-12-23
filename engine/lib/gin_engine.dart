@@ -17,8 +17,9 @@ export 'src/evaluation.dart';
 export 'src/game.dart' hide turnsWithoutStockDraw;
 export 'src/hand_deal.dart';
 export 'src/hand_guess.dart';
-export 'src/known_cards.dart' hide ShownCards, shownCards;
+export 'src/guess_layout.dart';
 export 'src/match.dart';
+export 'src/net_weights.dart';
 export 'src/own_positions.dart';
 export 'src/melds.dart';
 export 'src/player.dart';
@@ -26,6 +27,7 @@ export 'src/position_line.dart'
     hide neededField, positionFromFields, presentField;
 export 'src/positions.dart';
 export 'src/scoring.dart';
+export 'src/seat_knowledge.dart';
 export 'src/series.dart';
 export 'src/stats.dart';
 export 'src/value_lost.dart';

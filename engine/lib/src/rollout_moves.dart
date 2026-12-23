@@ -8,6 +8,7 @@ import 'bots/net_player.dart';
 import 'careful_options.dart';
 import 'careful_rules.dart';
 import 'game.dart';
+import 'net_weights.dart';
 import 'rollout.dart';
 
 /// Chooses as `CarefulPlayer(readsOpponent: false)` with these [options].

@@ -396,53 +396,6 @@ void main() {
     });
   });
 
-  group('knownOpponentCards', () {
-    Set<Card> known(List<Move> history) =>
-        knownOpponentCards(throwing('A♠', history: history));
-
-    test('the upcard the opponent took', () {
-      expect(known(tookQueenAndThrew('J♥')), {c('Q♥')});
-    });
-
-    test('a card taken from the discard pile', () {
-      expect(
-        known([
-          me(Discard(c('7♦'))),
-          opponent(TakeDiscard(c('7♦'))),
-          opponent(Discard(c('K♠'))),
-        ]),
-        {c('7♦')},
-      );
-    });
-
-    test('not a card discarded again', () {
-      expect(
-        known([
-          opponent(TakeDiscard(c('7♦'))),
-          opponent(Discard(c('K♠'))),
-          me(const DrawStock()),
-          me(Discard(c('2♠'))),
-          opponent(const DrawStock()),
-          opponent(Discard(c('7♦'))),
-        ]),
-        isEmpty,
-      );
-    });
-
-    test("not the player's own takes", () {
-      expect(
-        known([
-          me(TakeUpcard(c('Q♥'))),
-          me(Discard(c('2♠'))),
-          opponent(const DrawStock()),
-          opponent(Discard(c('3♠'))),
-          me(TakeDiscard(c('3♠'))),
-        ]),
-        isEmpty,
-      );
-    });
-  });
-
   group('options', () {
     // Throwing the K♠ leaves A♣ 2♦ 4♠: 7 deadwood, which no card makes gin.
     // With 17 cards thrown the formula does not knock with that.

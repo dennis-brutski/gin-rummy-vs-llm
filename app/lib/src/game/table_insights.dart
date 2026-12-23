@@ -78,11 +78,7 @@ class TableInsights extends ChangeNotifier {
         handSize: hand.length,
       );
       _guessedFor = s;
-      _guesses = {
-        // The chances are by card bit: suit × 13 + rank − 1.
-        for (final card in hand)
-          card: chances[card.suit.index * 13 + card.rank - 1],
-      };
+      _guesses = {for (final card in hand) card: chances[card]!};
     }
     return _guesses;
   }

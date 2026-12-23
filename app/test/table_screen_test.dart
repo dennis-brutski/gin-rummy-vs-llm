@@ -1082,8 +1082,7 @@ void main() {
       );
       expect(chips, findsNWidgets(hand.length));
       for (final card in hand) {
-        final bit = card.suit.index * 13 + card.rank - 1;
-        final percent = '${(chances[bit] * 100).round()}%';
+        final percent = '${(chances[card]! * 100).round()}%';
         expect(
           find.descendant(
             of: find.descendant(

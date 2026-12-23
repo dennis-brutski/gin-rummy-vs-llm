@@ -99,10 +99,7 @@ NetPlayer _randomNet() {
 Map<Card, double> _guess(GameState s) {
   final hand = s.hands[0];
   final chances = guessChances(viewFor(s, 1), _net, handSize: hand.length);
-  return {
-    for (final card in hand)
-      card: chances[card.suit.index * 13 + card.rank - 1],
-  };
+  return {for (final card in hand) card: chances[card]!};
 }
 
 void main() {

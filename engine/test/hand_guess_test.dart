@@ -15,10 +15,10 @@ void main() {
       7,
       onDecision: (s, seat, _, _) {
         final view = viewFor(s, seat);
-        final x = guessFeatures(view);
+        final x = guessFeatures(SeatKnowledge.of(view));
         // The same view with the opponent's unknown cards swapped with the stock.
         final other = viewFor(_swapped(s, seat), seat);
-        expect(guessFeatures(other), x);
+        expect(guessFeatures(SeatKnowledge.of(other)), x);
         expect(x.length, guessInputs);
         checked++;
       },
@@ -39,12 +39,12 @@ void main() {
         final chances = guessChances(view, net);
         expect(chances, hasLength(52));
         final known = knownOpponentCards(view);
-        final unseen = unseenCards(view);
+        final unseen = SeatKnowledge.of(view).unseen;
         if (known.isNotEmpty) withKnown++;
         var hidden = 0.0;
         for (final card in fullDeck()) {
           final bit = cardsToBits([card]);
-          final chance = chances[bit.bitLength - 1];
+          final chance = chances[card]!;
           if (known.contains(card)) {
             expect(chance, 1.0, reason: '$card is known');
           } else if (unseen & bit == 0) {
@@ -77,14 +77,14 @@ void main() {
         final view = viewFor(s, 1 - seat);
         final chances = guessChances(view, net, handSize: guessed.length);
         final known = knownOpponentCards(view);
-        final unseen = unseenCards(view);
+        final unseen = SeatKnowledge.of(view).unseen;
         var hidden = 0.0;
         for (final card in fullDeck()) {
           final bit = cardsToBits([card]);
           if (known.contains(card)) {
-            expect(chances[bit.bitLength - 1], 1.0, reason: '$card is known');
+            expect(chances[card], 1.0, reason: '$card is known');
           } else if (unseen & bit != 0) {
-            hidden += chances[bit.bitLength - 1];
+            hidden += chances[card]!;
           }
         }
         expect(hidden, closeTo(11 - known.length, 1e-9));
@@ -94,93 +94,87 @@ void main() {
     expect(checked, greaterThan(10));
   });
 
-  group('HandDealer', () {
+  group('holdingChances', () {
     final known = bits('Q♥');
-    final unseen = bits('Q♥ A♠ 2♠ 3♠ 4♠ 5♠ 6♠ 7♠ 8♠ 9♠ 10♠ J♠ Q♠');
+    final unseen = bits('A♠ 2♠ 3♠ 4♠ 5♠ 6♠ 7♠ 8♠ 9♠ 10♠ J♠ Q♠');
     final outputs = List<double>.generate(52, (i) => (i % 7) / 3);
 
-    test('deals the known cards and 9 unseen ones', () {
-      final dealer = HandDealer(
+    test('takes the hand size: 11 cards, the known ones and 10 others', () {
+      final chances = holdingChances(
         known: known,
-        unseen: unseen & ~known,
-        outputs: outputs,
-      );
-      final random = Random(1);
-      for (var i = 0; i < 200; i++) {
-        final hand = dealer.deal(random);
-        expect(bitsToCards(hand), hasLength(10));
-        expect(hand & known, known);
-        expect(hand & ~(known | unseen), 0);
-      }
-    });
-
-    test('takes the hand size: 11 cards, the known ones and 10 dealt', () {
-      final dealer = HandDealer(
-        known: known,
-        unseen: unseen & ~known,
+        unseen: unseen,
         outputs: outputs,
         handSize: 11,
       );
-      expect(dealer.missing, 10);
-      final random = Random(3);
-      for (var i = 0; i < 50; i++) {
-        expect(bitsToCards(dealer.deal(random)), hasLength(11));
-      }
-      expect(dealer.chances().reduce((a, b) => a + b), closeTo(11, 1e-9));
+      expect(chances.values.sum, closeTo(11, 1e-9));
+      expect(chances[Card.parse('Q♥')], 1);
     });
 
-    test('deals nothing when every card of the hand is known', () {
+    test('gives the unseen cards nothing when the whole hand is known', () {
       final eleven = bits('A♥ 2♥ 3♥ 4♥ 5♥ 6♥ 7♥ 8♥ 9♥ 10♥ J♥');
       for (final handSize in [10, 11]) {
-        final dealer = HandDealer(
+        final chances = holdingChances(
           known: eleven,
-          unseen: unseen & ~known,
+          unseen: unseen,
           outputs: outputs,
           handSize: handSize,
         );
-        expect(dealer.missing, 0);
-        expect(dealer.deal(Random(4)), eleven);
-        final chances = dealer.chances();
-        expect(chances.reduce((a, b) => a + b), closeTo(11, 1e-9));
+        expect(chances.values.sum, closeTo(11, 1e-9));
         for (final card in bitsToCards(eleven)) {
-          expect(chances[cardsToBits([card]).bitLength - 1], 1.0);
+          expect(chances[card], 1.0);
         }
       }
     });
 
-    test('deals each hand as often as its chance says', () {
-      // 3 of 5 cards: 10 hands, few enough to count.
+    test("each card's chance is that of the hands that hold it", () {
+      // 3 of 5 cards: 10 hands, few enough to go through.
       final five = bits('A♠ 2♠ 3♠ 4♠ 5♠');
       final seven = bits('6♥ 7♥ 8♥ 9♥ 10♥ J♥ Q♥');
-      final dealer = HandDealer(known: seven, unseen: five, outputs: outputs);
-      final counts = <int, int>{};
-      final random = Random(2);
-      const n = 40000;
-      for (var i = 0; i < n; i++) {
-        counts.update(dealer.deal(random), (c) => c + 1, ifAbsent: () => 1);
-      }
-      expect(counts, hasLength(10));
-      var total = 0.0;
-      for (final MapEntry(key: hand, value: count) in counts.entries) {
-        final chance = exp(dealer.logChance(hand));
-        total += chance;
-        expect(count / n, closeTo(chance, 0.01));
-      }
-      expect(total, closeTo(1, 1e-9));
+      final hands = _threeOf(five);
+      expect(hands, hasLength(10));
+      // A hand is as likely as the product of e^output over its cards.
+      double oddsOf(int hand) => exp(
+        bitsToCards(hand)
+            .map((c) => outputs[cardsToBits([c]).bitLength - 1])
+            .sum,
+      );
+      final total = hands.map(oddsOf).sum;
 
-      // Each card's chance is the chance of the hands that hold it.
-      final chances = dealer.chances();
-      for (final card in bitsToCards(five | seven)) {
-        final bit = cardsToBits([card]);
-        var held = 0.0;
-        for (final hand in counts.keys) {
-          if (hand & bit != 0) held += exp(dealer.logChance(hand));
-        }
-        expect(chances[bit.bitLength - 1], closeTo(held, 1e-9));
+      final chances = holdingChances(
+        known: seven,
+        unseen: five,
+        outputs: outputs,
+      );
+      for (final card in bitsToCards(five)) {
+        final holding = hands.where((h) => h & cardsToBits([card]) != 0);
+        expect(
+          chances[card],
+          closeTo(holding.map(oddsOf).sum / total, 1e-9),
+          reason: '$card',
+        );
       }
-      expect(chances.reduce((a, b) => a + b), closeTo(10, 1e-9));
+      for (final card in bitsToCards(seven)) {
+        expect(chances[card], 1.0);
+      }
+      expect(chances.values.sum, closeTo(10, 1e-9));
     });
   });
+}
+
+/// Every choice of 3 of [cards].
+List<int> _threeOf(int cards) {
+  final all = [
+    for (final card in bitsToCards(cards)) cardsToBits([card]),
+  ];
+  return [
+    for (var i = 0; i < all.length; i++)
+      for (var j = i + 1; j < all.length; j++)
+        for (var k = j + 1; k < all.length; k++) all[i] | all[j] | all[k],
+  ];
+}
+
+extension on Iterable<double> {
+  double get sum => fold(0, (a, b) => a + b);
 }
 
 /// [s] with the cards the player of [seat] can't know swapped between the

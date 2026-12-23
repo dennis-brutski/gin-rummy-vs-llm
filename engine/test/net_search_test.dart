@@ -48,11 +48,10 @@ final knockLegal = <Action>[
 ];
 
 void main() {
-  group('imagineDeals', () {
+  group('ViewDealer', () {
     test('every hand has 10 cards, the known ones among them, and with its '
         'stock is made of the unseen cards', () async {
       final net = randomNet(dealInputs, dealOutputs, 5);
-      final random = Random(1);
       var withKnown = 0;
       await playGame(
         [CarefulPlayer(), GreedyPlayer()],
@@ -60,11 +59,13 @@ void main() {
         onDecision: (s, seat, _, _) {
           final view = viewFor(s, seat);
           final known = cardsToBits(knownOpponentCards(view));
-          final unseen = unseenCards(view);
+          final seen = SeatKnowledge.of(view);
+          final unseen = seen.unseen;
           if (known != 0) withKnown++;
-          final deals = imagineDeals(view, net, count: 3, random: random);
-          expect(deals, hasLength(3));
-          for (final (:hand, :stock) in deals) {
+          final dealer = ViewDealer(seen, net, seed: 1);
+          for (final (:hand, :stock) in [
+            for (var n = 0; n < 3; n++) dealer.deal(n),
+          ]) {
             expect(bitsToCards(hand), hasLength(10));
             expect(hand & known, known);
             expect(hand & ~known & ~unseen, 0);
@@ -78,10 +79,9 @@ void main() {
 
     test('the network sees the cards dealt so far and how many are left', () {
       final s = newGame(3);
-      final view = viewFor(s, s.turn);
+      final seen = SeatKnowledge.of(viewFor(s, s.turn));
       final [a, b, x, ...] = [
-        for (final card in bitsToCards(unseenCards(view)))
-          bit(card).bitLength - 1,
+        for (final card in bitsToCards(seen.unseen)) bit(card).bitLength - 1,
       ];
       final net = fixedNet(
         dealInputs,
@@ -89,16 +89,13 @@ void main() {
         // a is always dealt; x never, but for the weight below.
         {a: 50, x: -500},
         {
-          (b, guessInputs + a): 100, // b follows a
-          (x, guessInputs + 52): 1000, // x while many cards are left
+          (b, DealInput.dealt.start + a): 100, // b follows a
+          (x, DealInput.left.start): 1000, // x while many cards are left
         },
       );
-      for (final (:hand, stock: _) in imagineDeals(
-        view,
-        net,
-        count: 30,
-        random: Random(2),
-      )) {
+      final dealer = ViewDealer(seen, net, seed: 2);
+      for (var n = 0; n < 30; n++) {
+        final hand = dealer.deal(n).hand;
         for (final card in [a, b, x]) {
           expect(hand & 1 << card, isNot(0));
         }
@@ -107,21 +104,79 @@ void main() {
 
     test('draws by the softmax of the scores', () {
       final s = newGame(3);
-      final view = viewFor(s, s.turn);
-      final cards = bitsToCards(unseenCards(view));
+      final seen = SeatKnowledge.of(viewFor(s, s.turn));
+      final cards = bitsToCards(seen.unseen);
       // Among 41 unseen cards the last is 40 times as likely as another: the
       // first draw gives it half the time, ten draws almost always.
       final favoured = bit(cards.last);
       final net = fixedNet(dealInputs, dealOutputs, {
         favoured.bitLength - 1: log(4),
       });
-      final deals = imagineDeals(view, net, count: 4000, random: Random(4));
+      final dealer = ViewDealer(seen, net, seed: 4);
+      final deals = [for (var n = 0; n < 4000; n++) dealer.deal(n)];
       final held = deals.where((d) => d.hand & favoured != 0).length / 4000;
       var missed = 1.0;
       for (var left = 40; left > 30; left--) {
         missed *= left / (left + 4);
       }
       expect(held, closeTo(1 - missed, 0.03));
+    });
+
+    test('deal n is the same asked alone, first or last', () {
+      final s = newGame(3);
+      final seen = SeatKnowledge.of(viewFor(s, s.turn));
+      final net = randomNet(dealInputs, dealOutputs, 5);
+      ViewDealer dealer() => ViewDealer(seen, net, seed: 6);
+      List<int> cards(ImaginedDeal deal) => [deal.hand, ...deal.stock];
+
+      final upwards = dealer();
+      final up = [for (var n = 0; n < 6; n++) cards(upwards.deal(n))];
+      final downwards = dealer();
+      for (var n = 5; n >= 0; n--) {
+        expect(cards(downwards.deal(n)), up[n], reason: 'last to first, $n');
+        expect(cards(dealer().deal(n)), up[n], reason: 'alone, $n');
+      }
+      expect({for (final deal in up) '$deal'}, hasLength(6));
+    });
+
+    test('runs the network once for the first card of all its deals', () {
+      final s = newGame(3);
+      final seen = SeatKnowledge.of(viewFor(s, s.turn));
+      final x = bitsToCards(seen.unseen).first;
+      final index = bit(x).bitLength - 1;
+      // x is never dealt.
+      final net = fixedNet(dealInputs, dealOutputs, {index: -5000});
+      final dealer = ViewDealer(seen, net, seed: 7);
+      final fresh = ViewDealer(seen, net, seed: 7);
+      expect(dealer.deal(0).hand & bit(x), 0);
+      // From now on the network would deal x first, but never later.
+      net.layers.single.w[DealInput.left.start * dealOutputs + index] = 5050;
+      for (var n = 0; n < 5; n++) {
+        expect(dealer.deal(n).hand & bit(x), 0, reason: 'deal $n');
+        expect(fresh.deal(n).hand & bit(x), isNot(0), reason: 'deal $n');
+      }
+    });
+
+    test('makes no deals from a view whose unseen cards do not add up', () {
+      final view = PlayerView(
+        seat: 0,
+        hand: knockView.hand,
+        discardPile: knockView.discardPile,
+        stockCount: 29,
+        history: knockView.history,
+        scores: knockView.scores,
+        phase: knockView.phase,
+        handNo: 1,
+        takenThisTurn: null,
+      );
+      expect(
+        () => ViewDealer(
+          SeatKnowledge.of(view),
+          randomNet(dealInputs, dealOutputs, 5),
+          seed: 1,
+        ),
+        throwsStateError,
+      );
     });
   });
 

@@ -5,11 +5,11 @@ import '../card.dart';
 import '../careful_options.dart';
 import '../deal_results.dart';
 import '../fast_hand.dart';
-import '../known_cards.dart';
 import '../opponent_reading.dart';
 import '../player.dart';
 import '../rollout.dart';
 import '../rollout_moves.dart';
+import '../seat_knowledge.dart';
 import '../view.dart';
 import '../win_chances.dart';
 import 'careful_player.dart';
@@ -77,8 +77,9 @@ final class TeacherPlayer implements Player {
   Decision decideNow(PlayerView view, List<Action> legal) {
     if (legal.length == 1) return Decision(legal.single);
 
-    final base = _base.decideNow(view, legal).action;
-    final results = _resultsPerDeal(view, legal);
+    final seen = SeatKnowledge.of(view);
+    final base = _base.actionFor(seen, legal);
+    final results = _resultsPerDeal(seen, legal);
     final baseResults = results[legal.indexOf(base)];
     // How many of the whole numbers in the results make 1 in the values.
     final unit = switch (goal) {
@@ -114,18 +115,14 @@ final class TeacherPlayer implements Player {
 
   /// For each action of [legal], its result ([_resultOf]) on each of the same
   /// deals.
-  List<List<int>> _resultsPerDeal(PlayerView view, List<Action> legal) {
+  List<List<int>> _resultsPerDeal(SeatKnowledge seen, List<Action> legal) {
+    final SeatKnowledge(:view, :unseen) = seen;
     final random = Random(
       seed * 100003 + view.handNo * 1009 + view.history.length,
     );
-    final hand = cardsToBits(view.hand);
-    final pile = cardsToBits(view.discardPile);
-    final known = cardsToBits(knownOpponentCards(view));
-    final unseen = cardsToBits(fullDeck()) & ~(hand | pile | known);
-    _checkCount(view, unseen: unseen, known: known);
-    final turns = opponentTurns(view);
+    seen.checkUnseen();
     final real = opponentHand == null ? null : cardsToBits(opponentHand!);
-    if (real != null && real & hand != 0) {
+    if (real != null && real & seen.hand != 0) {
       throw ArgumentError.value(
         opponentHand,
         'opponentHand',
@@ -140,13 +137,13 @@ final class TeacherPlayer implements Player {
       final opponent =
           real ??
           imagineHand(
-            known: known,
+            known: seen.opponentHolds,
             unseen: unseen,
-            turns: turns,
+            turns: seen.opponentTurns,
             random: random,
           );
       final start = FastHand.of(
-        view,
+        seen,
         legal,
         opponent: opponent,
         stock: [
@@ -167,18 +164,6 @@ final class TeacherPlayer implements Player {
   int _resultOf(int points, PlayerView view) {
     if (goal == TeacherGoal.points) return points;
     return winStepsAfter(points, view);
-  }
-
-  static void _checkCount(
-    PlayerView view, {
-    required int unseen,
-    required int known,
-  }) {
-    final count = bitsToCards(unseen).length;
-    final expected = 10 - bitsToCards(known).length + view.stockCount;
-    if (count != expected) {
-      throw StateError('$count unseen cards in the view, not $expected');
-    }
   }
 
   static int _sum(List<int> results) => results.fold(0, (a, b) => a + b);

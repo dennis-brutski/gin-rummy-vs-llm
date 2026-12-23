@@ -19,7 +19,7 @@ String pointOf(GameState s) => switch (s.phase) {
 };
 
 FastHand inPlay(GameState s) => FastHand.of(
-  viewFor(s, s.turn),
+  SeatKnowledge.of(viewFor(s, s.turn)),
   legalActions(s),
   opponent: cardsToBits(s.hands[1 - s.turn]),
   stock: [
@@ -339,7 +339,7 @@ void main() {
       takenThisTurn: null,
     );
     FastHand withStock(List<String> stock) => FastHand.of(
-      view,
+      SeatKnowledge.of(view),
       [for (final card in view.hand) Discard(card)],
       opponent: bits('A♥ 2♥ 9♣ 10♣ J♣ 5♠ 6♠ 7♠ 8♠ 10♦'),
       stock: [for (final c in stock) bits(c)],
