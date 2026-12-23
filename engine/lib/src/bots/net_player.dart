@@ -11,7 +11,6 @@ import '../card.dart';
 import '../fast_hand.dart';
 import '../game.dart';
 import '../known_cards.dart';
-import '../opponent_reading.dart';
 import '../player.dart';
 import '../view.dart';
 import 'careful_player.dart';
@@ -24,75 +23,97 @@ int _card(Card card) => cardsToBits([card]).bitLength - 1;
 /// The inputs of the network for [view], with [legal] its legal moves, placed
 /// as [NetInput] says.
 Float64List netFeatures(PlayerView view, List<Action> legal) {
+  final (:known, :threw, :refused) = shownCards(view.history);
+  final opponent = 1 - view.seat;
+  return netFeaturesOf(
+    hand: cardsToBits(view.hand),
+    pile: cardsToBits(view.discardPile),
+    top: view.discardPile.isEmpty ? 0 : cardsToBits([view.discardPile.last]),
+    known: known[opponent],
+    threw: threw[opponent],
+    refused: refused[opponent],
+    taken: view.takenThisTurn == null ? 0 : cardsToBits([view.takenThisTurn!]),
+    phase: view.phase,
+    mine: view.scores[view.seat],
+    theirs: view.scores[opponent],
+    stockCount: view.stockCount,
+    thrown: view.history.where((m) => m.action is Discard).length,
+    carefulMove: netActionIndex(_careful.decideNow(view, legal).action),
+  );
+}
+
+/// [netFeatures] on cards as bits (see `fast_hand.dart`), for playouts.
+/// [known], [threw] and [refused] are the opponent's [ShownCards], and
+/// [carefulMove] is the output ([netActionIndex]) of Careful's move.
+Float64List netFeaturesOf({
+  required int hand,
+  required int pile,
+  required int top,
+  required int known,
+  required int threw,
+  required int refused,
+  required int taken,
+  required Phase phase,
+  required int mine,
+  required int theirs,
+  required int stockCount,
+  required int thrown,
+  required int carefulMove,
+}) {
   final x = Float64List(netInputs);
-  void cards(NetBlock block, Iterable<Card> cards) {
-    for (final card in cards) {
-      x[block.start + _card(card)] = 1;
+  void cards(NetBlock block, int bits) {
+    for (var rest = bits; rest != 0; rest &= rest - 1) {
+      x[block.start + (rest & -rest).bitLength - 1] = 1;
     }
   }
 
-  final threw = [
-    for (final (:seat, :action) in view.history)
-      if (seat != view.seat)
-        if (action case Discard(:final card)) card,
-  ];
-  cards(NetInput.hand, view.hand);
-  cards(NetInput.discardPile, view.discardPile);
-  if (view.discardPile.isNotEmpty) {
-    cards(NetInput.discardTop, [view.discardPile.last]);
-  }
-  cards(NetInput.opponentHolds, knownOpponentCards(view));
+  cards(NetInput.hand, hand);
+  cards(NetInput.discardPile, pile);
+  cards(NetInput.discardTop, top);
+  cards(NetInput.opponentHolds, known);
   cards(NetInput.opponentThrew, threw);
-  if (view.takenThisTurn case final card?) cards(NetInput.taken, [card]);
-  final phase = switch (view.phase) {
+  cards(NetInput.taken, taken);
+  final phaseAt = switch (phase) {
     Phase.upcard => 0,
     Phase.draw => 1,
     _ => 2,
   };
-  x[NetInput.phase.start + phase] = 1;
-  x[NetInput.scores.start] = view.scores[view.seat] / 100;
-  x[NetInput.scores.start + 1] = view.scores[1 - view.seat] / 100;
-  x[NetInput.stock.start] = view.stockCount / 31;
-  x[NetInput.thrown.start] =
-      view.history.where((m) => m.action is Discard).length / 30;
+  x[NetInput.phase.start + phaseAt] = 1;
+  x[NetInput.scores.start] = mine / 100;
+  x[NetInput.scores.start + 1] = theirs / 100;
+  x[NetInput.stock.start] = stockCount / 31;
+  x[NetInput.thrown.start] = thrown / 30;
 
-  final hand = cardsToBits(view.hand);
-  final pile = cardsToBits(view.discardPile);
   var lowest = 999;
+  var handCount = 0;
   for (var rest = hand; rest != 0; rest &= rest - 1) {
     final card = rest & -rest;
     final deadwood = deadwoodOf(hand & ~card);
     x[NetInput.deadwoodWithout.start + card.bitLength - 1] = deadwood / 100;
     if (deadwood < lowest) lowest = deadwood;
+    handCount++;
   }
-  final completing = completingCards(hand) & ~pile;
+  final joining = completingCards(hand);
+  final completing = joining & ~pile;
+  cards(NetInput.completing, completing);
   var completingCount = 0;
   for (var rest = completing; rest != 0; rest &= rest - 1) {
-    x[NetInput.completing.start + (rest & -rest).bitLength - 1] = 1;
     completingCount++;
   }
   x[NetInput.deadwood.start] = deadwoodOf(hand) / 100;
-  if (view.hand.length == 11) {
-    x[NetInput.lowestAfterThrow.start] = lowest / 100;
-  }
-  if (view.phase != Phase.discard && view.discardPile.isNotEmpty) {
-    final top = cardsToBits([view.discardPile.last]);
+  if (handCount == 11) x[NetInput.lowestAfterThrow.start] = lowest / 100;
+  if (phase != Phase.discard && top != 0) {
     var afterTake = 999;
     for (var rest = hand; rest != 0; rest &= rest - 1) {
       final d = deadwoodOf((hand | top) & ~(rest & -rest));
       if (d < afterTake) afterTake = d;
     }
     x[NetInput.lowestAfterTake.start] = afterTake / 100;
-    x[NetInput.topJoins.start] = completingCards(hand) & top != 0 ? 1 : 0;
+    x[NetInput.topJoins.start] = joining & top != 0 ? 1 : 0;
   }
   x[NetInput.completingCount.start] = completingCount / 20;
-  for (final turn in opponentTurns(view)) {
-    if (turn.refused != 0) {
-      x[NetInput.refused.start + turn.refused.bitLength - 1] = 1;
-    }
-  }
-  final careful = _careful.decideNow(view, legal).action;
-  x[NetInput.carefulMove.start + netActionIndex(careful)] = 1;
+  cards(NetInput.refused, refused);
+  x[NetInput.carefulMove.start + carefulMove] = 1;
   return x;
 }
 
@@ -223,10 +244,17 @@ final class NetWeights {
       final outs = layer.b.length;
       final ins = x.length;
       final y = Float64List(outs);
+      // Most inputs are 0 and add nothing; leaving them out saves the time.
+      final used = Int32List(ins);
+      var count = 0;
+      for (var k = 0; k < ins; k++) {
+        if (x[k] != 0) used[count++] = k;
+      }
       for (var o = 0; o < outs; o++) {
         var sum = layer.b[o];
         final row = o * ins;
-        for (var k = 0; k < ins; k++) {
+        for (var u = 0; u < count; u++) {
+          final k = used[u];
           sum += layer.w[row + k] * x[k];
         }
         y[o] = i < layers.length - 1 ? max(sum, 0) : sum;

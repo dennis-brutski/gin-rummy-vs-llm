@@ -250,6 +250,11 @@ void main() {
         ('careful', 'Careful bot', 'Built in · instant'),
         ('teacher', 'Teacher bot', 'Built in · up to 10 s a move'),
         ('neural', 'Neural bot', 'Built in · instant'),
+        (
+          'neural-search',
+          'Thinking Neural bot',
+          'Built in · thinks a few seconds',
+        ),
       ],
     );
     expect(botById('teacher'), same(builtInBots[2]));

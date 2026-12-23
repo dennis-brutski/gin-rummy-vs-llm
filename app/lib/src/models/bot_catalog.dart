@@ -1,5 +1,6 @@
 import 'package:gin_engine/gin_engine.dart';
 
+import 'background_net_search.dart';
 import 'background_teacher.dart';
 import 'neural_bot.dart';
 import 'opponent.dart';
@@ -73,9 +74,19 @@ const List<BotInfo> builtInBots = [
     level: Level.hardest,
     description:
         'A small neural network that got better by playing against itself. '
-        'The strongest bot, and it answers at once.',
+        'It answers at once.',
     detail: _instant,
     newPlayer: newNeuralPlayer,
+  ),
+  BotInfo(
+    id: 'neural-search',
+    label: 'Thinking Neural bot',
+    level: Level.hardest,
+    description:
+        'The Neural bot, but it plays its best moves out against hands you '
+        'might hold before it picks one. The strongest bot.',
+    detail: 'Built in · thinks a few seconds',
+    newPlayer: BackgroundNetSearch.new,
   ),
 ];
 

@@ -805,8 +805,7 @@ void main() {
         expect(
           find.bySemanticsLabel(
             'Seat $seat: Neural bot, Hardest, A small neural network that '
-            'got better by playing against itself. The strongest bot, and it '
-            'answers at once.',
+            'got better by playing against itself. It answers at once.',
           ),
           findsOneWidget,
         );
@@ -815,7 +814,7 @@ void main() {
       expect(find.text('Selected: Gemma 4 E2B'), findsOneWidget);
       expect(find.text('Selected: Qwen3.5 0.8B'), findsOneWidget);
       expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsNothing);
-      expect(find.text('Hardest'), findsNWidgets(2));
+      expect(find.text('Hardest'), findsNWidgets(4));
     });
 
     testWidgets("tapping a seat's header shows or hides that seat's tiles", (
@@ -838,7 +837,10 @@ void main() {
       expect(_seatChoice('Seat 1: Greedy bot'), findsNothing);
       expect(_seatChoice('Seat 2: Greedy bot'), findsOneWidget);
       expect(
-        find.text('Greedy bot, Careful bot, Teacher bot, Neural bot'),
+        find.text(
+          'Greedy bot, Careful bot, Teacher bot, Neural bot, '
+          'Thinking Neural bot',
+        ),
         findsOneWidget,
       );
     });
