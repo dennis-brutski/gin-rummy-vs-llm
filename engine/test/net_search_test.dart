@@ -1,52 +1,29 @@
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_engine/src/fast_hand.dart';
-import 'package:gin_engine/src/net_hand.dart';
 import 'package:test/test.dart';
+
+import 'look_ahead/nets.dart';
 
 Card c(String text) => Card.parse(text);
 int bit(Card card) => cardsToBits([card]);
 int idx(String card) => bit(c(card)).bitLength - 1;
 
-/// One layer of random weights.
-NetWeights randomNet(int inputs, int outputs, int seed) {
-  final random = Random(seed);
-  Float64List values(int n) => Float64List.fromList([
-    for (var i = 0; i < n; i++) random.nextDouble() - .5,
-  ]);
-  return NetWeights([(w: values(inputs * outputs), b: values(outputs))]);
+/// Mostly plays what Careful would, and otherwise lets every input count.
+NetWeights nearCareful() {
+  final random = Random(7);
+  final w = Float64List(netInputs * netOutputs);
+  for (var i = 0; i < w.length; i++) {
+    w[i] = (random.nextDouble() - .5) / 2;
+  }
+  for (var o = 0; o < netOutputs; o++) {
+    w[o * netInputs + NetInput.carefulMove.start + o] += 3;
+  }
+  return NetWeights([(w: w, b: Float64List(netOutputs))]);
 }
-
-/// One layer that gives [bias] by output, 0 elsewhere, plus [weights] by
-/// (output, input).
-NetWeights fixedNet(
-  int inputs,
-  int outputs,
-  Map<int, double> bias, [
-  Map<(int, int), double> weights = const {},
-]) {
-  final w = Float64List(inputs * outputs);
-  weights.forEach((at, v) => w[at.$1 * inputs + at.$2] = v);
-  final b = Float64List(outputs);
-  bias.forEach((o, v) => b[o] = v);
-  return NetWeights([(w: w, b: b)]);
-}
-
-/// Takes the top card and throws a card whenever it can, so that no hand
-/// between two of it ends.
-final NetWeights neverEnds = fixedNet(netInputs, netOutputs, {
-  2: 50,
-  for (var o = 55; o < netOutputs; o++) o: -50,
-});
-
-FastHand fastHandOf(GameState s) => FastHand.of(
-  viewFor(s, s.turn),
-  legalActions(s),
-  opponent: cardsToBits(s.hands[1 - s.turn]),
-  stock: [for (final card in s.stock) bit(card)],
-);
 
 /// Seat 0 may knock with 3 points, at 95 to 0.
 final knockView = PlayerView(
@@ -71,86 +48,6 @@ final knockLegal = <Action>[
 ];
 
 void main() {
-  group('FastHand', () {
-    // Careful plays sensible hands to a knock or gin; random moves reach
-    // the rest: refused gins, passes, hands that run out of stock.
-    for (final (name, chance) in [('Careful', 0.0), ('random', 0.7)]) {
-      test('allows, shows and scores what the engine does, over whole '
-          'games of $name moves', () {
-        final random = Random(3);
-        final careful = CarefulPlayer();
-        final net = randomNet(netInputs, netOutputs, 1);
-        final bot = NetPlayer.withWeights(net);
-        final ends = <EndKind>{};
-        for (var seed = 1; seed <= 15; seed++) {
-          var s = newGame(seed);
-          while (s.phase != Phase.gameOver && s.handNo <= 40) {
-            var fast = fastHandOf(s);
-            while (s.phase != Phase.handOver && s.phase != Phase.gameOver) {
-              // Now and then start again from the view, as a search does.
-              if (random.nextInt(7) == 0) fast = fastHandOf(s);
-              final legal = legalActions(s);
-              final view = viewFor(s, s.turn);
-              final where = 'seed $seed, hand ${s.handNo}, ${s.history}';
-              expect(fast.points, isNull, reason: where);
-              expect(fast.turn, s.turn, reason: where);
-              expect(
-                fast.legalMoves().toSet(),
-                legal.map(netActionIndex).toSet(),
-                reason: where,
-              );
-              expect(fast.features(), netFeatures(view, legal), reason: where);
-              expect(
-                fast.choose(net),
-                netActionIndex(bot.decideNow(view, legal).action),
-                reason: where,
-              );
-              final action = random.nextDouble() < chance
-                  ? legal[random.nextInt(legal.length)]
-                  : careful.decideNow(view, legal).action;
-              fast.play(netActionIndex(action));
-              s = apply(s, action);
-            }
-            final r = s.lastHand!;
-            ends.add(r.kind);
-            expect(fast.points, r.winner == 1 ? -r.points : r.points);
-            if (s.phase == Phase.handOver) s = nextHand(s);
-          }
-        }
-        expect(ends, containsAll([EndKind.knock, EndKind.gin]));
-        if (chance > 0) expect(ends, contains(EndKind.draw));
-      });
-    }
-
-    test('a copy plays on without changing the original', () {
-      final s = newGame(2);
-      final hand = fastHandOf(s);
-      final before = hand.features();
-      hand.copy()
-        ..play(NetOutput.take.start)
-        ..playOut(randomNet(netInputs, netOutputs, 4), 0);
-      expect(hand.features(), before);
-      expect(hand.points, isNull);
-    });
-
-    test('playOut gives the points of the seat asked', () {
-      final net = randomNet(netInputs, netOutputs, 9);
-      final results = [
-        for (var seed = 1; seed <= 20; seed++)
-          for (final seat in [0, 1])
-            fastHandOf(newGame(seed)).playOut(net, seat),
-      ];
-      for (var i = 0; i < results.length; i += 2) {
-        expect(results[i], -results[i + 1]);
-      }
-      expect(results.toSet().length, greaterThan(2));
-    });
-
-    test('a playout that would go on for ever is a draw', () {
-      expect(fastHandOf(newGame(1)).playOut(neverEnds, 0), 0);
-    });
-  });
-
   group('imagineDeals', () {
     test('every hand has 10 cards, the known ones among them, and with its '
         'stock is made of the unseen cards', () async {
@@ -404,6 +301,24 @@ void main() {
       expect(played, hasLength(greaterThan(5)));
       for (final (view, legal, action) in played) {
         expect((await player(net).decide(view, legal)).action, action);
+      }
+    });
+
+    test('plays the pinned moves', () async {
+      const path = 'test/look_ahead/pinned.jsonl';
+      final net = nearCareful();
+      await for (final line in readPositionLines(path, File(path).openRead())) {
+        final s = line.state;
+        final d = await player(
+          net,
+          deals: 20,
+          mostDeals: 40,
+        ).decide(viewFor(s, s.turn), line.legal);
+        expect(
+          d.action.id,
+          line.fields['neural_search'],
+          reason: 'line ${line.number}',
+        );
       }
     });
 

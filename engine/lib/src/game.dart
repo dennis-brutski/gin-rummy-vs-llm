@@ -12,6 +12,13 @@ enum Phase { upcard, draw, discard, handOver, gameOver }
 /// which nobody drew from the stock.
 const maxTurnsWithoutStockDraw = 20;
 
+/// A hand is a draw when a card is thrown with this many cards or fewer left
+/// in the stock.
+const stockLeftAtDraw = 2;
+
+/// The most deadwood points a player may knock with.
+const mostKnockDeadwood = 10;
+
 /// An immutable game position. Advance it with [apply] and [nextHand].
 final class GameState {
   GameState._({
@@ -239,14 +246,14 @@ List<Action> _knockOrGin(List<Card> hand, Card discard) {
       if (c != discard) c,
   ]).deadwoodPoints;
   if (deadwood == 0) return [Gin(discard)];
-  if (deadwood <= 10) return [Knock(discard)];
+  if (deadwood <= mostKnockDeadwood) return [Knock(discard)];
   return const [];
 }
 
 /// Whether the seat to act may play [a] in [s]: [a] is in [legalActions],
 /// or it is a [Knock] with melds whose plain knock is, and whose melds are
 /// valid, share no card, come from the hand without the discard and leave
-/// 10 deadwood points or less.
+/// [mostKnockDeadwood] or less.
 bool isLegal(GameState s, Action a) {
   final legal = legalActions(s);
   if (a case Knock(:final discard, melds: final melds?)) {
@@ -262,7 +269,7 @@ bool isLegal(GameState s, Action a) {
     final deadwood = rest
         .where((c) => !used.contains(c))
         .fold(0, (sum, c) => sum + c.points);
-    return deadwood <= 10;
+    return deadwood <= mostKnockDeadwood;
   }
   return legal.contains(a);
 }
@@ -310,8 +317,8 @@ GameState apply(GameState s, Action a) {
       hands[seat].remove(card);
       discardPile.add(card);
       final drawn =
-          stock.length <= 2 ||
-          _turnsWithoutStockDraw(history) >= maxTurnsWithoutStockDraw;
+          stock.length <= stockLeftAtDraw ||
+          turnsWithoutStockDraw(history) >= maxTurnsWithoutStockDraw;
       return s._copy(
         turn: drawn ? seat : 1 - seat,
         phase: drawn ? Phase.handOver : Phase.draw,
@@ -338,7 +345,7 @@ GameState apply(GameState s, Action a) {
 
 /// The turns since the last stock draw in [history], or since the deal, that
 /// took the discard or the upcard. A passed upcard is no turn.
-int _turnsWithoutStockDraw(List<({int seat, Action action})> history) => history
+int turnsWithoutStockDraw(List<({int seat, Action action})> history) => history
     .reversed
     .takeWhile((move) => move.action is! DrawStock)
     .where((move) => move.action is TakeDiscard || move.action is TakeUpcard)

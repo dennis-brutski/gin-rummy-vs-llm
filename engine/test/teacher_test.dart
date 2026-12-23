@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:gin_engine/gin_engine.dart';
@@ -246,6 +247,36 @@ void main() {
       differs |= '${other.meta}' != '${first.meta}';
     }
     expect(differs, isTrue);
+  });
+
+  test('plays the pinned moves with the pinned numbers', () async {
+    const path = 'test/look_ahead/pinned.jsonl';
+    await for (final line in readPositionLines(path, File(path).openRead())) {
+      final s = line.state;
+      final pins = (line.fields['teacher']! as List)
+          .cast<Map<String, Object?>>();
+      for (final goal in TeacherGoal.values) {
+        for (final options in const [
+          CarefulOptions(),
+          CarefulOptions(endKnockAt: 50, savedWeight: 16),
+        ]) {
+          final reason = 'line ${line.number}, ${goal.name} ${options.label}';
+          final pin = pins.singleWhere(
+            (p) => p['goal'] == goal.name && p['options'] == options.label,
+            orElse: () => fail('no pin: $reason'),
+          );
+          final d = TeacherPlayer(
+            seed: 8,
+            deals: 12,
+            goal: goal,
+            options: options,
+          ).decideNow(viewFor(s, s.turn), line.legal);
+          expect(d.action.id, pin['move'], reason: reason);
+          expect(values(d), pin['values'], reason: reason);
+          expect(errors(d), pin['std_errors'], reason: reason);
+        }
+      }
+    }
   });
 
   test("does not depend on the opponent's cards or the stock order", () async {

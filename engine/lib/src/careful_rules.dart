@@ -1,5 +1,6 @@
 import 'careful_options.dart';
 import 'fast_hand.dart';
+import 'game.dart';
 
 // The decisions of `CarefulPlayer`, on cards as bits (see `fast_hand.dart`):
 // whether to take the face-up card, and what to do once it has drawn. The knock
@@ -68,7 +69,7 @@ enum CarefulMove { discard, knock, gin, bigGin }
   }
 
   if (lowestDeadwood == 0) return (move: CarefulMove.gin, card: lowest);
-  if (lowestDeadwood <= 10 &&
+  if (lowestDeadwood <= mostKnockDeadwood &&
       (options.knocksAtEnd(highestScore) ||
           _knocks(lowestDeadwood, thrown, _ginCards(hand & ~lowest, unseen)))) {
     return (move: CarefulMove.knock, card: lowest);
