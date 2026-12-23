@@ -1,10 +1,10 @@
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 
-import '../models/bot_catalog.dart';
 import '../models/model_catalog.dart';
 import '../models/model_store.dart';
 import '../models/opponent.dart';
+import '../models/participant.dart';
 import '../settings.dart';
 import 'decision_log_store.dart';
 import 'game_controller.dart';
@@ -112,43 +112,51 @@ class GameStarter {
 
   /// A new game of the human against [opponent].
   Future<StartResult> startGame(Opponent opponent) =>
-      _start(['human', opponent.id], _newSeed(), _games);
+      _start([Participant.human, Participant.of(opponent)], _newSeed(), _games);
 
   /// Goes on with [saved] where it was left.
   Future<StartResult> continueGame(SavedGame saved) =>
-      _start(saved.players, saved.seed, _games, replay: saved.actions);
+      _start(_participants(saved), saved.seed, _games, replay: saved.actions);
 
   /// A match of [first] against [second] to watch. It is kept for Results
   /// once finished, but never replaces the game you can continue.
-  Future<StartResult> startMatch(Opponent first, Opponent second) =>
-      _start([first.id, second.id], _newSeed(), FinishedOnlyGameStore(_games));
+  Future<StartResult> startMatch(Opponent first, Opponent second) => _start(
+    [Participant.of(first), Participant.of(second)],
+    _newSeed(),
+    FinishedOnlyGameStore(_games),
+  );
+
+  /// Who plays [g], by seat.
+  List<Participant> _participants(SavedGame g) => [
+    for (final id in g.players) Participant.fromId(id, _catalog),
+  ];
 
   String _describe(SavedGame g, GameState s) {
-    final ai = g.players.indexWhere((p) => p != 'human');
-    final name = ai < 0 ? 'You' : _catalog.label(g.players[ai]);
-    final you = g.players.indexOf('human');
+    final players = _participants(g);
+    final ai = players.indexWhere((p) => !p.isHuman);
+    final name = (ai < 0 ? Participant.human : players[ai]).label;
+    final you = players.indexWhere((p) => p.isHuman);
     final yours = you < 0 ? '' : ' · you ${s.scores[you]}';
     final theirs = ai < 0 ? '' : ', $name ${s.scores[ai]}';
     return 'Hand ${s.handNo} vs $name$yours$theirs';
   }
 
-  /// [players] by seat, named as in [SavedGame.players].
+  /// [players] by seat.
   Future<StartResult> _start(
-    List<String> players,
+    List<Participant> players,
     int seed,
     GameStore store, {
     List<String> replay = const [],
   }) async {
-    final ids = {
+    final wanted = {
       for (final p in players)
-        if (p != 'human' && botById(p) == null) p,
+        if (p is ModelParticipant) p.id: p.model,
     };
-    final installed = ids.isEmpty
+    final installed = wanted.isEmpty
         ? const <String>{}
         : await _models.installed(_catalog.models);
     final models = <ModelInfo>[];
-    for (final id in ids) {
-      final m = _catalog.byId(id);
+    for (final MapEntry(key: id, value: m) in wanted.entries) {
       if (m == null || !installed.contains(id)) return ModelNotInstalled(id);
       models.add(m);
     }
@@ -163,7 +171,10 @@ class GameStarter {
         _onLoading(null);
       }
     }
-    final seats = [for (final p in players) _seat(p, seed, clients)];
+    final seats = [
+      for (final p in players)
+        SeatInfo(participant: p, player: _player(p, seed, clients)),
+    ];
     final gameId = '$seed';
     final log = _log.ofGame(gameId);
     return GameReady(
@@ -176,37 +187,23 @@ class GameStarter {
             ? const {}
             : reasonsByMove(await _log.decisions(gameId)),
         onDecision: log.onDecision,
-        onGameEnd: (record) => log.onGameEnd(record, [
-          for (final s in seats) s.kind == 'llm' ? 'local_llm' : s.kind,
-        ]),
+        onGameEnd: (record) =>
+            log.onGameEnd(record, [for (final p in players) p.logType]),
         pacing: _pacing,
       ),
     );
   }
 
-  SeatInfo _seat(String player, int seed, Map<String, LlmClient> clients) {
-    if (player == 'human') {
-      return SeatInfo(name: 'You', kind: 'human', player: HumanPlayer());
-    }
-    final bot = botById(player);
-    if (bot != null) {
-      return SeatInfo(
-        name: bot.label,
-        id: bot.id,
-        kind: 'bot',
-        player: bot.newPlayer(),
-      );
-    }
-    final model = _catalog.byId(player)!;
-    return SeatInfo(
-      name: player,
-      kind: 'llm',
-      player: LlmPlayer(
-        client: clients[player]!,
-        mode: model.mode ?? _settings().mode,
-        withRules: model.withRules,
-        gameSeed: seed,
-      ),
-    );
-  }
+  /// What decides [p]'s moves; a model's client is in [clients] by its id.
+  Player _player(Participant p, int seed, Map<String, LlmClient> clients) =>
+      switch (p) {
+        HumanParticipant() => HumanPlayer(),
+        BotParticipant(:final bot) => bot.newPlayer(),
+        ModelParticipant(:final id, :final model) => LlmPlayer(
+          client: clients[id]!,
+          mode: model!.mode ?? _settings().mode,
+          withRules: model.withRules,
+          gameSeed: seed,
+        ),
+      };
 }

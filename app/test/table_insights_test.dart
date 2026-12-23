@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
-import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/game/table_insights.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_engine/gin_engine.dart';
@@ -15,6 +14,7 @@ import 'support/fake_pacing.dart';
 import 'support/fixed_net.dart';
 import 'support/positions.dart';
 import 'support/scripted_players.dart';
+import 'support/seats.dart';
 
 /// You against a scripted bot at [position], or at a first deal; started,
 /// and disposed after the test.
@@ -23,14 +23,7 @@ Future<GameController> _controller([
   Player? opponent,
 ]) async {
   final c = GameController(
-    seats: [
-      SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
-      SeatInfo(
-        name: 'Greedy bot',
-        kind: 'bot',
-        player: opponent ?? ScriptedPlayer(),
-      ),
-    ],
+    seats: [humanSeat(), greedySeat(opponent ?? ScriptedPlayer())],
     seed: position?.seed ?? 1,
     store: MemoryGameStore(),
     replay: position?.actions ?? const [],

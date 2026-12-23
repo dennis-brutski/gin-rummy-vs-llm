@@ -170,7 +170,7 @@ void main() {
     final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
     expect(c.state.seed, 7);
     expect(c.state.history.length, 1);
-    expect(c.seats[1].kind, 'bot');
+    expect(c.seats[1].participant.logType, 'bot');
   });
 
   for (final (bot, engine) in [
@@ -208,7 +208,7 @@ void main() {
       expect(find.byType(TableScreen), findsOneWidget);
       final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
       expect(c.state.seed, 3);
-      expect(c.seats[1].kind, 'bot');
+      expect(c.seats[1].participant.logType, 'bot');
       expect(c.seats[1].player, engine);
       expect(find.text(bot.label), findsOneWidget);
       expect(device.isAwake, isTrue);
@@ -345,8 +345,8 @@ void main() {
 
     expect(models.opened, [m.id]);
     final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
-    expect(c.seats[1].kind, 'llm');
-    expect(c.seats[1].name, m.id);
+    expect(c.seats[1].participant.logType, 'local_llm');
+    expect(c.seats[1].participant.logName, m.id);
 
     for (var i = 0; i < 40 && log.entries.isEmpty; i++) {
       if (c.humanLegal.isNotEmpty) c.act(c.humanLegal.first);
@@ -761,8 +761,8 @@ void main() {
     final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
     expect(c.state.seed, 7);
     expect(c.state.history.length, 1);
-    expect(c.seats[1].kind, 'llm');
-    expect(c.seats[1].name, m.id);
+    expect(c.seats[1].participant.logType, 'local_llm');
+    expect(c.seats[1].participant.logName, m.id);
   });
 
   testWidgets('continue against a model no longer installed opens Models', (

@@ -10,6 +10,7 @@ import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/models/opponent.dart';
+import 'package:gin_app/src/models/opponent_roster.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/action_text.dart';
 import 'package:gin_app/src/ui/game_flow.dart';
@@ -33,6 +34,7 @@ import 'support/memory_decision_log.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
 import 'support/scripted_players.dart';
+import 'support/seats.dart';
 
 /// A tile or section header of the seat pickers whose label starts with
 /// [label] (`Seat 1: Greedy bot`, `Seat 2: Models`).
@@ -111,27 +113,20 @@ Future<GameController> _match(
   for (final m in [_qwen, _gemma]) {
     final client = await store.open(
       m,
-      alongside: {for (final s in seats) s.name},
+      alongside: {for (final s in seats) s.participant.id},
     );
     seats.add(
-      SeatInfo(
-        name: m.id,
-        kind: 'llm',
-        player: LlmPlayer(
-          client: client,
-          mode: AnswerMode.jsonReason,
-          gameSeed: seed,
-        ),
+      seatOf(
+        m.id,
+        LlmPlayer(client: client, mode: AnswerMode.jsonReason, gameSeed: seed),
       ),
     );
   }
   return _owned(_game(seats, seed: seed, pacing: pacing));
 }
 
-Future<void> _show(WidgetTester tester, GameController c) => _showHome(
-  tester,
-  SpectatorScreen(controller: c, catalog: builtInCatalog()),
-);
+Future<void> _show(WidgetTester tester, GameController c) =>
+    _showHome(tester, SpectatorScreen(controller: c));
 
 /// The screen inside its [GameFlow], as the app shows it: hand results come
 /// up, and unmounting disposes [c].
@@ -139,14 +134,10 @@ Future<void> _showFlow(WidgetTester tester, GameController c) => _showHome(
   tester,
   GameFlow(
     controller: c,
-    handResult: (onNext, onHome) => HandResultScreen(
-      controller: c,
-      catalog: builtInCatalog(),
-      onNext: onNext,
-      onHome: onHome,
-    ),
+    handResult: (onNext, onHome) =>
+        HandResultScreen(controller: c, onNext: onNext, onHome: onHome),
     autoContinue: const Duration(seconds: 3),
-    screen: SpectatorScreen(controller: c, catalog: builtInCatalog()),
+    screen: SpectatorScreen(controller: c),
   ),
 );
 
@@ -250,8 +241,8 @@ void main() {
   ) async {
     final c = _owned(
       _game([
-        SeatInfo(name: _qwen.id, kind: 'llm', player: _Unreasoned()),
-        SeatInfo(name: _gemma.id, kind: 'llm', player: _Unreasoned()),
+        seatOf(_qwen.id, _Unreasoned()),
+        seatOf(_gemma.id, _Unreasoned()),
       ]),
     )..pause();
     await _show(tester, c);
@@ -282,12 +273,8 @@ void main() {
     // Seat 0 takes every discard, seat 1 draws from the stock.
     final c = _owned(
       _game([
-        SeatInfo(
-          name: 'Greedy bot',
-          kind: 'bot',
-          player: ScriptedPlayer.takingDiscards(),
-        ),
-        SeatInfo(name: 'Greedy bot', kind: 'bot', player: ScriptedPlayer()),
+        greedySeat(ScriptedPlayer.takingDiscards()),
+        greedySeat(ScriptedPlayer()),
       ]),
     )..pause();
     await _show(tester, c);
@@ -329,10 +316,8 @@ void main() {
     final c = _owned(
       _game([
         for (final takes in [true, false])
-          SeatInfo(
-            name: 'Greedy bot',
-            kind: 'bot',
-            player: takes ? ScriptedPlayer.takingDiscards() : ScriptedPlayer(),
+          greedySeat(
+            takes ? ScriptedPlayer.takingDiscards() : ScriptedPlayer(),
           ),
       ]),
     )..pause();
@@ -455,8 +440,7 @@ void main() {
         builder: (context) => TextButton(
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) =>
-                  SpectatorScreen(controller: c, catalog: builtInCatalog()),
+              builder: (_) => SpectatorScreen(controller: c),
             ),
           ),
           child: const Text('Watch'),
@@ -499,10 +483,7 @@ void main() {
     GameController bots(int before, {Pacing pacing = const InstantPacing()}) {
       final at = greedyFirstHand.back(before);
       return _game(
-        [
-          SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
-          SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
-        ],
+        [greedySeat(), greedySeat()],
         seed: at.seed,
         replay: at.actions,
         pacing: pacing,
@@ -596,20 +577,15 @@ void main() {
         ),
       },
     );
-    final model = SeatInfo(
-      name: _qwen.id,
-      kind: 'llm',
-      player: LlmPlayer(
+    final model = seatOf(
+      _qwen.id,
+      LlmPlayer(
         client: await store.open(_qwen),
         mode: AnswerMode.jsonReason,
         gameSeed: greedyFirstHand.seed,
       ),
     );
-    final bot = SeatInfo(
-      name: 'Greedy bot',
-      kind: 'bot',
-      player: GreedyPlayer(),
-    );
+    final bot = greedySeat();
     // The model has the last turn but one, the bot ends the hand.
     final at = greedyFirstHand.back(4);
     final c = _game(
@@ -683,8 +659,8 @@ void main() {
     );
     final c = _owned(
       _game([
-        SeatInfo(name: _qwen.id, kind: 'llm', player: gated),
-        SeatInfo(name: _gemma.id, kind: 'llm', player: gated),
+        seatOf(_qwen.id, gated),
+        seatOf(_gemma.id, gated),
       ], pacing: pacing),
     );
     await _show(tester, c);
@@ -765,8 +741,11 @@ void main() {
       await pumpThemed(
         tester,
         MatchSetup(
-          downloads: downloads,
-          catalog: catalog,
+          roster: OpponentRoster(
+            downloads: downloads,
+            catalog: catalog,
+            mode: () => AnswerMode.jsonReason,
+          ),
           onStart: (a, b) => started = (a, b),
           onModels: onModels ?? () {},
         ),

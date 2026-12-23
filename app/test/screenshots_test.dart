@@ -7,10 +7,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
-import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/models/hugging_face.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
+import 'package:gin_app/src/models/opponent_roster.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/home_screen.dart';
@@ -30,6 +30,7 @@ import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
 import 'support/phone_view.dart';
+import 'support/seats.dart';
 
 // Renders every screen at a phone size, in the app's own fonts. Regenerate
 // the README's screenshots, from the repo root, with
@@ -254,10 +255,7 @@ int _before(int seed, List<String> ids, [int? handNo]) {
 /// model's reasons are there to show; seat 0 is you.
 Future<GameController> _finishHand(int seed, List<String> ids, int at) async {
   final c = GameController(
-    seats: [
-      SeatInfo(name: 'You', kind: 'human', player: GreedyPlayer()),
-      SeatInfo(name: _qwen, kind: 'llm', player: _Model()),
-    ],
+    seats: [humanSeat(GreedyPlayer()), seatOf(_qwen, _Model())],
     seed: seed,
     store: MemoryGameStore(),
     replay: ids.sublist(0, at + 1),
@@ -322,10 +320,13 @@ void main() {
     await _show(
       tester,
       HomeScreen(
-        downloads: await downloads(
-          FakeModelStore(installed: {_gemma, _qwen}),
+        roster: OpponentRoster(
+          downloads: await downloads(
+            FakeModelStore(installed: {_gemma, _qwen}),
+          ),
+          catalog: builtInCatalog(),
+          mode: () => AnswerMode.jsonReason,
         ),
-        catalog: builtInCatalog(),
         settings: Settings(),
         onPlay: (_) {},
         onModels: () {},
@@ -380,21 +381,17 @@ void main() {
       from,
     );
     final c = GameController(
-      seats: [
-        SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
-        SeatInfo(name: _qwen, kind: 'llm', player: _Model()),
-      ],
+      seats: [humanSeat(), seatOf(_qwen, _Model())],
       seed: seed,
       store: MemoryGameStore(),
       replay: ids.sublist(0, at),
       pacing: const InstantPacing(),
     );
     addTearDown(c.dispose);
-    await _show(tester, TableScreen(
-        controller: c,
-        catalog: builtInCatalog(),
-        settings: Settings(showReasoningLive: true),
-      ));
+    await _show(
+      tester,
+      TableScreen(controller: c, settings: Settings(showReasoningLive: true)),
+    );
     await tester.pump(const Duration(seconds: 1));
     // Draw, then pick the card to discard.
     c.act(steps[at + 1].action!);
@@ -416,12 +413,7 @@ void main() {
     final c = await _finishHand(seed, ids, _before(seed, ids, 2));
     await _show(
       tester,
-      HandResultScreen(
-        controller: c,
-        catalog: builtInCatalog(),
-        onNext: () {},
-        onHome: () {},
-      ),
+      HandResultScreen(controller: c, onNext: () {}, onHome: () {}),
     );
     expect(find.text('Next hand'), findsOneWidget);
     await _shoot(tester, 'hand-result');
@@ -433,12 +425,7 @@ void main() {
     final c = await _finishHand(seed, ids, _before(seed, ids));
     await _show(
       tester,
-      HandResultScreen(
-        controller: c,
-        catalog: builtInCatalog(),
-        onNext: () {},
-        onHome: () {},
-      ),
+      HandResultScreen(controller: c, onNext: () {}, onHome: () {}),
     );
     expect(find.textContaining('Game over: '), findsOneWidget);
     await _shoot(tester, 'game-over');
@@ -449,20 +436,14 @@ void main() {
     final ids = await _ids(seed);
     final pacing = SteppedPacing();
     final c = GameController(
-      seats: [
-        SeatInfo(name: _qwen, kind: 'llm', player: _Model()),
-        SeatInfo(name: _gemma, kind: 'llm', player: _Model()),
-      ],
+      seats: [seatOf(_qwen, _Model()), seatOf(_gemma, _Model())],
       seed: seed,
       store: MemoryGameStore(),
       replay: ids.sublist(0, _before(seed, ids, 2) + 1),
       pacing: pacing,
     );
     addTearDown(c.dispose);
-    await _show(
-      tester,
-      SpectatorScreen(controller: c, catalog: builtInCatalog()),
-    );
+    await _show(tester, SpectatorScreen(controller: c));
     for (var i = 0; i < 8; i++) {
       pacing.next();
       await tester.pump();

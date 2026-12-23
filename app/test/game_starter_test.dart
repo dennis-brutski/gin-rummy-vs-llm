@@ -122,8 +122,14 @@ void main() {
   group('new game', () {
     test('against a bot: seats, seed and saved as it is played', () async {
       final c = _ready(await starter(seed: 3).startGame(greedyBot));
-      expect([for (final s in c.seats) s.name], ['You', 'Greedy bot']);
-      expect([for (final s in c.seats) s.kind], ['human', 'bot']);
+      expect(
+        [for (final s in c.seats) s.participant.logName],
+        ['You', 'Greedy bot'],
+      );
+      expect(
+        [for (final s in c.seats) s.participant.logType],
+        ['human', 'bot'],
+      );
       expect(c.seats[0].player, isA<HumanPlayer>());
       expect(c.seats[1].player, isA<GreedyPlayer>());
       expect(c.state.seed, 3);
@@ -141,8 +147,14 @@ void main() {
 
     test('against a model: the seed is also the player\'s', () async {
       final c = _ready(await starter().startGame(_qwen));
-      expect([for (final s in c.seats) s.name], ['You', _qwen.id]);
-      expect([for (final s in c.seats) s.kind], ['human', 'llm']);
+      expect(
+        [for (final s in c.seats) s.participant.logName],
+        ['You', _qwen.id],
+      );
+      expect(
+        [for (final s in c.seats) s.participant.logType],
+        ['human', 'local_llm'],
+      );
       expect(c.state.seed, 5);
       final player = c.seats[1].player as LlmPlayer;
       expect(player.gameSeed, 5);
@@ -273,8 +285,8 @@ void main() {
         final models = FakeModelStore();
         final s = starter(models: models);
         final c = _ready(await s.startGame(botById(id)!));
-        expect(c.seats[1].name, label);
-        expect(c.seats[1].kind, 'bot');
+        expect(c.seats[1].participant.logName, label);
+        expect(c.seats[1].participant.logType, 'bot');
         expect(c.seats[1].player, player);
 
         await c.start();
@@ -286,8 +298,8 @@ void main() {
         final saved = await s.loadSaved() as ContinuableGame;
         expect(saved.detail, 'Hand 1 vs $label · you 0, $label 0');
         final again = _ready(await s.continueGame(saved.game));
-        expect(again.seats[1].name, label);
-        expect(again.seats[1].kind, 'bot');
+        expect(again.seats[1].participant.logName, label);
+        expect(again.seats[1].participant.logType, 'bot');
         expect(again.seats[1].player, player);
         expect(again.state.history, hasLength(1));
         expect(models.opened, isEmpty);
@@ -321,7 +333,10 @@ void main() {
           ),
         ),
       );
-      expect([for (final s in c.seats) s.kind], ['llm', 'human']);
+      expect(
+        [for (final s in c.seats) s.participant.logType],
+        ['local_llm', 'human'],
+      );
       expect((c.seats[0].player as LlmPlayer).gameSeed, 7);
       expect(c.state.seed, 7);
       expect([for (final h in c.state.history) h.action.id], ['pass', 'pass']);
@@ -382,8 +397,14 @@ void main() {
   group('match', () {
     test('two models stay loaded together, on the same seed', () async {
       final c = _ready(await starter().startMatch(_qwen, _gemma));
-      expect([for (final s in c.seats) s.name], [_qwen.id, _gemma.id]);
-      expect([for (final s in c.seats) s.kind], ['llm', 'llm']);
+      expect(
+        [for (final s in c.seats) s.participant.logName],
+        [_qwen.id, _gemma.id],
+      );
+      expect(
+        [for (final s in c.seats) s.participant.logType],
+        ['local_llm', 'local_llm'],
+      );
       expect(c.state.seed, 5);
       for (final s in c.seats) {
         final player = s.player as LlmPlayer;
@@ -396,7 +417,10 @@ void main() {
     test('a model against itself is loaded once', () async {
       final models = FakeModelStore(installed: {_qwen.id});
       final c = _ready(await starter(models: models).startMatch(_qwen, _qwen));
-      expect([for (final s in c.seats) s.name], [_qwen.id, _qwen.id]);
+      expect(
+        [for (final s in c.seats) s.participant.logName],
+        [_qwen.id, _qwen.id],
+      );
       expect(models.opened, [_qwen.id]);
     });
 

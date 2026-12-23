@@ -2,6 +2,7 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 
 import '../game/game_store.dart';
+import '../models/participant.dart';
 
 /// What one tab of Results shows: the games you played, or those you watched.
 class ResultsTab {
@@ -104,7 +105,7 @@ class FinishedGame {
   ResultsTab tab({required bool vsYou}) {
     final games = {
       for (final g in log.whereType<LoggedGame>())
-        if (g.playerTypes.contains('human') == vsYou) g.gameId: g,
+        if (g.playerTypes.contains(PlayerType.human) == vsYou) g.gameId: g,
     };
     final counted = [for (final id in games.keys) ...?decisions[id]];
     return ResultsTab(
@@ -113,7 +114,7 @@ class FinishedGame {
       moves: MoveStats(counted.map((d) => d.outcome)),
       finished: [
         for (final g in finished.reversed)
-          if (g.players.contains('human') == vsYou)
+          if (g.players.contains(Participant.human.id) == vsYou)
             // A game is logged under its seed.
             FinishedGame(
               g,
@@ -222,8 +223,10 @@ class _Side {
     games++;
     if (game.winner == seat) wins++;
     final type = game.playerTypes.elementAtOrNull(seat);
-    if (type == 'human') isHuman = true;
-    if (type != null && type != 'human' && type != 'bot') isModel = true;
+    if (type == PlayerType.human) isHuman = true;
+    if (type != null && type != PlayerType.human && type != PlayerType.bot) {
+      isModel = true;
+    }
     outcomes.addAll(decisions.map((d) => d.outcome));
   }
 

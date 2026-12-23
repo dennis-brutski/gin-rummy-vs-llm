@@ -14,6 +14,7 @@ import 'models/model_catalog.dart';
 import 'models/model_downloads.dart';
 import 'models/model_store.dart';
 import 'models/opponent.dart';
+import 'models/opponent_roster.dart';
 import 'settings.dart';
 
 /// What [AppSession.leave] leaves for the app to do.
@@ -49,6 +50,11 @@ class AppSession extends ChangeNotifier {
       catalog: catalog,
       device: _wakelock,
     );
+    roster = OpponentRoster(
+      downloads: downloads,
+      catalog: catalog,
+      mode: () => settings.mode,
+    );
     _starter = GameStarter(
       models: models,
       catalog: catalog,
@@ -74,6 +80,9 @@ class AppSession extends ChangeNotifier {
   /// The built-in models, those added, and those in the local models folder.
   final ModelCatalog catalog;
   late final ModelDownloads downloads;
+
+  /// Who can be picked to play.
+  late final OpponentRoster roster;
   late final GameStarter _starter;
 
   /// Shared by the open game and the downloads: the screen sleeps only when

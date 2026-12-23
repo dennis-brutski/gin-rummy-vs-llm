@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/hand_arrangement.dart';
-import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/game/table_insights.dart';
 import 'package:gin_app/src/models/hand_guess_net.dart';
@@ -22,10 +21,10 @@ import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 
 import 'support/fake_pacing.dart';
 import 'support/fixed_net.dart';
-import 'support/memory_added_models_file.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
 import 'support/scripted_players.dart';
+import 'support/seats.dart';
 
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
@@ -34,15 +33,11 @@ GameController _controller(
   Player bot, {
   int seed = 1,
   List<String> replay = const [],
-  String name = 'Greedy bot',
-  String kind = 'bot',
+  String id = 'greedy',
   Pacing pacing = const InstantPacing(),
 }) {
   final c = GameController(
-    seats: [
-      SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
-      SeatInfo(name: name, kind: kind, player: bot),
-    ],
+    seats: [humanSeat(), seatOf(id, bot)],
     seed: seed,
     store: MemoryGameStore(),
     replay: replay,
@@ -74,7 +69,6 @@ Future<void> _show(
     tester,
     TableScreen(
       controller: c,
-      catalog: builtInCatalog(),
       settings: settings ?? insights?.settings ?? Settings(),
       insights: insights,
     ),
@@ -114,7 +108,6 @@ Future<void> _pushTable(
       MaterialPageRoute<void>(
         builder: (_) => TableScreen(
           controller: c,
-          catalog: builtInCatalog(),
           settings: Settings(),
           onNewGame: onNewGame,
         ),
@@ -231,11 +224,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     });
     await tester.pump();
-    final c = _controller(
-      ScriptedPlayer.takingDiscards(),
-      name: 'gemma-4-e2b',
-      kind: 'llm',
-    );
+    final c = _controller(ScriptedPlayer.takingDiscards(), id: 'gemma-4-e2b');
     await _show(tester, c, size: const Size(360, 640), textScale: 1.3);
     await _playTurn(tester, c);
     final status = find.textContaining('Your turn: draw a card.');
@@ -409,11 +398,11 @@ void main() {
     ('gemma-4-e2b', AnswerMode.score, true, true),
     ('qwen3.5-0.8b', AnswerMode.jsonReason, false, false),
     ('gemma-4-e2b', AnswerMode.jsonReason, true, false),
-    ('Greedy bot', AnswerMode.score, true, false),
+    ('greedy', AnswerMode.score, true, false),
   ]) {
     testWidgets('the table says $name plays without reasons: $shown '
         '(app mode ${mode.wire}, live $live)', (tester) async {
-      final c = _controller(ScriptedPlayer(), name: name);
+      final c = _controller(ScriptedPlayer(), id: name);
       await _show(
         tester,
         c,
@@ -434,7 +423,7 @@ void main() {
 
     testWidgets('the hand history says $name plays without reasons: $shown '
         '(app mode ${mode.wire}, live $live)', (tester) async {
-      final c = _controller(ScriptedPlayer(), name: name);
+      final c = _controller(ScriptedPlayer(), id: name);
       await _show(
         tester,
         c,
@@ -465,7 +454,7 @@ void main() {
   testWidgets('settings changed while the table is open apply at once', (
     tester,
   ) async {
-    final c = _controller(ScriptedPlayer(), name: 'gemma-4-e2b');
+    final c = _controller(ScriptedPlayer(), id: 'gemma-4-e2b');
     final settings = Settings();
     await _show(tester, c, settings: settings);
     final note = find.text('This model plays without reasons.');

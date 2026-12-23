@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/hand_arrangement.dart';
-import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/knock_sheet.dart';
@@ -12,9 +11,9 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 import 'support/fake_pacing.dart';
-import 'support/memory_added_models_file.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
+import 'support/seats.dart';
 
 const _title = 'Which melds do you lay down?';
 
@@ -26,10 +25,7 @@ final _handA = _cards('A♠ 2♥ 3♥ 4♣ 4♥ 4♠ 7♦ 8♦ 9♦ 10♦');
 /// You, to move at [p], against the Greedy bot; disposed after the test.
 GameController _controller(Position p) {
   final c = GameController(
-    seats: [
-      SeatInfo(name: 'You', kind: 'human', player: HumanPlayer()),
-      SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
-    ],
+    seats: [humanSeat(), greedySeat()],
     seed: p.seed,
     store: MemoryGameStore(),
     replay: p.actions,
@@ -48,11 +44,7 @@ Future<void> _show(
   setPhoneView(tester, size: size);
   await pumpThemed(
     tester,
-    TableScreen(
-      controller: c,
-      catalog: builtInCatalog(),
-      settings: Settings(),
-    ),
+    TableScreen(controller: c, settings: Settings()),
     textScale: textScale,
   );
   await tester.pump();

@@ -7,7 +7,6 @@ import '../game/game_controller.dart';
 import '../game/hand_arrangement.dart';
 import '../game/table_insights.dart';
 import '../game/table_session.dart';
-import '../models/model_catalog.dart';
 import '../models/move_chances.dart';
 import '../settings.dart';
 import 'arranged_hand.dart';
@@ -32,16 +31,12 @@ class TableScreen extends StatefulWidget {
   const TableScreen({
     super.key,
     required this.controller,
-    required this.catalog,
     required this.settings,
     this.insights,
     this.onNewGame,
   });
 
   final GameController controller;
-
-  /// Names the opponent.
-  final ModelCatalog catalog;
 
   /// What the table shows besides the game. A change applies at once.
   final Settings settings;
@@ -128,7 +123,6 @@ class _TableScreenState extends State<TableScreen> {
     final c = widget.controller;
     _session = TableSession(
       controller: c,
-      label: widget.catalog.label,
       askKnock: (q) => showKnockSheet(
         context,
         choices: q.choices,
@@ -152,7 +146,7 @@ class _TableScreenState extends State<TableScreen> {
     final choice = await showTableMenu(
       context,
       handNo: s.handNo,
-      opponent: widget.catalog.label(_c.seats[_ai].name),
+      opponent: _c.seats[_ai].participant.label,
       you: s.scores[_you],
       ai: s.scores[_ai],
     );
@@ -198,14 +192,12 @@ class _TableScreenState extends State<TableScreen> {
     final session = _session;
     final settings = widget.settings;
     final s = _c.state;
-    final ai = _c.seats[_ai];
+    final ai = _c.seats[_ai].participant;
     final reason = settings.showReasoningLive
         ? _c.lastDecision[_ai]?.reason
         : null;
     final noReasons =
-        settings.showReasoningLive &&
-        (widget.catalog.byId(ai.name)?.playsWithoutReasons(settings.mode) ??
-            false);
+        settings.showReasoningLive && ai.playsWithoutReasons(settings.mode);
     final media = MediaQuery.of(context);
     final safeHeight =
         media.size.height - media.padding.top - media.padding.bottom;
@@ -226,14 +218,14 @@ class _TableScreenState extends State<TableScreen> {
                   context,
                   controller: _c,
                   you: _you,
-                  opponent: widget.catalog.label(ai.name),
+                  opponent: ai.label,
                   showReasons: settings.showReasoningLive,
                   noReasons: noReasons,
                 ),
               ),
               const SizedBox(height: 10),
               SeatHeader(
-                name: widget.catalog.label(ai.name),
+                name: ai.label,
                 score: s.scores[_ai],
                 isAi: true,
                 thinking: _c.thinkingSeat == _ai ? _c.thinkingFor : null,

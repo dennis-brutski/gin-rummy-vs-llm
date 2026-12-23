@@ -8,9 +8,10 @@ import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 import 'support/fake_pacing.dart';
-import 'support/memory_added_models_file.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
+import 'support/seats.dart';
+
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 const _delay = Duration(seconds: 3);
@@ -19,10 +20,7 @@ const _delay = Duration(seconds: 3);
 class _Controller extends GameController {
   _Controller(Position at)
     : super(
-        seats: [
-          SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
-          SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
-        ],
+        seats: [greedySeat(), greedySeat()],
         seed: at.seed,
         store: MemoryGameStore(),
         replay: at.actions,
@@ -51,12 +49,8 @@ const _screen = Scaffold(body: Text('The screen'));
 
 /// The hand result of [c]'s game, as the app shows it.
 Widget Function(VoidCallback, VoidCallback) _result(GameController c) =>
-    (onNext, onHome) => HandResultScreen(
-      controller: c,
-      catalog: builtInCatalog(),
-      onNext: onNext,
-      onHome: onHome,
-    );
+    (onNext, onHome) =>
+        HandResultScreen(controller: c, onNext: onNext, onHome: onHome);
 
 Future<void> _show(
   WidgetTester tester,
