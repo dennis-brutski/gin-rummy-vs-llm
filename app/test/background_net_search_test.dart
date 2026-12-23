@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -71,6 +72,68 @@ void main() {
     ).decide(view, legal);
     expect(ticks, greaterThan(3));
     expect(d.action, (await engine.decide(view, legal)).action);
+  });
+
+  test('looks ahead as NetSearchPlayer does', () async {
+    final engine = NetSearchPlayer(
+      net: await loadNeuralWeights(),
+      dealing: await _dealing(),
+      seed: 11,
+      deals: 20,
+      mostDeals: 40,
+    );
+    final (view, legal) = _position(engine, 4);
+    final look = await BackgroundNetSearch(
+      seed: 11,
+      deals: 20,
+      mostDeals: 40,
+      loadDealing: _dealing,
+    ).lookAhead(view, legal, stop: Completer<void>().future);
+    final expected = await engine.lookAhead(view, legal);
+    expect(look!.move, expected.move);
+    expect(look.winChances, expected.winChances);
+    expect(look.winChances, isNotEmpty);
+  });
+
+  test('ends soon after it is stopped, without an answer', () async {
+    final engine = NetSearchPlayer(
+      net: await loadNeuralWeights(),
+      dealing: await _dealing(),
+      seed: 11,
+    );
+    final (view, legal) = _position(engine, 4);
+    // So many deals that the search would outlast the test.
+    final bot = BackgroundNetSearch(
+      seed: 11,
+      deals: 1000000,
+      mostDeals: 1000000,
+      loadDealing: _dealing,
+    );
+    final early = Completer<void>()..complete();
+    expect(await bot.lookAhead(view, legal, stop: early.future), isNull);
+
+    final stop = Completer<void>();
+    final look = bot.lookAhead(view, legal, stop: stop.future);
+    // Early, before the parts start: a part that runs is played to its end.
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    stop.complete();
+    expect(await look.timeout(const Duration(seconds: 10)), isNull);
+  });
+
+  test('an error in the isolate reaches the caller', () async {
+    final s = newGame(4);
+    await expectLater(
+      BackgroundNetSearch(
+        seed: 1,
+        deals: 1, // The engine refuses it.
+        loadDealing: _dealing,
+      ).lookAhead(
+        viewFor(s, s.turn),
+        legalActions(s),
+        stop: Completer<void>().future,
+      ),
+      throwsA(isA<RemoteError>()),
+    );
   });
 
   test('the bot of the catalog searches with 60 to 960 deals', () {

@@ -68,8 +68,9 @@ class Settings extends ChangeNotifier {
     _changed();
   }
 
-  /// Debug: show on each of the player's moves how likely the Neural bot is
-  /// to choose it, and mark the move it would play.
+  /// Debug: show on the player's moves how likely the Neural bot is to choose
+  /// each and then, once the Thinking Neural bot is done, the chance to win
+  /// after the best ones; the bot's move is marked.
   bool get showNeuralMoves => _showNeuralMoves;
   set showNeuralMoves(bool v) {
     _showNeuralMoves = v;

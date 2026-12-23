@@ -19,6 +19,7 @@ import 'rules_screen.dart';
 import 'seat_header.dart';
 import 'table_menu.dart';
 import 'theme.dart';
+import 'thinking_chip.dart';
 
 /// The table for a game against a bot or an LLM: scores, the opponent's
 /// seat, stock and discard pile, your hand and the actions you may take.
@@ -203,6 +204,7 @@ class _TableScreenState extends State<TableScreen> {
         media.size.height - media.padding.top - media.padding.bottom;
     final cardWidth = safeHeight >= 700 ? 72.0 : 56.0;
     final moveChances = _insights.moveChances;
+    final thinking = _c.thinkingSeat == _ai ? _c.thinkingFor : null;
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -228,7 +230,7 @@ class _TableScreenState extends State<TableScreen> {
                 name: ai.label,
                 score: s.scores[_ai],
                 isAi: true,
-                thinking: _c.thinkingSeat == _ai ? _c.thinkingFor : null,
+                thinking: thinking,
                 reason: reason,
                 note: noReasons ? noReasonsNote : null,
                 cards: s.hands[_ai].length,
@@ -245,6 +247,12 @@ class _TableScreenState extends State<TableScreen> {
                   stockChance: moveChances?.stock,
                   pileChance: moveChances?.pile,
                   status: session.status,
+                  overlay: settings.showNeuralMoves
+                      ? _OverlayLine(
+                          looking: _insights.lookingAhead,
+                          toWin: moveChances?.toWin,
+                        )
+                      : null,
                 ),
               ),
               const SizedBox(height: 6),
@@ -273,6 +281,7 @@ class _TableScreenState extends State<TableScreen> {
               _ActionBar(
                 actions: session.actions,
                 hint: session.hint,
+                thinking: thinking,
                 moveChances: moveChances,
               ),
             ],
@@ -396,6 +405,7 @@ class _Centre extends StatelessWidget {
     required this.onStock,
     required this.onDiscardPile,
     required this.status,
+    this.overlay,
     this.stockChance,
     this.pileChance,
   });
@@ -408,7 +418,10 @@ class _Centre extends StatelessWidget {
   final VoidCallback? onDiscardPile;
   final String status;
 
-  /// How likely the Neural bot is to draw (or pass) and to take the top card.
+  /// Says what the numbers on your moves are, while they are switched on.
+  final Widget? overlay;
+
+  /// The chances of drawing (or passing) and of taking the top card.
   final MoveChance? stockChance;
   final MoveChance? pileChance;
 
@@ -485,8 +498,66 @@ class _Centre extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 13, color: AppColors.text),
           ),
+          if (overlay case final overlay?) ...[
+            const SizedBox(height: 6),
+            overlay,
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// What the numbers on your moves are, and whether better ones are on the
+/// way. Always as high, so the piles stay in place; empty when it is not your
+/// turn.
+class _OverlayLine extends StatelessWidget {
+  const _OverlayLine({required this.looking, required this.toWin});
+
+  /// Whether the Thinking Neural bot is still at work.
+  final bool looking;
+
+  /// [MoveChances.toWin]; null while there are no numbers.
+  final bool? toWin;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = switch (toWin) {
+      null => null,
+      _ when looking => 'Quick guess · still thinking…',
+      true => 'Your chance to win the game',
+      false => 'How often the Neural bot plays each move',
+    };
+    return SizedBox(
+      height: 18,
+      child: text == null
+          ? null
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                children: [
+                  if (looking) ...[
+                    const SizedBox.square(
+                      dimension: 12,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.teal,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Text(
+                    text,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.teal,
+                    ),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 }
@@ -505,7 +576,7 @@ class _Pile extends StatelessWidget {
   final Widget caption;
   final Widget child;
 
-  /// The Neural bot's chance for the pile's move, at the top centre.
+  /// The chance of the pile's move, at the top centre.
   final MoveChance? chance;
 
   @override
@@ -626,11 +697,13 @@ class _HandBar extends StatelessWidget {
   }
 }
 
-/// The buttons for what you may do now, or a hint.
+/// The buttons for what you may do now, or a hint. While the opponent thinks,
+/// that is said here: it is where you look for your next move.
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.actions,
     required this.hint,
+    required this.thinking,
     required this.moveChances,
   });
 
@@ -639,12 +712,19 @@ class _ActionBar extends StatelessWidget {
   final List<TableAction> actions;
   final String? hint;
 
-  /// Puts the Neural bot's chance after the label of a knock or a gin.
+  /// How long the opponent has been thinking; null when it is not.
+  final Duration? thinking;
+
+  /// Puts the move's chance after the label of a knock or a gin.
   final MoveChances? moveChances;
 
   @override
   Widget build(BuildContext context) {
     if (actions.isEmpty) {
+      // A bot that answers at once would only make it flash.
+      if (thinking case final t? when t >= const Duration(milliseconds: 300)) {
+        return _ThinkingBar(t);
+      }
       return SizedBox(
         height: 52,
         child: Center(
@@ -739,5 +819,46 @@ class _ActionBar extends StatelessWidget {
             onPressed: onPressed,
             child: label,
           );
+  }
+}
+
+/// The opponent is thinking, in place of your buttons. The seat's chip says it
+/// to a screen reader.
+class _ThinkingBar extends StatelessWidget {
+  const _ThinkingBar(this.elapsed);
+
+  final Duration elapsed;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Container(
+        height: 52,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: AppColors.teal.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.teal),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            children: [
+              ThinkingDots(elapsed, color: AppColors.teal),
+              const SizedBox(width: 10),
+              const Text(
+                'Your opponent is thinking',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.teal,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

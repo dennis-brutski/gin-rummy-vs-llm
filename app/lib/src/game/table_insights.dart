@@ -1,16 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:gin_engine/gin_engine.dart';
 
+import '../models/background_net_search.dart';
 import '../models/hand_guess_net.dart';
 import '../models/move_chances.dart';
 import '../models/neural_bot.dart';
 import '../settings.dart';
 import 'game_controller.dart';
 
+/// The Thinking Neural bot's look at your moves; null when [stop] completed
+/// first.
+typedef LookAheadRun =
+    Future<LookAhead?> Function(
+      PlayerView view,
+      List<Action> legal, {
+      required Future<void> stop,
+    });
+
 /// What the debug settings show on the table, without widgets: the
-/// opponent's guess of your hand and how likely the Neural bot is to choose
-/// each of your moves, for the state the game is in. Loads and works out
-/// nothing while a setting is off.
+/// opponent's guess of your hand and what the Neural bots think of each of
+/// your moves, for the state the game is in. Loads and works out nothing
+/// while a setting is off.
 ///
 /// Follows the game and the settings, and tells its listeners when either
 /// changes or the guessing network is loaded. [dispose] stops following them.
@@ -20,9 +32,12 @@ class TableInsights extends ChangeNotifier {
     required this.settings,
     this._guessWeights = loadGuessWeights,
     this._neuralBot = newNeuralPlayer,
-  }) : _guessOn = settings.showGuess {
+    LookAheadRun? lookAhead,
+  }) : _lookAhead = lookAhead ?? BackgroundNetSearch().lookAhead,
+       _guessOn = settings.showGuess {
     if (_guessOn) _loadGuessNet();
-    controller.addListener(notifyListeners);
+    _followTurn();
+    controller.addListener(_gameChanged);
     settings.addListener(_settingsChanged);
   }
 
@@ -34,6 +49,9 @@ class TableInsights extends ChangeNotifier {
 
   /// Makes the Neural bot of [Settings.showNeuralMoves].
   final NetPlayer Function() _neuralBot;
+
+  /// Asks the Thinking Neural bot of [Settings.showNeuralMoves].
+  final LookAheadRun _lookAhead;
 
   /// [Settings.showGuess] as last followed, to see when it is switched on.
   bool _guessOn;
@@ -51,6 +69,11 @@ class TableInsights extends ChangeNotifier {
   /// The state [_moveChances] were worked out for.
   GameState? _scoredFor;
   MoveChances? _moveChances;
+
+  /// The state the Thinking Neural bot was last asked about, and what stops it
+  /// while it thinks.
+  GameState? _lookedAt;
+  Completer<void>? _stop;
 
   bool _disposed = false;
 
@@ -83,9 +106,15 @@ class TableInsights extends ChangeNotifier {
     return _guesses;
   }
 
-  /// How likely the Neural bot is to choose each of your legal moves, seeing
-  /// only what you see, and the move it would play; worked out once per state.
-  /// Null when off or when it is not your turn.
+  /// Whether the Thinking Neural bot is still thinking about your moves.
+  bool get lookingAhead => _stop != null;
+
+  /// At first how likely the Neural bot is to choose each of your legal moves
+  /// and the move it would play; once the Thinking Neural bot is done, your
+  /// chance to win after each move it compared, and its move. When it had
+  /// nothing to compare, only the marked move is its own. Both see only what
+  /// you see; worked out once per state. Null when off or when it is not your
+  /// turn.
   MoveChances? get moveChances {
     final s = controller.state;
     final legal = controller.humanLegal;
@@ -101,10 +130,54 @@ class TableInsights extends ChangeNotifier {
     return _moveChances;
   }
 
+  void _gameChanged() {
+    _followTurn();
+    notifyListeners();
+  }
+
+  /// Asks the Thinking Neural bot about your turn, once per state, and stops
+  /// it when that turn is over: the opponent needs the processor then.
+  void _followTurn() {
+    final yours = settings.showNeuralMoves && controller.humanLegal.isNotEmpty;
+    final s = yours ? controller.state : null;
+    if (identical(s, _lookedAt)) return;
+    _stopLooking();
+    _lookedAt = s;
+    if (s != null) unawaited(_look(s, controller.humanLegal));
+  }
+
+  Future<void> _look(GameState s, List<Action> legal) async {
+    final stop = _stop = Completer<void>();
+    // Back to the first view when the setting was switched off and on.
+    _scoredFor = null;
+    LookAhead? look;
+    try {
+      look = await _lookAhead(viewFor(s, _you), legal, stop: stop.future);
+    } on Object catch (e) {
+      debugPrint('No look ahead: $e');
+    }
+    if (stop.isCompleted) return;
+    _stop = null;
+    if (look != null) {
+      final (:move, :winChances) = look;
+      _moveChances = winChances.isEmpty
+          ? MoveChances(moveChances!.chances, move)
+          : MoveChances(winChances, move, toWin: true);
+      _scoredFor = s;
+    }
+    notifyListeners();
+  }
+
+  void _stopLooking() {
+    _stop?.complete();
+    _stop = null;
+  }
+
   void _settingsChanged() {
     final guessOn = settings.showGuess;
     if (guessOn && !_guessOn) _loadGuessNet();
     _guessOn = guessOn;
+    _followTurn();
     notifyListeners();
   }
 
@@ -122,7 +195,8 @@ class TableInsights extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    controller.removeListener(notifyListeners);
+    _stopLooking();
+    controller.removeListener(_gameChanged);
     settings.removeListener(_settingsChanged);
     super.dispose();
   }
