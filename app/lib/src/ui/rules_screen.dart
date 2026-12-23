@@ -41,6 +41,8 @@ const rulesSections = <(String, List<String>)>[
           'and scores the difference plus 25.',
       'Only 2 cards left in the stock and nobody knocked: the hand is a '
           'draw.',
+      '20 turns in a row in which nobody drew from the stock, both players '
+          'counted together: the hand is a draw too.',
     ],
   ),
   (

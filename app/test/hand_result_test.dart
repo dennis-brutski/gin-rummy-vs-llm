@@ -120,6 +120,32 @@ void main() {
     expect(next, 1);
   });
 
+  testWidgets('a hand drawn with cards left in the stock says only that it is '
+      'a draw', (tester) async {
+    // Both players take every discard until the hand is drawn.
+    const seed = 3;
+    final actions = <Action>[];
+    var s = newGame(seed);
+    while (s.phase != Phase.handOver && actions.length < 100) {
+      final top = s.discardPile.lastOrNull;
+      final a = switch (s.phase) {
+        Phase.upcard => TakeUpcard(top!),
+        Phase.draw => TakeDiscard(top!),
+        _ => legalActions(s).whereType<Discard>().first,
+      };
+      actions.add(a);
+      s = apply(s, a);
+    }
+    expect(s.phase, Phase.handOver);
+    expect(s.stock.length, greaterThan(2));
+    final at = Position(seed, actions.map((a) => a.id).join('; '));
+
+    await _show(tester, _restored(at));
+    expect(find.text('Draw'), findsOneWidget);
+    expect(find.text('The hand is a draw. Nobody scores.'), findsOneWidget);
+    expect(find.text('Next hand'), findsOneWidget);
+  });
+
   testWidgets('undercut headline', (tester) async {
     final c = _restored(undercutHand);
     final r = c.lastHandResult!;

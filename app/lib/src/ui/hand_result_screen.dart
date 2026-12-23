@@ -214,7 +214,7 @@ class _Headline extends StatelessWidget {
   String _subtitle() {
     final r = result;
     if (r.kind == engine.EndKind.draw) {
-      return 'The stock ran out. Nobody scores.';
+      return 'The hand is a draw. Nobody scores.';
     }
     final k = names[r.knocker!];
     final d = names[1 - r.knocker!];

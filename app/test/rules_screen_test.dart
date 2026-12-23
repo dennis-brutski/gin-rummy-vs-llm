@@ -40,6 +40,18 @@ void main() {
     }
   });
 
+  testWidgets('states both ways a hand is drawn', (tester) async {
+    await _show(tester);
+    for (final fact in [
+      'Only 2 cards left in the stock and nobody knocked',
+      '20 turns in a row in which nobody drew from the stock',
+    ]) {
+      final f = find.textContaining(fact);
+      await tester.scrollUntilVisible(f, 200);
+      expect(f, findsOneWidget, reason: fact);
+    }
+  });
+
   testWidgets('scrolls without overflow at 360x640 and text scale 1.3', (
     tester,
   ) async {
