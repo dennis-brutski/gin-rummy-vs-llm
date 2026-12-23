@@ -1,9 +1,5 @@
-import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/bot_catalog.dart';
-import '../models/model_catalog.dart';
-import '../models/model_downloads.dart';
 import '../models/opponent.dart';
 import '../models/opponent_roster.dart';
 import 'opponent_sections.dart';
@@ -15,22 +11,14 @@ import 'theme.dart';
 class MatchSetup extends StatefulWidget {
   const MatchSetup({
     super.key,
-    required this.downloads,
-    required this.catalog,
+    required this.roster,
     required this.onStart,
     required this.onModels,
-    this.mode = AnswerMode.jsonReason,
     this.busy,
   });
 
-  final ModelDownloads downloads;
-
-  /// The models offered.
-  final ModelCatalog catalog;
-
-  /// The app's answer mode: models that play without reasons under it say
-  /// so.
-  final AnswerMode mode;
+  /// Who can play.
+  final OpponentRoster roster;
 
   /// What the app is busy with (loading a model) after `Start`; shown above
   /// `Start`, which is disabled meanwhile.
@@ -54,34 +42,16 @@ class _MatchSetupState extends State<MatchSetup> {
   final _botsOpen = [true, true];
   final _modelsOpen = [false, false];
 
-  /// Who can play now, as the roster lists them: the bots first.
-  List<Opponent> get _installed => [
-    for (final (:opponent, :installed) in opponentRoster(
-      widget.catalog,
-      widget.downloads.installed,
-    ))
-      if (installed) opponent,
-  ];
-
-  /// The seat's player: the user's pick unless it is a model no longer
-  /// installed, else the first installed model for seat 1 and the second for
-  /// seat 2, or the Greedy bot without one.
-  Opponent _player(int seat, List<Opponent> installed) {
-    final pick = _picks[seat];
-    if (pick != null && installed.contains(pick)) return pick;
-    return installed.whereType<ModelInfo>().elementAtOrNull(seat) ?? greedyBot;
-  }
-
   @override
   Widget build(BuildContext context) {
+    final roster = widget.roster;
     return Scaffold(
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: Listenable.merge([widget.downloads, widget.catalog]),
+          listenable: roster,
           builder: (context, _) {
-            final installed = _installed;
-            final models = installed.whereType<ModelInfo>();
-            final players = [_player(0, installed), _player(1, installed)];
+            final models = roster.installedModels;
+            final (first, second) = roster.matchPlayers(_picks[0], _picks[1]);
             final busy = widget.busy;
             final canStart = busy == null;
             return Padding(
@@ -102,10 +72,7 @@ class _MatchSetupState extends State<MatchSetup> {
                             for (final seat in [0, 1]) ...[
                               _SeatPicker(
                                 seat: seat,
-                                bots: [
-                                  ...installed.where((o) => o is! ModelInfo),
-                                ],
-                                models: [...models],
+                                roster: roster,
                                 botsOpen: _botsOpen[seat],
                                 modelsOpen: _modelsOpen[seat],
                                 onBots: () => setState(
@@ -114,8 +81,7 @@ class _MatchSetupState extends State<MatchSetup> {
                                 onModels: () => setState(
                                   () => _modelsOpen[seat] = !_modelsOpen[seat],
                                 ),
-                                mode: widget.mode,
-                                selected: players[seat],
+                                selected: seat == 0 ? first : second,
                                 onPick: (o) => setState(() => _picks[seat] = o),
                               ),
                               const SizedBox(height: 16),
@@ -150,7 +116,7 @@ class _MatchSetupState extends State<MatchSetup> {
                       ),
                     _StartButton(
                       onPressed: canStart
-                          ? () => widget.onStart(players[0], players[1])
+                          ? () => widget.onStart(first, second)
                           : null,
                     ),
                   ],
@@ -193,22 +159,19 @@ class _Header extends StatelessWidget {
 class _SeatPicker extends StatelessWidget {
   const _SeatPicker({
     required this.seat,
-    required this.bots,
-    required this.models,
+    required this.roster,
     required this.botsOpen,
     required this.modelsOpen,
     required this.onBots,
     required this.onModels,
-    required this.mode,
     required this.selected,
     required this.onPick,
   });
 
   final int seat;
 
-  /// Who can be picked, in this order, in the Bots and the Models section.
-  final List<Opponent> bots;
-  final List<Opponent> models;
+  /// Its bots and its installed models can be picked.
+  final OpponentRoster roster;
 
   /// Whether each section is open, and what opens or closes it.
   final bool botsOpen;
@@ -216,7 +179,6 @@ class _SeatPicker extends StatelessWidget {
   final VoidCallback onBots;
   final VoidCallback onModels;
 
-  final AnswerMode mode;
   final Opponent selected;
   final ValueChanged<Opponent> onPick;
 
@@ -245,7 +207,7 @@ class _SeatPicker extends StatelessWidget {
           _Choice(
             label: '$name: ${opponentLabel(o)}',
             opponent: o,
-            detail: opponentDetail(o, mode),
+            detail: roster.detail(o),
             accent: accent,
             selected: o == selected,
             onTap: () => onPick(o),
@@ -276,8 +238,8 @@ class _SeatPicker extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        ...section('Bots', bots, botsOpen, onBots),
-        ...section('Models', models, modelsOpen, onModels),
+        ...section('Bots', roster.bots, botsOpen, onBots),
+        ...section('Models', roster.installedModels, modelsOpen, onModels),
       ],
     );
   }

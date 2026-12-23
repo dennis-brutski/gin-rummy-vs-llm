@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:gin_engine/gin_engine.dart';
 
-import '../ui/action_text.dart';
 import 'game_controller.dart';
+import 'game_store.dart';
 import 'hand_arrangement.dart';
 
 /// What the knock question shows: the ways to lay down the rest (10 points
@@ -51,11 +51,10 @@ class TableAction {
 class TableSession extends ChangeNotifier {
   TableSession({
     required this.controller,
-    required String Function(String name) label,
     required this._askKnock,
     required this._askPassGin,
   }) {
-    opponent = label(controller.seats[opponentSeat].name);
+    opponent = controller.seats[opponentSeat].participant.label;
     _reset();
     controller.addListener(_changed);
   }

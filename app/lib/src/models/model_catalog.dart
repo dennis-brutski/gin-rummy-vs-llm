@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:gin_llm/gin_llm.dart';
 
-import 'bot_catalog.dart';
 import 'opponent.dart';
+import 'participant.dart';
 
 /// A model the app can download and play.
 class ModelInfo implements Opponent {
@@ -183,13 +183,9 @@ class ModelCatalog extends ChangeNotifier {
     (m) => m[1]!,
   );
 
-  /// What screens call a seat or saved player named [name]: the label of
-  /// a built-in bot or a model for its id, `You` for `human`, otherwise
-  /// [name] itself.
-  String label(String name) => switch (name) {
-    'human' => 'You',
-    _ => botById(name)?.label ?? byId(name)?.label ?? name,
-  };
+  /// What screens call the player a saved game or the log names [name]: its
+  /// [Participant.label] when that is an id, otherwise [name] itself.
+  String label(String name) => Participant.fromId(name, this).label;
 
   /// Reads the added models, then the local ones ([loadLocal]); a missing,
   /// empty, broken or unreadable file leaves no added models.

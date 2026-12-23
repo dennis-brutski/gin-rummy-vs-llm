@@ -3,7 +3,6 @@ import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/model_catalog.dart';
-import '../models/model_downloads.dart';
 import '../models/opponent.dart';
 import '../models/opponent_roster.dart';
 import '../settings.dart';
@@ -16,22 +15,19 @@ import 'theme.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
-    required this.downloads,
-    required this.catalog,
+    required this.roster,
     required this.settings,
     required this.onPlay,
     required this.onModels,
     required this.onResults,
-    this.onWatch,
+    required this.onWatch,
     this.continueDetail,
     this.onContinue,
     this.busy,
   });
 
-  final ModelDownloads downloads;
-
-  /// The models offered as opponents.
-  final ModelCatalog catalog;
+  /// Who can be picked as the opponent.
+  final OpponentRoster roster;
   final Settings settings;
 
   /// Called with the bot or installed model picked as the opponent.
@@ -40,8 +36,8 @@ class HomeScreen extends StatelessWidget {
 
   final VoidCallback onResults;
 
-  /// Opens the match setup; without it `Watch a match` says it comes later.
-  final VoidCallback? onWatch;
+  /// Opens the match setup.
+  final VoidCallback onWatch;
 
   /// What the saved game is (`Hand 4 vs …`); null when there is none.
   final String? continueDetail;
@@ -50,20 +46,8 @@ class HomeScreen extends StatelessWidget {
   /// What the app is busy with (loading a model), shown under `New game`.
   final String? busy;
 
-  Future<void> _pickOpponent(BuildContext context) => pickOpponent(
-    context,
-    downloads: downloads,
-    catalog: catalog,
-    mode: settings.mode,
-    onPlay: onPlay,
-    onModels: onModels,
-  );
-
-  void _comingLater(BuildContext context, String what) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('$what comes in a later version')));
-  }
+  Future<void> _pickOpponent(BuildContext context) =>
+      pickOpponent(context, roster: roster, onPlay: onPlay, onModels: onModels);
 
   @override
   Widget build(BuildContext context) {
@@ -134,8 +118,7 @@ class HomeScreen extends StatelessWidget {
                 icon: Icons.visibility_outlined,
                 title: 'Watch a match',
                 detail: 'Models or bots, reasons shown',
-                onTap:
-                    onWatch ?? () => _comingLater(context, 'Watching a match'),
+                onTap: onWatch,
               ),
               const SizedBox(height: 12),
               IntrinsicHeight(
@@ -154,14 +137,12 @@ class HomeScreen extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: ListenableBuilder(
-                        listenable: Listenable.merge([downloads, catalog]),
+                        listenable: roster,
                         builder: (context, _) => _SmallTile(
                           icon: Icons.memory_outlined,
                           iconColour: AppColors.teal,
                           title: 'Models',
-                          detail: _onDevice(
-                            opponentRoster(catalog, downloads.installed),
-                          ),
+                          detail: _onDevice(roster.installedModels),
                           onTap: onModels,
                         ),
                       ),
@@ -183,17 +164,13 @@ class HomeScreen extends StatelessWidget {
 
 /// Home's `New game` sheet: asks for the opponent, then plays a bot or an
 /// installed model with [onPlay], or opens the models with [onModels] for a
-/// model not downloaded yet. [mode] is the app's answer mode: models that
-/// play without reasons under it say so.
+/// model not downloaded yet.
 Future<void> pickOpponent(
   BuildContext context, {
-  required ModelDownloads downloads,
-  required ModelCatalog catalog,
-  required AnswerMode mode,
+  required OpponentRoster roster,
   required ValueChanged<Opponent> onPlay,
   required VoidCallback onModels,
 }) async {
-  List<RosterEntry> roster() => opponentRoster(catalog, downloads.installed);
   // Remembered while the sheet is open.
   var botsOpen = true;
   var modelsOpen = false;
@@ -207,18 +184,19 @@ Future<void> pickOpponent(
     builder: (sheet) => SafeArea(
       child: StatefulBuilder(
         builder: (context, setState) {
-          final entries = roster();
-          final bots = [
-            for (final e in entries)
-              if (e.opponent is! ModelInfo) e,
+          final bots = <_PickerEntry>[
+            for (final b in roster.bots) (opponent: b, badge: null),
           ];
-          final models = [
-            for (final e in entries)
-              if (e.opponent is ModelInfo) e,
+          final models = <_PickerEntry>[
+            for (final (:model, :installed) in roster.models)
+              (
+                opponent: model,
+                badge: installed ? 'Installed' : 'Not downloaded',
+              ),
           ];
           List<Widget> section(
             String title,
-            List<RosterEntry> section,
+            List<_PickerEntry> section,
             bool open,
             VoidCallback toggle,
           ) => [
@@ -230,16 +208,12 @@ Future<void> pickOpponent(
               onTap: () => setState(toggle),
             ),
             if (open)
-              for (final (opponent: o, :installed) in section) ...[
+              for (final (opponent: o, :badge) in section) ...[
                 const SizedBox(height: 10),
                 _OpponentTile(
                   opponent: o,
-                  detail: opponentDetail(o, mode),
-                  badge: o is! ModelInfo
-                      ? null
-                      : installed
-                      ? 'Installed'
-                      : 'Not downloaded',
+                  detail: roster.detail(o),
+                  badge: badge,
                   onTap: () => Navigator.of(sheet).pop(o),
                 ),
               ],
@@ -274,18 +248,18 @@ Future<void> pickOpponent(
   );
   if (picked == null) return;
   // Asked again: a download may have ended while the sheet was open.
-  if (roster().any((e) => e.installed && e.opponent.id == picked.id)) {
+  if (roster.canPlay(picked)) {
     onPlay(picked);
   } else {
     onModels();
   }
 }
 
-String _onDevice(List<RosterEntry> roster) {
-  final models = [
-    for (final (:opponent, :installed) in roster)
-      if (installed && opponent is ModelInfo) opponent,
-  ];
+/// A tile of the picker; [badge] as [_OpponentTile.badge].
+typedef _PickerEntry = ({Opponent opponent, String? badge});
+
+/// How many [models] are on the phone and their size.
+String _onDevice(List<ModelInfo> models) {
   if (models.isEmpty) return 'None on device';
   final mb = models.fold(0, (sum, m) => sum + m.approxMb);
   final size = mb >= 1000 ? '${(mb / 1000).toStringAsFixed(1)} GB' : '$mb MB';

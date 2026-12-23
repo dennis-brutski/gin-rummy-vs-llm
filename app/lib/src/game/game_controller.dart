@@ -5,29 +5,19 @@ import 'package:flutter/foundation.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_engine/gin_engine.dart' as engine show nextHand;
 
+import '../models/participant.dart';
 import 'game_store.dart';
 import 'human_player.dart';
 import 'pacing.dart';
 
 /// Who plays a seat.
 class SeatInfo {
-  const SeatInfo({
-    required this.name,
-    String? id,
-    required this.kind,
-    required this.player,
-  }) : id = id ?? (kind == 'human' ? 'human' : name);
+  const SeatInfo({required this.participant, required this.player});
 
-  /// What the log's game line calls the player: a model's id, otherwise a
-  /// label.
-  final String name;
+  /// Who it is, for saved games, the log and screens.
+  final Participant participant;
 
-  /// Names the player in [SavedGame.players]; by default `human` for the human
-  /// and [name] for anyone else.
-  final String id;
-
-  /// `human`, `bot` or `llm`.
-  final String kind;
+  /// What decides its moves.
   final Player player;
 }
 
@@ -134,7 +124,7 @@ class GameController extends ChangeNotifier {
   /// The seat of the person holding the phone; null in a match between two
   /// non-human players.
   late final int? humanSeat = () {
-    final i = seats.indexWhere((s) => s.kind == 'human');
+    final i = seats.indexWhere((s) => s.participant.isHuman);
     return i < 0 ? null : i;
   }();
 
@@ -263,7 +253,8 @@ class GameController extends ChangeNotifier {
   ) async {
     if (!isLegal(before, d.action)) {
       throw StateError(
-        '${seats[seat].name} (seat $seat) played illegal "${d.action.id}"',
+        '${seats[seat].participant.logName} (seat $seat) '
+        'played illegal "${d.action.id}"',
       );
     }
     _steps.add(
@@ -279,7 +270,7 @@ class GameController extends ChangeNotifier {
     _notify();
     final saved = SavedGame(
       seed: _seed,
-      players: [for (final s in seats) s.id],
+      players: [for (final s in seats) s.participant.id],
       actions: [for (final step in _steps) ?step.action?.id],
     );
     if (_state.phase == Phase.gameOver) {
@@ -292,7 +283,7 @@ class GameController extends ChangeNotifier {
 
   GameRecord _gameRecord() => GameRecord(
     seed: _seed,
-    players: [for (final s in seats) s.name],
+    players: [for (final s in seats) s.participant.logName],
     winner: _state.lastHand!.winner,
     finalScores: _state.finalScores ?? _state.scores,
     hands: _state.handNo,

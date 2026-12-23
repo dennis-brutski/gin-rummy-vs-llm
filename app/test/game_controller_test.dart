@@ -6,26 +6,34 @@ import 'package:gin_app/src/game/decision_log_file.dart';
 import 'package:gin_app/src/game/decision_log_store.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
-import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 import 'support/fake_pacing.dart';
 import 'support/positions.dart';
 import 'support/scripted_players.dart';
+import 'support/seats.dart';
 
 /// The decision log in [dir]; it is not exported here.
 FileDecisionLog _log(Directory dir) =>
     FileDecisionLog(dir, share: (_) async {});
 
-SeatInfo _bot([Player? p]) => SeatInfo(
-  name: 'Greedy bot',
-  id: 'greedy',
-  kind: 'bot',
-  player: p ?? GreedyPlayer(),
-);
+/// The steps of a game on [seed] in which each move is the first legal one
+/// that the next of [wanted] accepts.
+List<ReplayStep> _steps(int seed, List<bool Function(Action a)> wanted) {
+  final ids = <String>[];
+  for (final want in wanted) {
+    var s = replayActions(seed, ids)!;
+    if (s.phase == Phase.handOver) s = nextHand(s);
+    ids.add(legalActions(s).firstWhere(want).id);
+  }
+  return replaySteps(seed, ids)!;
+}
 
-SeatInfo _human() =>
-    SeatInfo(name: 'You', kind: 'human', player: HumanPlayer());
+bool _pass(Action a) => a is PassUpcard;
+bool _takeUpcard(Action a) => a is TakeUpcard;
+bool _stock(Action a) => a is DrawStock;
+bool _takeDiscard(Action a) => a is TakeDiscard;
+bool _discard(Action a) => a is Discard;
 
 bool _over(GameState s) =>
     s.phase == Phase.handOver || s.phase == Phase.gameOver;
@@ -44,7 +52,7 @@ bool _over(GameState s) =>
 void main() {
   testWidgets('bot vs bot plays a hand to the end', (tester) async {
     final c = GameController(
-      seats: [_bot(), _bot()],
+      seats: [greedySeat(), greedySeat()],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -63,7 +71,7 @@ void main() {
     tester,
   ) async {
     final c = GameController(
-      seats: [_bot(), _bot()],
+      seats: [greedySeat(), greedySeat()],
       seed: 1,
       store: MemoryGameStore(),
     );
@@ -85,7 +93,7 @@ void main() {
 
   testWidgets('human seat waits for act', (tester) async {
     final c = GameController(
-      seats: [_human(), _bot()],
+      seats: [humanSeat(), greedySeat()],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -106,9 +114,9 @@ void main() {
   testWidgets('a HumanPlayer reused after dispose mid-turn is asked again', (
     tester,
   ) async {
-    final human = SeatInfo(name: 'You', kind: 'human', player: HumanPlayer());
+    final human = humanSeat();
     final first = GameController(
-      seats: [human, _bot()],
+      seats: [human, greedySeat()],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -118,7 +126,7 @@ void main() {
     first.dispose();
 
     final second = GameController(
-      seats: [human, _bot()],
+      seats: [human, greedySeat()],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -134,7 +142,7 @@ void main() {
   testWidgets('act ignores illegal or foreign actions', (tester) async {
     final gated = GatedPlayer(GreedyPlayer());
     final c = GameController(
-      seats: [_human(), _bot(gated)],
+      seats: [humanSeat(), greedySeat(gated)],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -167,7 +175,7 @@ void main() {
   ) async {
     final found = _choiceKnock();
     final c = GameController(
-      seats: [_human(), _bot()],
+      seats: [humanSeat(), greedySeat()],
       seed: found.seed,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -199,7 +207,7 @@ void main() {
   testWidgets('thinkingSeat is set while the bot decides', (tester) async {
     final gated = GatedPlayer(GreedyPlayer(), gate: Completer());
     final c = GameController(
-      seats: [_bot(gated), _human()],
+      seats: [greedySeat(gated), humanSeat()],
       seed: 1,
       store: MemoryGameStore(),
     );
@@ -221,7 +229,7 @@ void main() {
   ) async {
     final gated = GatedPlayer(GreedyPlayer(), gate: Completer());
     final c = GameController(
-      seats: [_bot(gated), _bot(gated)],
+      seats: [greedySeat(gated), greedySeat(gated)],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -256,7 +264,7 @@ void main() {
     final second = Completer<void>();
     final gated = GatedPlayer(GreedyPlayer(), gate: first);
     final c = GameController(
-      seats: [_bot(gated), _bot(gated)],
+      seats: [greedySeat(gated), greedySeat(gated)],
       seed: 1,
       store: MemoryGameStore(),
     );
@@ -295,7 +303,7 @@ void main() {
   testWidgets('decisions are reported and kept for the hand', (tester) async {
     final seen = <(int, String)>[];
     final c = GameController(
-      seats: [_bot(), _bot()],
+      seats: [greedySeat(), greedySeat()],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -327,7 +335,7 @@ void main() {
   testWidgets('every action is saved', (tester) async {
     final store = MemoryGameStore();
     final c = GameController(
-      seats: [_human(), _bot()],
+      seats: [humanSeat(), greedySeat()],
       seed: 7,
       store: store,
       pacing: const InstantPacing(),
@@ -347,7 +355,7 @@ void main() {
     late GameController c;
     var count = 0;
     c = GameController(
-      seats: [_bot(), _bot()],
+      seats: [greedySeat(), greedySeat()],
       seed: 3,
       store: store,
       pacing: const InstantPacing(),
@@ -362,7 +370,7 @@ void main() {
     expect(saved.actions.length, 15);
 
     final restored = GameController(
-      seats: [_bot(), _bot()],
+      seats: [greedySeat(), greedySeat()],
       seed: saved.seed,
       store: store,
       pacing: const InstantPacing(),
@@ -390,7 +398,7 @@ void main() {
     expect(replayActions(5, ['pass', 'bogus']), isNull);
 
     final c = GameController(
-      seats: [_human(), _bot()],
+      seats: [humanSeat(), greedySeat()],
       seed: 5,
       store: store,
       replay: const ['pass', 'bogus'],
@@ -406,7 +414,7 @@ void main() {
   testWidgets('finished game is stored', (tester) async {
     final store = MemoryGameStore();
     final c = GameController(
-      seats: [_bot(), _bot()],
+      seats: [greedySeat(), greedySeat()],
       seed: 2,
       store: store,
       pacing: const InstantPacing(),
@@ -429,7 +437,7 @@ void main() {
   ) async {
     final records = <GameRecord>[];
     final c = GameController(
-      seats: [_bot(), _bot()],
+      seats: [greedySeat(), greedySeat()],
       seed: 2,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -459,7 +467,7 @@ void main() {
   testWidgets('a restored game reports every hand at its end', (tester) async {
     final store = MemoryGameStore();
     final c = GameController(
-      seats: [_bot(), _bot()],
+      seats: [greedySeat(), greedySeat()],
       seed: 2,
       store: store,
       pacing: const InstantPacing(),
@@ -472,7 +480,7 @@ void main() {
     final ids = (await store.finished()).single.actions;
     final records = <GameRecord>[];
     final restored = GameController(
-      seats: [_bot(), _bot()],
+      seats: [greedySeat(), greedySeat()],
       seed: 2,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -489,7 +497,7 @@ void main() {
     tester,
   ) async {
     final c = GameController(
-      seats: [_bot(), _bot()],
+      seats: [greedySeat(), greedySeat()],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -515,7 +523,7 @@ void main() {
     final store = MemoryGameStore();
     final decided = <Decision>[];
     final c = GameController(
-      seats: [_bot(), _bot()],
+      seats: [greedySeat(), greedySeat()],
       seed: 2,
       store: store,
       pacing: const InstantPacing(),
@@ -555,7 +563,7 @@ void main() {
     tester,
   ) async {
     final c = GameController(
-      seats: [_bot(), _bot()],
+      seats: [greedySeat(), greedySeat()],
       seed: 7,
       store: MemoryGameStore(),
       replay: const ['pass', 'pass', 'draw stock'],
@@ -579,7 +587,7 @@ void main() {
     test('bots wait 600 ms divided by the speed between their moves', () async {
       final pacing = SteppedPacing();
       final c = GameController(
-        seats: [_bot(), _bot()],
+        seats: [greedySeat(), greedySeat()],
         seed: 1,
         store: MemoryGameStore(),
         pacing: pacing,
@@ -608,7 +616,7 @@ void main() {
       final pacing = SteppedPacing();
       final gated = GatedPlayer(GreedyPlayer(), gate: Completer());
       final c = GameController(
-        seats: [_bot(gated), _human()],
+        seats: [greedySeat(gated), humanSeat()],
         seed: 1,
         store: MemoryGameStore(),
         pacing: pacing,
@@ -630,7 +638,7 @@ void main() {
 
     test('instant pacing plays a bot hand to the end at once', () async {
       final c = GameController(
-        seats: [_bot(), _bot()],
+        seats: [greedySeat(), greedySeat()],
         seed: 1,
         store: MemoryGameStore(),
         pacing: const InstantPacing(),
@@ -643,7 +651,7 @@ void main() {
     test('dispose ends a wait in progress', () async {
       final pacing = SteppedPacing();
       final c = GameController(
-        seats: [_bot(), _bot()],
+        seats: [greedySeat(), greedySeat()],
         seed: 1,
         store: MemoryGameStore(),
         pacing: pacing,
@@ -662,9 +670,9 @@ void main() {
   test('humanSeat is the human player\'s seat, null when no one is human', () {
     GameController make(List<SeatInfo> seats) =>
         GameController(seats: seats, seed: 1, store: MemoryGameStore());
-    expect(make([_human(), _bot()]).humanSeat, 0);
-    expect(make([_bot(), _human()]).humanSeat, 1);
-    expect(make([_bot(), _bot()]).humanSeat, isNull);
+    expect(make([humanSeat(), greedySeat()]).humanSeat, 0);
+    expect(make([greedySeat(), humanSeat()]).humanSeat, 1);
+    expect(make([greedySeat(), greedySeat()]).humanSeat, isNull);
   });
 
   test('a match store keeps finished games but no game in progress', () async {
@@ -749,6 +757,67 @@ void main() {
 
     test('is null when an id is not legal', () {
       expect(replaySteps(5, ['pass', 'bogus']), isNull);
+    });
+  });
+
+  group('drawBeforeLastMove', () {
+    test('a draw from the stock', () {
+      final steps = _steps(1, [_pass, _pass, _stock, _discard]);
+      expect(drawBeforeLastMove(steps, steps.last.seat!), const DrawStock());
+    });
+
+    test('a card taken from the discard', () {
+      final steps = _steps(1, [
+        ...[_pass, _pass, _stock, _discard],
+        ...[_takeDiscard, _discard],
+      ]);
+      final card = (steps[4].action! as Discard).card;
+      final seat = steps.last.seat!;
+      expect(drawBeforeLastMove(steps, seat), TakeDiscard(card));
+      // The other seat's last turn is still known.
+      expect(drawBeforeLastMove(steps, 1 - seat), const DrawStock());
+    });
+
+    test('the upcard taken', () {
+      final steps = _steps(1, [_takeUpcard, _discard]);
+      final card = steps.first.state.discardPile.single;
+      expect(drawBeforeLastMove(steps, steps.last.seat!), TakeUpcard(card));
+    });
+
+    test('a pass has no draw', () {
+      final steps = _steps(1, [_pass]);
+      final seat = steps.last.seat!;
+      expect(drawBeforeLastMove(steps, seat), isNull);
+      // The other seat has not moved at all.
+      expect(drawBeforeLastMove(steps, 1 - seat), isNull);
+    });
+
+    test('a draw alone is no finished turn', () {
+      final steps = _steps(1, [_pass, _pass, _stock]);
+      expect(drawBeforeLastMove(steps, steps.last.seat!), isNull);
+    });
+
+    test('the first move of a new hand does not look past its deal', () {
+      // Nobody knocks, so the stock runs out; then the first move of hand 2.
+      final ids = <String>[];
+      var s = newGame(1);
+      while (s.phase != Phase.handOver) {
+        final a = legalActions(s)
+            .firstWhere((a) => _pass(a) || _stock(a) || _discard(a));
+        ids.add(a.id);
+        s = apply(s, a);
+      }
+      final ended = replaySteps(1, ids)!;
+      for (final seat in [0, 1]) {
+        expect(drawBeforeLastMove(ended, seat), const DrawStock());
+      }
+
+      final steps = replaySteps(1, [...ids, 'pass'])!;
+      final seat = steps.last.seat!;
+      expect(steps.last.before!.handNo, 2);
+      expect(drawBeforeLastMove(steps, seat), isNull);
+      // The other seat last moved in hand 1.
+      expect(drawBeforeLastMove(steps, 1 - seat), const DrawStock());
     });
   });
 

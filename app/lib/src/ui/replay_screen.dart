@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../game/decision_log_store.dart';
 import '../game/game_store.dart';
 import '../models/model_catalog.dart';
+import '../models/participant.dart';
 import 'action_text.dart';
 import 'icon_control.dart';
 import 'replay_hand.dart';
@@ -48,10 +49,14 @@ class _ReplayScreenState extends State<ReplayScreen> {
   /// The index in [_hands] of the hand shown.
   int get _hand => _hands.lastIndexWhere((h) => h.start <= _at);
 
-  List<String> get _players => widget.game.players;
+  /// Who played, by seat.
+  List<Participant> get _players => [
+    for (final id in widget.game.players)
+      Participant.fromId(id, widget.catalog),
+  ];
 
   /// The seats from the top of the screen: the human is at the bottom.
-  List<int> get _seats => _players[0] == 'human' ? [1, 0] : [0, 1];
+  List<int> get _seats => _players[0].isHuman ? [1, 0] : [0, 1];
 
   void _goTo(int step) => setState(() => _at = step);
 
@@ -101,9 +106,9 @@ class _ReplayScreenState extends State<ReplayScreen> {
       context,
       hands: _hands,
       shown: _hand,
-      names: [for (final p in _players) widget.catalog.label(p)],
+      names: [for (final p in _players) p.label],
       // You first, as in the table's menu.
-      seats: _players.contains('human') ? _seats.reversed.toList() : _seats,
+      seats: _players.any((p) => p.isHuman) ? _seats.reversed.toList() : _seats,
     );
     if (hand != null && mounted) _goTo(hand.start);
   }
@@ -119,10 +124,10 @@ class _ReplayScreenState extends State<ReplayScreen> {
     final s = step.state;
     final player = _players[seat];
     return ReplayHandView(
-      name: widget.catalog.label(player),
-      isAi: player != 'human',
+      name: player.label,
+      isAi: !player.isHuman,
       // Two AIs are told apart as on the spectator screen.
-      accent: _players.contains('human')
+      accent: _players.any((p) => p.isHuman)
           ? null
           : seat == 0
           ? AppColors.amber
@@ -136,7 +141,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
 
   ReplayPanel _panel(ReplayStep step) {
     final s = step.state;
-    final (:move, :reason) = describeStep(step, _players, widget.catalog);
+    final (:move, :reason) = describeStep(step, _players);
     return ReplayPanel(
       stock: s.stock.length,
       discard: s.discardPile.lastOrNull,

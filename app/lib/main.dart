@@ -147,7 +147,6 @@ class _GinAppState extends State<GinApp> {
         screen: screen(controller),
         handResult: (onNext, onHome) => HandResultScreen(
           controller: controller,
-          catalog: _session.catalog,
           onNext: onNext,
           onHome: onHome,
         ),
@@ -161,7 +160,6 @@ class _GinAppState extends State<GinApp> {
 
   Widget _table(GameController controller) => TableScreen(
     controller: controller,
-    catalog: _session.catalog,
     settings: _session.settings,
     onNewGame: _session.pickNextOpponent,
   );
@@ -173,9 +171,7 @@ class _GinAppState extends State<GinApp> {
     unawaited(
       pickOpponent(
         home,
-        downloads: _session.downloads,
-        catalog: _session.catalog,
-        mode: _session.settings.mode,
+        roster: _session.roster,
         onPlay: _playNew,
         onModels: _openModels,
       ),
@@ -192,8 +188,7 @@ class _GinAppState extends State<GinApp> {
   /// match setup.
   Future<void> _startMatch(Opponent first, Opponent second) async => _openGame(
     await _session.watch(first, second),
-    (controller) =>
-        SpectatorScreen(controller: controller, catalog: _session.catalog),
+    (controller) => SpectatorScreen(controller: controller),
     autoContinue: const Duration(seconds: 3),
     replace: true,
   );
@@ -206,9 +201,7 @@ class _GinAppState extends State<GinApp> {
     () => ListenableBuilder(
       listenable: _session,
       builder: (_, _) => MatchSetup(
-        downloads: _session.downloads,
-        catalog: _session.catalog,
-        mode: _session.settings.mode,
+        roster: _session.roster,
         onStart: _startMatch,
         onModels: _openModels,
         busy: _session.busy,
@@ -247,8 +240,7 @@ class _GinAppState extends State<GinApp> {
         listenable: _session,
         builder: (_, _) => HomeScreen(
           key: _home,
-          downloads: _session.downloads,
-          catalog: _session.catalog,
+          roster: _session.roster,
           settings: _session.settings,
           onPlay: _playNew,
           onModels: _openModels,

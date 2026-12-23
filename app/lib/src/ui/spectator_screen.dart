@@ -4,7 +4,8 @@ import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
-import '../models/model_catalog.dart';
+import '../game/game_store.dart';
+import '../models/participant.dart';
 import 'action_text.dart';
 import 'icon_control.dart';
 import 'replay_hand.dart';
@@ -23,16 +24,9 @@ import 'theme.dart';
 /// app to the background pauses it. The caller owns [controller], handles the
 /// end of a hand and keeps the screen awake.
 class SpectatorScreen extends StatefulWidget {
-  const SpectatorScreen({
-    super.key,
-    required this.controller,
-    required this.catalog,
-  });
+  const SpectatorScreen({super.key, required this.controller});
 
   final GameController controller;
-
-  /// Names the seats.
-  final ModelCatalog catalog;
 
   @override
   State<SpectatorScreen> createState() => _SpectatorScreenState();
@@ -72,8 +66,8 @@ class _SpectatorScreenState extends State<SpectatorScreen>
     setState(() {});
   }
 
-  /// The players as [describeStep] names them.
-  List<String> get _players => [for (final s in _c.seats) s.id];
+  /// Who plays, by seat.
+  List<Participant> get _players => [for (final s in _c.seats) s.participant];
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +116,7 @@ class _SpectatorScreenState extends State<SpectatorScreen>
   ReplayHandView _handOf(int seat, double cardWidth) {
     final last = _c.steps.last;
     return ReplayHandView(
-      name: widget.catalog.label(_players[seat]),
+      name: _players[seat].label,
       isAi: true,
       accent: seat == 0 ? AppColors.amber : AppColors.teal,
       score: _c.state.scores[seat],
@@ -142,7 +136,6 @@ class _SpectatorScreenState extends State<SpectatorScreen>
     final (:move, :reason) = describeStep(
       last,
       _players,
-      widget.catalog,
       drew: seat == null ? null : drawBeforeLastMove(steps, seat),
     );
     final decision = last.decision;

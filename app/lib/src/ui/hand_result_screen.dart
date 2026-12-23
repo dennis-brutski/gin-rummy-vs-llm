@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
 import '../game/game_store.dart';
-import '../models/model_catalog.dart';
 import 'action_text.dart';
 import 'playing_card.dart';
 import 'theme.dart';
@@ -15,15 +14,12 @@ class HandResultScreen extends StatelessWidget {
   const HandResultScreen({
     super.key,
     required this.controller,
-    required this.catalog,
     required this.onNext,
     required this.onHome,
   });
 
   final GameController controller;
 
-  /// Names the seats.
-  final ModelCatalog catalog;
   final VoidCallback onNext;
   final VoidCallback onHome;
 
@@ -33,7 +29,7 @@ class HandResultScreen extends StatelessWidget {
     final s = c.state;
     final r = c.lastHandResult ?? engine.HandResult.drawn;
     final you = c.humanSeat;
-    final names = [for (final seat in c.seats) catalog.label(seat.name)];
+    final names = [for (final seat in c.seats) seat.participant.label];
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -60,7 +56,8 @@ class HandResultScreen extends StatelessWidget {
                         const SizedBox(height: 14),
                       ],
                       for (final seat in [0, 1])
-                        if (seat != you && c.seats[seat].kind != 'bot') ...[
+                        if (seat != you &&
+                            c.seats[seat].participant.givesReasons) ...[
                           _AiMoves(name: names[seat], moves: _aiMoves(c, seat)),
                           const SizedBox(height: 14),
                         ],

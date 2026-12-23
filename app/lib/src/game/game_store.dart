@@ -212,6 +212,19 @@ List<ReplayStep>? replaySteps(
   return steps;
 }
 
+/// The draw that began [seat]'s latest turn in [steps]; null while that turn
+/// is only a draw or a pass, or before the seat has moved. A deal has no seat,
+/// so this never reaches back into an earlier hand.
+Action? drawBeforeLastMove(List<ReplayStep> steps, int seat) {
+  final last = steps.lastIndexWhere((s) => s.seat == seat);
+  if (last < 1 || steps[last - 1].seat != seat) return null;
+  final before = steps[last - 1].action;
+  return switch (before) {
+    DrawStock() || TakeDiscard() || TakeUpcard() => before,
+    _ => null,
+  };
+}
+
 /// The position after [replaySteps]; null if an id is not legal at its step.
 GameState? replayActions(int seed, List<String> ids) =>
     replaySteps(seed, ids)?.last.state;

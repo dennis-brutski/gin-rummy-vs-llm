@@ -5,9 +5,10 @@ import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 import 'support/fake_pacing.dart';
-import 'support/memory_added_models_file.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
+import 'support/seats.dart';
+
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
 /// Greedy that explains itself, standing in for an LLM.
@@ -59,10 +60,8 @@ GameController _game(List<SeatInfo> seats, {Position? at}) {
   return c;
 }
 
-GameController _restored(Position at) => _game([
-  SeatInfo(name: 'You', kind: 'human', player: GreedyPlayer()),
-  SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
-], at: at);
+GameController _restored(Position at) =>
+    _game([humanSeat(GreedyPlayer()), greedySeat()], at: at);
 
 Future<void> _show(
   WidgetTester tester,
@@ -75,7 +74,6 @@ Future<void> _show(
     tester,
     HandResultScreen(
       controller: c,
-      catalog: builtInCatalog(),
       onNext: onNext ?? () {},
       onHome: onHome ?? () {},
     ),
@@ -91,7 +89,7 @@ void main() {
     await _show(tester, c, onNext: () => next++);
 
     expect(find.text('Knock +${r.points}'), findsOneWidget);
-    final scorer = c.seats[r.winner!].name;
+    final scorer = c.seats[r.winner!].participant.label;
     expect(find.textContaining('$scorer score'), findsOneWidget);
     expect(find.text('Hand ${c.state.handNo}'.toUpperCase()), findsOneWidget);
     for (final hand in c.state.hands) {
@@ -152,7 +150,7 @@ void main() {
     await _show(tester, c);
     expect(find.text('Undercut! +${r.points}'), findsOneWidget);
     expect(find.textContaining('Knock +'), findsNothing);
-    final defender = c.seats[1 - r.knocker!].name;
+    final defender = c.seats[1 - r.knocker!].participant.label;
     expect(find.textContaining('$defender score'), findsOneWidget);
   });
 
@@ -182,8 +180,8 @@ void main() {
 
   testWidgets('AI reasons listed after the hand', (tester) async {
     final c = _game([
-      SeatInfo(name: 'You', kind: 'human', player: GreedyPlayer()),
-      SeatInfo(name: 'Gemma 4 E2B', kind: 'llm', player: _Explaining()),
+      humanSeat(GreedyPlayer()),
+      seatOf('gemma-4-e2b', _Explaining()),
     ]);
     await c.start();
     expect(c.lastHandResult, isNotNull);
@@ -207,8 +205,8 @@ void main() {
     tester,
   ) async {
     final c = _game([
-      SeatInfo(name: 'qwen3.5-0.8b', kind: 'llm', player: _Saying('Qwen')),
-      SeatInfo(name: 'gemma-4-e2b', kind: 'llm', player: _Saying('Gemma')),
+      seatOf('qwen3.5-0.8b', _Saying('Qwen')),
+      seatOf('gemma-4-e2b', _Saying('Gemma')),
     ]);
     await c.start();
     expect(c.lastHandResult, isNotNull);
@@ -228,10 +226,7 @@ void main() {
   testWidgets('a model in seat 1 against a bot lists its moves', (
     tester,
   ) async {
-    final c = _game([
-      SeatInfo(name: 'qwen3.5-0.8b', kind: 'llm', player: _Saying('Qwen')),
-      SeatInfo(name: 'Greedy bot', kind: 'bot', player: GreedyPlayer()),
-    ]);
+    final c = _game([seatOf('qwen3.5-0.8b', _Saying('Qwen')), greedySeat()]);
     await c.start();
     expect(c.lastHandResult, isNotNull);
     await _show(tester, c);
@@ -243,8 +238,8 @@ void main() {
 
   testWidgets('game over with no human seat: the winner wins', (tester) async {
     final c = _game([
-      SeatInfo(name: 'qwen3.5-0.8b', kind: 'llm', player: GreedyPlayer()),
-      SeatInfo(name: 'gemma-4-e2b', kind: 'llm', player: GreedyPlayer()),
+      seatOf('qwen3.5-0.8b', GreedyPlayer()),
+      seatOf('gemma-4-e2b', GreedyPlayer()),
     ], at: greedyGame);
     expect(c.state.phase, Phase.gameOver);
     final w = c.lastHandResult!.winner!;

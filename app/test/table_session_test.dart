@@ -4,11 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/hand_arrangement.dart';
-import 'package:gin_app/src/game/human_player.dart';
 import 'package:gin_app/src/game/table_session.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 import 'support/scripted_players.dart';
+import 'support/seats.dart';
 
 /// The questions the session asked, answered with [knockAnswer] and
 /// [ginAnswer]; while [hold] is set, answers wait for it.
@@ -148,8 +148,8 @@ GameController _controller({
   List<String> replay = const [],
   bool humanFirst = true,
 }) {
-  final human = SeatInfo(name: 'You', kind: 'human', player: HumanPlayer());
-  final bot = SeatInfo(name: 'greedy', kind: 'bot', player: ScriptedPlayer());
+  final human = humanSeat();
+  final bot = greedySeat(ScriptedPlayer());
   final c = GameController(
     seats: humanFirst ? [human, bot] : [bot, human],
     seed: seed,
@@ -162,12 +162,7 @@ GameController _controller({
 
 TableSession _session(GameController c, [_Asks? asks]) {
   final a = asks ?? _Asks();
-  final s = TableSession(
-    controller: c,
-    label: (name) => name == 'greedy' ? 'Greedy bot' : name,
-    askKnock: a.knock,
-    askPassGin: a.gin,
-  );
+  final s = TableSession(controller: c, askKnock: a.knock, askPassGin: a.gin);
   addTearDown(s.dispose);
   return s;
 }

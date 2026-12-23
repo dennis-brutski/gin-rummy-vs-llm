@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/ui/action_text.dart';
+import 'package:gin_app/src/models/participant.dart';
 import 'package:gin_app/src/ui/replay_screen.dart';
 import 'package:gin_app/src/ui/results_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
@@ -466,11 +467,10 @@ void main() {
         if (s.action != null) moves++;
         expect(find.text('Hand ${s.state.handNo} of 2'), findsOneWidget);
         expect(find.text('Move $moves of $total'), findsOneWidget);
-        final (:move, :reason) = describeStep(
-          s,
-          game.players,
-          builtInCatalog(),
-        );
+        final (:move, :reason) = describeStep(s, [
+          for (final id in game.players)
+            Participant.fromId(id, builtInCatalog()),
+        ]);
         expect(find.textContaining(move), findsOneWidget);
         expect(find.text('No reason given'), findsNothing);
       }
