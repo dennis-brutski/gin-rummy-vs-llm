@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:math';
 
 import '../actions.dart';
@@ -14,7 +15,8 @@ import 'net_player.dart';
 /// too close to call it doubles the deals, up to [mostDeals]; a move more than
 /// [margin] standard errors behind the best drops out.
 ///
-/// The same seed and position always give the same move.
+/// The same seed and position always give the same move, on any number of
+/// [cores].
 final class NetSearchPlayer implements Player {
   /// Plays with the weights [net] and imagines the opponent's hands with
   /// [dealing], from [dealInputs] to [dealOutputs] numbers.
@@ -25,6 +27,7 @@ final class NetSearchPlayer implements Player {
     this.deals = 60,
     this.mostDeals = 960,
     this.margin = 1.5,
+    this.cores = 1,
   }) : _bot = NetPlayer.withWeights(net) {
     if (deals < 2) {
       throw ArgumentError.value(deals, 'deals', 'a standard error needs 2');
@@ -40,6 +43,10 @@ final class NetSearchPlayer implements Player {
   final int deals;
   final int mostDeals;
   final double margin;
+
+  /// How many isolates play the deals out at the same time; with 1 it all
+  /// happens in the caller's isolate.
+  final int cores;
   final NetPlayer _bot;
 
   /// How many of the network's best moves are compared.
@@ -53,13 +60,9 @@ final class NetSearchPlayer implements Player {
 
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async =>
-      decideNow(view, legal);
+      Decision(await _actionOf(view, legal));
 
-  /// [decide], without waiting.
-  Decision decideNow(PlayerView view, List<Action> legal) =>
-      Decision(_actionOf(view, legal));
-
-  Action _actionOf(PlayerView view, List<Action> legal) {
+  Future<Action> _actionOf(PlayerView view, List<Action> legal) async {
     final gin =
         legal.whereType<BigGin>().firstOrNull ??
         legal.whereType<Gin>().firstOrNull;
@@ -68,20 +71,17 @@ final class NetSearchPlayer implements Player {
     final moves = compared(view, legal);
     if (moves.length == 1) return moves.single;
 
-    final random = Random(
-      seed * 100003 + view.handNo * 1009 + view.history.length,
-    );
     // The moves still in the race, with their results on the same deals.
     var left = [for (final move in moves) (move: move, results: <int>[])];
     var played = 0;
     while (true) {
       final count = played == 0 ? deals : min(played, mostDeals - played);
-      final round = _resultsPerDeal(
+      final round = await _round(
         view,
         legal,
         [for (final m in left) m.move],
+        played,
         count,
-        random,
       );
       for (final (i, m) in left.indexed) {
         m.results.addAll(round[i]);
@@ -121,22 +121,61 @@ final class NetSearchPlayer implements Player {
     return moves;
   }
 
+  /// [_resultsPerDeal], shared out over the [cores].
+  Future<List<List<int>>> _round(
+    PlayerView view,
+    List<Action> legal,
+    List<Action> moves,
+    int from,
+    int count,
+  ) async {
+    if (cores == 1) return _resultsPerDeal(view, legal, moves, from, count);
+    // Small parts, taken by whichever core is free: a phone's cores are not
+    // equally fast.
+    final size = (count / (cores * 2)).ceil();
+    final parts = List.filled((count / size).ceil(), const <List<int>>[]);
+    var next = 0;
+    Future<void> work() async {
+      while (next < parts.length) {
+        final part = next++;
+        final start = part * size;
+        parts[part] = await Isolate.run(
+          () => _resultsPerDeal(
+            view,
+            legal,
+            moves,
+            from + start,
+            min(size, count - start),
+          ),
+        );
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < cores; i++) work()]);
+    return [
+      for (var i = 0; i < moves.length; i++) [for (final p in parts) ...p[i]],
+    ];
+  }
+
   /// For each of [moves], the chance to win the game ([winStepsAfter]) once it
-  /// is played out, on each of the same [count] new deals.
+  /// is played out, on each of the same [count] deals from number [from] on.
   List<List<int>> _resultsPerDeal(
     PlayerView view,
     List<Action> legal,
     List<Action> moves,
+    int from,
     int count,
-    Random random,
   ) {
+    final position = seed * 100003 + view.handNo * 1009 + view.history.length;
     final results = [for (final _ in moves) <int>[]];
-    for (final (:hand, :stock) in imagineDeals(
-      view,
-      dealing,
-      count: count,
-      random: random,
-    )) {
+    for (var deal = from; deal < from + count; deal++) {
+      // Each deal has its own random numbers, so any core can play it.
+      final (:hand, :stock) = imagineDeals(
+        view,
+        dealing,
+        count: 1,
+        random: Random(position * 1000003 + deal),
+      ).single;
       final start = FastHand.of(view, legal, opponent: hand, stock: stock);
       for (final (i, move) in moves.indexed) {
         final points = (start.copy()..play(netActionIndex(move))).playOut(

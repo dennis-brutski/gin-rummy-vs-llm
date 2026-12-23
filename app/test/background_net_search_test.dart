@@ -70,7 +70,7 @@ void main() {
       loadDealing: _dealing,
     ).decide(view, legal);
     expect(ticks, greaterThan(3));
-    expect(d.action, engine.decideNow(view, legal).action);
+    expect(d.action, (await engine.decide(view, legal)).action);
   });
 
   test('the bot of the catalog searches with 60 to 960 deals', () {

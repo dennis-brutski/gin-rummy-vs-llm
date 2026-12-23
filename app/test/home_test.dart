@@ -1097,7 +1097,7 @@ void main() {
       expect(find.text('Hardest'), findsNWidgets(2));
       expect(find.text('Built in · instant'), findsNWidgets(3));
       expect(find.text('Built in · up to 10 s a move'), findsOneWidget);
-      expect(find.text('Built in · can think for a minute'), findsOneWidget);
+      expect(find.text('Built in · thinks a few seconds'), findsOneWidget);
     });
 
     testWidgets('a tile reads its name, level and description', (tester) async {

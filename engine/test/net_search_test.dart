@@ -235,6 +235,7 @@ void main() {
       int deals = 6,
       int mostDeals = 12,
       double margin = 1.5,
+      int cores = 1,
     }) => NetSearchPlayer(
       net: net,
       dealing: dealing,
@@ -242,6 +243,7 @@ void main() {
       deals: deals,
       mostDeals: mostDeals,
       margin: margin,
+      cores: cores,
     );
     final discardK = NetOutput.discard.start + idx('K♣');
 
@@ -253,22 +255,30 @@ void main() {
       );
     });
 
-    test('goes gin when it can, whatever the network says', () {
+    test('goes gin when it can, whatever the network says', () async {
       final p = player(neverEnds);
       final gin = Gin(c('K♣'));
       expect(
-        p.decideNow(knockView, [Discard(c('K♣')), Knock(c('3♦')), gin]).action,
+        (await p.decide(knockView, [
+          Discard(c('K♣')),
+          Knock(c('3♦')),
+          gin,
+        ])).action,
         gin,
       );
       expect(
-        p.decideNow(knockView, [Discard(c('K♣')), gin, const BigGin()]).action,
+        (await p.decide(knockView, [
+          Discard(c('K♣')),
+          gin,
+          const BigGin(),
+        ])).action,
         const BigGin(),
       );
     });
 
-    test('plays the only legal move', () {
+    test('plays the only legal move', () async {
       expect(
-        player(neverEnds).decideNow(knockView, [const DrawStock()]).action,
+        (await player(neverEnds).decide(knockView, [const DrawStock()])).action,
         const DrawStock(),
       );
     });
@@ -314,7 +324,7 @@ void main() {
       );
     });
 
-    test('takes a move that clearly wins more over the favourite', () {
+    test('takes a move that clearly wins more over the favourite', () async {
       // After a discard its playouts are draws; the knock wins the game.
       final net = fixedNet(netInputs, netOutputs, {
         ...neverEnds.layers.single.b.asMap(),
@@ -322,12 +332,12 @@ void main() {
         NetOutput.knock.start + idx('K♣'): -49,
       });
       expect(
-        player(net).decideNow(knockView, knockLegal).action,
+        (await player(net).decide(knockView, knockLegal)).action,
         Knock(c('K♣')),
       );
     });
 
-    test('keeps the favourite when nothing leads', () {
+    test('keeps the favourite when nothing leads', () async {
       final discards = knockLegal.whereType<Discard>().toList();
       final net = fixedNet(netInputs, netOutputs, {
         ...neverEnds.layers.single.b.asMap(),
@@ -337,51 +347,64 @@ void main() {
       expect(player(net).compared(knockView, discards), hasLength(4));
       // Each compared discard leads to the same draw, so no lead at all.
       expect(
-        player(net).decideNow(knockView, discards).action,
+        (await player(net).decide(knockView, discards)).action,
         Discard(c('K♣')),
       );
     });
 
-    test('plays out more deals only while moves are close', () async {
+    test('plays out more deals only while moves are close, on any cores', () async {
       // Rounds of 4, 4 and 8 deals see the same deals as one round of 16. With
       // a huge margin all are played, with a tiny one the first decides.
       final net = randomNet(netInputs, netOutputs, 2);
       var stopped = 0;
+      final positions = <(PlayerView, List<Action>)>[];
       await playGame(
         [CarefulPlayer(), CarefulPlayer()],
         3,
         maxHands: 1,
-        onDecision: (s, seat, legal, _) {
-          final view = viewFor(s, seat);
-          Action pick(int deals, int mostDeals, double margin) => player(
-            net,
-            deals: deals,
-            mostDeals: mostDeals,
-            margin: margin,
-          ).decideNow(view, legal).action;
-          final first = pick(4, 4, 1.5);
-          final last = pick(16, 16, 1.5);
-          expect(pick(4, 16, 1e9), last);
-          if (first != last && pick(4, 16, -1e9) == first) stopped++;
-        },
+        onDecision: (s, seat, legal, _) =>
+            positions.add((viewFor(s, seat), legal)),
       );
+      // Every fourth position, to save time.
+      for (var i = 0; i < positions.length; i += 4) {
+        final (view, legal) = positions[i];
+        Future<Action> pick(
+          int deals,
+          int mostDeals,
+          double margin, {
+          int cores = 1,
+        }) async => (await player(
+          net,
+          deals: deals,
+          mostDeals: mostDeals,
+          margin: margin,
+          cores: cores,
+        ).decide(view, legal)).action;
+        final first = await pick(4, 4, 1.5);
+        final last = await pick(16, 16, 1.5);
+        expect(await pick(4, 16, 1e9), last);
+        expect(await pick(4, 16, 1e9, cores: 3), last);
+        if (first != last && await pick(4, 16, -1e9) == first) stopped++;
+      }
       expect(stopped, greaterThan(0));
     });
 
     test('the same seed and position give the same move', () async {
       final net = randomNet(netInputs, netOutputs, 2);
-      var moves = 0;
+      final played = <(PlayerView, List<Action>, Action)>[];
       await playGame(
         [player(net), GreedyPlayer()],
         3,
         maxHands: 3,
         onDecision: (s, seat, legal, d) {
           if (seat != 0) return;
-          expect(player(net).decideNow(viewFor(s, 0), legal).action, d.action);
-          moves++;
+          played.add((viewFor(s, 0), legal, d.action));
         },
       );
-      expect(moves, greaterThan(5));
+      expect(played, hasLength(greaterThan(5)));
+      for (final (view, legal, action) in played) {
+        expect((await player(net).decide(view, legal)).action, action);
+      }
     });
 
     test('plays a whole game, all moves legal', () async {

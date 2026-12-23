@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 
@@ -8,9 +9,10 @@ import 'neural_bot.dart';
 
 /// The engine's [NetSearchPlayer] with the Neural bot's network, thinking in a
 /// background isolate so the screen does not freeze while it plays its moves
-/// out.
+/// out. Shares the work over all processor cores but one, which is left to
+/// the screen.
 ///
-/// Decides exactly as `NetSearchPlayer(seed: seed, ...).decideNow` does.
+/// Decides exactly as `NetSearchPlayer(seed: seed, ...).decide` does.
 /// Without [seed], each instance takes a random one. Reads the dealing
 /// network's weights when it first has a choice to make.
 final class BackgroundNetSearch implements Player {
@@ -60,6 +62,7 @@ final class BackgroundNetSearch implements Player {
       seed: bot.seed,
       deals: bot.deals,
       mostDeals: bot.mostDeals,
-    ).decideNow(view, legal),
+      cores: max(1, Platform.numberOfProcessors - 1),
+    ).decide(view, legal),
   );
 }

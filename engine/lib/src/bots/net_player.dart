@@ -128,10 +128,14 @@ int netActionIndex(Action action) => switch (action) {
   BigGin() => NetOutput.bigGin.start,
 };
 
-/// The layers of a network written by train/net/train_net.py: weights out × in
-/// by rows, ReLU between layers.
+/// The layers of a network written by train/net/train_net.py, with ReLU
+/// between layers.
 final class NetWeights {
-  NetWeights(this.layers);
+  /// Takes each layer's weights out × in by rows, as the files have them.
+  NetWeights(List<({Float64List w, Float64List b})> layers)
+    : layers = [
+        for (final (:w, :b) in layers) (w: _byInput(w, b.length), b: b),
+      ];
 
   /// Reads the JSON file at [path]: `{"layers": [{"w": [[…]], "b": […]}]}`,
   /// a network from [inputs] to [outputs] numbers.
@@ -234,30 +238,45 @@ final class NetWeights {
     return NetWeights(layers);
   }
 
-  final List<({Float64List w, Float64List b})> layers;
+  /// Each layer's weights in × out: all of an input's weights together, so
+  /// that [forward] never reads those of an input that is 0. Single precision,
+  /// as trained: half the memory, which is what holds several cores back.
+  final List<({Float32List w, Float64List b})> layers;
+
+  static Float32List _byInput(Float64List w, int outs) {
+    final ins = w.length ~/ outs;
+    final turned = Float32List(w.length);
+    for (var o = 0; o < outs; o++) {
+      for (var k = 0; k < ins; k++) {
+        turned[k * outs + o] = w[o * ins + k];
+      }
+    }
+    return turned;
+  }
 
   /// The outputs for [input]: each layer's weights times its input plus its
   /// biases, through a ReLU except after the last layer.
   Float64List forward(Float64List input) {
     var x = input;
-    for (final (i, layer) in layers.indexed) {
-      final outs = layer.b.length;
-      final ins = x.length;
-      final y = Float64List(outs);
-      // Most inputs are 0 and add nothing; leaving them out saves the time.
-      final used = Int32List(ins);
-      var count = 0;
-      for (var k = 0; k < ins; k++) {
-        if (x[k] != 0) used[count++] = k;
-      }
-      for (var o = 0; o < outs; o++) {
-        var sum = layer.b[o];
-        final row = o * ins;
-        for (var u = 0; u < count; u++) {
-          final k = used[u];
-          sum += layer.w[row + k] * x[k];
+    // A plain loop: unpacking `layers.indexed` in a pattern made the compiled
+    // code five times slower.
+    for (var i = 0; i < layers.length; i++) {
+      final w = layers[i].w;
+      final y = Float64List.fromList(layers[i].b);
+      final outs = y.length;
+      for (var k = 0; k < x.length; k++) {
+        final value = x[k];
+        // Most inputs are 0 and add nothing.
+        if (value == 0) continue;
+        final from = k * outs;
+        for (var o = 0; o < outs; o++) {
+          y[o] += w[from + o] * value;
         }
-        y[o] = i < layers.length - 1 ? max(sum, 0) : sum;
+      }
+      if (i < layers.length - 1) {
+        for (var o = 0; o < outs; o++) {
+          y[o] = max(y[o], 0);
+        }
       }
       x = y;
     }
