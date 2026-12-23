@@ -561,8 +561,8 @@ void main() {
     expect(find.text(title), findsOneWidget);
     expect(
       find.text(
-        'How likely the Neural bot is to choose each of your moves; its move '
-        'is marked',
+        'The best move is marked. After some seconds of thinking, the best '
+        'moves show your chance to win the game',
       ),
       findsOneWidget,
     );

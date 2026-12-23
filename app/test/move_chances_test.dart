@@ -93,6 +93,38 @@ void main() {
     expect(v.button(const BigGin())!.best, isTrue);
   });
 
+  group('chances to win', () {
+    MoveChances chances(Action move) => MoveChances({
+      Knock(_c('K♦')): 0.7,
+      Discard(_c('4♥')): 0.55,
+    }, move, toWin: true);
+
+    test('only the compared moves show one', () {
+      final v = chances(Discard(_c('4♥')));
+      expect(v.card(_c('4♥'))!.text, '55%');
+      expect(v.card(_c('4♥'))!.best, isTrue);
+      expect(v.card(_c('K♦')), isNull);
+      expect(v.card(_c('9♠')), isNull);
+      expect(v.button(Knock(_c('K♦')))!.text, '70%');
+    });
+
+    test('a knock as the move marks its card, with its own chance', () {
+      final v = chances(Knock(_c('K♦')));
+      expect(v.card(_c('K♦'))!.text, '70%');
+      expect(v.card(_c('K♦'))!.best, isTrue);
+      expect(v.card(_c('4♥'))!.best, isFalse);
+    });
+
+    test('semantics say what they are', () {
+      final v = chances(Knock(_c('K♦')));
+      expect(
+        v.card(_c('K♦'))!.semantics,
+        "70% to win, Thinking Neural bot's move",
+      );
+      expect(v.card(_c('4♥'))!.semantics, '55% to win');
+    });
+  });
+
   test("semantics say the chance, and the Neural bot's move", () {
     final v = MoveChances({
       const DrawStock(): 0.62,

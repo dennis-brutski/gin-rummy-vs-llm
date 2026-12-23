@@ -8,7 +8,13 @@ import '../player.dart';
 import '../rollout.dart';
 import '../rollout_moves.dart';
 import '../view.dart';
+import '../win_chances.dart';
 import 'net_player.dart';
+
+/// What [NetSearchPlayer.lookAhead] found: the move it plays, and the chance to
+/// win the game (0 to 1) after each move it compared, in the network's order.
+/// There are none when it had nothing to compare.
+typedef LookAhead = ({Action move, Map<Action, double> winChances});
 
 /// Looks ahead with the network of [NetPlayer]: plays the network's best moves
 /// out on [deals] imagined deals, the network choosing for both seats, and
@@ -61,19 +67,20 @@ final class NetSearchPlayer implements Player {
 
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async =>
-      Decision(await _actionOf(view, legal));
+      Decision((await lookAhead(view, legal)).move);
 
-  Future<Action> _actionOf(PlayerView view, List<Action> legal) async {
+  /// The move [decide] plays, with what it knows about the moves it compared.
+  Future<LookAhead> lookAhead(PlayerView view, List<Action> legal) async {
     final gin =
         legal.whereType<BigGin>().firstOrNull ??
         legal.whereType<Gin>().firstOrNull;
-    if (gin != null) return gin;
-    if (legal.length == 1) return legal.single;
-    final moves = compared(view, legal);
-    if (moves.length == 1) return moves.single;
+    if (gin != null) return (move: gin, winChances: const <Action, double>{});
+    final moves = legal.length == 1 ? legal : compared(view, legal);
+    if (moves.length == 1) return (move: moves.single, winChances: const <Action, double>{});
 
     // The moves still in the race, with their results on the same deals.
-    var left = [for (final move in moves) (move: move, results: <int>[])];
+    final all = [for (final move in moves) (move: move, results: <int>[])];
+    var left = all;
     var played = 0;
     while (true) {
       final count = played == 0 ? deals : min(played, mostDeals - played);
@@ -90,7 +97,6 @@ final class NetSearchPlayer implements Player {
       played += count;
       // The network's favourite of equal moves: they are in its order.
       final best = left.reduce((a, b) => b.results.sum > a.results.sum ? b : a);
-      if (played == mostDeals) return best.move;
       left = [
         for (final m in left)
           if (m == best ||
@@ -98,8 +104,25 @@ final class NetSearchPlayer implements Player {
                   margin * errorOfDifference(best.results, m.results))
             m,
       ];
-      if (left.length == 1) return best.move;
+      if (left.length == 1 || played == mostDeals) {
+        return (
+          move: best.move,
+          winChances: {
+            for (final m in all) m.move: _winChance(m.results, best.results),
+          },
+        );
+      }
     }
+  }
+
+  /// The chance to win after a move with these [results]: as far behind the
+  /// [best] move as it was on the deals both were played on, for a move that
+  /// dropped out early saw only the first of them.
+  static double _winChance(List<int> results, List<int> best) {
+    final behind =
+        (best.take(results.length).sum - results.sum) / results.length;
+    final chance = best.sum / best.length - max(0, behind);
+    return max(0, chance) / WinChances.certain;
   }
 
   /// The moves of [legal] to play out, the network's favourite first: its best
@@ -197,6 +220,6 @@ final class NetSearchPlayer implements Player {
   }
 }
 
-extension on List<int> {
+extension on Iterable<int> {
   int get sum => fold(0, (a, b) => a + b);
 }

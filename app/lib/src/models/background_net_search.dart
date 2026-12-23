@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
@@ -12,7 +13,7 @@ import 'neural_bot.dart';
 /// out. Shares the work over all processor cores but one, which is left to
 /// the screen.
 ///
-/// Decides exactly as `NetSearchPlayer(seed: seed, ...).decide` does.
+/// Decides exactly as `NetSearchPlayer(seed: seed, ...)` does.
 /// Without [seed], each instance takes a random one. Reads the dealing
 /// network's weights when it first has a choice to make.
 final class BackgroundNetSearch implements Player {
@@ -33,36 +34,78 @@ final class BackgroundNetSearch implements Player {
 
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async {
-    if (legal.length == 1) return Decision(legal.single);
-    final net = await loadNeuralWeights();
-    final dealing = await _loadDealing();
-    return _decide(
-      (
-        net: net,
-        dealing: dealing,
-        seed: seed,
-        deals: deals,
-        mostDeals: mostDeals,
-      ),
-      view,
-      legal,
+    final look = await lookAhead(view, legal, stop: Completer<void>().future);
+    return Decision(look!.move);
+  }
+
+  /// What the engine's [NetSearchPlayer.lookAhead] finds. Once [stop]
+  /// completes, the work ends within a part of a round and the answer is null.
+  Future<LookAhead?> lookAhead(
+    PlayerView view,
+    List<Action> legal, {
+    required Future<void> stop,
+  }) async {
+    if (legal.length == 1) {
+      return (move: legal.single, winChances: const <Action, double>{});
+    }
+    var stopped = false;
+    Isolate? isolate;
+    unawaited(
+      stop.then((_) {
+        stopped = true;
+        isolate?.kill(priority: Isolate.immediate);
+      }),
     );
+    final bot = (
+      net: await loadNeuralWeights(),
+      dealing: await _loadDealing(),
+      seed: seed,
+      deals: deals,
+      mostDeals: mostDeals,
+    );
+    if (stopped) return null;
+    final port = ReceivePort();
+    try {
+      isolate = await Isolate.spawn(
+        _lookAhead,
+        (answer: port.sendPort, bot: bot, view: view, legal: legal),
+        onError: port.sendPort,
+        onExit: port.sendPort,
+      );
+      if (stopped) isolate.kill(priority: Isolate.immediate);
+      return switch (await port.first) {
+        final LookAhead look when !stopped => look,
+        [final Object error, final Object? trace] => throw RemoteError(
+          '$error',
+          '$trace',
+        ),
+        _ => null, // It was stopped: only its exit was told.
+      };
+    } finally {
+      port.close();
+    }
   }
 
   // Static, so that the isolate gets a copy of these values and no more.
-  static Future<Decision> _decide(
-    ({NetWeights net, NetWeights dealing, int seed, int deals, int mostDeals})
-    bot,
-    PlayerView view,
-    List<Action> legal,
-  ) => Isolate.run(
-    () => NetSearchPlayer(
+  static Future<void> _lookAhead(
+    ({
+      SendPort answer,
+      ({NetWeights net, NetWeights dealing, int seed, int deals, int mostDeals})
+      bot,
+      PlayerView view,
+      List<Action> legal,
+    })
+    work,
+  ) async {
+    final bot = work.bot;
+    final look = await NetSearchPlayer(
       net: bot.net,
       dealing: bot.dealing,
       seed: bot.seed,
       deals: bot.deals,
       mostDeals: bot.mostDeals,
       cores: max(1, Platform.numberOfProcessors - 1),
-    ).decide(view, legal),
-  );
+    ).lookAhead(work.view, work.legal);
+    Isolate.exit(work.answer, look);
+  }
 }

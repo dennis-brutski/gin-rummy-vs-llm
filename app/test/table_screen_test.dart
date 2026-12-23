@@ -19,6 +19,7 @@ import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 
+import 'support/fake_look_ahead.dart';
 import 'support/fake_pacing.dart';
 import 'support/fixed_net.dart';
 import 'support/phone_view.dart';
@@ -83,12 +84,14 @@ TableInsights _insights(
   Settings settings, {
   Future<NetWeights> Function() guessWeights = loadGuessWeights,
   NetPlayer Function()? neuralBot,
+  FakeLookAhead? lookAhead,
 }) {
   final i = TableInsights(
     controller: c,
     settings: settings,
     guessWeights: guessWeights,
     neuralBot: neuralBot ?? FixedNet({}).call,
+    lookAhead: (lookAhead ?? FakeLookAhead()).call,
   );
   addTearDown(i.dispose);
   return i;
@@ -357,6 +360,7 @@ void main() {
     }
     await tester.pump();
     expect(find.text('Thinking 1.2s'), findsOneWidget);
+    expect(find.text('Your opponent is thinking'), findsOneWidget);
 
     final before = c.state;
     await tester.tap(_stock);
@@ -374,7 +378,29 @@ void main() {
     await tester.pump();
     expect(c.thinkingSeat, isNull);
     expect(find.textContaining('Thinking'), findsNothing);
+    expect(find.text('Your opponent is thinking'), findsNothing);
     expect(c.humanLegal, isNotEmpty);
+  });
+
+  testWidgets('a bot that answers at once shows no thinking bar', (
+    tester,
+  ) async {
+    final bot = GatedPlayer(ScriptedPlayer(), gate: Completer());
+    final pacing = SteppedPacing();
+    final c = _controller(bot, pacing: pacing);
+    await _show(tester, c);
+    await tester.tap(find.text('Pass'));
+    final bar = find.text('Your opponent is thinking');
+    pacing
+      ..tick()
+      ..tick();
+    await tester.pump();
+    expect(bar, findsNothing);
+    pacing.tick();
+    await tester.pump();
+    expect(bar, findsOneWidget);
+    bot.gate!.complete();
+    await tester.pump();
   });
 
   testWidgets('reason hidden unless showReasoningLive', (tester) async {
@@ -1286,6 +1312,47 @@ void main() {
       expect(button, findsOneWidget);
       expect(textIn(tester, chipIn(button)), '60%');
       expect(filled(tester, chipIn(button)), isTrue);
+    });
+
+    testWidgets('a line says what the numbers are; the chances to win take '
+        'their place, and the piles stay in place', (tester) async {
+      final gate = Completer<void>();
+      final c = _controller(GatedPlayer(ScriptedPlayer(), gate: gate));
+      final look = FakeLookAhead();
+      final take = TakeUpcard(c.state.discardPile.last);
+      await _show(
+        tester,
+        c,
+        insights: _insights(
+          c,
+          Settings(showNeuralMoves: true),
+          neuralBot: FixedNet({const PassUpcard(): 0.9, take: 0.1}).call,
+          lookAhead: look,
+        ),
+      );
+      final spinner = find.byType(CircularProgressIndicator);
+      expect(find.textContaining('First idea'), findsOneWidget);
+      expect(spinner, findsOneWidget);
+      expect(filled(tester, chipIn(_stock)), isTrue);
+      final stock = tester.getRect(_stock);
+
+      look.answer(take, {const PassUpcard(): 0.41, take: 0.47});
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Your chance to win the game'), findsOneWidget);
+      expect(spinner, findsNothing);
+      expect(textIn(tester, chipIn(_stock)), '41%');
+      expect(textIn(tester, chipIn(_discardPile)), '47%');
+      expect(filled(tester, chipIn(_stock)), isFalse);
+      expect(filled(tester, chipIn(_discardPile)), isTrue);
+      expect(tester.getRect(_stock).height, stock.height);
+
+      await tester.tap(find.text('Pass'));
+      await tester.pump();
+      expect(find.textContaining('chance'), findsNothing);
+      expect(tester.getRect(_stock).height, stock.height);
+      gate.complete();
+      await tester.pump();
     });
 
     testWidgets("the table's own insights ask the app's Neural bot", (

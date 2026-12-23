@@ -286,6 +286,60 @@ void main() {
       expect(stopped, greaterThan(0));
     });
 
+    test('looking ahead gives the chance to win after each compared move, '
+        'the most for its own move', () async {
+      // After a discard its playouts are draws; the knock wins the game.
+      final sure = player(
+        fixedNet(netInputs, netOutputs, {
+          ...neverEnds.layers.single.b.asMap(),
+          discardK: 50,
+          NetOutput.knock.start + idx('K♣'): -49,
+        }),
+      );
+      final knock = await sure.lookAhead(knockView, knockLegal);
+      expect(knock.move, Knock(c('K♣')));
+      expect(knock.winChances.keys, sure.compared(knockView, knockLegal));
+      expect(knock.winChances[Knock(c('K♣'))], 1);
+      expect(knock.winChances[Discard(c('K♣'))], inExclusiveRange(0, 1));
+
+      final net = randomNet(netInputs, netOutputs, 2);
+      final positions = <(PlayerView, List<Action>)>[];
+      await playGame(
+        [CarefulPlayer(), CarefulPlayer()],
+        3,
+        maxHands: 1,
+        onDecision: (s, seat, legal, _) =>
+            positions.add((viewFor(s, seat), legal)),
+      );
+      var seen = 0;
+      for (var i = 0; i < positions.length; i += 4) {
+        final (view, legal) = positions[i];
+        // A small margin: moves drop out after different numbers of deals.
+        final p = player(net, deals: 4, mostDeals: 16, margin: 0.3);
+        final look = await p.lookAhead(view, legal);
+        expect((await p.decide(view, legal)).action, look.move);
+        final chances = look.winChances;
+        if (chances.isEmpty) continue;
+        seen++;
+        expect(chances.keys, p.compared(view, legal));
+        expect(chances.values, everyElement(inInclusiveRange(0, 1)));
+        expect(chances[look.move], chances.values.reduce(max));
+      }
+      expect(seen, greaterThan(2));
+    });
+
+    test('looking ahead gives no chances when there is nothing to compare',
+        () async {
+      final p = player(neverEnds);
+      final gin = Gin(c('K♣'));
+      final sure = await p.lookAhead(knockView, [Discard(c('K♣')), gin]);
+      expect(sure.move, gin);
+      expect(sure.winChances, isEmpty);
+      final only = await p.lookAhead(knockView, [const DrawStock()]);
+      expect(only.move, const DrawStock());
+      expect(only.winChances, isEmpty);
+    });
+
     test('the same seed and position give the same move', () async {
       final net = randomNet(netInputs, netOutputs, 2);
       final played = <(PlayerView, List<Action>, Action)>[];

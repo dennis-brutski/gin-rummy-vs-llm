@@ -10,6 +10,7 @@ import 'package:gin_app/src/settings.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 
+import 'support/fake_look_ahead.dart';
 import 'support/fake_pacing.dart';
 import 'support/fixed_net.dart';
 import 'support/positions.dart';
@@ -70,12 +71,14 @@ TableInsights _insights(
   Settings settings, {
   _FakeWeights? weights,
   NetPlayer Function()? neuralBot,
+  FakeLookAhead? lookAhead,
 }) {
   final i = TableInsights(
     controller: c,
     settings: settings,
     guessWeights: (weights ?? _FakeWeights()).call,
     neuralBot: neuralBot ?? FixedNet({}).call,
+    lookAhead: (lookAhead ?? FakeLookAhead()).call,
   );
   addTearDown(i.dispose);
   return i;
@@ -310,6 +313,113 @@ void main() {
     });
   });
 
+  group("the Thinking Neural bot's look", () {
+    test('replaces the first chances once it is done, and tells', () async {
+      final c = await _controller();
+      final look = FakeLookAhead();
+      final i = _insights(
+        c,
+        Settings(showNeuralMoves: true),
+        lookAhead: look,
+      );
+      final take = TakeUpcard(c.state.discardPile.last);
+      final seen = look.asked.single.seen;
+      expect(seen.view.hand, c.state.hands[0]);
+      expect(seen.legal, c.humanLegal);
+      expect(i.lookingAhead, isTrue);
+      expect(i.moveChances!.toWin, isFalse);
+
+      var told = 0;
+      i.addListener(() => told++);
+      look.answer(take, {const PassUpcard(): 0.4, take: 0.5});
+      await pumpEventQueue();
+      expect(told, 1);
+      expect(i.lookingAhead, isFalse);
+      final shown = i.moveChances!;
+      expect(shown.toWin, isTrue);
+      expect(shown.move, take);
+      expect(shown.chances, {const PassUpcard(): 0.4, take: 0.5});
+      expect(i.moveChances, same(shown));
+
+      // The same state asks no second time.
+      c.setSpeed(2);
+      expect(look.asked, hasLength(1));
+      expect(i.moveChances, same(shown));
+    });
+
+    test('with nothing compared, moves only the mark', () async {
+      final c = await _controller();
+      final look = FakeLookAhead();
+      final i = _insights(
+        c,
+        Settings(showNeuralMoves: true),
+        lookAhead: look,
+      );
+      final first = i.moveChances!;
+      final other = c.humanLegal.firstWhere((a) => a != first.move);
+      look.answer(other);
+      await pumpEventQueue();
+      expect(i.moveChances!.toWin, isFalse);
+      expect(i.moveChances!.chances, first.chances);
+      expect(i.moveChances!.move, other);
+    });
+
+    test('is stopped by your move; its late answer changes nothing', () async {
+      final gate = Completer<void>();
+      final c = await _controller(
+        null,
+        GatedPlayer(ScriptedPlayer(), gate: gate),
+      );
+      final look = FakeLookAhead();
+      final i = _insights(
+        c,
+        Settings(showNeuralMoves: true),
+        lookAhead: look,
+      );
+      await _act(c, const PassUpcard());
+      expect(c.state.turn, 1);
+      expect(look.stopped, 1);
+      expect(i.lookingAhead, isFalse);
+      expect(i.moveChances, isNull);
+
+      gate.complete();
+      await pumpEventQueue();
+      expect(c.humanLegal, isNotEmpty);
+      expect(look.asked, hasLength(2));
+      expect(i.lookingAhead, isTrue);
+      expect(i.moveChances!.toWin, isFalse);
+    });
+
+    test('runs only while the setting is on', () async {
+      final c = await _controller();
+      final look = FakeLookAhead();
+      final settings = Settings();
+      final i = _insights(c, settings, lookAhead: look);
+      expect(look.asked, isEmpty);
+      settings.showNeuralMoves = true;
+      expect(look.asked, hasLength(1));
+      settings.showNeuralMoves = false;
+      await pumpEventQueue();
+      expect(look.stopped, 1);
+      expect(i.lookingAhead, isFalse);
+    });
+
+    test('that fails leaves the first chances', () async {
+      final c = await _controller();
+      final look = FakeLookAhead();
+      final i = _insights(
+        c,
+        Settings(showNeuralMoves: true),
+        lookAhead: look,
+      );
+      final first = i.moveChances!;
+      look.asked.single.answer.completeError(StateError('no asset'));
+      await pumpEventQueue();
+      expect(i.lookingAhead, isFalse);
+      expect(i.moveChances, same(first));
+    });
+  });
+
   test(
     'once disposed, it follows nothing and drops what is still to come',
     () async {
@@ -317,18 +427,23 @@ void main() {
       final net = FixedNet({});
       final c = await _controller();
       final settings = Settings(showGuess: true, showNeuralMoves: true);
+      final look = FakeLookAhead();
       TableInsights(
         controller: c,
         settings: settings,
         guessWeights: () => loading.future,
         neuralBot: net.call,
+        lookAhead: look.call,
       ).dispose();
+      await pumpEventQueue();
+      expect(look.stopped, 1);
 
       // A told listener after dispose would throw.
       loading.complete(_net);
       settings.mode = AnswerMode.score;
       await _act(c, const PassUpcard());
       expect(net.made, 0);
+      expect(look.asked, hasLength(1));
     },
   );
 }
