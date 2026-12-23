@@ -4,8 +4,9 @@ import 'dart:math';
 import '../actions.dart';
 import '../deal_results.dart';
 import '../hand_deal.dart';
-import '../net_hand.dart';
 import '../player.dart';
+import '../rollout.dart';
+import '../rollout_moves.dart';
 import '../view.dart';
 import 'net_player.dart';
 
@@ -168,6 +169,7 @@ final class NetSearchPlayer implements Player {
   ) {
     final position = seed * 100003 + view.handNo * 1009 + view.history.length;
     final results = [for (final _ in moves) <int>[]];
+    final choose = netMoves(net);
     for (var deal = from; deal < from + count; deal++) {
       // Each deal has its own random numbers, so any core can play it.
       final (:hand, :stock) = imagineDeals(
@@ -176,10 +178,16 @@ final class NetSearchPlayer implements Player {
         count: 1,
         random: Random(position * 1000003 + deal),
       ).single;
-      final start = FastHand.of(view, legal, opponent: hand, stock: stock);
+      final start = FastHand.of(
+        view,
+        legal,
+        opponent: hand,
+        stock: stock,
+        forNetwork: true,
+      );
       for (final (i, move) in moves.indexed) {
         final points = (start.copy()..play(netActionIndex(move))).playOut(
-          net,
+          choose,
           view.seat,
         );
         results[i].add(winStepsAfter(points, view));

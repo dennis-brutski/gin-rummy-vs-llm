@@ -1,8 +1,8 @@
 import 'dart:collection';
 
-import 'fast_hand.dart';
 import 'game.dart';
 import 'rollout.dart';
+import 'rollout_moves.dart';
 
 /// How often each result comes up when two Carefuls, without reading each
 /// other, play the first hand of `newGame` for [hands] seeds from [seed] on.
@@ -21,17 +21,7 @@ Map<int, int> countHandOutcomes({required int hands, required int seed}) {
 /// What the first hand of `newGame(seed)` brings its dealer.
 int _playFirstHand(int seed) {
   final s = newGame(seed);
-  final upcard = cardsToBits(s.discardPile);
-  return HandInPlay(
-    turn: s.turn,
-    point: TurnPoint.upcard,
-    hands: [for (final hand in s.hands) cardsToBits(hand)],
-    stock: [
-      for (final card in s.stock) cardsToBits([card]),
-    ],
-    pile: upcard,
-    top: upcard,
-    thrown: 0,
-    turnsWithoutStockDraw: 0,
-  ).playOut(s.dealer);
+  return FastHand.dealt(s).playOut(_careful, s.dealer);
 }
+
+final _careful = carefulMoves();

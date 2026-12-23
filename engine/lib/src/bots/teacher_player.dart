@@ -5,14 +5,15 @@ import '../card.dart';
 import '../careful_options.dart';
 import '../deal_results.dart';
 import '../fast_hand.dart';
-import '../game.dart';
 import '../known_cards.dart';
 import '../opponent_reading.dart';
 import '../player.dart';
 import '../rollout.dart';
+import '../rollout_moves.dart';
 import '../view.dart';
 import '../win_chances.dart';
 import 'careful_player.dart';
+import 'net_player.dart';
 
 /// What a [TeacherPlayer] values a hand by.
 enum TeacherGoal {
@@ -123,8 +124,6 @@ final class TeacherPlayer implements Player {
     final unseen = cardsToBits(fullDeck()) & ~(hand | pile | known);
     _checkCount(view, unseen: unseen, known: known);
     final turns = opponentTurns(view);
-    final thrown = view.history.where((m) => m.action is Discard).length;
-    final withoutStockDraw = turnsWithoutStockDraw(view.history);
     final real = opponentHand == null ? null : cardsToBits(opponentHand!);
     if (real != null && real & hand != 0) {
       throw ArgumentError.value(
@@ -134,6 +133,8 @@ final class TeacherPlayer implements Player {
       );
     }
 
+    final choose = carefulMoves(options);
+    final moves = [for (final action in legal) netActionIndex(action)];
     final results = [for (final _ in legal) <int>[]];
     for (var deal = 0; deal < deals; deal++) {
       final opponent =
@@ -144,22 +145,17 @@ final class TeacherPlayer implements Player {
             turns: turns,
             random: random,
           );
-      final start = HandInPlay(
-        turn: view.seat,
-        point: _pointOf(view, legal),
-        hands: view.seat == 0 ? [hand, opponent] : [opponent, hand],
-        stock: [for (final card in bitsToCards(unseen & ~opponent)) _bit(card)]
-          ..shuffle(random),
-        pile: pile,
-        top: view.discardPile.isEmpty ? 0 : _bit(view.discardPile.last),
-        thrown: thrown,
-        turnsWithoutStockDraw: withoutStockDraw,
-        taken: view.takenThisTurn == null ? 0 : _bit(view.takenThisTurn!),
-        scores: view.scores,
-        options: options,
+      final start = FastHand.of(
+        view,
+        legal,
+        opponent: opponent,
+        stock: [
+          for (final card in bitsToCards(unseen & ~opponent))
+            cardsToBits([card]),
+        ]..shuffle(random),
       );
-      for (final (i, action) in legal.indexed) {
-        final points = (start.copy()..play(action)).playOut(view.seat);
+      for (final (i, move) in moves.indexed) {
+        final points = (start.copy()..play(move)).playOut(choose, view.seat);
         results[i].add(_resultOf(points, view));
       }
     }
@@ -185,18 +181,5 @@ final class TeacherPlayer implements Player {
     }
   }
 
-  static TurnPoint _pointOf(PlayerView view, List<Action> legal) =>
-      switch (view.phase) {
-        Phase.upcard =>
-          view.history.isEmpty ? TurnPoint.upcard : TurnPoint.dealerUpcard,
-        Phase.draw =>
-          legal.any((a) => a is TakeDiscard)
-              ? TurnPoint.draw
-              : TurnPoint.stockDraw,
-        _ => TurnPoint.discard,
-      };
-
   static int _sum(List<int> results) => results.fold(0, (a, b) => a + b);
-
-  static int _bit(Card card) => cardsToBits([card]);
 }
