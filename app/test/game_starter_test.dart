@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
@@ -432,6 +433,35 @@ void main() {
           .startMatch(_qwen, _gemma);
       expect(result, isA<ModelLoadFailed>());
       expect((result as ModelLoadFailed).model, _gemma);
+    });
+  });
+
+  group('the files keep their form', () {
+    test('a saved game against a model', () async {
+      final c = _ready(await starter().startGame(_qwen));
+      await c.start();
+      c.pause();
+      c.act(const PassUpcard());
+      await pumpEventQueue();
+      expect(
+        jsonEncode((await games.load())!.toJson()),
+        '{"seed":5,"players":["human","qwen3.5-0.8b"],"actions":["pass"]}',
+      );
+    });
+
+    test('the log lines of a match of a bot against a model', () async {
+      final c = _ready(await starter().startMatch(greedyBot, _qwen));
+      await _playOut(c);
+      expect(
+        jsonEncode(logged('game').single),
+        startsWith(
+          '{"type":"game","game_id":"5","seed":5,'
+          '"players":["Greedy bot","qwen3.5-0.8b"],'
+          '"player_types":["bot","local_llm"],"winner":',
+        ),
+      );
+      expect(logged('decision').first['model'], 'qwen3.5-0.8b');
+      expect(logged('decision').first['player_type'], 'local_llm');
     });
   });
 }
