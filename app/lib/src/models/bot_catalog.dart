@@ -85,7 +85,7 @@ const List<BotInfo> builtInBots = [
     description:
         'The Neural bot, but it plays its best moves out against hands you '
         'might hold before it picks one. The strongest bot.',
-    detail: 'Built in · thinks a few seconds',
+    detail: 'Built in · can think for a minute',
     newPlayer: BackgroundNetSearch.new,
   ),
 ];

@@ -81,7 +81,7 @@ void main() {
     expect(builtInBots[3].label, 'Neural bot');
     expect(builtInBots[3].detail, 'Built in · instant');
     expect(builtInBots[4].label, 'Thinking Neural bot');
-    expect(builtInBots[4].detail, 'Built in · thinks a few seconds');
+    expect(builtInBots[4].detail, 'Built in · can think for a minute');
   });
 
   test('only the Thinking Neural bot is called the strongest', () {

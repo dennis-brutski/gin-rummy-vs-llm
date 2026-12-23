@@ -11,8 +11,8 @@ through llama.cpp. Five built-in opponents need no download: the Greedy bot, whi
 as it can; the Careful bot, which plans ahead and reads your discards; the Teacher bot, which
 plays each move out over many deals and takes up to ten seconds a move; the Neural bot, a small
 network that got better by playing against itself and answers at once; and the Thinking Neural bot,
-the strongest, which plays the Neural bot's best moves out against hands you might hold and thinks
-a few seconds.
+the strongest, which plays the Neural bot's best moves out against hands you might hold and can
+think for a minute.
 
 | Home | Settings | Models |
 |---|---|---|

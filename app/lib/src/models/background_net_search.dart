@@ -17,11 +17,13 @@ final class BackgroundNetSearch implements Player {
   BackgroundNetSearch({
     int? seed,
     this.deals = 60,
+    this.mostDeals = 960,
     this._loadDealing = loadDealWeights,
   }) : seed = seed ?? Random().nextInt(1 << 31);
 
   final int seed;
   final int deals;
+  final int mostDeals;
   final Future<NetWeights> Function() _loadDealing;
 
   @override
@@ -33,7 +35,13 @@ final class BackgroundNetSearch implements Player {
     final net = await loadNeuralWeights();
     final dealing = await _loadDealing();
     return _decide(
-      (net: net, dealing: dealing, seed: seed, deals: deals),
+      (
+        net: net,
+        dealing: dealing,
+        seed: seed,
+        deals: deals,
+        mostDeals: mostDeals,
+      ),
       view,
       legal,
     );
@@ -41,7 +49,8 @@ final class BackgroundNetSearch implements Player {
 
   // Static, so that the isolate gets a copy of these values and no more.
   static Future<Decision> _decide(
-    ({NetWeights net, NetWeights dealing, int seed, int deals}) bot,
+    ({NetWeights net, NetWeights dealing, int seed, int deals, int mostDeals})
+    bot,
     PlayerView view,
     List<Action> legal,
   ) => Isolate.run(
@@ -50,6 +59,7 @@ final class BackgroundNetSearch implements Player {
       dealing: bot.dealing,
       seed: bot.seed,
       deals: bot.deals,
+      mostDeals: bot.mostDeals,
     ).decideNow(view, legal),
   );
 }

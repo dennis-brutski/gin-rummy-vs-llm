@@ -13,8 +13,9 @@ int idx(String card) => bit(c(card)).bitLength - 1;
 /// One layer of random weights.
 NetWeights randomNet(int inputs, int outputs, int seed) {
   final random = Random(seed);
-  Float64List values(int n) =>
-      Float64List.fromList([for (var i = 0; i < n; i++) random.nextDouble() - .5]);
+  Float64List values(int n) => Float64List.fromList([
+    for (var i = 0; i < n; i++) random.nextDouble() - .5,
+  ]);
   return NetWeights([(w: values(inputs * outputs), b: values(outputs))]);
 }
 
@@ -98,11 +99,7 @@ void main() {
                 legal.map(netActionIndex).toSet(),
                 reason: where,
               );
-              expect(
-                fast.features(),
-                netFeatures(view, legal),
-                reason: where,
-              );
+              expect(fast.features(), netFeatures(view, legal), reason: where);
               expect(
                 fast.choose(net),
                 netActionIndex(bot.decideNow(view, legal).action),
@@ -140,7 +137,8 @@ void main() {
       final net = randomNet(netInputs, netOutputs, 9);
       final results = [
         for (var seed = 1; seed <= 20; seed++)
-          for (final seat in [0, 1]) fastHandOf(newGame(seed)).playOut(net, seat),
+          for (final seat in [0, 1])
+            fastHandOf(newGame(seed)).playOut(net, seat),
       ];
       for (var i = 0; i < results.length; i += 2) {
         expect(results[i], -results[i + 1]);
@@ -198,8 +196,12 @@ void main() {
           (x, guessInputs + 52): 1000, // x while many cards are left
         },
       );
-      for (final (:hand, stock: _)
-          in imagineDeals(view, net, count: 30, random: Random(2))) {
+      for (final (:hand, stock: _) in imagineDeals(
+        view,
+        net,
+        count: 30,
+        random: Random(2),
+      )) {
         for (final card in [a, b, x]) {
           expect(hand & 1 << card, isNot(0));
         }
@@ -228,19 +230,27 @@ void main() {
 
   group('NetSearchPlayer', () {
     final dealing = randomNet(dealInputs, dealOutputs, 6);
-    NetSearchPlayer player(NetWeights net, {int deals = 6, double margin = 1}) =>
-        NetSearchPlayer(
-          net: net,
-          dealing: dealing,
-          seed: 8,
-          deals: deals,
-          margin: margin,
-        );
+    NetSearchPlayer player(
+      NetWeights net, {
+      int deals = 6,
+      int mostDeals = 12,
+      double margin = 1.5,
+    }) => NetSearchPlayer(
+      net: net,
+      dealing: dealing,
+      seed: 8,
+      deals: deals,
+      mostDeals: mostDeals,
+      margin: margin,
+    );
     final discardK = NetOutput.discard.start + idx('K♣');
 
-    test('60 deals and a margin of 1 are the defaults', () {
+    test('60 to 960 deals and a margin of 1.5 are the defaults', () {
       final p = NetSearchPlayer(net: neverEnds, dealing: dealing, seed: 1);
-      expect((p.deals, p.margin, p.name), (60, 1, 'neural-search'));
+      expect(
+        (p.deals, p.mostDeals, p.margin, p.name),
+        (60, 960, 1.5, 'neural-search'),
+      );
     });
 
     test('goes gin when it can, whatever the network says', () {
@@ -289,9 +299,8 @@ void main() {
     test('always compares the best knock and the best discard', () {
       final knocks = {NetOutput.knock.start + idx('K♣'): 1.0};
       expect(
-        player(
-          fixedNet(netInputs, netOutputs, {discardK: 50, ...knocks}),
-        ).compared(knockView, knockLegal),
+        player(fixedNet(netInputs, netOutputs, {discardK: 50, ...knocks}))
+            .compared(knockView, knockLegal),
         [Discard(c('K♣')), Knock(c('K♣'))],
       );
       expect(
@@ -318,7 +327,7 @@ void main() {
       );
     });
 
-    test('keeps the favourite when nothing leads by the margin', () {
+    test('keeps the favourite when nothing leads', () {
       final discards = knockLegal.whereType<Discard>().toList();
       final net = fixedNet(netInputs, netOutputs, {
         ...neverEnds.layers.single.b.asMap(),
@@ -328,9 +337,35 @@ void main() {
       expect(player(net).compared(knockView, discards), hasLength(4));
       // Each compared discard leads to the same draw, so no lead at all.
       expect(
-        player(net, margin: 0).decideNow(knockView, discards).action,
+        player(net).decideNow(knockView, discards).action,
         Discard(c('K♣')),
       );
+    });
+
+    test('plays out more deals only while moves are close', () async {
+      // Rounds of 4, 4 and 8 deals see the same deals as one round of 16. With
+      // a huge margin all are played, with a tiny one the first decides.
+      final net = randomNet(netInputs, netOutputs, 2);
+      var stopped = 0;
+      await playGame(
+        [CarefulPlayer(), CarefulPlayer()],
+        3,
+        maxHands: 1,
+        onDecision: (s, seat, legal, _) {
+          final view = viewFor(s, seat);
+          Action pick(int deals, int mostDeals, double margin) => player(
+            net,
+            deals: deals,
+            mostDeals: mostDeals,
+            margin: margin,
+          ).decideNow(view, legal).action;
+          final first = pick(4, 4, 1.5);
+          final last = pick(16, 16, 1.5);
+          expect(pick(4, 16, 1e9), last);
+          if (first != last && pick(4, 16, -1e9) == first) stopped++;
+        },
+      );
+      expect(stopped, greaterThan(0));
     });
 
     test('the same seed and position give the same move', () async {

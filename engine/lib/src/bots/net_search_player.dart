@@ -10,9 +10,9 @@ import 'net_player.dart';
 
 /// Looks ahead with the network of [NetPlayer]: plays the network's best moves
 /// out on [deals] imagined deals, the network choosing for both seats, and
-/// takes the one with the best average chance to win the game. Another move
-/// than the network's favourite only if it leads by more than [margin]
-/// standard errors.
+/// takes the one with the best average chance to win the game. While moves are
+/// too close to call it doubles the deals, up to [mostDeals]; a move more than
+/// [margin] standard errors behind the best drops out.
 ///
 /// The same seed and position always give the same move.
 final class NetSearchPlayer implements Player {
@@ -23,10 +23,14 @@ final class NetSearchPlayer implements Player {
     required this.dealing,
     required this.seed,
     this.deals = 60,
-    this.margin = 1,
+    this.mostDeals = 960,
+    this.margin = 1.5,
   }) : _bot = NetPlayer.withWeights(net) {
     if (deals < 2) {
       throw ArgumentError.value(deals, 'deals', 'a standard error needs 2');
+    }
+    if (mostDeals < deals) {
+      throw ArgumentError.value(mostDeals, 'mostDeals', 'less than deals');
     }
   }
 
@@ -34,6 +38,7 @@ final class NetSearchPlayer implements Player {
   final NetWeights dealing;
   final int seed;
   final int deals;
+  final int mostDeals;
   final double margin;
   final NetPlayer _bot;
 
@@ -63,22 +68,37 @@ final class NetSearchPlayer implements Player {
     final moves = compared(view, legal);
     if (moves.length == 1) return moves.single;
 
-    final results = _resultsPerDeal(view, legal, moves);
-    var best = moves.first;
-    var bestLead = 0.0;
-    for (final (i, move) in moves.indexed.skip(1)) {
-      var sum = 0;
-      for (var deal = 0; deal < deals; deal++) {
-        sum += results[i][deal] - results[0][deal];
+    final random = Random(
+      seed * 100003 + view.handNo * 1009 + view.history.length,
+    );
+    // The moves still in the race, with their results on the same deals.
+    var left = [for (final move in moves) (move: move, results: <int>[])];
+    var played = 0;
+    while (true) {
+      final count = played == 0 ? deals : min(played, mostDeals - played);
+      final round = _resultsPerDeal(
+        view,
+        legal,
+        [for (final m in left) m.move],
+        count,
+        random,
+      );
+      for (final (i, m) in left.indexed) {
+        m.results.addAll(round[i]);
       }
-      final lead = sum / deals;
-      if (lead > bestLead &&
-          lead > margin * errorOfDifference(results[i], results[0])) {
-        best = move;
-        bestLead = lead;
-      }
+      played += count;
+      // The network's favourite of equal moves: they are in its order.
+      final best = left.reduce((a, b) => b.results.sum > a.results.sum ? b : a);
+      if (played == mostDeals) return best.move;
+      left = [
+        for (final m in left)
+          if (m == best ||
+              (best.results.sum - m.results.sum) / played <=
+                  margin * errorOfDifference(best.results, m.results))
+            m,
+      ];
+      if (left.length == 1) return best.move;
     }
-    return best;
   }
 
   /// The moves of [legal] to play out, the network's favourite first: its best
@@ -102,20 +122,19 @@ final class NetSearchPlayer implements Player {
   }
 
   /// For each of [moves], the chance to win the game ([winStepsAfter]) once it
-  /// is played out, on each of the same deals.
+  /// is played out, on each of the same [count] new deals.
   List<List<int>> _resultsPerDeal(
     PlayerView view,
     List<Action> legal,
     List<Action> moves,
+    int count,
+    Random random,
   ) {
-    final random = Random(
-      seed * 100003 + view.handNo * 1009 + view.history.length,
-    );
     final results = [for (final _ in moves) <int>[]];
     for (final (:hand, :stock) in imagineDeals(
       view,
       dealing,
-      count: deals,
+      count: count,
       random: random,
     )) {
       final start = FastHand.of(view, legal, opponent: hand, stock: stock);
@@ -129,4 +148,8 @@ final class NetSearchPlayer implements Player {
     }
     return results;
   }
+}
+
+extension on List<int> {
+  int get sum => fold(0, (a, b) => a + b);
 }

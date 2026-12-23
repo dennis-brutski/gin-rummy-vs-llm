@@ -253,7 +253,7 @@ void main() {
         (
           'neural-search',
           'Thinking Neural bot',
-          'Built in · thinks a few seconds',
+          'Built in · can think for a minute',
         ),
       ],
     );

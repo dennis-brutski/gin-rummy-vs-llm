@@ -34,16 +34,19 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadNeuralWeights);
 
-  test('the dealing weights load from the app, once, after a failure too', () async {
-    await expectLater(
-      loadDealWeights(_EmptyBundle()),
-      throwsA(isA<FlutterError>()),
-    );
-    final weights = await loadDealWeights();
-    expect(weights.layers, hasLength(3));
-    expect(weights.layers.last.b, hasLength(dealOutputs));
-    expect(await loadDealWeights(), same(weights));
-  });
+  test(
+    'the dealing weights load from the app, once, after a failure too',
+    () async {
+      await expectLater(
+        loadDealWeights(_EmptyBundle()),
+        throwsA(isA<FlutterError>()),
+      );
+      final weights = await loadDealWeights();
+      expect(weights.layers, hasLength(3));
+      expect(weights.layers.last.b, hasLength(dealOutputs));
+      expect(await loadDealWeights(), same(weights));
+    },
+  );
 
   test('decides as NetSearchPlayer does, while the screen goes on', () async {
     final engine = NetSearchPlayer(
@@ -51,6 +54,7 @@ void main() {
       dealing: await _dealing(),
       seed: 11,
       deals: 20,
+      mostDeals: 40,
     );
     final (view, legal) = _position(engine, 4);
     var ticks = 0;
@@ -62,18 +66,20 @@ void main() {
     final d = await BackgroundNetSearch(
       seed: 11,
       deals: 20,
+      mostDeals: 40,
       loadDealing: _dealing,
     ).decide(view, legal);
     expect(ticks, greaterThan(3));
     expect(d.action, engine.decideNow(view, legal).action);
   });
 
-  test('the bot of the catalog searches with 60 deals', () {
+  test('the bot of the catalog searches with 60 to 960 deals', () {
     final player = botById('neural-search')!.newPlayer();
     expect(
       player,
       isA<BackgroundNetSearch>()
           .having((p) => p.deals, 'deals', 60)
+          .having((p) => p.mostDeals, 'mostDeals', 960)
           .having((p) => p.name, 'name', 'neural-search'),
     );
   });
