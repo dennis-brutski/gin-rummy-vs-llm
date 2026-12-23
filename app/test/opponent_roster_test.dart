@@ -45,11 +45,13 @@ void main() {
       Level.medium,
       Level.hard,
       Level.hardest,
+      Level.hardest,
     ]);
     expect([for (final b in builtInBots) b.level.label], [
       'Easy',
       'Medium',
       'Hard',
+      'Hardest',
       'Hardest',
     ]);
     for (final m in modelCatalog) {
@@ -67,22 +69,25 @@ void main() {
     expect(added.description, 'Added by you');
   });
 
-  test('the Neural bot comes last, after Teacher', () {
+  test('the Neural bots come last, after Teacher', () {
     expect([for (final b in builtInBots) b.id], [
       'greedy',
       'careful',
       'teacher',
       'neural',
+      'neural-search',
     ]);
     expect(builtInBots[2].detail, 'Built in · up to 10 s a move');
     expect(builtInBots[3].label, 'Neural bot');
     expect(builtInBots[3].detail, 'Built in · instant');
+    expect(builtInBots[4].label, 'Thinking Neural bot');
+    expect(builtInBots[4].detail, 'Built in · thinks a few seconds');
   });
 
-  test('only the Neural bot is called the strongest', () {
+  test('only the Thinking Neural bot is called the strongest', () {
     expect([
       for (final b in builtInBots)
         if (b.description.toLowerCase().contains('strongest')) b.id,
-    ], ['neural']);
+    ], ['neural-search']);
   });
 }

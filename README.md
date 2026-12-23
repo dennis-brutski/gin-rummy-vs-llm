@@ -7,10 +7,12 @@ also a test bed for how well small LLMs play cards: win rates, seconds per move,
 model's answer isn't one of the legal moves, per model.
 
 The models (Gemma 4 E2B and Qwen3.5 0.8B) are downloaded in the app and run on the CPU
-through llama.cpp. Four built-in opponents need no download: the Greedy bot, which knocks as soon
+through llama.cpp. Five built-in opponents need no download: the Greedy bot, which knocks as soon
 as it can; the Careful bot, which plans ahead and reads your discards; the Teacher bot, which
-plays each move out over many deals and takes up to ten seconds a move; and the Neural bot, the
-strongest, a small network that got better by playing against itself and answers at once.
+plays each move out over many deals and takes up to ten seconds a move; the Neural bot, a small
+network that got better by playing against itself and answers at once; and the Thinking Neural bot,
+the strongest, which plays the Neural bot's best moves out against hands you might hold and thinks
+a few seconds.
 
 | Home | Settings | Models |
 |---|---|---|

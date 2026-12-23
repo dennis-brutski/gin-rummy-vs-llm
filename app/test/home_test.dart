@@ -7,6 +7,7 @@ import 'package:gin_app/main.dart';
 import 'package:gin_app/src/app_session.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/pacing.dart';
+import 'package:gin_app/src/models/background_net_search.dart';
 import 'package:gin_app/src/models/background_teacher.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
@@ -177,6 +178,7 @@ void main() {
     (builtInBots[1], isA<CarefulPlayer>()),
     (builtInBots[2], isA<BackgroundTeacher>()),
     (builtInBots[3], isA<NetPlayer>()),
+    (builtInBots[4], isA<BackgroundNetSearch>()),
   ]) {
     testWidgets('new game against the ${bot.label} opens the table', (
       tester,
@@ -1069,22 +1071,33 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('shows the Neural bot after Careful and Teacher, with its '
+    testWidgets('shows the Neural bots after Careful and Teacher, with their '
         'level and description', (tester) async {
       await openSheet(tester);
       const neural =
           'A small neural network that got better by playing against itself. '
-          'The strongest bot, and it answers at once.';
+          'It answers at once.';
+      const thinking =
+          'The Neural bot, but it plays its best moves out against hands you '
+          'might hold before it picks one. The strongest bot.';
       final tops = [
-        for (final name in ['Careful bot', 'Teacher bot', 'Neural bot'])
+        for (final name in [
+          'Careful bot',
+          'Teacher bot',
+          'Neural bot',
+          'Thinking Neural bot',
+        ])
           tester.getTopLeft(_opponentTile(name)).dy,
       ];
       expect(tops[0], lessThan(tops[1]));
       expect(tops[1], lessThan(tops[2]));
+      expect(tops[2], lessThan(tops[3]));
       expect(find.text(neural), findsOneWidget);
-      expect(find.text('Hardest'), findsOneWidget);
+      expect(find.text(thinking), findsOneWidget);
+      expect(find.text('Hardest'), findsNWidgets(2));
       expect(find.text('Built in · instant'), findsNWidgets(3));
       expect(find.text('Built in · up to 10 s a move'), findsOneWidget);
+      expect(find.text('Built in · thinks a few seconds'), findsOneWidget);
     });
 
     testWidgets('a tile reads its name, level and description', (tester) async {
@@ -1140,7 +1153,10 @@ void main() {
       await toggle(tester, 'Bots');
       expect(_opponentTile('Greedy bot'), findsNothing);
       expect(
-        find.text('Greedy bot, Careful bot, Teacher bot, Neural bot'),
+        find.text(
+          'Greedy bot, Careful bot, Teacher bot, Neural bot, '
+          'Thinking Neural bot',
+        ),
         findsOneWidget,
       );
 
