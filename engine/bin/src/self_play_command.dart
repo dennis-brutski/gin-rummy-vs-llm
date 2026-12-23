@@ -16,7 +16,7 @@ import 'options.dart';
 const criticExtras = 54;
 
 /// What one job's games came to.
-typedef _Tally = ({int wins, int games, int hands, int decisions});
+typedef _Tally = ({int wins, int games, int hands, int decisions, int endless});
 
 Future<int> selfPlayCommand(
   List<String> args,
@@ -80,7 +80,9 @@ Future<int> selfPlayCommand(
   out.writeln(
     jsonEncode({
       'wins': sum((t) => t.wins),
-      'games': games,
+      // Without the endless ones.
+      'games': games - sum((t) => t.endless),
+      'endless': sum((t) => t.endless),
       'hands': sum((t) => t.hands),
       'decisions': sum((t) => t.decisions),
       'seconds': clock.elapsedMilliseconds / 1000,
@@ -116,6 +118,7 @@ _Tally _play(_Job job) {
   final record = _Record();
   var wins = 0;
   var hands = 0;
+  var endless = 0;
 
   for (var i = job.job; i < job.games; i += job.jobs) {
     final n = job.opponents.length;
@@ -136,6 +139,11 @@ _Tally _play(_Job job) {
     while (true) {
       final legal = legalActions(s);
       final view = viewFor(s, s.turn);
+      // Two players can take each other's discards for ever.
+      if (view.history.length > 150) {
+        endless++;
+        break;
+      }
       final weights = s.turn == mySeat ? me : other;
       final Action action;
       if (weights == null) {
@@ -184,6 +192,7 @@ _Tally _play(_Job job) {
     games: job.games,
     hands: hands,
     decisions: record.decisions,
+    endless: endless,
   );
 }
 

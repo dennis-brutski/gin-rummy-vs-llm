@@ -214,6 +214,9 @@ final class NetSearchPlayer implements Player {
   int asked = 0, searched = 0, changed = 0, waited = 0;
   final watch = Stopwatch();
 
+  /// The chance to win the game per output, from 0 to 1, for the moves of the last decision it played out.
+  Map<int, double> chances = const {};
+
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async {
     watch.start();
@@ -224,6 +227,7 @@ final class NetSearchPlayer implements Player {
 
   Future<Action> _pick(PlayerView view, List<Action> legal) async {
     asked++;
+    chances = const {};
     final gin = legal.whereType<Gin>().firstOrNull;
     if (gin != null) return gin;
     if (legal.length == 1) return legal.single;
@@ -289,6 +293,10 @@ final class NetSearchPlayer implements Player {
         ));
       }
     }
+    chances = {
+      for (var i = 0; i < moves.length; i++)
+        if (knockAt[i] == 10) netActionIndex(moves[i]): results[i].fold(0, (a, b) => a + b) / deals / WinChances.certain,
+    };
     var best = 0;
     var bestLead = 0.0;
     for (var i = 1; i < moves.length; i++) {
