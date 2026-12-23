@@ -3,6 +3,7 @@ import 'dart:math';
 import '../actions.dart';
 import '../card.dart';
 import '../careful_options.dart';
+import '../deal_results.dart';
 import '../fast_hand.dart';
 import '../game.dart';
 import '../known_cards.dart';
@@ -87,7 +88,7 @@ final class TeacherPlayer implements Player {
     final errors = <String, double>{};
     for (final (i, action) in legal.indexed) {
       values[action.id] = _sum(results[i]) / deals / unit;
-      errors[action.id] = _errorOfDifference(results[i], baseResults) / unit;
+      errors[action.id] = errorOfDifference(results[i], baseResults) / unit;
     }
 
     var best = base;
@@ -167,13 +168,7 @@ final class TeacherPlayer implements Player {
   /// whole numbers: the points, or the steps of [WinChances] after it.
   int _resultOf(int points, PlayerView view) {
     if (goal == TeacherGoal.points) return points;
-    // Seat 1 deals hand 1, and the deal alternates.
-    final nextDealer = view.handNo.isOdd ? 0 : 1;
-    return WinChances.careful.steps(
-      mine: view.scores[view.seat] + max(points, 0),
-      theirs: view.scores[1 - view.seat] + max(-points, 0),
-      dealing: view.seat == nextDealer,
-    );
+    return winStepsAfter(points, view);
   }
 
   static void _checkCount(
@@ -198,20 +193,6 @@ final class TeacherPlayer implements Player {
               : TurnPoint.stockDraw,
         _ => TurnPoint.discard,
       };
-
-  /// The standard error of the average of [results] minus [baseResults].
-  static double _errorOfDifference(List<int> results, List<int> baseResults) {
-    final n = results.length;
-    var sum = 0;
-    var squares = 0;
-    for (var i = 0; i < n; i++) {
-      final difference = results[i] - baseResults[i];
-      sum += difference;
-      squares += difference * difference;
-    }
-    // Whole numbers up to here, so equal differences give exactly 0.
-    return sqrt((n * squares - sum * sum) / (n - 1)) / n;
-  }
 
   static int _sum(List<int> results) => results.fold(0, (a, b) => a + b);
 
