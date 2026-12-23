@@ -76,6 +76,7 @@ flutter:
   assets:
     - assets/net/neural-bot.bin
     - assets/net/hand-guess.bin
+    - assets/net/hand-deal.bin
 
   # To add assets to your application, add an assets section, like this:
   # assets:
