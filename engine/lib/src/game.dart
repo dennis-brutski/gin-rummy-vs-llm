@@ -8,6 +8,10 @@ import 'scoring.dart';
 /// Where the current hand stands.
 enum Phase { upcard, draw, discard, handOver, gameOver }
 
+/// A hand is a draw after this many turns in a row, over both players, in
+/// which nobody drew from the stock.
+const maxTurnsWithoutStockDraw = 20;
+
 /// An immutable game position. Advance it with [apply] and [nextHand].
 final class GameState {
   GameState._({
@@ -305,7 +309,9 @@ GameState apply(GameState s, Action a) {
     case Discard(:final card):
       hands[seat].remove(card);
       discardPile.add(card);
-      final drawn = stock.length <= 2;
+      final drawn =
+          stock.length <= 2 ||
+          _turnsWithoutStockDraw(history) >= maxTurnsWithoutStockDraw;
       return s._copy(
         turn: drawn ? seat : 1 - seat,
         phase: drawn ? Phase.handOver : Phase.draw,
@@ -329,6 +335,14 @@ GameState apply(GameState s, Action a) {
       return _endHand(s, EndKind.bigGin, hands, discardPile, history);
   }
 }
+
+/// The turns since the last stock draw in [history], or since the deal, that
+/// took the discard or the upcard. A passed upcard is no turn.
+int _turnsWithoutStockDraw(List<({int seat, Action action})> history) => history
+    .reversed
+    .takeWhile((move) => move.action is! DrawStock)
+    .where((move) => move.action is TakeDiscard || move.action is TakeUpcard)
+    .length;
 
 GameState _endHand(
   GameState s,

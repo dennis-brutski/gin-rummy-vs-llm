@@ -17,7 +17,7 @@ final class HandResult {
     required this.laidOff,
   });
 
-  /// A hand that ran out of stock: nobody scores.
+  /// A hand that ended as a draw: nobody scores.
   static const HandResult drawn = HandResult(
     kind: EndKind.draw,
     winner: null,
