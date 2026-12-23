@@ -11,10 +11,6 @@ import 'known_cards.dart';
 import 'scoring.dart';
 import 'view.dart';
 
-/// A playout that has not ended after this many moves counts as a draw: both
-/// sides can take each other's discards for ever.
-const _mostMoves = 300;
-
 /// One hand on cards as bits (see `fast_hand.dart`), with all that the network
 /// of [NetPlayer] needs to see, to play hands out fast. Moves are outputs of
 /// the network ([netActionIndex]).
@@ -29,6 +25,7 @@ final class FastHand {
     required this._stockCount,
     required this._pile,
     required this._thrown,
+    required this._turnsWithoutStockDraw,
     required this._offered,
     required this._taken,
     required this._shown,
@@ -53,8 +50,11 @@ final class FastHand {
       hands: view.seat == 0 ? [hand, opponent] : [opponent, hand],
       stock: stock,
       stockCount: stock.length,
-      pile: [for (final card in view.discardPile) cardsToBits([card])],
+      pile: [
+        for (final card in view.discardPile) cardsToBits([card]),
+      ],
       thrown: view.history.where((m) => m.action is Discard).length,
+      turnsWithoutStockDraw: turnsWithoutStockDraw(view.history),
       offered: switch (view.history.lastOrNull?.action) {
         Discard(:final card) => cardsToBits([card]),
         _ => 0,
@@ -86,6 +86,9 @@ final class FastHand {
   /// How many cards were thrown this hand.
   int _thrown;
 
+  /// As the game counts them ([turnsWithoutStockDraw]).
+  int _turnsWithoutStockDraw;
+
   /// The card the previous move threw, which drawing from the stock refuses.
   int _offered;
 
@@ -116,6 +119,7 @@ final class FastHand {
     stockCount: _stockCount,
     pile: List.of(_pile),
     thrown: _thrown,
+    turnsWithoutStockDraw: _turnsWithoutStockDraw,
     offered: _offered,
     taken: _taken,
     shown: (
@@ -216,6 +220,7 @@ final class FastHand {
       _shown.refused[_turn] |= _offered;
       _hands[_turn] |= _stock[--_stockCount];
       _mustDraw = false;
+      _turnsWithoutStockDraw = 0;
       _offered = 0;
       _phase = Phase.discard;
     } else if (move == NetOutput.pass.start) {
@@ -228,6 +233,7 @@ final class FastHand {
       _taken = _pile.removeLast();
       _hands[_turn] |= _taken;
       _shown.known[_turn] |= _taken;
+      _turnsWithoutStockDraw++;
       _offered = 0;
       _phase = Phase.discard;
     } else if (move < NetOutput.knock.start) {
@@ -252,7 +258,10 @@ final class FastHand {
     _turn = 1 - _turn;
     _phase = Phase.draw;
     // With two cards left in the stock the hand is a draw.
-    if (_stockCount <= 2) _points = 0;
+    if (_stockCount <= 2 ||
+        _turnsWithoutStockDraw >= maxTurnsWithoutStockDraw) {
+      _points = 0;
+    }
   }
 
   void _end(EndKind kind, int thrown) {
@@ -269,8 +278,7 @@ final class FastHand {
   /// points: positive if [seat] wins, negative if the other does, 0 for a
   /// draw.
   int playOut(NetWeights net, int seat) {
-    for (var moves = 0; _points == null; moves++) {
-      if (moves == _mostMoves) return 0;
+    while (_points == null) {
       play(choose(net));
     }
     return seat == 0 ? _points! : -_points!;

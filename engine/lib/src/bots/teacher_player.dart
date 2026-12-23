@@ -124,6 +124,7 @@ final class TeacherPlayer implements Player {
     _checkCount(view, unseen: unseen, known: known);
     final turns = opponentTurns(view);
     final thrown = view.history.where((m) => m.action is Discard).length;
+    final withoutStockDraw = turnsWithoutStockDraw(view.history);
     final real = opponentHand == null ? null : cardsToBits(opponentHand!);
     if (real != null && real & hand != 0) {
       throw ArgumentError.value(
@@ -152,6 +153,7 @@ final class TeacherPlayer implements Player {
         pile: pile,
         top: view.discardPile.isEmpty ? 0 : _bit(view.discardPile.last),
         thrown: thrown,
+        turnsWithoutStockDraw: withoutStockDraw,
         taken: view.takenThisTurn == null ? 0 : _bit(view.takenThisTurn!),
         scores: view.scores,
         options: options,

@@ -14,7 +14,7 @@ export 'src/bots/teacher_player.dart';
 export 'src/card.dart';
 export 'src/careful_options.dart';
 export 'src/evaluation.dart';
-export 'src/game.dart';
+export 'src/game.dart' hide turnsWithoutStockDraw;
 export 'src/hand_deal.dart';
 export 'src/hand_guess.dart';
 export 'src/known_cards.dart' hide ShownCards, shownCards;

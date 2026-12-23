@@ -32,5 +32,6 @@ int _playFirstHand(int seed) {
     pile: upcard,
     top: upcard,
     thrown: 0,
+    turnsWithoutStockDraw: 0,
   ).playOut(s.dealer);
 }

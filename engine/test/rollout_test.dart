@@ -1,5 +1,6 @@
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_engine/src/fast_hand.dart';
+import 'package:gin_engine/src/game.dart' show turnsWithoutStockDraw;
 import 'package:gin_engine/src/rollout.dart';
 import 'package:test/test.dart';
 
@@ -23,6 +24,7 @@ HandInPlay inPlay(GameState s) => HandInPlay(
   pile: cardsToBits(s.discardPile),
   top: s.discardPile.isEmpty ? 0 : cardsToBits([s.discardPile.last]),
   thrown: s.history.where((m) => m.action is Discard).length,
+  turnsWithoutStockDraw: turnsWithoutStockDraw(s.history),
   taken: s.takenThisTurn == null ? 0 : cardsToBits([s.takenThisTurn!]),
 );
 
@@ -115,6 +117,7 @@ void main() {
       pile: cardsToBits(s.discardPile),
       top: s.discardPile.isEmpty ? 0 : cardsToBits([s.discardPile.last]),
       thrown: s.history.where((m) => m.action is Discard).length,
+      turnsWithoutStockDraw: turnsWithoutStockDraw(s.history),
       taken: s.takenThisTurn == null ? 0 : cardsToBits([s.takenThisTurn!]),
       scores: s.scores,
       options: options,
@@ -178,6 +181,34 @@ void main() {
     });
   });
 
+  group('20 turns without a stock draw end the hand as a draw', () {
+    for (final (name, from) in [('the deal', 0), ('the middle of them', 13)]) {
+      test('at the same move as in the engine, from $name', () async {
+        // Both seats take each other's discards.
+        for (var seed = 1; seed <= 5; seed++) {
+          var s = newGame(seed);
+          HandInPlay? hand;
+          for (var move = 0; s.phase != Phase.handOver; move++) {
+            if (move == from) hand = inPlay(s);
+            final reason = 'seed $seed, move $move';
+            expect(
+              hand?.copy().playOut(0),
+              hand == null ? null : await playedWithEngine(s, 0),
+              reason: reason,
+            );
+            final action = legalActions(s).firstWhere(
+              (a) => a is TakeUpcard || a is TakeDiscard || a is Discard,
+            );
+            hand?.play(action);
+            s = apply(s, action);
+          }
+          expect(s.history, hasLength(2 * maxTurnsWithoutStockDraw));
+          expect(hand!.playOut(0), 0, reason: 'seed $seed');
+        }
+      });
+    }
+  });
+
   test('a copy is played on its own', () {
     final hand = inPlay(newGame(1));
     final points = hand.copy().playOut(0);
@@ -198,6 +229,7 @@ void main() {
       pile: bits('K♣'),
       top: bits('K♣'),
       thrown: 0,
+      turnsWithoutStockDraw: 0,
     )..play(Discard(Card.parse('Q♠')));
 
     test('that leaves 2 cards in the stock ends the hand as a draw', () {

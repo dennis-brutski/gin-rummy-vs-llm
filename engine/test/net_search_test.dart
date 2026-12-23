@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -32,6 +33,19 @@ NetWeights fixedNet(
   final b = Float64List(outputs);
   bias.forEach((o, v) => b[o] = v);
   return NetWeights([(w: w, b: b)]);
+}
+
+/// Mostly plays what Careful would, and otherwise lets every input count.
+NetWeights nearCareful() {
+  final random = Random(7);
+  final w = Float64List(netInputs * netOutputs);
+  for (var i = 0; i < w.length; i++) {
+    w[i] = (random.nextDouble() - .5) / 2;
+  }
+  for (var o = 0; o < netOutputs; o++) {
+    w[o * netInputs + NetInput.carefulMove.start + o] += 3;
+  }
+  return NetWeights([(w: w, b: Float64List(netOutputs))]);
 }
 
 /// Takes the top card and throws a card whenever it can, so that no hand
@@ -134,7 +148,7 @@ void main() {
     });
 
     test('playOut gives the points of the seat asked', () {
-      final net = randomNet(netInputs, netOutputs, 9);
+      final net = randomNet(netInputs, netOutputs, 22);
       final results = [
         for (var seed = 1; seed <= 20; seed++)
           for (final seat in [0, 1])
@@ -146,8 +160,38 @@ void main() {
       expect(results.toSet().length, greaterThan(2));
     });
 
-    test('a playout that would go on for ever is a draw', () {
-      expect(fastHandOf(newGame(1)).playOut(neverEnds, 0), 0);
+    for (final (name, from) in [('the deal', 0), ('the middle of them', 13)]) {
+      test('20 turns without a stock draw are a draw at the same move as in '
+          'the engine, from $name', () {
+        // Both seats take each other's discards.
+        for (var seed = 1; seed <= 5; seed++) {
+          var s = newGame(seed);
+          FastHand? fast;
+          for (var move = 0; s.phase != Phase.handOver; move++) {
+            if (move == from) fast = fastHandOf(s);
+            expect(fast?.points, isNull, reason: 'seed $seed, move $move');
+            final action = legalActions(s).firstWhere(
+              (a) => a is TakeUpcard || a is TakeDiscard || a is Discard,
+            );
+            fast?.play(netActionIndex(action));
+            s = apply(s, action);
+          }
+          expect(s.history, hasLength(2 * maxTurnsWithoutStockDraw));
+          expect(fast!.points, 0, reason: 'seed $seed');
+        }
+      });
+    }
+
+    test('a playout in which nobody draws from the stock ends as a draw after '
+        '20 turns', () {
+      final hand = fastHandOf(newGame(1));
+      final played = hand.copy();
+      for (var move = 0; move < 2 * maxTurnsWithoutStockDraw; move++) {
+        expect(played.points, isNull, reason: 'move $move');
+        played.play(played.choose(neverEnds));
+      }
+      expect(played.points, 0);
+      expect(hand.playOut(neverEnds, 0), 0);
     });
   });
 
@@ -404,6 +448,24 @@ void main() {
       expect(played, hasLength(greaterThan(5)));
       for (final (view, legal, action) in played) {
         expect((await player(net).decide(view, legal)).action, action);
+      }
+    });
+
+    test('plays the pinned moves', () async {
+      const path = 'test/look_ahead/pinned.jsonl';
+      final net = nearCareful();
+      await for (final line in readPositionLines(path, File(path).openRead())) {
+        final s = line.state;
+        final d = await player(
+          net,
+          deals: 20,
+          mostDeals: 40,
+        ).decide(viewFor(s, s.turn), line.legal);
+        expect(
+          d.action.id,
+          line.fields['neural_search'],
+          reason: 'line ${line.number}',
+        );
       }
     });
 

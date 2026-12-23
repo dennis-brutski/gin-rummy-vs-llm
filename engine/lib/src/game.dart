@@ -311,7 +311,7 @@ GameState apply(GameState s, Action a) {
       discardPile.add(card);
       final drawn =
           stock.length <= 2 ||
-          _turnsWithoutStockDraw(history) >= maxTurnsWithoutStockDraw;
+          turnsWithoutStockDraw(history) >= maxTurnsWithoutStockDraw;
       return s._copy(
         turn: drawn ? seat : 1 - seat,
         phase: drawn ? Phase.handOver : Phase.draw,
@@ -338,7 +338,7 @@ GameState apply(GameState s, Action a) {
 
 /// The turns since the last stock draw in [history], or since the deal, that
 /// took the discard or the upcard. A passed upcard is no turn.
-int _turnsWithoutStockDraw(List<({int seat, Action action})> history) => history
+int turnsWithoutStockDraw(List<({int seat, Action action})> history) => history
     .reversed
     .takeWhile((move) => move.action is! DrawStock)
     .where((move) => move.action is TakeDiscard || move.action is TakeUpcard)

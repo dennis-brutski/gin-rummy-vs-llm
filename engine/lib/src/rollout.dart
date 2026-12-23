@@ -4,6 +4,7 @@ import 'actions.dart';
 import 'careful_options.dart';
 import 'careful_rules.dart';
 import 'fast_hand.dart';
+import 'game.dart';
 import 'scoring.dart';
 
 /// Where in a turn a hand stands.
@@ -29,9 +30,10 @@ enum TurnPoint {
 final class HandInPlay {
   /// [hands] by seat. [stock] has one card per entry, its top last, and is not
   /// changed. [top] is the top card of [pile], [thrown] the number of cards
-  /// both seats have thrown so far, and [taken] the card that may not be thrown
-  /// this turn. [scores] are the game scores before the hand, by seat, and
-  /// [options] those of the Carefuls that [playOut] plays.
+  /// both seats have thrown so far, [turnsWithoutStockDraw] the count the game
+  /// ends a hand by ([maxTurnsWithoutStockDraw]), and [taken] the card that may
+  /// not be thrown this turn. [scores] are the game scores before the hand, by
+  /// seat, and [options] those of the Carefuls that [playOut] plays.
   HandInPlay({
     required int turn,
     required TurnPoint point,
@@ -40,6 +42,7 @@ final class HandInPlay {
     required int pile,
     required int top,
     required int thrown,
+    required int turnsWithoutStockDraw,
     int taken = 0,
     List<int> scores = const [0, 0],
     CarefulOptions options = const CarefulOptions(),
@@ -52,6 +55,7 @@ final class HandInPlay {
          pile,
          top,
          thrown,
+         turnsWithoutStockDraw,
          taken,
          null,
          scores.reduce(max),
@@ -67,6 +71,7 @@ final class HandInPlay {
     this._pile,
     this._top,
     this._thrown,
+    this._turnsWithoutStockDraw,
     this._taken,
     this._points,
     this._highestScore,
@@ -81,6 +86,7 @@ final class HandInPlay {
   int _pile;
   int _top;
   int _thrown;
+  int _turnsWithoutStockDraw;
   int _taken;
 
   /// What the hand brought seat 0; null while it is going on.
@@ -99,6 +105,7 @@ final class HandInPlay {
     _pile,
     _top,
     _thrown,
+    _turnsWithoutStockDraw,
     _taken,
     _points,
     _highestScore,
@@ -171,6 +178,7 @@ final class HandInPlay {
     _hands[_turn] |= _top;
     _pile &= ~_top;
     _taken = _top;
+    _turnsWithoutStockDraw++;
     _point = TurnPoint.discard;
   }
 
@@ -183,6 +191,7 @@ final class HandInPlay {
 
   void _drawStock() {
     _hands[_turn] |= _stock[--_stockCount];
+    _turnsWithoutStockDraw = 0;
     _point = TurnPoint.discard;
   }
 
@@ -194,7 +203,10 @@ final class HandInPlay {
     _taken = 0;
     _turn = 1 - _turn;
     _point = TurnPoint.draw;
-    if (_stockCount <= 2) _points = 0;
+    if (_stockCount <= 2 ||
+        _turnsWithoutStockDraw >= maxTurnsWithoutStockDraw) {
+      _points = 0;
+    }
   }
 
   void _end(EndKind kind, int card) {
