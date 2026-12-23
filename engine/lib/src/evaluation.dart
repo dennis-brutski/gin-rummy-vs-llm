@@ -40,7 +40,7 @@ final class SideResult {
   /// Hands this player won, by any end.
   int handWins = 0;
 
-  /// Hands nobody won: the stock ran out.
+  /// Hands nobody won: the hand was a draw.
   int drawnHands = 0;
 
   /// [handWins] as a share of the hands someone won.

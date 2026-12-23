@@ -221,6 +221,80 @@ void main() {
     expect((s.phase, s.turn, s.stock.length), (Phase.draw, 1, 3));
   });
 
+  group('turns without a stock draw', () {
+    // Seat 1 has 9 cards in melds and one loose card, so it can knock on any
+    // turn that leaves it a loose card of 10 points or less.
+    GameState start() => position(
+      hand0: defenderHand,
+      hand1: knockHand.sublist(0, 10),
+      phase: Phase.draw,
+      scores: [30, 40],
+      handsWon: [1, 2],
+    );
+
+    /// The card held longest outside the first nine: never the one just taken.
+    Card loose(GameState s) => s.hands[s.turn][9];
+
+    /// [turns] turns that each take the top discard and discard [loose].
+    GameState takeTurns(GameState s, int turns) {
+      for (var i = 0; i < turns; i++) {
+        s = apply(s, TakeDiscard(s.discardPile.last));
+        s = apply(s, Discard(loose(s)));
+      }
+      return s;
+    }
+
+    test('the 20th in a row ends the hand as a draw', () {
+      var s = takeTurns(start(), 19);
+      expect(s.phase, Phase.draw);
+      s = takeTurns(s, 1);
+      expect(s.phase, Phase.handOver);
+      expect(s.lastHand!.kind, EndKind.draw);
+      expect(
+        [s.scores, s.handsWon],
+        [
+          [30, 40],
+          [1, 2],
+        ],
+      );
+      expect(legalActions(s), isEmpty);
+      final n = nextHand(s);
+      expect((n.handNo, n.phase), (4, Phase.upcard));
+      expect(n.scores, [30, 40]);
+    });
+
+    test('a stock draw starts the count again', () {
+      var s = takeTurns(start(), 19);
+      s = apply(s, DrawStock());
+      s = apply(s, Discard(loose(s)));
+      s = takeTurns(s, 19);
+      expect(s.phase, Phase.draw);
+      s = takeTurns(s, 1);
+      expect(s.phase, Phase.handOver);
+      expect(s.lastHand!.kind, EndKind.draw);
+    });
+
+    test('taking the upcard counts, passing it does not', () {
+      var s = apply(newGame(42), PassUpcard());
+      s = apply(s, TakeUpcard(s.discardPile.last));
+      s = apply(s, Discard(loose(s)));
+      s = takeTurns(s, 18);
+      expect(s.phase, Phase.draw);
+      s = takeTurns(s, 1);
+      expect(s.phase, Phase.handOver);
+      expect(s.lastHand!.kind, EndKind.draw);
+    });
+
+    test('a knock on the 20th turn still wins', () {
+      var s = takeTurns(start(), 19);
+      s = apply(s, TakeDiscard(s.discardPile.last));
+      s = apply(s, Knock(loose(s)));
+      expect(s.phase, Phase.handOver);
+      expect((s.lastHand!.kind, s.lastHand!.winner), (EndKind.knock, 1));
+      expect(s.scores[1], greaterThan(40));
+    });
+  });
+
   test('knock ends the hand and adds points', () {
     final s = position(
       hand0: knockHand,
