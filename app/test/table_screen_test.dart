@@ -1331,7 +1331,7 @@ void main() {
         ),
       );
       final spinner = find.byType(CircularProgressIndicator);
-      expect(find.textContaining('First idea'), findsOneWidget);
+      expect(find.text('Quick guess · still thinking…'), findsOneWidget);
       expect(spinner, findsOneWidget);
       expect(filled(tester, chipIn(_stock)), isTrue);
       final stock = tester.getRect(_stock);

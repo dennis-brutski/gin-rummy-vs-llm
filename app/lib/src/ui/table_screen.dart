@@ -524,7 +524,7 @@ class _OverlayLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = switch (toWin) {
       null => null,
-      _ when looking => 'First idea · working out your chances…',
+      _ when looking => 'Quick guess · still thinking…',
       true => 'Your chance to win the game',
       false => 'How often the Neural bot plays each move',
     };
