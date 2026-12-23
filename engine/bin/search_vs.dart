@@ -35,13 +35,18 @@ Future<_Played> _game(_Setup o, int g) async {
     }
     // `guess:` takes the opponent's hands from the Rust bridge, `search:` from the Teacher's rule.
     // `wait:DEALS:MARGIN:SHARE` is `fast:` that also tries to wait for gin, against a SHARE in percent of opponents that do.
+    // `second:DEALS:MARGIN:HANDS:WEIGHT` is `fast:` with the second opinion network (env SECOND), WEIGHT in percent.
+    // `more:DEALS:MARGIN:MOST:ERRORS` is `fast:` with up to MOST deals while moves are within ERRORS (in tenths) of the best.
     final [kind, deals, margin, ...share] = name.split(':');
     // `once:` and `steps:` take them from our own guessing networks (env GUESS: their folder).
     final own = kind == 'once' || kind == 'steps' || kind == 'mixed' ? OwnGuess('${Platform.environment['GUESS']}/$kind.json', steps: kind != 'once', seed: o.seed * 1000 + g) : null;
     final guesser = kind == 'guess' ? await start(['${o.bridge}/worlds', '${o.seed * 1000 + g}']) : null;
     // `fast:` is `mixed:` with the deals made in native code too.
-    final dealer = kind == 'fast' || kind == 'wait' ? FastNet(NetWeights.load('${Platform.environment['GUESS']}/mixed.json', inputs: guessInputs + 53, outputs: guessOutputs), inputs: guessInputs + 53, outputs: guessOutputs) : null;
-    searches.add(NetSearchPlayer(name, FastNet(NetWeights.cached(o.net)), deals: int.parse(deals), margin: double.parse(margin), seed: gameSeed * 2 + g % 2, worlds: guesser?.worlds ?? own?.worlds, guesser: dealer, waits: kind == 'wait', opponentWaits: share.isEmpty ? 0 : int.parse(share.single)));
+    final dealer = kind == 'fast' || kind == 'wait' || kind == 'second' || kind == 'more' ? FastNet(NetWeights.load('${Platform.environment['GUESS']}/mixed.json', inputs: guessInputs + 53, outputs: guessOutputs), inputs: guessInputs + 53, outputs: guessOutputs) : null;
+    searches.add(NetSearchPlayer(name, FastNet(NetWeights.cached(o.net)), deals: int.parse(deals), margin: double.parse(margin), seed: gameSeed * 2 + g % 2, worlds: guesser?.worlds ?? own?.worlds, guesser: dealer, waits: kind == 'wait', opponentWaits: kind == 'wait' ? int.parse(share.single) : 0,
+        second: kind == 'second' ? FastNet(NetWeights.load(Platform.environment['SECOND']!, inputs: secondInputs), inputs: secondInputs) : null,
+        secondDeals: kind == 'second' ? int.parse(share[0]) : 0, weight: kind == 'second' ? int.parse(share[1]) / 100 : 0,
+        most: kind == 'more' ? int.parse(share[0]) : 0, surely: kind == 'more' ? int.parse(share[1]) / 10 : 2));
     if (guesser != null) houses[guesser] = searches.last;
     return searches.last;
   }

@@ -1,6 +1,7 @@
 // Spike: the network with search. It deals likely opponent hands, plays its best moves out with
 // the network in both seats and takes the best by chance to win the game.
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_engine/src/careful_rules.dart';
@@ -183,11 +184,39 @@ final class FastHand {
   }
 }
 
+/// Inputs of the "second opinion" network: the player's own [netFeatures], then the opponent's for a guessed hand.
+const secondInputs = 2 * netInputs;
+
+/// The opponent's half of [secondInputs], in the hand [h] of the player to move.
+Float64List opponentFeatures(FastHand h, int opponentHand) => netFeaturesOf(
+  hand: opponentHand, pile: h.pile, top: h.top, known: h.known[h.turn], threw: h.threw[h.turn], refused: h.refused[h.turn],
+  taken: 0, phase: h.phase, mine: h.scores[1 - h.turn], theirs: h.scores[h.turn], stockCount: h.stockCount, thrown: h.thrown,
+  carefulMove: 0,
+);
+
 /// Cards as bits; the top of [stock] is last.
 typedef ImaginedDeal = ({int hand, double weight, List<int> stock});
 
 final class NetSearchPlayer implements Player {
-  NetSearchPlayer(this.name, this.net, {required this.deals, required this.margin, required this.seed, this.keep = 4, this.floor = 0.01, this.worlds, this.guesser, this.waits = false, this.opponentWaits = 0});
+  NetSearchPlayer(this.name, this.net, {required this.deals, required this.margin, required this.seed, this.keep = 4, this.floor = 0.01, this.worlds, this.guesser, this.waits = false, this.opponentWaits = 0, this.second, this.secondDeals = 0, this.weight = 0, this.record, this.most = 0, this.surely = 2});
+
+  /// Above [deals]: up to this many deals for moves that are close, see [_untilClear].
+  final int most;
+  final double surely;
+
+  /// Deals played out in all by [_untilClear].
+  int dealt = 0;
+
+  /// The "second opinion" network: the chance to win after each move, given the opponent's hand. It looks at
+  /// [secondDeals] imagined hands, the first [deals] of which are played out too (none if [weight] is 1).
+  final FastNet? second;
+  final int secondDeals;
+
+  /// 0: it only takes the luck of the guessed hands out of the playouts; 1: it decides alone.
+  final double weight;
+
+  /// Told of every decision played out: the moves as outputs, and per move and deal the chance to win.
+  final void Function(Float64List mine, FastHand start, List<int> hands, List<int> moves, List<List<double>> chances)? record;
 
   /// Whether it also tries to wait for gin after its two best discards when it could knock.
   final bool waits;
@@ -262,7 +291,7 @@ final class NetSearchPlayer implements Player {
     final hands = <int>[], stocks = <int>[];
     var weights = List.filled(deals, 1.0);
     if (own != null) {
-      final (h, s) = own.deal(guessFeatures(view), known: known, unseen: unseen, missing: 10 - bitsToCards(known).length, count: deals, seed: random.nextInt(1 << 32));
+      final (h, s) = own.deal(guessFeatures(view), known: known, unseen: unseen, missing: 10 - bitsToCards(known).length, count: max(deals, secondDeals), seed: random.nextInt(1 << 32));
       hands.addAll(h);
       stocks.addAll(s);
     } else {
@@ -280,6 +309,12 @@ final class NetSearchPlayer implements Player {
       }
     }
     final start = FastHand.of(view, legal, hands[0], stocks.sublist(0, view.stockCount))..order = pile;
+    if (most > deals && own != null) {
+      return _untilClear(view, moves, start, hands, stocks, (count) => own.deal(
+        guessFeatures(view), known: known, unseen: unseen, missing: 10 - bitsToCards(known).length, count: count, seed: random.nextInt(1 << 32),
+      ));
+    }
+    if (second != null) return _withSecond(view, legal, moves, start, hands, stocks);
     final out = net.playOut(start.state(), hands, stocks, [for (final m in moves) netActionIndex(m)], [
       ...knockAt,
       for (var n = 0; n < deals; n++) n * 100 < opponentWaits * deals ? 0 : 10,
@@ -293,6 +328,9 @@ final class NetSearchPlayer implements Player {
         ));
       }
     }
+    record?.call(netFeatures(view, legal), start, hands, [for (final m in moves) netActionIndex(m)], [
+      for (final r in results) [for (final x in r) x / WinChances.certain],
+    ]);
     chances = {
       for (var i = 0; i < moves.length; i++)
         if (knockAt[i] == 10) netActionIndex(moves[i]): results[i].fold(0, (a, b) => a + b) / deals / WinChances.certain,
@@ -316,6 +354,109 @@ final class NetSearchPlayer implements Player {
     }
     if (moves[best] != moves[0]) changed++;
     if (knockAt[best] == 0) waited++;
+    return moves[best];
+  }
+
+  /// Per move and deal, the chance to win by playing it out.
+  List<List<double>> _played(PlayerView view, FastHand start, List<int> hands, List<int> stocks, List<int> which) {
+    final nextDealer = view.handNo.isOdd ? 0 : 1;
+    final out = net.playOut(start.state(), hands, stocks, which, List.filled(which.length + hands.length, 10));
+    return [
+      for (var i = 0; i < which.length; i++)
+        [
+          for (var n = 0; n < hands.length; n++)
+            WinChances.careful.steps(
+                  mine: view.scores[view.seat] + max(out[2 * (n * which.length + i)], 0),
+                  theirs: view.scores[1 - view.seat] + max(-out[2 * (n * which.length + i)], 0),
+                  dealing: view.seat == nextDealer,
+                ) /
+                WinChances.certain,
+        ],
+    ];
+  }
+
+  /// Plays out more deals, twice as many in all each round and at most [most], while moves are too close to call:
+  /// a move [surely] standard errors behind the best one drops out.
+  Action _untilClear(PlayerView view, List<Action> moves, FastHand start, List<int> hands, List<int> stocks, (List<int>, List<int>) Function(int count) more) {
+    final outputs = [for (final m in moves) netActionIndex(m)];
+    final results = [for (final _ in moves) <double>[]];
+    var left = [for (var i = 0; i < moves.length; i++) i];
+    // How far move a is ahead of move b, and the error of that, on the deals both have seen.
+    (double, double) lead(int a, int b) {
+      final n = min(results[a].length, results[b].length);
+      var sum = 0.0, squares = 0.0;
+      for (var k = 0; k < n; k++) {
+        final d = results[a][k] - results[b][k];
+        sum += d;
+        squares += d * d;
+      }
+      final mean = sum / n;
+      return (mean, sqrt(max(0, squares / n - mean * mean) / (n - 1)));
+    }
+
+    var best = 0;
+    while (true) {
+      final round = _played(view, start, hands, stocks, [for (final i in left) outputs[i]]);
+      for (final (k, i) in left.indexed) {
+        results[i].addAll(round[k]);
+      }
+      best = left.reduce((a, b) => lead(b, a).$1 > 0 ? b : a);
+      left = left.where((i) {
+        final (ahead, error) = lead(best, i);
+        return i == best || ahead <= surely * error;
+      }).toList();
+      final seen = results[best].length;
+      if (left.length == 1 || seen >= most) break;
+      (hands, stocks) = more(min(seen, most - seen));
+    }
+    dealt += results[best].length;
+    chances = {for (final (i, m) in outputs.indexed) m: results[i].reduce((a, b) => a + b) / results[i].length};
+    if (best != 0) {
+      final (ahead, error) = lead(best, 0);
+      if (ahead <= margin * error) best = 0;
+    }
+    if (best != 0) changed++;
+    return moves[best];
+  }
+
+  Action _withSecond(PlayerView view, List<Action> legal, List<Action> moves, FastHand start, List<int> hands, List<int> stocks) {
+    final outputs = [for (final m in moves) netActionIndex(m)];
+    List<List<double>> played(List<int> which, int count) =>
+        _played(view, start, hands.sublist(0, count), stocks.sublist(0, count * view.stockCount), which);
+    double mean(Iterable<double> x) => x.reduce((a, b) => a + b) / x.length;
+    // The end of the hand needs no opinion: a knock is counted exactly.
+    final knocks = [for (final m in outputs) if (m >= 55) m];
+    final exact = knocks.isEmpty ? const <List<double>>[] : played(knocks, secondDeals);
+    final said = [for (final m in outputs) if (m >= 55) exact[knocks.indexOf(m)] else Float64List(secondDeals)];
+    final x = Float64List(secondInputs)..setAll(0, netFeatures(view, legal));
+    for (var n = 0; n < secondDeals; n++) {
+      x.setAll(netInputs, opponentFeatures(start, hands[n]));
+      final y = second!.forward(x);
+      for (final (i, m) in outputs.indexed) {
+        if (m < 55) said[i][n] = 1 / (1 + exp(-y[m]));
+      }
+    }
+    final value = [for (final s in said) mean(s)];
+    // What the playouts add: how far they are from the second opinion on the same deals.
+    final off = weight == 1 ? null : [
+      for (final (i, p) in played(outputs, deals).indexed) [for (var n = 0; n < deals; n++) p[n] - said[i][n]],
+    ];
+    if (off != null) {
+      for (final (i, o) in off.indexed) {
+        value[i] += (1 - weight) * mean(o);
+      }
+    }
+    chances = {for (final (i, m) in outputs.indexed) m: value[i]};
+    var best = 0;
+    for (var i = 1; i < moves.length; i++) {
+      var error = 0.0;
+      if (off != null && margin > 0) {
+        final d = [for (var n = 0; n < deals; n++) off[i][n] - off[0][n]], m = mean(d);
+        error = (1 - weight) * sqrt(d.fold(0.0, (t, v) => t + (v - m) * (v - m)) / (deals - 1) / deals);
+      }
+      if (value[i] - value[0] > margin * error && value[i] > value[best]) best = i;
+    }
+    if (best != 0) changed++;
     return moves[best];
   }
 }
