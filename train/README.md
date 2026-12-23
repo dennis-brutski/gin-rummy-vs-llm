@@ -283,9 +283,11 @@ times F16's), use Q8_0; otherwise Q4_K_M.
 
 E2 is a 640 → 512 → 512 → 160 network trained on 500,000 labelled positions
 (`docs/training/2026-12-small-net-spike.md`). It was the app's Neural bot; the
-app now plays with a network of the same layout that started from E2 and got
-better by playing against itself. The self-play script is not on `master` yet,
-so the steps below rebuild E2, the starting point, not the app's network.
+app now plays with a network of the same layout that started from E2, got
+better by playing against itself and then learned from the Thinking Neural
+bot's search in 18,000 games. The scripts for these two steps are not on
+`master` yet, so the steps below rebuild E2, the starting point, not the app's
+network.
 
 Start from the label files, or get them back from the published dataset
 ([gin-rummy-teacher-positions](https://huggingface.co/datasets/dennis-brutski/gin-rummy-teacher-positions)):
