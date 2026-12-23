@@ -42,6 +42,8 @@ void main() {
     for (final (blocks, size) in [
       (NetInput.all, netInputs),
       (NetOutput.all, netOutputs),
+      (GuessInput.all, guessInputs),
+      (DealInput.all, dealInputs),
     ]) {
       var at = 0;
       for (final block in blocks) {

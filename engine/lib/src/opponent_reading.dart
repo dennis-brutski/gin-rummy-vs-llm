@@ -1,15 +1,10 @@
 import 'dart:math';
 
-import 'actions.dart';
 import 'fast_hand.dart';
-import 'view.dart';
+import 'seat_knowledge.dart';
 
 // What the opponent's turns say about the cards it can't be seen to hold. All
 // cards are bits (see `fast_hand.dart`).
-
-/// A finished turn of the opponent: the card it took or the one it refused by
-/// drawing from the stock (0 if there was none), and the card it threw.
-typedef OpponentTurn = ({int taken, int refused, int thrown});
 
 /// How many random hands [imagineHand] picks from.
 const _candidates = 60;
@@ -22,33 +17,6 @@ const _olderTurnWeight = 0.8;
 
 /// Turns that count less than this are left out.
 const _lowestTurnWeight = 0.05;
-
-/// The turns the opponent has finished in this hand, oldest first.
-List<OpponentTurn> opponentTurns(PlayerView view) {
-  final turns = <OpponentTurn>[];
-  var taken = 0;
-  var refused = 0;
-  // The card the previous move threw, so the one on offer.
-  var offered = 0;
-  for (final (:seat, :action) in view.history) {
-    final thrown = action is Discard ? cardsToBits([action.card]) : 0;
-    if (seat != view.seat) {
-      switch (action) {
-        case TakeUpcard(:final card) || TakeDiscard(:final card):
-          (taken, refused) = (cardsToBits([card]), 0);
-        case DrawStock():
-          // After two passes nothing is on offer.
-          (taken, refused) = (0, offered);
-        case Discard():
-          turns.add((taken: taken, refused: refused, thrown: thrown));
-        case PassUpcard() || Knock() || Gin() || BigGin():
-          break;
-      }
-    }
-    offered = thrown;
-  }
-  return turns;
-}
 
 /// How badly the 10 cards of [hand] fit the opponent's [turns], oldest first:
 /// a point for each choice that makes no sense with them, less for older turns.

@@ -2,6 +2,7 @@
 // weights in use depend on it: change it only with new weights, and then write
 // train/net/layout.json again with bin/net_layout.dart.
 import 'dart:convert';
+import 'dart:typed_data';
 
 /// A run of inputs or outputs of the network.
 final class NetBlock {
@@ -14,6 +15,14 @@ final class NetBlock {
   final int start;
   final int length;
   final bool perCard;
+
+  /// Sets the numbers of [cards] (bits, see `fast_hand.dart`) to [value] in
+  /// [x], the inputs of a network: for a block with one number per card.
+  void setCards(Float64List x, int cards, [double value = 1]) {
+    for (var rest = cards; rest != 0; rest &= rest - 1) {
+      x[start + (rest & -rest).bitLength - 1] = value;
+    }
+  }
 }
 
 /// How many inputs the network has: the length of [NetInput.all].

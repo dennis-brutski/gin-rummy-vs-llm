@@ -3,9 +3,8 @@ import 'bots/net_layout.dart';
 import 'card.dart';
 import 'fast_hand.dart';
 import 'game.dart';
-import 'known_cards.dart';
 import 'scoring.dart';
-import 'view.dart';
+import 'seat_knowledge.dart';
 
 /// Chooses a legal move for the seat to act in a [FastHand] (see
 /// `rollout_moves.dart`).
@@ -63,19 +62,19 @@ final class FastHand {
     this._shown,
   );
 
-  /// The hand as the player of [view] sees it, with [legal] its legal moves,
+  /// The hand as the player who knows [seen] sees it, with [legal] its legal moves,
   /// if the opponent holds [opponent] and the cards of [stock] are left, the
   /// top one last. [stock] is not changed.
   ///
   /// Only a hand [forNetwork] keeps what the moves show ([shown]).
   factory FastHand.of(
-    PlayerView view,
+    SeatKnowledge seen,
     List<Action> legal, {
     required int opponent,
     required List<int> stock,
     bool forNetwork = false,
   }) {
-    final hand = cardsToBits(view.hand);
+    final SeatKnowledge(:view, :hand, :shown) = seen;
     return FastHand._(
       view.seat,
       switch (view.phase) {
@@ -96,14 +95,11 @@ final class FastHand {
       stock,
       stock.length,
       _pileOf(view.discardPile),
-      view.history.where((m) => m.action is Discard).length,
-      switch (view.takenThisTurn) {
-        final card? => cardsToBits([card]),
-        null => 0,
-      },
-      turnsWithoutStockDraw(view.history),
+      seen.thrown,
+      seen.taken,
+      seen.turnsWithoutStockDraw,
       view.scores,
-      forNetwork ? shownCards(view.history) : null,
+      forNetwork ? _copyOf(shown) : null,
     );
   }
 
@@ -126,6 +122,13 @@ final class FastHand {
       null,
     );
   }
+
+  /// [shown] in lists of its own, which the hand changes as it is played.
+  static ShownCards _copyOf(ShownCards shown) => (
+    known: List.of(shown.known),
+    threw: List.of(shown.threw),
+    refused: List.of(shown.refused),
+  );
 
   static _Pile? _pileOf(List<Card> cards) {
     _Pile? pile;
@@ -207,11 +210,7 @@ final class FastHand {
     _turnsWithoutStockDraw,
     _scores,
     switch (_shown) {
-      (:final known, :final threw, :final refused) => (
-        known: List.of(known),
-        threw: List.of(threw),
-        refused: List.of(refused),
-      ),
+      final shown? => _copyOf(shown),
       null => null,
     },
   ).._points = _points;

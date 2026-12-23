@@ -4,67 +4,69 @@
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'bots/net_player.dart';
-import 'fast_hand.dart';
+import 'guess_layout.dart';
 import 'hand_guess.dart';
-import 'known_cards.dart';
-import 'view.dart';
-
-/// [guessInputs], the cards dealt so far (52) and how many are still to deal,
-/// divided by 10.
-const dealInputs = guessInputs + 52 + 1;
-
-/// One output per card: the higher, the likelier it is dealt next.
-const dealOutputs = 52;
+import 'net_weights.dart';
+import 'seat_knowledge.dart';
 
 /// A deal of the cards a player can't see, as bits (see `fast_hand.dart`):
 /// the opponent's hand, and the stock with its top card last.
 typedef ImaginedDeal = ({int hand, List<int> stock});
 
-/// [count] deals the player of [view] may be up against. The dealing network
-/// [net] deals the opponent's hidden cards one at a time, each by the softmax
-/// of its outputs over the unseen cards that are left; the other unseen cards,
-/// shuffled, are the stock.
-List<ImaginedDeal> imagineDeals(
-  PlayerView view,
-  NetWeights net, {
-  required int count,
-  required Random random,
-}) {
-  final known = cardsToBits(knownOpponentCards(view));
-  final unseen = unseenCards(view);
-  final missing = 10 - bitsToCards(known).length;
-  final unseenCount = bitsToCards(unseen).length;
-  if (unseenCount != missing + view.stockCount) {
-    throw StateError(
-      '$unseenCount unseen cards in the view, '
-      'not ${missing + view.stockCount}',
-    );
+/// Makes the deals a player who knows [seen] may be up against. The dealing
+/// network [net] deals the opponent's hidden cards one at a time, each by the
+/// softmax of its outputs over the unseen cards that are left; the other unseen
+/// cards, shuffled, are the stock.
+///
+/// What is the same for every deal is worked out once.
+final class ViewDealer {
+  /// Throws a [StateError] if the unseen cards of [seen] don't add up.
+  ViewDealer(this.seen, this.net, {required this.seed}) {
+    seen.checkUnseen();
   }
 
-  final x = Float64List(dealInputs)..setAll(0, guessFeatures(view));
-  // The first card's scores are the same for every deal.
-  Float64List? first;
-  int dealHand() {
-    x.fillRange(guessInputs, dealInputs, 0);
-    var dealt = 0;
-    for (var left = missing; left > 0; left--) {
-      x[dealInputs - 1] = left / 10;
-      final scores = dealt == 0 ? first ??= net.forward(x) : net.forward(x);
-      final card = _draw(unseen & ~dealt, scores, random);
-      dealt |= card;
-      x[guessInputs + card.bitLength - 1] = 1;
-    }
-    return known | dealt;
+  final SeatKnowledge seen;
+  final NetWeights net;
+
+  /// Each deal's random numbers come from this and its number.
+  final int seed;
+
+  /// The inputs before a card is dealt.
+  late final Float64List _start = _startInputs();
+
+  /// The scores for the first card.
+  late final Float64List _firstScores = net.forward(_start);
+
+  Float64List _startInputs() {
+    final x = Float64List(dealInputs)
+      ..setAll(DealInput.guess.start, guessFeatures(seen));
+    x[DealInput.left.start] = seen.missing / 10;
+    return x;
   }
 
-  return List.generate(count, (_) {
-    final hand = dealHand();
+  /// Deal number [n]: always the same one, whichever deals were made before.
+  ImaginedDeal deal(int n) {
+    final random = Random(seed * 1000003 + n);
+    final hand = _dealHand(random);
     final stock = [
-      for (var rest = unseen & ~hand; rest != 0; rest &= rest - 1) rest & -rest,
+      for (var rest = seen.unseen & ~hand; rest != 0; rest &= rest - 1)
+        rest & -rest,
     ];
     return (hand: hand, stock: stock..shuffle(random));
-  });
+  }
+
+  int _dealHand(Random random) {
+    final x = Float64List.fromList(_start);
+    var dealt = 0;
+    for (var left = seen.missing; left > 0; left--) {
+      x[DealInput.left.start] = left / 10;
+      final scores = dealt == 0 ? _firstScores : net.forward(x);
+      final card = _draw(seen.unseen & ~dealt, scores, random);
+      dealt |= card;
+      DealInput.dealt.setCards(x, card);
+    }
+    return seen.opponentHolds | dealt;
+  }
 }
 
 /// One card of [cards], by the softmax of its [scores].

@@ -1,12 +1,11 @@
 import 'dart:math';
 
 import '../actions.dart';
-import '../card.dart';
 import '../careful_options.dart';
 import '../careful_rules.dart';
 import '../fast_hand.dart';
-import '../known_cards.dart';
 import '../player.dart';
+import '../seat_knowledge.dart';
 import '../view.dart';
 
 /// A stronger opponent than Greedy: takes a face-up card only if it joins a
@@ -34,25 +33,25 @@ final class CarefulPlayer implements Player {
 
   /// [decide], without waiting.
   Decision decideNow(PlayerView view, List<Action> legal) {
-    final action = _actionOf(view, legal);
+    final action = actionFor(SeatKnowledge.of(view), legal);
     return options.isDefault
         ? Decision(action)
         : Decision(action, meta: {'options': options.label});
   }
 
-  Action _actionOf(PlayerView view, List<Action> legal) {
-    if (!legal.any((a) => a is Discard)) return _drawAction(view, legal);
+  /// The move of [decideNow] for a player who knows [seen].
+  Action actionFor(SeatKnowledge seen, List<Action> legal) {
+    if (!legal.any((a) => a is Discard)) return _drawAction(seen, legal);
 
-    final taken = view.takenThisTurn;
     final choice = carefulThrow(
-      hand: cardsToBits(view.hand),
-      pile: cardsToBits(view.discardPile),
-      thrown: view.history.where((m) => m.action is Discard).length,
-      taken: taken == null ? 0 : cardsToBits([taken]),
-      opponentHas: readsOpponent ? cardsToBits(knownOpponentCards(view)) : 0,
-      opponentThrew: readsOpponent ? cardsToBits(_opponentThrew(view)) : 0,
+      hand: seen.hand,
+      pile: seen.pile,
+      thrown: seen.thrown,
+      taken: seen.taken,
+      opponentHas: readsOpponent ? seen.opponentHolds : 0,
+      opponentThrew: readsOpponent ? seen.opponentThrew : 0,
       options: options,
-      highestScore: view.scores.reduce(max),
+      highestScore: seen.view.scores.reduce(max),
     );
     if (choice.move == CarefulMove.bigGin) return const BigGin();
     final card = bitsToCards(choice.card).single;
@@ -63,19 +62,13 @@ final class CarefulPlayer implements Player {
     };
   }
 
-  static Action _drawAction(PlayerView view, List<Action> legal) {
+  static Action _drawAction(SeatKnowledge seen, List<Action> legal) {
     for (final a in legal) {
       if (a case TakeUpcard(:final card) || TakeDiscard(:final card)
-          when carefulTakes(cardsToBits(view.hand), cardsToBits([card]))) {
+          when carefulTakes(seen.hand, cardsToBits([card]))) {
         return a;
       }
     }
     return legal.firstWhere((a) => a is DrawStock || a is PassUpcard);
   }
-
-  static Iterable<Card> _opponentThrew(PlayerView view) => [
-    for (final (:seat, :action) in view.history)
-      if (seat != view.seat)
-        if (action case Discard(:final card)) card,
-  ];
 }

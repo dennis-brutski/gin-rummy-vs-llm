@@ -6,25 +6,7 @@ import 'package:gin_engine/src/opponent_reading.dart';
 import 'package:test/test.dart';
 
 List<Card> h(String s) => Card.parseAll(s);
-Card c(String s) => Card.parse(s);
 int bits(String cards) => cardsToBits(h(cards));
-
-typedef Move = ({int seat, Action action});
-
-Move me(Action a) => (seat: 0, action: a);
-Move opponent(Action a) => (seat: 1, action: a);
-
-PlayerView viewWith(List<Move> history) => PlayerView(
-  seat: 0,
-  hand: h('A♠'),
-  discardPile: const [],
-  stockCount: 20,
-  history: history,
-  scores: const [0, 0],
-  phase: Phase.draw,
-  handNo: 1,
-  takenThisTurn: null,
-);
 
 OpponentTurn turn({String taken = '', String refused = '', String? threw}) =>
     (taken: bits(taken), refused: bits(refused), thrown: bits(threw ?? ''));
@@ -34,56 +16,6 @@ final tookQueen = turn(taken: 'Q♥', threw: 'J♥');
 int queens(int hand) => bitsToCards(hand).where((c) => c.rank == 12).length;
 
 void main() {
-  group('opponentTurns', () {
-    test('gives what it took, refused and threw, oldest first', () {
-      expect(
-        opponentTurns(
-          viewWith([
-            me(const PassUpcard()),
-            opponent(TakeUpcard(c('Q♥'))),
-            opponent(Discard(c('J♥'))),
-            me(const DrawStock()),
-            me(Discard(c('2♣'))),
-            opponent(const DrawStock()),
-            opponent(Discard(c('K♠'))),
-            me(const DrawStock()),
-            me(Discard(c('3♣'))),
-            opponent(TakeDiscard(c('3♣'))),
-            opponent(Discard(c('9♠'))),
-          ]),
-        ),
-        [
-          turn(taken: 'Q♥', threw: 'J♥'),
-          turn(refused: '2♣', threw: 'K♠'),
-          turn(taken: '3♣', threw: '9♠'),
-        ],
-      );
-    });
-
-    test('a draw after two passes refuses nothing', () {
-      expect(
-        opponentTurns(
-          viewWith([
-            opponent(const PassUpcard()),
-            me(const PassUpcard()),
-            opponent(const DrawStock()),
-            opponent(Discard(c('K♠'))),
-          ]),
-        ),
-        [turn(threw: 'K♠')],
-      );
-    });
-
-    test('a turn that is not finished does not count', () {
-      expect(
-        opponentTurns(
-          viewWith([opponent(TakeUpcard(c('Q♥'))), opponent(const BigGin())]),
-        ),
-        isEmpty,
-      );
-    });
-  });
-
   group('surpriseOf', () {
     test('a queen taken for queens is no surprise, a lone queen is', () {
       expect(surpriseOf(bits('Q♥ Q♠ Q♦ 2♣ 3♣ 4♣ 5♦ 7♠ 9♦ A♥'), [tookQueen]), 0);
@@ -199,7 +131,8 @@ void main() {
           seed,
           onDecision: (s, seat, _, _) {
             final view = viewFor(s, seat);
-            if (opponentTurns(view).isEmpty || count++ % 4 != 0) return;
+            final turns = SeatKnowledge.of(view).opponentTurns;
+            if (turns.isEmpty || count++ % 4 != 0) return;
             positions.add((view, cardsToBits(s.hands[1 - seat])));
           },
         );
@@ -209,11 +142,8 @@ void main() {
       var read = 0;
       var dealt = 0;
       for (final (view, real) in positions) {
-        final known = cardsToBits(knownOpponentCards(view));
-        final unseen =
-            cardsToBits(fullDeck()) &
-            ~cardsToBits([...view.hand, ...view.discardPile]) &
-            ~known;
+        final SeatKnowledge(opponentHolds: known, :unseen, :opponentTurns) =
+            SeatKnowledge.of(view);
         int hits(List<OpponentTurn> turns) {
           final hand = imagineHand(
             known: known,
@@ -225,7 +155,7 @@ void main() {
         }
 
         for (var i = 0; i < 3; i++) {
-          read += hits(opponentTurns(view));
+          read += hits(opponentTurns);
           dealt += hits(const []);
         }
       }

@@ -63,16 +63,12 @@ final _dealing = fixedNet(dealInputs, dealOutputs, const {}, () {
 }());
 
 /// Deal number [n] of the dealing network for the player of [view].
-ImaginedDeal _deal(PlayerView view, int seed, int n) => imagineDeals(
-  view,
-  _dealing,
-  count: 1,
-  random: Random(seed * 1000003 + n),
-).single;
+ImaginedDeal _deal(PlayerView view, int seed, int n) =>
+    ViewDealer(SeatKnowledge.of(view), _dealing, seed: seed).deal(n);
 
 /// The chances of [guessChances], in deck order.
 Iterable<double> _guess(PlayerView view, int handSize) =>
-    guessChances(view, _guessing, handSize: handSize);
+    guessChances(view, _guessing, handSize: handSize).values;
 
 Future<String> _numbersOf(_Position p) async {
   final (name: _, state: s, :legal) = p;
@@ -83,8 +79,8 @@ Future<String> _numbersOf(_Position p) async {
       (await player.decide(view, legal)).action.id;
   return [
     _sum(netFeatures(view, legal)),
-    _sum(guessFeatures(view)),
-    _sum(guessFeatures(other)),
+    _sum(guessFeatures(SeatKnowledge.of(view))),
+    _sum(guessFeatures(SeatKnowledge.of(other))),
     _sum(_guess(view, 10)),
     _sum(_guess(other, s.hands[s.turn].length)),
     _sum([

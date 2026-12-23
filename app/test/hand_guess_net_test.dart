@@ -23,7 +23,7 @@ void main() {
     final s = newGame(3);
     final view = viewFor(s, 1);
     final chances = guessChances(view, weights);
-    final hidden = chances.reduce((a, b) => a + b);
+    final hidden = chances.values.reduce((a, b) => a + b);
     expect(hidden, closeTo(10, 1e-6));
   });
 }
