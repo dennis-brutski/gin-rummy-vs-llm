@@ -17,8 +17,9 @@ typedef CardMove = void Function(
   required bool after,
 });
 
-/// Your hand in your order: up to two rows of groups, each labelled `Set`,
-/// `Run` or `Loose`, the drawn card ringed and tagged `New`.
+/// Your hand in your order: up to two rows of groups, or with [oneRow] a
+/// single centred one, each group labelled `Set`, `Run` or `Loose`, the drawn
+/// card ringed and tagged `New`.
 ///
 /// A tap reports the card through [onTap]. A dragged card dropped on another
 /// goes before or after it ([onMove]); dropped on the [discardPile] it is
@@ -34,6 +35,7 @@ class ArrangedHand extends StatefulWidget {
     this.selected,
     this.moving = false,
     required this.cardWidth,
+    this.oneRow = false,
     this.drawnFrom,
     this.discardPile,
     this.guesses,
@@ -49,6 +51,9 @@ class ArrangedHand extends StatefulWidget {
   /// Whether the [selected] card waits for the card it should follow.
   final bool moving;
   final double cardWidth;
+
+  /// Whether all cards make one row, however many they are.
+  final bool oneRow;
 
   /// The global rectangle of the pile the new card came from.
   final Rect? drawnFrom;
@@ -66,6 +71,11 @@ class ArrangedHand extends StatefulWidget {
   final ValueChanged<engine.Card> onTap;
   final CardMove onMove;
   final ValueChanged<engine.Card> onDropOnDiscard;
+
+  /// How far a chip of [moveChances] reaches above a hand in one row at most:
+  /// that of a new card, lifted.
+  static const double chipAbove =
+      newTagAbove + MoveChanceChip.height - _chipOverTag;
 
   @override
   State<ArrangedHand> createState() => _ArrangedHandState();
@@ -113,7 +123,11 @@ class _ArrangedHandState extends State<ArrangedHand> {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final rowHeight = handRowHeight(context, widget.cardWidth);
+    final rowHeight = handRowHeight(
+      context,
+      widget.cardWidth,
+      single: widget.oneRow,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -122,6 +136,7 @@ class _ArrangedHandState extends State<ArrangedHand> {
           a.groups,
           width: width,
           cardWidth: widget.cardWidth,
+          oneRow: widget.oneRow,
         );
         final height = rowHeight * (layout.rows < 1 ? 1 : layout.rows);
         final cards = <Widget>[];
@@ -146,6 +161,7 @@ class _ArrangedHandState extends State<ArrangedHand> {
               fresh: c.card == a.fresh,
               guess: widget.guesses?[c.card],
               moveChance: widget.moveChances?[c.card],
+              chipOverTag: widget.oneRow ? _chipOverTag : -1,
               visibleWidth: isDragged
                   ? widget.cardWidth
                   : _visibleWidth(layout, i, widget.cardWidth),
@@ -262,6 +278,7 @@ class _HandCard extends StatelessWidget {
     required this.fresh,
     required this.guess,
     required this.moveChance,
+    required this.chipOverTag,
     required this.visibleWidth,
     required this.onTap,
     required this.onDragStart,
@@ -276,6 +293,10 @@ class _HandCard extends StatelessWidget {
   final bool fresh;
   final double? guess;
   final MoveChance? moveChance;
+
+  /// How far the [moveChance] of a new card reaches down over its `New` tag;
+  /// negative leaves a gap.
+  final double chipOverTag;
   final double visibleWidth;
   final VoidCallback onTap;
   final ValueChanged<Offset> onDragStart;
@@ -345,9 +366,9 @@ class _HandCard extends StatelessWidget {
                   width: visibleWidth,
                   height: MoveChanceChip.height,
                   // Over the upper edge, clear of the rank; on a new card
-                  // just above its New tag, clear of a lifted next card.
+                  // at its New tag, clear of a lifted next card.
                   top: fresh
-                      ? top - newTagAbove - MoveChanceChip.height - 1
+                      ? top - newTagAbove - MoveChanceChip.height + chipOverTag
                       : top - MoveChanceChip.height + _moveChanceOverlap,
                   child: OverflowBox(
                     maxWidth: double.infinity,
@@ -367,6 +388,10 @@ class _HandCard extends StatelessWidget {
 
 /// How far the Neural bot's chip reaches down over the card's upper edge.
 const double _moveChanceOverlap = 4;
+
+/// How far the chip of a new card reaches down over its `New` tag in one row,
+/// where the height is short. The tag's text stays clear.
+const double _chipOverTag = 3;
 
 /// The opponent's guess of a card, such as `37%`, on the card's lower edge.
 class _GuessChip extends StatelessWidget {

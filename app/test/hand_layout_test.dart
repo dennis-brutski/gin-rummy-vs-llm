@@ -103,4 +103,61 @@ void main() {
       }
     }
   });
+
+  group('one row', () {
+    const eleven = 'A♠ 2♥ 4♣ 5♦ 6♠ 8♥ 9♣ 10♦ J♠ Q♥ K♣';
+    const ten = 'A♠ 2♥ 4♣ 5♦ 6♠ 8♥ 9♣ 10♦ J♠ Q♥';
+    for (final (name, groups) in [
+      ('10 cards in one group', [ten]),
+      ('11 cards in one group', [eleven]),
+      ('10 cards in four groups', ['6♣ 6♦ 6♠', '7♦ 7♥ 7♠', '3♠ 5♣ 9♦', '2♠']),
+      (
+        '11 cards in four groups',
+        ['6♣ 6♦ 6♠', '7♦ 7♥ 7♠', '3♠ 5♣ 9♦ 9♠', '2♠'],
+      ),
+    ]) {
+      for (final width in [818.0, 358.0]) {
+        test('$name, $width wide', () {
+          final hand = _groups(groups);
+          final flat = hand.expand((g) => g).toList();
+          final layout = layoutHand(
+            hand,
+            width: width,
+            cardWidth: 72,
+            oneRow: true,
+          );
+          expect(layout.rows, 1);
+          expect(layout.cards.map((c) => c.card), flat);
+          expect(layout.labels.map((l) => (l.group, l.row)), [
+            for (var g = 0; g < hand.length; g++) (g, 0),
+          ]);
+
+          // Centred, and inside the width.
+          final left = layout.cards.first.x;
+          final right = layout.cards.last.x + 72;
+          expect(left, greaterThanOrEqualTo(-1e-9));
+          expect(left, closeTo(width - right, 1e-9));
+          expect(layout.labels.first.x, left);
+          expect(
+            layout.labels.last.x + layout.labels.last.width,
+            closeTo(right, 1e-9),
+          );
+
+          // Cards of a group are evenly apart, groups 12 to 26 more.
+          final step = layout.cards[1].x - left;
+          expect(step, width == 818 ? closeTo(56, 1e-9) : lessThan(56));
+          final starts = {for (final g in hand) g.first};
+          for (var i = 1; i < flat.length; i++) {
+            final apart = layout.cards[i].x - layout.cards[i - 1].x - step;
+            expect(
+              apart,
+              starts.contains(flat[i])
+                  ? closeTo(width == 818 ? 26 : 12, 1e-9)
+                  : closeTo(0, 1e-9),
+            );
+          }
+        });
+      }
+    }
+  });
 }

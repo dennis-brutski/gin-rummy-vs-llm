@@ -63,9 +63,10 @@ Future<void> _show(
   Settings? settings,
   TableInsights? insights,
   Size size = const Size(390, 844),
+  EdgeInsets insets = EdgeInsets.zero,
   double textScale = 1,
 }) async {
-  setPhoneView(tester, size: size);
+  setPhoneView(tester, size: size, insets: insets);
   await pumpThemed(
     tester,
     TableScreen(
@@ -1369,6 +1370,464 @@ void main() {
           .action;
       expect(filled(tester, chipIn(_stock)), move is PassUpcard);
       expect(filled(tester, chipIn(_discardPile)), move is TakeUpcard);
+    });
+  });
+
+  group('in landscape', () {
+    const phone = Size(908, 419);
+    const phoneInsets = EdgeInsets.only(left: 38, bottom: 20);
+
+    /// The app's fonts, so texts are as wide as on a phone.
+    Future<void> loadFonts(WidgetTester tester) async {
+      await tester.runAsync(() async {
+        for (final (family, file) in [
+          ('Inter', 'Inter'),
+          ('Space Grotesk', 'SpaceGrotesk'),
+        ]) {
+          await (FontLoader(
+            family,
+          )..addFont(rootBundle.load('assets/fonts/$file.ttf'))).load();
+        }
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pump();
+    }
+
+    Finder button(String label) => find.ancestor(
+      of: find.text(label),
+      matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+    );
+
+    final sort = find.ancestor(
+      of: find.textContaining(RegExp('^Sort')),
+      matching: find.byType(OutlinedButton),
+    );
+
+    /// Nothing overflows; the piles, your hand in one row, `Sort`, the bar's
+    /// buttons and the [actions] are inside the safe area, and what can be
+    /// tapped is large enough.
+    void expectFits(
+      WidgetTester tester,
+      GameController c,
+      Size size,
+      EdgeInsets insets, {
+      List<String> actions = const [],
+    }) {
+      expect(tester.takeException(), isNull);
+      final safe = insets.deflateRect(Offset.zero & size);
+      void inside(Finder f, String what) {
+        expect(f, findsOneWidget, reason: what);
+        final r = tester.getRect(f);
+        expect(
+          safe.expandToInclude(r),
+          safe,
+          reason: '$what at $r is outside $safe',
+        );
+      }
+
+      final taps = {
+        'stock': _stock,
+        'discard pile': _discardPile,
+        'Sort': sort,
+        'Menu': find.byTooltip('Menu'),
+        'Hand history': find.byTooltip('Hand history'),
+        for (final a in actions) a: button(a),
+      };
+      taps.forEach((what, f) {
+        inside(f, what);
+        final r = tester.getRect(f);
+        expect(r.width, greaterThanOrEqualTo(44), reason: what);
+        expect(r.height, greaterThanOrEqualTo(44), reason: what);
+      });
+      final tops = <double>{};
+      for (final card in c.state.hands[0]) {
+        final f = find.descendant(
+          of: find.byType(ArrangedHand),
+          matching: find.bySemanticsLabel('$card'),
+        );
+        inside(f, '$card');
+        tops.add(tester.getRect(f).top);
+      }
+      expect(tops, hasLength(1), reason: 'one row');
+      inside(find.byType(ArrangedHand), 'the hand with its labels');
+      for (var i = 1; i < actions.length; i++) {
+        expect(
+          tester.getRect(button(actions[i])).top,
+          closeTo(tester.getRect(button(actions[i - 1])).bottom + 8, 0.01),
+        );
+      }
+    }
+
+    for (final (size, insets) in [
+      (phone, phoneInsets),
+      (const Size(640, 360), EdgeInsets.zero),
+      (const Size(640, 360), const EdgeInsets.only(bottom: 20)),
+    ]) {
+      for (final textScale in [1.0, 1.3]) {
+        final on =
+            '${size.width.round()}x${size.height.round()}, bottom inset '
+            '${insets.bottom.round()}, text scale $textScale';
+
+        testWidgets('10 and 11 cards and a two-line reason fit $on', (
+          tester,
+        ) async {
+          await loadFonts(tester);
+          final c = _controller(
+            ScriptedPlayer(
+              reason:
+                  'That discard does not fit my hand, so I draw from the '
+                  'stock and hope for a better card.',
+            ),
+            id: 'neural-search',
+          );
+          await _show(
+            tester,
+            c,
+            settings: Settings(showReasoningLive: true),
+            size: size,
+            insets: insets,
+            textScale: textScale,
+          );
+          final upcard = c.state.discardPile.last;
+          expectFits(
+            tester,
+            c,
+            size,
+            insets,
+            actions: ['Pass', 'Take $upcard'],
+          );
+
+          await _playTurn(tester, c);
+          await tester.pumpAndSettle();
+          expect(c.state.hands[0], hasLength(10));
+          expect(find.textContaining('That discard does not'), findsOneWidget);
+          expectFits(tester, c, size, insets);
+
+          await tester.tap(_stock);
+          await tester.pumpAndSettle();
+          expect(c.state.hands[0], hasLength(11));
+          expect(find.text('New'), findsOneWidget);
+          expect(
+            find.text('Tap a card to discard or move it'),
+            findsOneWidget,
+          );
+          expectFits(tester, c, size, insets);
+        });
+
+        testWidgets('three actions and both kinds of chips fit $on', (
+          tester,
+        ) async {
+          await loadFonts(tester);
+          final net = (await tester.runAsync(NetAsset.handGuess.load))!;
+          final k = _at(knockPosition);
+          final knock = legalActions(k.state).whereType<Knock>().first;
+          await _show(
+            tester,
+            k,
+            insights: _insights(
+              k,
+              Settings(showGuess: true, showNeuralMoves: true),
+              guessWeights: () async => net,
+              neuralBot: FixedNet({knock: 0.6}).call,
+            ),
+            size: size,
+            insets: insets,
+            textScale: textScale,
+          );
+          await tester.pump();
+          await _tapCard(tester, knock.discard);
+          await tester.pump(const Duration(seconds: 1));
+          expect(
+            find.byKey(const ValueKey('arranged-hand-guess')),
+            findsNWidgets(11),
+          );
+          expect(
+            find.byKey(const ValueKey('arranged-hand-move-chance')),
+            findsNWidgets(11),
+          );
+          expectFits(
+            tester,
+            k,
+            size,
+            insets,
+            actions: ['Move', 'Knock', 'Discard ${knock.discard}'],
+          );
+        });
+
+        testWidgets("a new card's chip covers no action and no hint $on", (
+          tester,
+        ) async {
+          await loadFonts(tester);
+          final k = _at(knockPosition.back(1));
+          await _show(
+            tester,
+            k,
+            insights: _insights(k, Settings(showNeuralMoves: true)),
+            size: size,
+            insets: insets,
+            textScale: textScale,
+          );
+          final height = tester.getSize(_stock).height;
+          await tester.tap(_stock);
+          await tester.pump(); // The card leaves the pile.
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(tester.getSize(_stock).height, height);
+          final drawn = _shown(tester).fresh!;
+          expect(_shown(tester).cards.last, drawn);
+          final card = find.descendant(
+            of: find.byType(ArrangedHand),
+            matching: find.bySemanticsLabel('$drawn'),
+          );
+          Rect chip() => tester.getRect(
+            find.descendant(
+              of: card,
+              matching: find.byKey(const ValueKey('arranged-hand-move-chance')),
+            ),
+          );
+          void expectClearOf(String text) {
+            final at = tester.getRect(find.text(text));
+            // Under it, or the test shows nothing.
+            expect(at.left, lessThan(chip().right));
+            expect(
+              chip().top,
+              greaterThanOrEqualTo(at.bottom),
+              reason: '${chip()} covers "$text" at $at',
+            );
+          }
+
+          expectClearOf('Tap a card to discard or move it');
+          expectFits(tester, k, size, insets);
+
+          await _tapCard(tester, drawn);
+          await tester.pump(const Duration(seconds: 1));
+          expectClearOf('Discard $drawn');
+          expectFits(
+            tester,
+            k,
+            size,
+            insets,
+            actions: ['Move', 'Knock', 'Discard $drawn'],
+          );
+        });
+
+        testWidgets('the thinking opponent fits $on', (tester) async {
+          await loadFonts(tester);
+          final bot = GatedPlayer(ScriptedPlayer(), gate: Completer());
+          final pacing = SteppedPacing();
+          final c = _controller(bot, pacing: pacing, id: 'neural-search');
+          await _show(
+            tester,
+            c,
+            size: size,
+            insets: insets,
+            textScale: textScale,
+          );
+          expect(find.bySemanticsLabel('Face-down card'), findsNWidgets(10));
+          await tester.tap(find.text('Pass'));
+          for (var i = 0; i < 12; i++) {
+            pacing.tick();
+          }
+          await tester.pump();
+          expect(find.text('Thinking 1.2s'), findsOneWidget);
+          expect(find.text('Your opponent is thinking'), findsOneWidget);
+          expect(find.bySemanticsLabel('Face-down card'), findsNothing);
+          expectFits(tester, c, size, insets);
+          bot.gate!.complete();
+          await tester.pump();
+        });
+      }
+    }
+
+    testWidgets('the parts are where they belong at 908x419', (tester) async {
+      await loadFonts(tester);
+      final c = _controller(ScriptedPlayer(), id: 'neural-search');
+      await _show(tester, c, size: phone, insets: phoneInsets);
+      Rect rect(Finder f) => tester.getRect(f);
+
+      // The top bar: one line, 16 from the left and 10 from the top.
+      final menu = rect(find.byTooltip('Menu'));
+      expect(menu.topLeft, const Offset(54, 10));
+      final name = rect(find.text('Thinking Neural bot'));
+      final backs = rect(find.bySemanticsLabel('Face-down card').first);
+      final score = rect(find.text('Game to 100'));
+      final history = rect(find.byTooltip('Hand history'));
+      expect(history.topRight, const Offset(892, 10));
+      expect(name.left, greaterThan(menu.right));
+      expect(backs.left, greaterThan(name.right));
+      expect(score.left, greaterThan(backs.right));
+      expect(history.left, greaterThan(score.right));
+      for (final r in [name, score]) {
+        expect(r.top, greaterThanOrEqualTo(menu.top));
+        expect(r.bottom, lessThanOrEqualTo(menu.bottom));
+      }
+      expect(find.text('Score 0'), findsNothing);
+
+      // Three columns: the status, the piles, the actions.
+      final status = rect(find.text('Your turn: take the upcard or pass.'));
+      final deadwood = rect(
+        find.textContaining('Deadwood', findRichText: true),
+      );
+      final pass = rect(button('Pass'));
+      final take = rect(button('Take ${c.state.discardPile.last}'));
+      expect(status.left, 54);
+      expect(status.right, lessThan(rect(_stock).left));
+      expect(deadwood.top, greaterThan(status.bottom));
+      expect(rect(sort).right, lessThan(rect(_stock).left));
+      expect(rect(_discardPile).right, lessThan(pass.left));
+      expect(take.top, pass.bottom + 8);
+      expect((pass.height, take.height), (52, 52));
+      expect(take.bottom, closeTo(rect(sort).bottom, 0.01));
+
+      // The hand: 72 wide cards, centred.
+      final cards = [
+        for (final card in _shown(tester).cards)
+          rect(find.bySemanticsLabel('$card').last),
+      ];
+      expect(cards.map((r) => r.width).toSet(), {72});
+      expect((cards.first.left + cards.last.right) / 2, closeTo(473, 0.01));
+      expect(cards.first.top, greaterThan(take.bottom));
+    });
+
+    testWidgets('the cards are 56 wide on a low screen', (tester) async {
+      final c = _controller(ScriptedPlayer());
+      await _show(tester, c, size: const Size(640, 360));
+      expect(
+        tester.widget<ArrangedHand>(find.byType(ArrangedHand)).cardWidth,
+        56,
+      );
+    });
+
+    for (final (size, applies) in [
+      (const Size(1000, 599), true),
+      (const Size(1000, 600), false),
+      (const Size(590, 590), false),
+      (const Size(360, 640), false),
+    ]) {
+      testWidgets('the layout applies at $size: $applies', (tester) async {
+        final c = _controller(ScriptedPlayer());
+        await _show(tester, c, size: size);
+        tester.takeException(); // Portrait does not fit a low screen.
+        expect(
+          tester.widget<ArrangedHand>(find.byType(ArrangedHand)).oneRow,
+          applies,
+        );
+        expect(find.byType(SeatHeader), applies ? findsNothing : findsOneWidget);
+      });
+    }
+
+    testWidgets('Sort stays in place when the deadwood goes above it', (
+      tester,
+    ) async {
+      await loadFonts(tester);
+      final c = _controller(ScriptedPlayer(), seed: twoWaysSeed);
+      await _show(tester, c, size: phone);
+      final deadwood = find.textContaining('Deadwood', findRichText: true);
+      final before = tester.getRect(sort);
+      expect(
+        tester.getCenter(deadwood).dy,
+        closeTo(before.center.dy, 1),
+      );
+      expect(tester.getRect(deadwood).left, 16);
+
+      await tester.tap(sort);
+      await tester.pump();
+      expect(find.textContaining('best', findRichText: true), findsOneWidget);
+      expect(tester.getRect(sort), before);
+      expect(tester.getRect(deadwood).left, 16);
+      expect(tester.getRect(deadwood).bottom, lessThanOrEqualTo(before.top));
+    });
+
+    testWidgets('the note that a model gives no reasons is shown', (
+      tester,
+    ) async {
+      final c = _controller(ScriptedPlayer(), id: 'terse-0.8b');
+      await _show(
+        tester,
+        c,
+        settings: Settings(showReasoningLive: true),
+        size: phone,
+        insets: phoneInsets,
+      );
+      expect(find.text('This model plays without reasons.'), findsOneWidget);
+    });
+
+    testWidgets('a card can be dragged to another group and to the pile', (
+      tester,
+    ) async {
+      final c = _controller(ScriptedPlayer());
+      await _show(tester, c, size: phone, insets: phoneInsets);
+      final cards = _shown(tester).cards;
+      final last = tester.getRect(find.bySemanticsLabel('${cards.last}'));
+      await _dragCardTo(tester, cards.first, last.center + const Offset(9, 0));
+      expect(_after(tester, cards.last), cards.first);
+
+      await tester.tap(find.text('Pass'));
+      await tester.pump();
+      await tester.tap(_stock);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await _dragCardTo(tester, cards[1], tester.getCenter(_discardPile));
+      expect(
+        c.state.history.where((h) => h.seat == 0).last.action,
+        Discard(cards[1]),
+      );
+    });
+
+    testWidgets('a drawn card slides from its pile', (tester) async {
+      final c = _controller(ScriptedPlayer());
+      await _show(tester, c, size: phone, insets: phoneInsets);
+      await tester.tap(find.text('Pass'));
+      await tester.pump();
+      final stock = tester.getRect(_stock);
+      await tester.tap(_stock);
+      await tester.pump();
+      final drawn = find.bySemanticsLabel('${c.state.hands[0].last}');
+      expect((tester.getTopLeft(drawn) - stock.topLeft).distance, lessThan(12));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(drawn).top, greaterThan(stock.bottom));
+    });
+
+    testWidgets('turning the phone keeps the selection and the order, and a '
+        'card can be dropped on the pile at once', (tester) async {
+      final c = _controller(ScriptedPlayer());
+      await _show(tester, c);
+      await tester.tap(find.text('Pass'));
+      await tester.pump();
+      await tester.tap(_stock);
+      await tester.pump(const Duration(seconds: 1));
+      final cards = _shown(tester).cards;
+      await _tapCard(tester, cards.first);
+      await tester.tap(find.text('Move'));
+      await tester.pump();
+      await _tapCard(tester, cards[4]);
+      await _tapCard(tester, cards[2]);
+      await tester.pump(const Duration(seconds: 1));
+      final before = _shown(tester);
+      final state = c.state;
+
+      for (final (size, insets) in [
+        (phone, phoneInsets),
+        (const Size(390, 844), EdgeInsets.zero),
+        (phone, phoneInsets),
+      ]) {
+        setPhoneView(tester, size: size, insets: insets);
+        await tester.pump();
+        await tester.pump();
+        expect(_shown(tester), before);
+        expect(
+          tester.widget<ArrangedHand>(find.byType(ArrangedHand)).selected,
+          cards[2],
+        );
+        expect(find.text('Discard ${cards[2]}'), findsOneWidget);
+        expect(c.state, same(state));
+      }
+
+      await _dragCardTo(tester, cards[2], tester.getCenter(_discardPile));
+      expect(
+        c.state.history.where((h) => h.seat == 0).last.action,
+        Discard(cards[2]),
+      );
     });
   });
 }

@@ -49,6 +49,7 @@ const _names = [
   'settings',
   'models',
   'play',
+  'play-landscape',
   'hand-result',
   'game-over',
   'spectator',
@@ -149,9 +150,15 @@ void _expectReadable(WidgetTester tester) {
 
 final _boundary = GlobalKey();
 
-/// Shows [screen] in the app's theme on a 390×844 phone.
-Future<void> _show(WidgetTester tester, Widget screen) async {
-  setPhoneView(tester, pixelRatio: 2);
+/// Shows [screen] in the app's theme on a phone, 390×844 unless [size] says
+/// otherwise.
+Future<void> _show(
+  WidgetTester tester,
+  Widget screen, {
+  Size size = const Size(390, 844),
+  EdgeInsets insets = EdgeInsets.zero,
+}) async {
+  setPhoneView(tester, size: size, insets: insets, pixelRatio: 2);
   await tester.pumpWidget(
     RepaintBoundary(
       key: _boundary,
@@ -376,7 +383,13 @@ void main() {
     await store.finish(chatty);
   });
 
-  testWidgets('play', (tester) async {
+  /// Shows the table a few turns into a hand against a model, a card picked to
+  /// discard.
+  Future<void> showPlay(
+    WidgetTester tester, {
+    Size size = const Size(390, 844),
+    EdgeInsets insets = EdgeInsets.zero,
+  }) async {
     const seed = 2;
     final ids = await _ids(seed);
     final steps = replaySteps(
@@ -400,6 +413,8 @@ void main() {
     await _show(
       tester,
       TableScreen(controller: c, settings: Settings(showReasoningLive: true)),
+      size: size,
+      insets: insets,
     );
     await tester.pump(const Duration(seconds: 1));
     // Draw, then pick the card to discard.
@@ -413,7 +428,20 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Discard $card'), findsOneWidget);
+  }
+
+  testWidgets('play', (tester) async {
+    await showPlay(tester);
     await _shoot(tester, 'play');
+  });
+
+  testWidgets('play in landscape', (tester) async {
+    await showPlay(
+      tester,
+      size: const Size(908, 419),
+      insets: const EdgeInsets.only(left: 38, bottom: 20),
+    );
+    await _shoot(tester, 'play-landscape');
   });
 
   testWidgets('hand result', (tester) async {

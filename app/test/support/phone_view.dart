@@ -4,13 +4,24 @@ import 'package:material_ui/material_ui.dart';
 
 /// Gives the test a phone screen of [size] logical pixels, reset after the
 /// test.
+///
+/// The camera cutout and the system bars take [insets] of it.
 void setPhoneView(
   WidgetTester tester, {
   Size size = const Size(390, 844),
   double pixelRatio = 1,
+  EdgeInsets insets = EdgeInsets.zero,
 }) {
   tester.view.physicalSize = size * pixelRatio;
   tester.view.devicePixelRatio = pixelRatio;
+  final padding = FakeViewPadding(
+    left: insets.left * pixelRatio,
+    top: insets.top * pixelRatio,
+    right: insets.right * pixelRatio,
+    bottom: insets.bottom * pixelRatio,
+  );
+  tester.view.padding = padding;
+  tester.view.viewPadding = padding;
   addTearDown(tester.view.reset);
 }
 

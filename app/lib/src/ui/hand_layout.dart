@@ -23,10 +23,13 @@ final class HandLayout {
 /// Up to 6 cards make one row, more make two of at most 7 each. The break
 /// costs the larger row, plus 3 inside a loose group or 10 inside a meld; on
 /// a tie, row 1 takes more cards.
+///
+/// With [oneRow], all cards make one row, centred in the [width].
 HandLayout layoutHand(
   List<List<Card>> groups, {
   required double width,
   required double cardWidth,
+  bool oneRow = false,
 }) {
   final flat = [
     for (final (gi, g) in groups.indexed)
@@ -34,7 +37,7 @@ HandLayout layoutHand(
   ];
   final n = flat.length;
   var cut = n;
-  if (n > 6) {
+  if (n > 6 && !oneRow) {
     var best = double.infinity;
     for (var k = math.max(1, n - 7); k <= math.min(7, n - 1); k++) {
       final group = flat[k].group;
@@ -74,8 +77,9 @@ HandLayout layoutHand(
             maxStep,
             (width - cardWidth - gap * breaks) / (row.length - 1),
           );
-    var x = 0.0;
-    var labelX = 0.0;
+    final used = cardWidth + (row.length - 1) * step + breaks * gap;
+    var x = oneRow ? (width - used) / 2 : 0.0;
+    var labelX = x;
     for (var i = 0; i < row.length; i++) {
       final starts = i == 0 || row[i].group != row[i - 1].group;
       if (i > 0) x += step + (starts ? gap : 0);

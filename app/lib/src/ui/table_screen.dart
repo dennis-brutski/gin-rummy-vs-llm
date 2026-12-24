@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
@@ -12,17 +13,22 @@ import '../settings.dart';
 import 'arranged_hand.dart';
 import 'gin_warning.dart';
 import 'hand_history_sheet.dart';
+import 'hand_parts.dart';
 import 'knock_sheet.dart';
 import 'move_chance_chip.dart';
+import 'phone_layout.dart';
 import 'playing_card.dart';
 import 'rules_screen.dart';
 import 'seat_header.dart';
 import 'table_menu.dart';
+import 'table_side_column.dart';
 import 'theme.dart';
 import 'thinking_chip.dart';
 
 /// The table for a game against a bot or an LLM: scores, the opponent's
-/// seat, stock and discard pile, your hand and the actions you may take.
+/// seat, stock and discard pile, your hand and the actions you may take. On a
+/// phone held sideways the piles stand between the texts and the actions, and
+/// your hand is one row.
 ///
 /// Your hand is in your own order ([HandArrangement]): you can move cards
 /// at any time, also while the opponent decides. Only
@@ -74,6 +80,15 @@ class _TableScreenState extends State<TableScreen> {
     _openInsights();
     widget.settings.addListener(_changed);
     _open();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The screen is new or was turned: once it is laid out, tell the hand
+    // where the discard pile is now.
+    MediaQuery.sizeOf(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _changed());
   }
 
   @override
@@ -200,11 +215,136 @@ class _TableScreenState extends State<TableScreen> {
     final noReasons =
         settings.showReasoningLive && ai.playsWithoutReasons(settings.mode);
     final media = MediaQuery.of(context);
+    final landscape = isLandscapePhone(context);
     final safeHeight =
         media.size.height - media.padding.top - media.padding.bottom;
-    final cardWidth = safeHeight >= 700 ? 72.0 : 56.0;
+    final cardWidth = safeHeight >= (landscape ? 380 : 700) ? 72.0 : 56.0;
     final moveChances = _insights.moveChances;
     final thinking = _c.thinkingSeat == _ai ? _c.thinkingFor : null;
+    final topBar = _TopBar(
+      you: s.scores[_you],
+      ai: s.scores[_ai],
+      opponent: landscape
+          ? SeatTitle(
+              name: ai.label,
+              thinking: thinking,
+              cards: s.hands[_ai].length,
+            )
+          : null,
+      onMenu: _menu,
+      onHistory: () => showHandHistory(
+        context,
+        controller: _c,
+        you: _you,
+        opponent: ai.label,
+        showReasons: settings.showReasoningLive,
+        noReasons: noReasons,
+      ),
+    );
+    final note = noReasons ? noReasonsNote : null;
+    final centre = _Centre(
+      stockKey: _stockKey,
+      discardKey: _discardKey,
+      stockCount: s.stock.length,
+      top: s.discardPile.isEmpty ? null : s.discardPile.last,
+      onStock: session.onStock,
+      onDiscardPile: session.onDiscardPile,
+      stockChance: moveChances?.stock,
+      pileChance: moveChances?.pile,
+      status: landscape ? null : session.status,
+      overlay: settings.showNeuralMoves
+          ? _OverlayLine(
+              looking: _insights.lookingAhead,
+              toWin: moveChances?.toWin,
+            )
+          : null,
+    );
+    final hand = ArrangedHand(
+      arrangement: session.arrangement,
+      selected: session.selected,
+      moving: session.moving,
+      cardWidth: cardWidth,
+      oneRow: landscape,
+      drawnFrom: _drawnFrom(s),
+      discardPile: _rectOf(_discardKey),
+      guesses: _insights.guesses,
+      moveChances: moveChances == null
+          ? null
+          : {for (final card in s.hands[_you]) card: ?moveChances.card(card)},
+      onTap: session.tap,
+      onMove: session.move,
+      onDropOnDiscard: (card) => unawaited(session.dropOnDiscard(card)),
+    );
+    final actions = _ActionBar(
+      actions: session.actions,
+      hint: session.hint,
+      thinking: thinking,
+      moveChances: moveChances,
+      stacked: landscape,
+    );
+    if (landscape) {
+      const padding = EdgeInsets.fromLTRB(16, 10, 16, 8);
+      final width =
+          media.size.width - media.padding.horizontal - padding.horizontal;
+      // Room above the hand for the chip or the tag of a new card, where there
+      // is: three actions come first.
+      final spare =
+          safeHeight -
+          padding.vertical -
+          _TopBar.height -
+          handRowHeight(context, cardWidth, single: true) -
+          _ActionBar.stackHeight(3);
+      final wanted = settings.showNeuralMoves
+          ? ArrangedHand.chipAbove
+          : cardWidth == 72
+          ? 12.0
+          : 4.0;
+      final belowBar = (spare - wanted).clamp(2.0, 6.0);
+      final aboveHand = (spare - belowBar).clamp(4.0, wanted);
+      return Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                topBar,
+                SizedBox(height: belowBar),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: TableSideColumn(
+                          status: session.status,
+                          reason: reason,
+                          note: note,
+                          deadwood: _Deadwood(session.arrangement),
+                          sort: _SortButton(
+                            ways: session.arrangement.ways.length,
+                            onPressed: session.sort,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      SizedBox(
+                        // On a narrow phone the panel gives way to the sides.
+                        width: (width - 2 * 16 - 2 * 240).clamp(200.0, 268.0),
+                        child: centre,
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(child: actions),
+                    ],
+                  ),
+                ),
+                SizedBox(height: aboveHand),
+                hand,
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -212,19 +352,7 @@ class _TableScreenState extends State<TableScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _TopBar(
-                you: s.scores[_you],
-                ai: s.scores[_ai],
-                onMenu: _menu,
-                onHistory: () => showHandHistory(
-                  context,
-                  controller: _c,
-                  you: _you,
-                  opponent: ai.label,
-                  showReasons: settings.showReasoningLive,
-                  noReasons: noReasons,
-                ),
-              ),
+              topBar,
               const SizedBox(height: 10),
               SeatHeader(
                 name: ai.label,
@@ -232,58 +360,17 @@ class _TableScreenState extends State<TableScreen> {
                 isAi: true,
                 thinking: thinking,
                 reason: reason,
-                note: noReasons ? noReasonsNote : null,
+                note: note,
                 cards: s.hands[_ai].length,
               ),
               const SizedBox(height: 8),
-              Expanded(
-                child: _Centre(
-                  stockKey: _stockKey,
-                  discardKey: _discardKey,
-                  stockCount: s.stock.length,
-                  top: s.discardPile.isEmpty ? null : s.discardPile.last,
-                  onStock: session.onStock,
-                  onDiscardPile: session.onDiscardPile,
-                  stockChance: moveChances?.stock,
-                  pileChance: moveChances?.pile,
-                  status: session.status,
-                  overlay: settings.showNeuralMoves
-                      ? _OverlayLine(
-                          looking: _insights.lookingAhead,
-                          toWin: moveChances?.toWin,
-                        )
-                      : null,
-                ),
-              ),
+              Expanded(child: centre),
               const SizedBox(height: 6),
               _HandBar(arrangement: session.arrangement, onSort: session.sort),
               const SizedBox(height: 4),
-              ArrangedHand(
-                arrangement: session.arrangement,
-                selected: session.selected,
-                moving: session.moving,
-                cardWidth: cardWidth,
-                drawnFrom: _drawnFrom(s),
-                discardPile: _rectOf(_discardKey),
-                guesses: _insights.guesses,
-                moveChances: moveChances == null
-                    ? null
-                    : {
-                        for (final card in s.hands[_you])
-                          card: ?moveChances.card(card),
-                      },
-                onTap: session.tap,
-                onMove: session.move,
-                onDropOnDiscard: (card) =>
-                    unawaited(session.dropOnDiscard(card)),
-              ),
+              hand,
               const SizedBox(height: 8),
-              _ActionBar(
-                actions: session.actions,
-                hint: session.hint,
-                thinking: thinking,
-                moveChances: moveChances,
-              ),
+              actions,
             ],
           ),
         ),
@@ -292,18 +379,76 @@ class _TableScreenState extends State<TableScreen> {
   }
 }
 
+/// The menu, the score and the hand history; with an [opponent], its line
+/// stands before the score.
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.you,
     required this.ai,
+    this.opponent,
     required this.onMenu,
     required this.onHistory,
   });
 
   final int you;
   final int ai;
+  final Widget? opponent;
   final VoidCallback onMenu;
   final VoidCallback onHistory;
+
+  static const double height = 44;
+
+  @override
+  Widget build(BuildContext context) {
+    final score = _Score(you: you, ai: ai);
+    final opponent = this.opponent;
+    return SizedBox(
+      height: height,
+      child: Row(
+        children: [
+          _BarButton(
+            tooltip: 'Menu',
+            icon: Icons.menu_rounded,
+            onPressed: onMenu,
+          ),
+          if (opponent == null)
+            Expanded(child: score)
+          else
+            Expanded(
+              // The bar keeps its height, so its text cannot grow without end.
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.3,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 12),
+                    Expanded(child: opponent),
+                    const SizedBox(width: 16),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: score,
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                ),
+              ),
+            ),
+          _BarButton(
+            tooltip: 'Hand history',
+            icon: Icons.schedule_rounded,
+            onPressed: onHistory,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// `Game to 100` and both scores, smaller when there is little room.
+class _Score extends StatelessWidget {
+  const _Score({required this.you, required this.ai});
+
+  final int you;
+  final int ai;
 
   @override
   Widget build(BuildContext context) {
@@ -312,54 +457,35 @@ class _TopBar extends StatelessWidget {
       fontSize: 22,
       fontWeight: FontWeight.w700,
     );
-    return SizedBox(
-      height: 44,
-      child: Row(
-        children: [
-          _BarButton(
-            tooltip: 'Menu',
-            icon: Icons.menu_rounded,
-            onPressed: onMenu,
-          ),
-          Expanded(
-            child: Semantics(
-              label: 'Game to 100, you $you, opponent $ai',
-              excludeSemantics: true,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    const Text(
-                      'Game to 100',
-                      style: TextStyle(
-                        fontFamily: 'Space Grotesk',
-                        fontSize: 13,
-                        letterSpacing: 1,
-                        color: AppColors.muted,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text('$you', style: score.copyWith(color: AppColors.amber)),
-                    const SizedBox(width: 8),
-                    const Text(
-                      '–',
-                      style: TextStyle(fontSize: 16, color: AppColors.muted),
-                    ),
-                    const SizedBox(width: 8),
-                    Text('$ai', style: score.copyWith(color: AppColors.teal)),
-                  ],
-                ),
+    return Semantics(
+      label: 'Game to 100, you $you, opponent $ai',
+      excludeSemantics: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            const Text(
+              'Game to 100',
+              style: TextStyle(
+                fontFamily: 'Space Grotesk',
+                fontSize: 13,
+                letterSpacing: 1,
+                color: AppColors.muted,
               ),
             ),
-          ),
-          _BarButton(
-            tooltip: 'Hand history',
-            icon: Icons.schedule_rounded,
-            onPressed: onHistory,
-          ),
-        ],
+            const SizedBox(width: 10),
+            Text('$you', style: score.copyWith(color: AppColors.amber)),
+            const SizedBox(width: 8),
+            const Text(
+              '–',
+              style: TextStyle(fontSize: 16, color: AppColors.muted),
+            ),
+            const SizedBox(width: 8),
+            Text('$ai', style: score.copyWith(color: AppColors.teal)),
+          ],
+        ),
       ),
     );
   }
@@ -375,27 +501,29 @@ class _BarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: IconButton(
-        tooltip: tooltip,
-        padding: EdgeInsets.zero,
-        icon: Icon(icon, size: 20),
-        color: AppColors.text,
-        disabledColor: AppColors.muted,
-        onPressed: onPressed,
+    // Not a Container: its border would take 2 pixels off the button.
+    return SizedBox.square(
+      dimension: 44,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: IconButton(
+          tooltip: tooltip,
+          padding: EdgeInsets.zero,
+          icon: Icon(icon, size: 20),
+          color: AppColors.text,
+          disabledColor: AppColors.muted,
+          onPressed: onPressed,
+        ),
       ),
     );
   }
 }
 
-/// The felt: stock and discard pile, and a line saying what happens.
+/// The felt: stock and discard pile, and with a [status] what happens.
 class _Centre extends StatelessWidget {
   const _Centre({
     required this.stockKey,
@@ -416,7 +544,10 @@ class _Centre extends StatelessWidget {
   final engine.Card? top;
   final VoidCallback? onStock;
   final VoidCallback? onDiscardPile;
-  final String status;
+
+  /// What happens; null when that is said elsewhere, which also leaves the
+  /// piles more of the height.
+  final String? status;
 
   /// Says what the numbers on your moves are, while they are switched on.
   final Widget? overlay;
@@ -431,8 +562,12 @@ class _Centre extends StatelessWidget {
   Widget build(BuildContext context) {
     const label = TextStyle(fontSize: 12, color: AppColors.muted);
     final top = this.top;
+    final status = this.status;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: status == null ? 8 : 12,
+      ),
       decoration: BoxDecoration(
         color: AppColors.surfaceAlt,
         borderRadius: BorderRadius.circular(28),
@@ -490,14 +625,16 @@ class _Centre extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            status,
-            textAlign: TextAlign.center,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13, color: AppColors.text),
-          ),
+          if (status != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              status,
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, color: AppColors.text),
+            ),
+          ],
           if (overlay case final overlay?) ...[
             const SizedBox(height: 6),
             overlay,
@@ -635,8 +772,7 @@ class _Pile extends StatelessWidget {
   }
 }
 
-/// The deadwood of your groups as they lie, the best when another grouping
-/// is lower, and the button for the next grouping.
+/// The deadwood of your groups and the button for the next grouping.
 class _HandBar extends StatelessWidget {
   const _HandBar({required this.arrangement, required this.onSort});
 
@@ -645,53 +781,74 @@ class _HandBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final points = arrangement.deadwoodPoints;
-    final ways = arrangement.ways;
-    final best = ways.first.deadwoodPoints;
     return SizedBox(
       height: 44,
       child: Row(
         children: [
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                text: 'Deadwood ',
-                children: [
-                  TextSpan(
-                    text: '$points',
-                    style: const TextStyle(
-                      fontFamily: 'Space Grotesk',
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.amber,
-                    ),
-                  ),
-                  if (best < points) TextSpan(text: ' · best $best'),
-                ],
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 14, color: AppColors.muted),
-            ),
-          ),
+          Expanded(child: _Deadwood(arrangement)),
           const SizedBox(width: 8),
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(44, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              backgroundColor: AppColors.surface,
-            ),
-            onPressed: onSort,
-            child: Text(
-              ways.length > 1 ? 'Sort · ${ways.length} ways' : 'Sort',
-              maxLines: 1,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          _SortButton(ways: arrangement.ways.length, onPressed: onSort),
+        ],
+      ),
+    );
+  }
+}
+
+/// The deadwood of your groups as they lie, and the best when another
+/// grouping is lower.
+class _Deadwood extends StatelessWidget {
+  const _Deadwood(this.arrangement);
+
+  final HandArrangement arrangement;
+
+  @override
+  Widget build(BuildContext context) {
+    final points = arrangement.deadwoodPoints;
+    final best = arrangement.ways.first.deadwoodPoints;
+    return Text.rich(
+      TextSpan(
+        text: 'Deadwood ',
+        children: [
+          TextSpan(
+            text: '$points',
+            style: const TextStyle(
+              fontFamily: 'Space Grotesk',
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: AppColors.amber,
             ),
           ),
+          if (best < points) TextSpan(text: ' · best $best'),
         ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 14, color: AppColors.muted),
+    );
+  }
+}
+
+/// Goes to the next of the [ways] to group your hand.
+class _SortButton extends StatelessWidget {
+  const _SortButton({required this.ways, required this.onPressed});
+
+  final int ways;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(44, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: AppColors.surface,
+      ),
+      onPressed: onPressed,
+      child: Text(
+        ways > 1 ? 'Sort · $ways ways' : 'Sort',
+        maxLines: 1,
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -699,12 +856,16 @@ class _HandBar extends StatelessWidget {
 
 /// The buttons for what you may do now, or a hint. While the opponent thinks,
 /// that is said here: it is where you look for your next move.
+///
+/// With [stacked] the buttons stand one below the other at the bottom of the
+/// height there is, the primary one last, and the hint may wrap.
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.actions,
     required this.hint,
     required this.thinking,
     required this.moveChances,
+    this.stacked = false,
   });
 
   /// Each one a button: filled when primary, the pinned one on the right
@@ -717,26 +878,34 @@ class _ActionBar extends StatelessWidget {
 
   /// Puts the move's chance after the label of a knock or a gin.
   final MoveChances? moveChances;
+  final bool stacked;
+
+  static const double _gap = 8;
+
+  /// The least height [n] stacked buttons need.
+  static double stackHeight(int n) => n * 44 + (n - 1) * _gap;
 
   @override
   Widget build(BuildContext context) {
     if (actions.isEmpty) {
       // A bot that answers at once would only make it flash.
       if (thinking case final t? when t >= const Duration(milliseconds: 300)) {
-        return _ThinkingBar(t);
+        return stacked
+            ? Align(alignment: Alignment.bottomCenter, child: _ThinkingBar(t))
+            : _ThinkingBar(t);
       }
-      return SizedBox(
-        height: 52,
-        child: Center(
-          child: Text(
-            hint ?? '',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 14, color: AppColors.muted),
-          ),
-        ),
+      final text = Text(
+        hint ?? '',
+        textAlign: TextAlign.center,
+        maxLines: stacked ? 3 : 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 14, color: AppColors.muted),
       );
+      return stacked
+          ? Align(alignment: Alignment.bottomCenter, child: text)
+          : SizedBox(height: 52, child: Center(child: text));
     }
+    if (stacked) return _stack();
     final pinned = actions.last.pinned ? actions.last : null;
     final rest = pinned == null
         ? actions
@@ -744,7 +913,7 @@ class _ActionBar extends StatelessWidget {
     final row = Row(
       children: [
         for (var i = 0; i < rest.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
+          if (i > 0) const SizedBox(width: _gap),
           Expanded(child: _button(rest[i])),
         ],
       ],
@@ -756,10 +925,36 @@ class _ActionBar extends StatelessWidget {
           : Row(
               children: [
                 Expanded(child: row),
-                const SizedBox(width: 8),
+                const SizedBox(width: _gap),
                 Expanded(child: _button(pinned)),
               ],
             ),
+    );
+  }
+
+  Widget _stack() {
+    final ordered = [
+      ...actions.where((a) => !a.primary),
+      ...actions.where((a) => a.primary),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final n = ordered.length;
+        final height = math.min(
+          52.0,
+          (constraints.maxHeight - (n - 1) * _gap) / n,
+        );
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, a) in ordered.indexed) ...[
+              if (i > 0) const SizedBox(height: _gap),
+              SizedBox(height: height, child: _button(a)),
+            ],
+          ],
+        );
+      },
     );
   }
 
