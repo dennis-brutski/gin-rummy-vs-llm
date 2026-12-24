@@ -203,7 +203,6 @@ class _GinAppState extends State<GinApp> {
       builder: (_, _) => MatchSetup(
         roster: _session.roster,
         onStart: _startMatch,
-        onModels: _openModels,
         busy: _session.busy,
       ),
     ),

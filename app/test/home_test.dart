@@ -1157,6 +1157,48 @@ void main() {
       expect(find.text('Chatty 2B, Terse 0.8B'), findsOneWidget);
     });
 
+    testWidgets('has no Models section without a model', (tester) async {
+      setPhoneView(tester);
+      await tester.pumpWidget(
+        GinApp(
+          session: fakeSession(device: device, builtInModels: modelCatalog),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New game'));
+      await tester.pumpAndSettle();
+
+      expect(header('Bots'), findsOneWidget);
+      expect(header('Models'), findsNothing);
+      expect(find.text('MODELS'), findsNothing);
+    });
+
+    testWidgets('has a Models section with only a local model', (tester) async {
+      const local = ModelInfo(
+        id: 'local:mine.gguf',
+        label: 'mine',
+        uri: '/models/mine.gguf',
+        approxMb: 535,
+      );
+      setPhoneView(tester);
+      await tester.pumpWidget(
+        GinApp(
+          session: fakeSession(
+            device: device,
+            builtInModels: modelCatalog,
+            localModels: MemoryLocalModels([local]),
+            models: FakeModelStore(installed: {local.id}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New game'));
+      await tester.pumpAndSettle();
+      await toggle(tester, 'Models');
+
+      expect(_modelTile(local, 'Installed'), findsOneWidget);
+    });
+
     testWidgets('a model added by the user says so', (tester) async {
       const added = ModelInfo(
         id: 'hf://someone/Tiny-GGUF/Tiny.gguf',

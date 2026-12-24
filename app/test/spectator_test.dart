@@ -725,12 +725,17 @@ void main() {
       WidgetTester tester,
       Set<String> installed, {
       List<String> taps = const [],
-      VoidCallback? onModels,
       List<ModelInfo> added = const [],
+      List<ModelInfo> local = const [],
     }) async {
       final device = FakeDeviceServices();
       addTearDown(device.dispose);
-      final catalog = builtInCatalog();
+      final catalog = ModelCatalog(
+        file: MemoryAddedModelsFile(),
+        local: MemoryLocalModels(local),
+        builtIn: testModels,
+      );
+      await tester.runAsync(catalog.load);
       for (final m in added) {
         await tester.runAsync(() => catalog.add(m));
       }
@@ -751,7 +756,6 @@ void main() {
             mode: () => AnswerMode.jsonReason,
           ),
           onStart: (a, b) => started = (a, b),
-          onModels: onModels ?? () {},
         ),
       );
       await tester.pump();
@@ -761,10 +765,8 @@ void main() {
         await tester.tap(_seatChoice(t));
         await tester.pump();
       }
-      if (find.bySemanticsLabel('Start').evaluate().isNotEmpty) {
-        await tester.tap(find.bySemanticsLabel('Start'));
-        await tester.pump();
-      }
+      await tester.tap(find.bySemanticsLabel('Start'));
+      await tester.pump();
       return started;
     }
 
@@ -961,13 +963,95 @@ void main() {
       }
     });
 
-    testWidgets('without models it sends you to Models', (tester) async {
-      var opened = false;
-      expect(await pick(tester, {}, onModels: () => opened = true), isNull);
-      expect(find.text('Download a model first'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Models'));
-      expect(opened, isTrue);
+    testWidgets('without an installed model it offers the bots only, and '
+        'starts the Neural bot against itself', (tester) async {
+      expect(await pick(tester, {}), (neuralBot, neuralBot));
+      for (final seat in [1, 2]) {
+        expect(
+          find.bySemanticsLabel('Seat $seat: Bots, 2'),
+          findsOneWidget,
+        );
+        expect(_seatChoice('Seat $seat: Models'), findsNothing);
+      }
+      expect(find.text('MODELS'), findsNothing);
+      expect(find.text('Download a model first'), findsNothing);
     });
+
+    testWidgets('without a model any two bots start against each other', (
+      tester,
+    ) async {
+      for (final first in builtInBots) {
+        for (final second in builtInBots) {
+          expect(
+            await pick(
+              tester,
+              {},
+              taps: ['Seat 1: ${first.label}', 'Seat 2: ${second.label}'],
+            ),
+            (first, second),
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+
+    testWidgets('an installed local model can be picked', (tester) async {
+      const local = ModelInfo(
+        id: 'local:mine.gguf',
+        label: 'mine',
+        uri: '/models/mine.gguf',
+        approxMb: 535,
+      );
+      expect(
+        await pick(
+          tester,
+          {local.id},
+          local: [local],
+          taps: [
+            'Seat 1: Neural bot',
+            'Seat 2: Models',
+            'Seat 2: ${local.label}',
+          ],
+        ),
+        (neuralBot, local),
+      );
+    });
+  });
+
+  testWidgets('a new installation watches the Neural bot against itself', (
+    tester,
+  ) async {
+    final device = FakeDeviceServices();
+    addTearDown(device.dispose);
+    setPhoneView(tester);
+    final pacing = SteppedPacing();
+    await tester.pumpWidget(
+      GinApp(
+        session: fakeSession(
+          device: device,
+          builtInModels: modelCatalog,
+          seed: 3,
+          pacing: pacing,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Watch a match'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Start'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final c = tester
+        .widget<SpectatorScreen>(find.byType(SpectatorScreen))
+        .controller;
+    expect(
+      [for (final s in c.seats) s.participant.label],
+      ['Neural bot', 'Neural bot'],
+    );
+    await _pass(tester, pacing, 4);
+    expect(c.state.history, hasLength(5));
   });
 
   testWidgets('MatchSetup shows the loading model and disables Start', (

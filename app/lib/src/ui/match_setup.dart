@@ -6,14 +6,13 @@ import 'opponent_sections.dart';
 import 'screen_back_button.dart';
 import 'theme.dart';
 
-/// Picks who plays a watched match: any two of the installed models and the
-/// built-in bots, then `Start`.
+/// Picks who plays a watched match: any two of the built-in bots and the
+/// installed models, then `Start`.
 class MatchSetup extends StatefulWidget {
   const MatchSetup({
     super.key,
     required this.roster,
     required this.onStart,
-    required this.onModels,
     this.busy,
   });
 
@@ -26,9 +25,6 @@ class MatchSetup extends StatefulWidget {
 
   /// Called with seat 1's and seat 2's players.
   final void Function(Opponent first, Opponent second) onStart;
-
-  /// Opens Models, offered when no model is installed.
-  final VoidCallback onModels;
 
   @override
   State<MatchSetup> createState() => _MatchSetupState();
@@ -50,7 +46,6 @@ class _MatchSetupState extends State<MatchSetup> {
         child: ListenableBuilder(
           listenable: roster,
           builder: (context, _) {
-            final models = roster.installedModels;
             final (first, second) = roster.matchPlayers(_picks[0], _picks[1]);
             final busy = widget.busy;
             final canStart = busy == null;
@@ -61,65 +56,61 @@ class _MatchSetupState extends State<MatchSetup> {
                 children: [
                   const _Header(),
                   const SizedBox(height: 16),
-                  if (models.isEmpty)
-                    Expanded(child: _NoModels(onModels: widget.onModels))
-                  else ...[
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final seat in [0, 1]) ...[
-                              _SeatPicker(
-                                seat: seat,
-                                roster: roster,
-                                botsOpen: _botsOpen[seat],
-                                modelsOpen: _modelsOpen[seat],
-                                onBots: () => setState(
-                                  () => _botsOpen[seat] = !_botsOpen[seat],
-                                ),
-                                onModels: () => setState(
-                                  () => _modelsOpen[seat] = !_modelsOpen[seat],
-                                ),
-                                selected: seat == 0 ? first : second,
-                                onPick: (o) => setState(() => _picks[seat] = o),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final seat in [0, 1]) ...[
+                            _SeatPicker(
+                              seat: seat,
+                              roster: roster,
+                              botsOpen: _botsOpen[seat],
+                              modelsOpen: _modelsOpen[seat],
+                              onBots: () => setState(
+                                () => _botsOpen[seat] = !_botsOpen[seat],
                               ),
-                              const SizedBox(height: 16),
-                            ],
+                              onModels: () => setState(
+                                () => _modelsOpen[seat] = !_modelsOpen[seat],
+                              ),
+                              selected: seat == 0 ? first : second,
+                              onPick: (o) => setState(() => _picks[seat] = o),
+                            ),
+                            const SizedBox(height: 16),
                           ],
-                        ),
+                        ],
                       ),
                     ),
-                    if (busy != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.teal,
-                              ),
+                  ),
+                  if (busy != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.teal,
                             ),
-                            const SizedBox(width: 10),
-                            Flexible(
-                              child: Text(
-                                busy,
-                                style: const TextStyle(color: AppColors.teal),
-                              ),
+                          ),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              busy,
+                              style: const TextStyle(color: AppColors.teal),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    _StartButton(
-                      onPressed: canStart
-                          ? () => widget.onStart(first, second)
-                          : null,
                     ),
-                  ],
+                  _StartButton(
+                    onPressed: canStart
+                        ? () => widget.onStart(first, second)
+                        : null,
+                  ),
                 ],
               ),
             );
@@ -239,7 +230,8 @@ class _SeatPicker extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         ...section('Bots', roster.bots, botsOpen, onBots),
-        ...section('Models', roster.installedModels, modelsOpen, onModels),
+        if (roster.installedModels case final models when models.isNotEmpty)
+          ...section('Models', models, modelsOpen, onModels),
       ],
     );
   }
@@ -341,56 +333,6 @@ class _StartButton extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _NoModels extends StatelessWidget {
-  const _NoModels({required this.onModels});
-
-  final VoidCallback onModels;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const Text(
-          'Download a model first',
-          style: TextStyle(
-            fontFamily: 'Space Grotesk',
-            fontWeight: FontWeight.w600,
-            fontSize: 16,
-            color: AppColors.text,
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'A match needs at least one model on this phone.',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 13, color: AppColors.muted),
-        ),
-        const SizedBox(height: 16),
-        Semantics(
-          label: 'Models',
-          button: true,
-          excludeSemantics: true,
-          child: SizedBox(
-            height: 48,
-            child: OutlinedButton(
-              onPressed: onModels,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.text,
-                side: const BorderSide(color: AppColors.border),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: const Text('Models'),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
