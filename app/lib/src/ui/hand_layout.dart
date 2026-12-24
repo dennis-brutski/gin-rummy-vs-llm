@@ -24,12 +24,14 @@ final class HandLayout {
 /// costs the larger row, plus 3 inside a loose group or 10 inside a meld; on
 /// a tie, row 1 takes more cards.
 ///
-/// With [oneRow], all cards make one row, centred in the [width].
+/// With [oneRow], all cards make one row, centred in the [width] or, without
+/// [centred], from its left edge.
 HandLayout layoutHand(
   List<List<Card>> groups, {
   required double width,
   required double cardWidth,
   bool oneRow = false,
+  bool centred = true,
 }) {
   final flat = [
     for (final (gi, g) in groups.indexed)
@@ -78,7 +80,7 @@ HandLayout layoutHand(
             (width - cardWidth - gap * breaks) / (row.length - 1),
           );
     final used = cardWidth + (row.length - 1) * step + breaks * gap;
-    var x = oneRow ? (width - used) / 2 : 0.0;
+    var x = oneRow && centred ? (width - used) / 2 : 0.0;
     var labelX = x;
     for (var i = 0; i < row.length; i++) {
       final starts = i == 0 || row[i].group != row[i - 1].group;

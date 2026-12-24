@@ -104,6 +104,19 @@ void main() {
     }
   });
 
+  test('one row can start at the left', () {
+    final layout = layoutHand(
+      _groups(['6♣ 6♦ 6♠', '3♠ 5♣']),
+      width: 818,
+      cardWidth: 62,
+      oneRow: true,
+      centred: false,
+    );
+    expect(layout.rows, 1);
+    expect(layout.cards.first.x, 0);
+    expect(layout.labels.first.x, 0);
+  });
+
   group('one row', () {
     const eleven = 'A♠ 2♥ 4♣ 5♦ 6♠ 8♥ 9♣ 10♦ J♠ Q♥ K♣';
     const ten = 'A♠ 2♥ 4♣ 5♦ 6♠ 8♥ 9♣ 10♦ J♠ Q♥';
