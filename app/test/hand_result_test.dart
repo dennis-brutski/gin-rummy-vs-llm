@@ -262,4 +262,172 @@ void main() {
     await tester.tap(find.text('Home'));
     expect(home, 1);
   });
+
+  group('in landscape', () {
+    Future<void> show(
+      WidgetTester tester,
+      GameController c, {
+      Size size = landscapePhone,
+      EdgeInsets insets = landscapeInsets,
+      double textScale = 1,
+    }) async {
+      setPhoneView(tester, size: size, insets: insets);
+      await pumpThemed(
+        tester,
+        HandResultScreen(controller: c, onNext: () {}, onHome: () {}),
+        textScale: textScale,
+      );
+      await tester.pump();
+    }
+
+    /// The panel of a hand, by its deadwood line.
+    Finder panelOf(String name) => find
+        .ancestor(
+          of: find.textContaining(name),
+          matching: find.byWidgetPredicate(
+            (w) => w is Container && w.padding == const EdgeInsets.all(12),
+          ),
+        )
+        .first;
+
+    for (final (what, at, button) in [
+      ('a knock', knockedHand, 'Next hand'),
+      ('an undercut', undercutHand, 'Next hand'),
+      ('gin', ginHand, 'Next hand'),
+      ('the end of the game', greedyGame, 'Home'),
+    ]) {
+      for (final (:size, :insets, :textScale) in landscapeCases) {
+        testWidgets('$what fits ${size.width.round()}x${size.height.round()} '
+            'at text scale $textScale', (tester) async {
+          await loadAppFonts(tester);
+          final c = _restored(at);
+          await show(
+            tester,
+            c,
+            size: size,
+            insets: insets,
+            textScale: textScale,
+          );
+          expect(tester.takeException(), isNull);
+
+          final big = find.widgetWithText(FilledButton, button);
+          expectOnScreen(tester, big, tappable: true);
+          final width = tester.getSize(big).width;
+          expect(width, size == landscapePhone ? 300 : lessThan(300));
+          final score = find.bySemanticsLabel(RegExp('^Score, '));
+          expectOnScreen(tester, score);
+          final over = find.textContaining('Game over: ');
+          if (button == 'Home') {
+            expectOnScreen(tester, over);
+          } else {
+            expect(over, findsNothing);
+          }
+
+          if (size != landscapePhone || textScale != 1) return;
+          // One line at the bottom.
+          final line = tester.getRect(big);
+          for (final f in [score, if (button == 'Home') over]) {
+            expect(tester.getCenter(f).dy, closeTo(line.center.dy, 12));
+            expect(tester.getRect(f).right, lessThan(line.left));
+          }
+          final middle = find.byType(SingleChildScrollView);
+          for (final card in c.state.hands.expand((h) => h)) {
+            expectOnScreen(
+              tester,
+              find.bySemanticsLabel('$card'),
+              within: middle,
+            );
+          }
+        });
+      }
+    }
+
+    testWidgets('the knocker is at the left, both hands the same size', (
+      tester,
+    ) async {
+      await loadAppFonts(tester);
+      final c = _restored(knockedHand);
+      final k = c.lastHandResult!.knocker!;
+      await show(tester, c);
+      final knocker = tester.getRect(panelOf('(knocked)'));
+      final all = find.byWidgetPredicate(
+        (w) => w is Container && w.padding == const EdgeInsets.all(12),
+      );
+      expect(all, findsNWidgets(2));
+      final other = tester.getRect(all.at(1));
+      expect(tester.getRect(all.at(0)), knocker);
+      expect(knocker.right, lessThan(other.left));
+      expect(knocker.top, other.top);
+      expect(knocker.size, other.size);
+      for (final (seat, rect) in [(k, knocker), (1 - k, other)]) {
+        for (final card in c.state.hands[seat]) {
+          expect(
+            rect.contains(tester.getCenter(find.bySemanticsLabel('$card'))),
+            isTrue,
+          );
+        }
+      }
+    });
+
+    testWidgets('the sentence is beside the headline', (tester) async {
+      await loadAppFonts(tester);
+      final c = _restored(knockedHand);
+      await show(tester, c);
+      final title = tester.getRect(find.textContaining('Knock +'));
+      final sentence = tester.getRect(find.textContaining(' knocked with '));
+      expect(
+        title.left,
+        tester.getRect(find.text('HAND ${c.state.handNo}')).left,
+      );
+      expect(sentence.left, greaterThan(title.right));
+      expect(sentence.top, lessThan(title.bottom));
+      expect(sentence.bottom, greaterThan(title.top));
+    });
+
+    testWidgets("the model's moves are below the hands and scroll", (
+      tester,
+    ) async {
+      await loadAppFonts(tester);
+      final c = _game([
+        humanSeat(GreedyPlayer()),
+        seatOf('chatty-2b', _Explaining()),
+      ]);
+      await c.start();
+      await show(tester, c);
+      expect(tester.takeException(), isNull);
+      final moves = find.text('How Chatty 2B played the hand');
+      for (final card in c.state.hands.expand((h) => h)) {
+        expect(
+          tester.getRect(find.bySemanticsLabel('$card')).bottom,
+          lessThan(tester.getRect(moves).top),
+        );
+      }
+      final last = c.state.history.where((h) => h.seat == 1).length;
+      final reason = find.textContaining('“Reason number $last”');
+      await tester.ensureVisible(reason);
+      await tester.pump();
+      expectOnScreen(
+        tester,
+        reason,
+        within: find.byType(SingleChildScrollView),
+      );
+      expectOnScreen(tester, find.text('Next hand'));
+    });
+
+    testWidgets('a small window and large text do not overflow', (
+      tester,
+    ) async {
+      await loadAppFonts(tester);
+      for (final at in [undercutHand, greedyGame]) {
+        await show(
+          tester,
+          _restored(at),
+          size: const Size(568, 320),
+          insets: EdgeInsets.zero,
+          textScale: 3,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    });
+  });
 }
