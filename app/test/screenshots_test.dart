@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/hugging_face.dart';
-import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/models/opponent_roster.dart';
 import 'package:gin_app/src/settings.dart';
@@ -62,8 +61,8 @@ final bool _write = Platform.environment['SCREENSHOTS'] == '1';
 /// Tests run in `app/`.
 final _out = Directory('../screenshots');
 
-const _qwen = 'qwen3.5-0.8b';
-const _gemma = 'gemma-4-e2b';
+const _terse = 'terse-0.8b';
+const _chatty = 'chatty-2b';
 
 /// The family of the card suits, which the app's own fonts lack.
 const _suits = 'Card Suits';
@@ -255,7 +254,7 @@ int _before(int seed, List<String> ids, [int? handNo]) {
 /// model's reasons are there to show; seat 0 is you.
 Future<GameController> _finishHand(int seed, List<String> ids, int at) async {
   final c = GameController(
-    seats: [humanSeat(GreedyPlayer()), seatOf(_qwen, _Model())],
+    seats: [humanSeat(GreedyPlayer()), seatOf(_terse, _Model())],
     seed: seed,
     store: MemoryGameStore(),
     replay: ids.sublist(0, at + 1),
@@ -322,7 +321,7 @@ void main() {
       HomeScreen(
         roster: OpponentRoster(
           downloads: await downloads(
-            FakeModelStore(installed: {_gemma, _qwen}),
+            FakeModelStore(installed: {_chatty, _terse}),
           ),
           catalog: builtInCatalog(),
           mode: () => AnswerMode.jsonReason,
@@ -332,7 +331,7 @@ void main() {
         onModels: () {},
         onResults: () {},
         onWatch: () {},
-        continueDetail: 'Hand 3 vs Qwen3.5 0.8B · you 42, Qwen3.5 0.8B 31',
+        continueDetail: 'Hand 3 vs Terse 0.8B · you 42, Terse 0.8B 31',
         onContinue: () {},
       ),
     );
@@ -352,19 +351,19 @@ void main() {
   });
 
   testWidgets('models', (tester) async {
-    final store = FakeModelStore(installed: {_qwen});
+    final store = FakeModelStore(installed: {_terse});
     final d = await downloads(store);
     await _show(
       tester,
       ModelsScreen(downloads: d, catalog: d.catalog, hf: HttpHuggingFace()),
     );
-    final gemma = modelCatalog.firstWhere((m) => m.id == _gemma);
-    d.download(gemma);
-    store.progress(gemma, 0.4);
+    final chatty = testModels.firstWhere((m) => m.id == _chatty);
+    d.download(chatty);
+    store.progress(chatty, 0.4);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await _shoot(tester, 'models');
-    await store.finish(gemma);
+    await store.finish(chatty);
   });
 
   testWidgets('play', (tester) async {
@@ -381,7 +380,7 @@ void main() {
       from,
     );
     final c = GameController(
-      seats: [humanSeat(), seatOf(_qwen, _Model())],
+      seats: [humanSeat(), seatOf(_terse, _Model())],
       seed: seed,
       store: MemoryGameStore(),
       replay: ids.sublist(0, at),
@@ -436,7 +435,7 @@ void main() {
     final ids = await _ids(seed);
     final pacing = SteppedPacing();
     final c = GameController(
-      seats: [seatOf(_qwen, _Model()), seatOf(_gemma, _Model())],
+      seats: [seatOf(_terse, _Model()), seatOf(_chatty, _Model())],
       seed: seed,
       store: MemoryGameStore(),
       replay: ids.sublist(0, _before(seed, ids, 2) + 1),
@@ -459,19 +458,19 @@ void main() {
     await games.addFinished(
       SavedGame(
         seed: seed,
-        players: ['human', _qwen],
+        players: ['human', _terse],
         actions: await _ids(seed),
       ),
     );
     final lines = [
       ..._log(
         'a',
-        ['You', _gemma],
+        ['You', _chatty],
         [0, 0, 1, 0, 0, 0],
         ms: 900,
         illegal: 4,
       ),
-      ..._log('b', ['You', _qwen], [0, 1, 0, 1, 0], ms: 2000, illegal: 1),
+      ..._log('b', ['You', _terse], [0, 1, 0, 1, 0], ms: 2000, illegal: 1),
       ..._log('c', ['You', 'Greedy bot'], [1, 0, 1, 1]),
     ];
     final log = MemoryDecisionLog()..addAll(lines);
@@ -496,7 +495,7 @@ void main() {
     await _show(
       tester,
       ReplayScreen(
-        game: SavedGame(seed: seed, players: ['human', _qwen], actions: ids),
+        game: SavedGame(seed: seed, players: ['human', _terse], actions: ids),
         decisions: _decisions(seed, ids),
         catalog: builtInCatalog(),
       ),

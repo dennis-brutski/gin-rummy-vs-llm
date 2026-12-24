@@ -227,7 +227,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     });
     await tester.pump();
-    final c = _controller(ScriptedPlayer.takingDiscards(), id: 'gemma-4-e2b');
+    final c = _controller(ScriptedPlayer.takingDiscards(), id: 'chatty-2b');
     await _show(tester, c, size: const Size(360, 640), textScale: 1.3);
     await _playTurn(tester, c);
     final status = find.textContaining('Your turn: draw a card.');
@@ -418,12 +418,12 @@ void main() {
     }
   });
 
-  // Qwen3.5 0.8B always plays in score mode; Gemma 4 E2B follows the app.
+  // Terse 0.8B always plays in score mode; Chatty 2B follows the app.
   for (final (name, mode, live, shown) in [
-    ('qwen3.5-0.8b', AnswerMode.jsonReason, true, true),
-    ('gemma-4-e2b', AnswerMode.score, true, true),
-    ('qwen3.5-0.8b', AnswerMode.jsonReason, false, false),
-    ('gemma-4-e2b', AnswerMode.jsonReason, true, false),
+    ('terse-0.8b', AnswerMode.jsonReason, true, true),
+    ('chatty-2b', AnswerMode.score, true, true),
+    ('terse-0.8b', AnswerMode.jsonReason, false, false),
+    ('chatty-2b', AnswerMode.jsonReason, true, false),
     ('greedy', AnswerMode.score, true, false),
   ]) {
     testWidgets('the table says $name plays without reasons: $shown '
@@ -480,7 +480,7 @@ void main() {
   testWidgets('settings changed while the table is open apply at once', (
     tester,
   ) async {
-    final c = _controller(ScriptedPlayer(), id: 'gemma-4-e2b');
+    final c = _controller(ScriptedPlayer(), id: 'chatty-2b');
     final settings = Settings();
     await _show(tester, c, settings: settings);
     final note = find.text('This model plays without reasons.');

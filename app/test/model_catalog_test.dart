@@ -35,31 +35,38 @@ const _local = ModelInfo(
 );
 
 void main() {
-  test('models are the built-in ones when nothing was added', () async {
+  test('a new installation has no model', () async {
     final catalog = ModelCatalog(file: MemoryAddedModelsFile());
     await catalog.load();
-    expect(catalog.models, modelCatalog);
-    expect(catalog.isAdded(modelCatalog[0]), isFalse);
+    expect(modelCatalog, isEmpty);
+    expect(catalog.models, isEmpty);
+  });
+
+  test('models are the built-in ones when nothing was added', () async {
+    final catalog = builtInCatalog();
+    await catalog.load();
+    expect(catalog.models, testModels);
+    expect(catalog.isAdded(testModels[0]), isFalse);
   });
 
   test('an added model comes last, is found, and is saved', () async {
     final file = MemoryAddedModelsFile();
-    final catalog = ModelCatalog(file: file);
+    final catalog = ModelCatalog(file: file, builtIn: testModels);
     await catalog.load();
     var notified = 0;
     catalog.addListener(() => notified++);
     await catalog.add(_added);
 
     expect(notified, greaterThan(0));
-    expect(catalog.models.length, modelCatalog.length + 1);
+    expect(catalog.models.length, testModels.length + 1);
     expect(catalog.models.last, _added);
     expect(catalog.byId(_added.id), _added);
     expect(catalog.label(_added.id), _added.label);
     expect(catalog.isAdded(_added), isTrue);
 
-    final again = ModelCatalog(file: file);
+    final again = ModelCatalog(file: file, builtIn: testModels);
     await again.load();
-    expect(again.models.length, modelCatalog.length + 1);
+    expect(again.models.length, testModels.length + 1);
     _expectSameFields(again.models.last, _added);
     expect(again.isAdded(again.models.last), isTrue);
     expect(again.label(_added.id), _added.label);
@@ -67,9 +74,9 @@ void main() {
 
   test('add ignores a model whose uri differs from a known one only in case',
       () async {
-    final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+    final catalog = builtInCatalog();
     await catalog.load();
-    final known = modelCatalog[0];
+    final known = testModels[0];
     await catalog.add(
       ModelInfo(
         id: known.uri.toLowerCase(),
@@ -78,69 +85,75 @@ void main() {
         approxMb: known.approxMb,
       ),
     );
-    expect(catalog.models, modelCatalog);
+    expect(catalog.models, testModels);
   });
 
   test('hasUri finds built-in and added models, ignoring case', () async {
-    final catalog = ModelCatalog(file: MemoryAddedModelsFile());
-    expect(catalog.hasUri(modelCatalog[0].uri.toUpperCase()), isTrue);
+    final catalog = builtInCatalog();
+    expect(catalog.hasUri(testModels[0].uri.toUpperCase()), isTrue);
     expect(catalog.hasUri(_added.uri), isFalse);
     await catalog.add(_added);
     expect(catalog.hasUri(_added.uri.toLowerCase()), isTrue);
   });
 
   for (final (link, known) in [
-    ('hf://unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf', true),
-    ('HF://UNSLOTH/qwen3.5-0.8b-gguf/qwen3.5-0.8b-q4_k_m.GGUF', true),
-    ('hf://unsloth/Qwen3.5-0.8B-GGUF@other/Qwen3.5-0.8B-Q4_K_M.gguf', true),
-    ('hf://unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q8_0.gguf', false),
-    ('hf://unsloth/Qwen3.5-0.8B-GGUF/@x/Qwen3.5-0.8B-Q4_K_M.gguf', false),
+    ('hf://tester/Terse-0.8B-GGUF/Terse-0.8B-Q4_K_M.gguf', true),
+    ('HF://TESTER/terse-0.8b-gguf/terse-0.8b-q4_k_m.GGUF', true),
+    ('hf://tester/Terse-0.8B-GGUF@other/Terse-0.8B-Q4_K_M.gguf', true),
+    ('hf://tester/Terse-0.8B-GGUF/Terse-0.8B-Q8_0.gguf', false),
+    ('hf://tester/Terse-0.8B-GGUF/@x/Terse-0.8B-Q4_K_M.gguf', false),
   ]) {
     test('hasUri, whatever the commit: $link is '
         '${known ? 'built in' : 'unknown'}', () {
-      final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+      final catalog = builtInCatalog();
       expect(catalog.hasUri(link), known);
     });
   }
 
   test('remove drops an added model and saves that', () async {
     final file = MemoryAddedModelsFile();
-    final catalog = ModelCatalog(file: file);
+    final catalog = ModelCatalog(file: file, builtIn: testModels);
     await catalog.load();
     await catalog.add(_added);
     await catalog.remove(_added);
 
-    expect(catalog.models, modelCatalog);
+    expect(catalog.models, testModels);
     expect(catalog.byId(_added.id), isNull);
     expect(catalog.label(_added.id), _added.id);
 
-    final again = ModelCatalog(file: file);
+    final again = ModelCatalog(file: file, builtIn: testModels);
     await again.load();
-    expect(again.models, modelCatalog);
+    expect(again.models, testModels);
   });
 
   test('label names built-in bots, models, the human and unknown ids', () {
-    final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+    final catalog = builtInCatalog();
     expect(catalog.label('human'), 'You');
     expect(catalog.label('greedy'), 'Greedy bot');
-    expect(catalog.label(modelCatalog[0].id), modelCatalog[0].label);
+    expect(catalog.label(testModels[0].id), testModels[0].label);
     expect(catalog.label('gone-model'), 'gone-model');
-    expect(catalog.byId(modelCatalog[1].id), modelCatalog[1]);
+    expect(catalog.byId(testModels[1].id), testModels[1]);
   });
 
   for (final text in [null, '', 'not json']) {
     test('load with ${text == null ? 'no file' : "'$text'"} gives the '
         'built-in models', () async {
-      final catalog = ModelCatalog(file: MemoryAddedModelsFile(text));
+      final catalog = ModelCatalog(
+        file: MemoryAddedModelsFile(text),
+        builtIn: testModels,
+      );
       await catalog.load();
-      expect(catalog.models, modelCatalog);
+      expect(catalog.models, testModels);
     });
   }
 
   test('load with a file that cannot be read gives the built-in models', () async {
-    final catalog = ModelCatalog(file: UnreadableAddedModelsFile());
+    final catalog = ModelCatalog(
+      file: UnreadableAddedModelsFile(),
+      builtIn: testModels,
+    );
     await catalog.load();
-    expect(catalog.models, modelCatalog);
+    expect(catalog.models, testModels);
   });
 
   test('toJson and fromJson keep every field', () {
@@ -221,11 +234,12 @@ void main() {
     test('come after the built-in and added ones', () async {
       final catalog = ModelCatalog(
         file: MemoryAddedModelsFile(),
+        builtIn: testModels,
         local: MemoryLocalModels([_local]),
       );
       await catalog.load();
       await catalog.add(_added);
-      expect(catalog.models, [...modelCatalog, _added, _local]);
+      expect(catalog.models, [...testModels, _added, _local]);
       expect(catalog.byId(_local.id), _local);
       expect(catalog.label(_local.id), _local.label);
       expect(catalog.isAdded(_local), isFalse);
@@ -235,6 +249,7 @@ void main() {
       final folder = MemoryLocalModels([_local]);
       final catalog = ModelCatalog(
         file: MemoryAddedModelsFile(),
+        builtIn: testModels,
         local: folder,
       );
       await catalog.load();
@@ -245,23 +260,24 @@ void main() {
       await catalog.loadLocal();
 
       expect(notified, greaterThan(0));
-      expect(catalog.models, modelCatalog);
+      expect(catalog.models, testModels);
       expect(catalog.label(_local.id), _local.id);
     });
 
     test('a folder that fails to list gives none', () async {
       final catalog = ModelCatalog(
         file: MemoryAddedModelsFile(),
+        builtIn: testModels,
         local: _FailingLocalModels(),
       );
       await catalog.load();
-      expect(catalog.models, modelCatalog);
+      expect(catalog.models, testModels);
     });
 
     test('none without a folder', () async {
-      final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+      final catalog = builtInCatalog();
       await catalog.loadLocal();
-      expect(catalog.models, modelCatalog);
+      expect(catalog.models, testModels);
     });
   });
 }

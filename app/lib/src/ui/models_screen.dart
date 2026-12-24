@@ -7,10 +7,9 @@ import 'add_model_dialog.dart';
 import 'theme.dart';
 
 /// One row per catalog model: size, state, and Download / Retry / Delete.
-/// The built-in models come first, under a warning that they play badly;
-/// the added and local-folder ones follow under their own heading. Below
-/// them, adding a model from a Hugging Face link. Pulling down lists the
-/// local models folder again.
+/// The built-in models come first; the added and local-folder ones follow under
+/// their own heading. Below them, adding a model from a Hugging Face link.
+/// Pulling down lists the local models folder again.
 class ModelsScreen extends StatelessWidget {
   const ModelsScreen({
     super.key,
@@ -62,13 +61,11 @@ class ModelsScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Models run on this phone, on the CPU. Download one to '
-                      'play against it.',
+                      'Models run on this phone, on the CPU. Add one from '
+                      'Hugging Face to play against it.',
                       style: TextStyle(fontSize: 14, color: AppColors.muted),
                     ),
                     const SizedBox(height: 16),
-                    const _UntrainedWarning(),
-                    const SizedBox(height: 12),
                     for (final m in builtIn) ...[
                       _row(context, m),
                       const SizedBox(height: 12),
@@ -104,8 +101,7 @@ class ModelsScreen extends StatelessWidget {
     );
   }
 
-  /// Added by the user or in the local folder, not built in: not covered by
-  /// the warning.
+  /// Added by the user or in the local folder, not built in.
   bool _isYours(ModelInfo m) => catalog.isAdded(m) || m.isLocal;
 
   Widget _row(BuildContext context, ModelInfo m) => _ModelRow(
@@ -166,19 +162,6 @@ class ModelsScreen extends StatelessWidget {
     );
     if (ok == true) await downloads.delete(m);
   }
-}
-
-/// Above the built-in models only, which are not trained for gin; the added
-/// and local ones, listed apart, may be.
-class _UntrainedWarning extends StatelessWidget {
-  const _UntrainedWarning();
-
-  @override
-  Widget build(BuildContext context) => const Text(
-    'These models are not trained for gin. Small models that are not '
-    'trained for gin play very badly.',
-    style: TextStyle(fontSize: 14, color: AppColors.amber),
-  );
 }
 
 class _ModelRow extends StatelessWidget {

@@ -882,12 +882,12 @@ void main() {
     test('round-trips through JSON', () {
       final g = SavedGame(
         seed: 3,
-        players: ['human', 'qwen'],
+        players: ['human', 'terse'],
         actions: ['pass', 'draw stock'],
       );
       final back = SavedGame.fromJson(g.toJson());
       expect(back.seed, 3);
-      expect(back.players, ['human', 'qwen']);
+      expect(back.players, ['human', 'terse']);
       expect(back.actions, ['pass', 'draw stock']);
     });
   });

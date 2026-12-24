@@ -15,11 +15,11 @@ void main() {
   group('describeStep', () {
     final catalog = builtInCatalog();
     const you = 'You';
-    const qwen = 'Qwen3.5 0.8B';
+    const terse = 'Terse 0.8B';
     List<Participant> players(List<String> ids) => [
       for (final id in ids) Participant.fromId(id, catalog),
     ];
-    final model = players(['human', 'qwen3.5-0.8b']);
+    final model = players(['human', 'terse-0.8b']);
     final steps = replaySteps(greedyGame.seed, greedyGame.actions)!;
 
     test('a deal names its hand, for every hand of the game', () {
@@ -38,7 +38,7 @@ void main() {
         if (s.action case final action?) {
           expect(
             describeStep(s, model).move,
-            startsWith('${[you, qwen][s.seat!]}: ${describeAction(action)}'),
+            startsWith('${[you, terse][s.seat!]}: ${describeAction(action)}'),
           );
         }
       }
@@ -49,7 +49,7 @@ void main() {
       final discard = describeAction(s.action!);
       expect(
         describeStep(s, model, drew: const DrawStock()).move,
-        startsWith('${[you, qwen][s.seat!]}: Drew from the stock. $discard'),
+        startsWith('${[you, terse][s.seat!]}: Drew from the stock. $discard'),
       );
     });
 
@@ -64,7 +64,7 @@ void main() {
         }
         final result = s.state.lastHand!;
         winners.add(result.winner!);
-        final name = [you, qwen][result.winner!];
+        final name = [you, terse][result.winner!];
         expect(
           move,
           endsWith(' Hand to $name, ${result.points} points.'),

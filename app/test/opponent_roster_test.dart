@@ -18,8 +18,8 @@ void main() {
       uri: 'hf://someone/Tiny-GGUF/Tiny.gguf',
       approxMb: 100,
     );
-    final first = modelCatalog[0];
-    final second = modelCatalog[1];
+    final first = testModels[0];
+    final second = testModels[1];
     late ModelCatalog catalog;
     late ModelDownloads downloads;
     late FakeModelStore store;
@@ -51,7 +51,7 @@ void main() {
       expect(r.bots, builtInBots);
       expect(r.models, [
         (model: first, installed: false),
-        for (final m in modelCatalog.skip(1))
+        for (final m in testModels.skip(1))
           (model: m, installed: m.id == second.id),
         (model: added, installed: true),
       ]);
@@ -87,7 +87,7 @@ void main() {
       changes = 0;
       await catalog.remove(added);
       expect(changes, 1);
-      expect([for (final e in r.models) e.model], modelCatalog);
+      expect([for (final e in r.models) e.model], testModels);
 
       expect(r.detail(added), '~100 MB');
       mode = AnswerMode.score;
@@ -166,7 +166,7 @@ void main() {
       'Hardest',
       'Hardest',
     ]);
-    for (final m in modelCatalog) {
+    for (final m in testModels) {
       expect(m.level, isNull, reason: m.id);
     }
   });

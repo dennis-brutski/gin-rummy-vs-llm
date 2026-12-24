@@ -69,7 +69,7 @@ void main() {
   test('a built-in and an added model are logged by their id', () async {
     final catalog = builtInCatalog();
     await catalog.add(_added);
-    for (final m in [modelCatalog.first, _added]) {
+    for (final m in [testModels.first, _added]) {
       for (final p in [Participant.of(m), Participant.fromId(m.id, catalog)]) {
         check(
           p,

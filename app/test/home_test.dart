@@ -23,6 +23,7 @@ import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
 import 'support/fake_pacing.dart';
+import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
@@ -245,7 +246,7 @@ void main() {
   ) async {
     await _pumpApp(
       tester,
-      models: FakeModelStore(installed: {modelCatalog[1].id}),
+      models: FakeModelStore(installed: {testModels[1].id}),
       games: MemoryGameStore(),
       device: device,
     );
@@ -253,8 +254,8 @@ void main() {
     await tester.pumpAndSettle();
     await _openModels(tester);
 
-    for (final m in modelCatalog) {
-      final badge = m == modelCatalog[1] ? 'Installed' : 'Not downloaded';
+    for (final m in testModels) {
+      final badge = m == testModels[1] ? 'Installed' : 'Not downloaded';
       expect(_modelTile(m, badge), findsOneWidget);
     }
     // The bots come first.
@@ -262,7 +263,7 @@ void main() {
       for (final tile in [
         _opponentTile(greedyBot.label),
         _opponentTile(botById('teacher')!.label),
-        _modelTile(modelCatalog[0], 'Not downloaded'),
+        _modelTile(testModels[0], 'Not downloaded'),
       ])
         tester.getTopLeft(tile).dy,
     ];
@@ -293,7 +294,7 @@ void main() {
 
     final tops = [
       for (final tile in [
-        _modelTile(modelCatalog.last, 'Not downloaded'),
+        _modelTile(testModels.last, 'Not downloaded'),
         _modelTile(added, 'Installed'),
       ])
         tester.getTopLeft(tile).dy,
@@ -303,7 +304,7 @@ void main() {
 
   testWidgets('picking a missing model opens Models', (tester) async {
     final models = FakeModelStore();
-    final m = modelCatalog[0];
+    final m = testModels[0];
     await _pumpApp(
       tester,
       models: models,
@@ -325,9 +326,9 @@ void main() {
     tester,
   ) async {
     final log = MemoryDecisionLog();
-    // Gemma 4 E2B gives reasons; Qwen3.5 0.8B plays in score mode.
-    final models = FakeModelStore(installed: {modelCatalog[0].id});
-    final m = modelCatalog[0];
+    // Chatty 2B gives reasons; Terse 0.8B plays in score mode.
+    final models = FakeModelStore(installed: {testModels[0].id});
+    final m = testModels[0];
     await _pumpApp(
       tester,
       models: models,
@@ -372,7 +373,7 @@ void main() {
       await tester.tap(find.text('New game'));
       await tester.pumpAndSettle();
       await _openModels(tester);
-      // Qwen3.5 0.8B always plays in score mode; Gemma 4 E2B has no fixed mode.
+      // Terse 0.8B always plays in score mode; Chatty 2B has no fixed mode.
       expect(find.text('~530 MB · No reasons'), findsOneWidget);
       expect(
         find.text('~3100 MB · No reasons'),
@@ -388,7 +389,7 @@ void main() {
 
   testWidgets('the table says a model plays without reasons under the app '
       'mode', (tester) async {
-    final m = modelCatalog[1];
+    final m = testModels[1];
     setPhoneView(tester);
     await tester.pumpWidget(
       GinApp(
@@ -450,13 +451,13 @@ void main() {
     ).writeAsStringSync(jsonEncode([added.toJson()]));
     await _pumpApp(
       tester,
-      models: FakeModelStore(installed: {modelCatalog[1].id, added.id}),
+      models: FakeModelStore(installed: {testModels[1].id, added.id}),
       games: MemoryGameStore(),
       device: device,
     );
     expect(
       find.text(
-        '2 on device · ${modelCatalog[1].approxMb + added.approxMb} MB',
+        '2 on device · ${testModels[1].approxMb + added.approxMb} MB',
       ),
       findsOneWidget,
     );
@@ -469,7 +470,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await _pumpApp(
         tester,
-        models: FakeModelStore(installed: {modelCatalog[0].id}),
+        models: FakeModelStore(installed: {testModels[0].id}),
         games: MemoryGameStore(),
         device: device,
       );
@@ -588,7 +589,7 @@ void main() {
     tester,
   ) async {
     final models = FakeModelStore();
-    final m = modelCatalog[0];
+    final m = testModels[0];
     await _pumpApp(
       tester,
       models: models,
@@ -613,7 +614,7 @@ void main() {
     tester,
   ) async {
     final models = FakeModelStore();
-    final m = modelCatalog[0];
+    final m = testModels[0];
     await _pumpApp(
       tester,
       models: models,
@@ -636,7 +637,7 @@ void main() {
     tester,
   ) async {
     final log = MemoryDecisionLog();
-    final m = modelCatalog[1];
+    final m = testModels[1];
     final games = MemoryGameStore();
     await _pumpApp(
       tester,
@@ -665,8 +666,8 @@ void main() {
 
   testWidgets("a continued hand's result lists the reasons from before it was "
       'left', (tester) async {
-    // Gemma 4 E2B gives reasons; Qwen3.5 0.8B plays in score mode.
-    final m = modelCatalog[0];
+    // Chatty 2B gives reasons; Terse 0.8B plays in score mode.
+    final m = testModels[0];
     // Neither side takes a discard or knocks, so the hand is long.
     final client = ScriptedAppLlmClient(m.id, (r, n) {
       final action = r.choices.firstWhere(
@@ -743,7 +744,7 @@ void main() {
   testWidgets('continue against an installed model loads it and replays', (
     tester,
   ) async {
-    final m = modelCatalog[1];
+    final m = testModels[1];
     final models = FakeModelStore(installed: {m.id});
     final games = MemoryGameStore();
     final first = legalActions(newGame(7)).first.id;
@@ -767,7 +768,7 @@ void main() {
   testWidgets('continue against a model no longer installed opens Models', (
     tester,
   ) async {
-    final m = modelCatalog[1];
+    final m = testModels[1];
     final models = FakeModelStore();
     final games = MemoryGameStore();
     final first = legalActions(newGame(7)).first.id;
@@ -785,7 +786,7 @@ void main() {
   });
 
   testWidgets('a second Continue tap while loading is ignored', (tester) async {
-    final m = modelCatalog[1];
+    final m = testModels[1];
     final models = _SlowModelStore(installed: {m.id});
     final games = MemoryGameStore();
     final first = legalActions(newGame(7)).first.id;
@@ -807,7 +808,7 @@ void main() {
   });
 
   testWidgets('New game while a model loads is ignored', (tester) async {
-    final m = modelCatalog[1];
+    final m = testModels[1];
     final models = _SlowModelStore(installed: {m.id});
     await _pumpApp(
       tester,
@@ -846,7 +847,7 @@ void main() {
     tester,
   ) async {
     final log = MemoryDecisionLog();
-    final m = modelCatalog[0];
+    final m = testModels[0];
     // Saved one move before the end, with the human to make it.
     final Position(:seed, actions: ids) = greedyGame;
     final end = greedyGame.state;
@@ -1030,7 +1031,7 @@ void main() {
   });
 
   testWidgets('screens show the model label, not its id', (tester) async {
-    final m = modelCatalog[1];
+    final m = testModels[1];
     await _pumpApp(
       tester,
       models: FakeModelStore(installed: {m.id}),
@@ -1052,7 +1053,7 @@ void main() {
     Future<void> openSheet(WidgetTester tester) async {
       await _pumpApp(
         tester,
-        models: FakeModelStore(installed: {modelCatalog[1].id}),
+        models: FakeModelStore(installed: {testModels[1].id}),
         games: MemoryGameStore(),
         device: device,
       );
@@ -1103,8 +1104,7 @@ void main() {
       await toggle(tester, 'Models');
       expect(
         find.bySemanticsLabel(
-          'Qwen3.5 0.8B, Installed, A small, fast language model from '
-          'Alibaba. Picks moves without giving reasons.',
+          'Terse 0.8B, Installed, Picks moves without giving reasons.',
         ),
         findsOneWidget,
       );
@@ -1127,8 +1127,8 @@ void main() {
         ),
       );
       expect(_opponentTile(botById('neural')!.label), findsOneWidget);
-      expect(_opponentTile('Gemma 4 E2B'), findsNothing);
-      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsOneWidget);
+      expect(_opponentTile('Chatty 2B'), findsNothing);
+      expect(find.text('Chatty 2B, Terse 0.8B'), findsOneWidget);
     });
 
     testWidgets('tapping a header shows or hides its tiles', (tester) async {
@@ -1138,8 +1138,8 @@ void main() {
         tester.getSemantics(header('Models')),
         isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
       );
-      expect(_opponentTile('Gemma 4 E2B'), findsOneWidget);
-      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsNothing);
+      expect(_opponentTile('Chatty 2B'), findsOneWidget);
+      expect(find.text('Chatty 2B, Terse 0.8B'), findsNothing);
 
       await toggle(tester, 'Bots');
       expect(_opponentTile(greedyBot.label), findsNothing);
@@ -1149,8 +1149,8 @@ void main() {
       );
 
       await toggle(tester, 'Models');
-      expect(_opponentTile('Gemma 4 E2B'), findsNothing);
-      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsOneWidget);
+      expect(_opponentTile('Chatty 2B'), findsNothing);
+      expect(find.text('Chatty 2B, Terse 0.8B'), findsOneWidget);
     });
 
     testWidgets('a model added by the user says so', (tester) async {

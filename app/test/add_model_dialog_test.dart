@@ -584,17 +584,39 @@ void main() {
     });
   });
 
+  testWidgets('a new installation gets its first model by a link', (
+    tester,
+  ) async {
+    final s = await _pump(
+      tester,
+      FakeHuggingFace(
+        files: [(path: 'gin-0.8b-Q4_K_M.gguf', bytes: 530000000)],
+        json: _validJson,
+      ),
+      device,
+      catalog: ModelCatalog(file: MemoryAddedModelsFile()),
+    );
+    await _paste(tester, _repo);
+    await _download(tester);
+
+    final model = s.catalog.models.single;
+    expect(model.label, 'Gin 0.8B');
+    expect(s.store.downloads, [model.id]);
+    expect(find.text('Your models'), findsOneWidget);
+    expect(find.text('Gin 0.8B'), findsOneWidget);
+  });
+
   testWidgets('owner and repo match a known model whatever their case', (
     tester,
   ) async {
     await _pump(
       tester,
       FakeHuggingFace(
-        files: [(path: 'Qwen3.5-0.8B-Q4_K_M.gguf', bytes: 530000000)],
+        files: [(path: 'Terse-0.8B-Q4_K_M.gguf', bytes: 530000000)],
       ),
       device,
     );
-    await _paste(tester, 'huggingface.co/Unsloth/qwen3.5-0.8b-gguf');
+    await _paste(tester, 'huggingface.co/Tester/terse-0.8b-gguf');
 
     expect(_inDialog(find.text('Already in your models')), findsOneWidget);
     expect(_enabled(tester), isFalse);
@@ -604,7 +626,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, FakeHuggingFace(), device);
-    await _paste(tester, 'hf://UNSLOTH/qwen3.5-0.8b-gguf/Qwen3.5-0.8B-Q4_K_M.gguf');
+    await _paste(tester, 'hf://TESTER/terse-0.8b-gguf/Terse-0.8B-Q4_K_M.gguf');
 
     expect(_inDialog(find.text('Already in your models')), findsOneWidget);
     expect(_enabled(tester), isFalse);
@@ -712,7 +734,7 @@ void main() {
     await _tapIn(tester, 'Cancel');
 
     expect(find.byType(AlertDialog), findsNothing);
-    expect(s.catalog.models, modelCatalog);
+    expect(s.catalog.models, testModels);
     expect(s.store.downloads, isEmpty);
   });
 }

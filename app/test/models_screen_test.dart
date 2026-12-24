@@ -14,7 +14,7 @@ import 'support/fake_model_store.dart';
 import 'support/memory_added_models_file.dart';
 import 'support/phone_view.dart';
 
-ModelInfo _model(String id) => modelCatalog.firstWhere((m) => m.id == id);
+ModelInfo _model(String id) => testModels.firstWhere((m) => m.id == id);
 
 Future<ModelDownloads> _pump(
   WidgetTester tester,
@@ -46,32 +46,30 @@ void main() {
   setUp(() => device = FakeDeviceServices());
   tearDown(() => device.dispose());
 
-  test('catalog lists the two models with their hf URIs', () {
-    expect(
-      [for (final m in modelCatalog) m.uri],
-      [
-        'hf://unsloth/gemma-4-E2B-it-GGUF'
-            '@0314792d7f1f7e229411f620751375812bb9faf2'
-            '/gemma-4-E2B-it-Q4_K_M.gguf',
-        'hf://unsloth/Qwen3.5-0.8B-GGUF'
-            '@6ab461498e2023f6e3c1baea90a8f0fe38ab64d0'
-            '/Qwen3.5-0.8B-Q4_K_M.gguf',
-      ],
+  testWidgets('a new installation lists no model, only how to add one', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      FakeModelStore(),
+      device,
+      catalog: ModelCatalog(file: MemoryAddedModelsFile()),
     );
-    expect([for (final m in modelCatalog) m.approxMb], [3100, 530]);
-    expect(
-      [for (final m in modelCatalog) m.label],
-      ['Gemma 4 E2B', 'Qwen3.5 0.8B'],
-    );
-    expect({for (final m in modelCatalog) m.id}.length, 2);
-  });
 
-  test('the two models have the SHA-256 of their file', () {
     expect(
-      [for (final m in modelCatalog) m.sha256],
       [
-        '740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8',
-        'bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517',
+        for (final t in tester.widgetList<Text>(
+          find.descendant(
+            of: find.byType(SingleChildScrollView),
+            matching: find.byType(Text),
+          ),
+        ))
+          t.data,
+      ],
+      [
+        'Models run on this phone, on the CPU. Add one from Hugging Face to '
+            'play against it.',
+        '+ Add from Hugging Face',
       ],
     );
   });
@@ -80,7 +78,7 @@ void main() {
     tester,
   ) async {
     final store = FakeModelStore();
-    final m = modelCatalog[0];
+    final m = testModels[0];
     await _pump(tester, store, device);
     await tester.tap(find.bySemanticsLabel('Download ${m.label}'));
     await tester.pump();
@@ -94,39 +92,32 @@ void main() {
     expect(find.bySemanticsLabel('Retry ${m.label}'), findsOneWidget);
   });
 
-  testWidgets('warns above the built-in models that they play badly', (
+  testWidgets('built-in models alone have no heading of their own', (
     tester,
   ) async {
     await _pump(tester, FakeModelStore(), device);
 
-    const warning =
-        'These models are not trained for gin. Small models that are not '
-        'trained for gin play very badly.';
-    expect(find.text(warning), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text(warning)).dy,
-      lessThan(tester.getTopLeft(find.text(modelCatalog.first.label)).dy),
-    );
+    expect(find.text(testModels.first.label), findsOneWidget);
     // With only built-in models there is nothing to set apart.
     expect(find.text('Your models'), findsNothing);
   });
 
   testWidgets('one row per model with size and state', (tester) async {
-    final store = FakeModelStore(installed: {modelCatalog[1].id});
+    final store = FakeModelStore(installed: {testModels[1].id});
     await _pump(tester, store, device);
 
-    for (final m in modelCatalog) {
+    for (final m in testModels) {
       expect(find.text(m.label), findsOneWidget);
       expect(find.text('~${m.approxMb} MB'), findsOneWidget);
     }
     expect(find.text('Installed'), findsOneWidget);
     expect(find.text('Not downloaded'), findsOneWidget);
     expect(
-      find.bySemanticsLabel('Delete ${modelCatalog[1].label}'),
+      find.bySemanticsLabel('Delete ${testModels[1].label}'),
       findsOneWidget,
     );
     expect(
-      find.bySemanticsLabel('Download ${modelCatalog[0].label}'),
+      find.bySemanticsLabel('Download ${testModels[0].label}'),
       findsOneWidget,
     );
   });
@@ -157,7 +148,7 @@ void main() {
 
   testWidgets('download shows progress then Installed', (tester) async {
     final store = FakeModelStore();
-    final m = _model(modelCatalog[0].id);
+    final m = _model(testModels[0].id);
     final downloads = await _pump(tester, store, device);
 
     await tester.tap(find.bySemanticsLabel('Download ${m.label}'));
@@ -180,7 +171,7 @@ void main() {
 
   testWidgets('failed download offers retry', (tester) async {
     final store = FakeModelStore();
-    final m = _model(modelCatalog[0].id);
+    final m = _model(testModels[0].id);
     final downloads = await _pump(tester, store, device);
 
     await tester.tap(find.bySemanticsLabel('Download ${m.label}'));
@@ -206,7 +197,7 @@ void main() {
   });
 
   testWidgets('delete asks first', (tester) async {
-    final m = _model(modelCatalog[1].id);
+    final m = _model(testModels[1].id);
     final store = FakeModelStore(installed: {m.id});
     await _pump(tester, store, device);
 
@@ -372,7 +363,7 @@ void main() {
     testWidgets('a built-in model is Not downloaded once deleted', (
       tester,
     ) async {
-      final m = _model(modelCatalog[0].id);
+      final m = _model(testModels[0].id);
       final store = _SlowCancelStore();
       final downloads = await _pump(tester, store, device);
 
@@ -434,7 +425,7 @@ void main() {
     });
 
     testWidgets('a built-in model stays in the list', (tester) async {
-      final m = _model(modelCatalog[0].id);
+      final m = _model(testModels[0].id);
       final catalog = builtInCatalog();
       final store = FakeModelStore(installed: {m.id});
       final downloads = await _pump(tester, store, device, catalog: catalog);
@@ -442,7 +433,7 @@ void main() {
       await downloads.delete(m);
 
       expect(store.deleted, [m.id]);
-      expect(catalog.models, modelCatalog);
+      expect(catalog.models, testModels);
     });
   });
 
@@ -461,6 +452,7 @@ void main() {
     ) async {
       final catalog = ModelCatalog(
         file: MemoryAddedModelsFile(),
+        builtIn: testModels,
         local: MemoryLocalModels([local]),
       );
       final store = FakeModelStore(installed: {local.id});
@@ -478,10 +470,11 @@ void main() {
       expect(find.bySemanticsLabel('Download ${local.label}'), findsNothing);
     });
 
-    testWidgets('is listed below the warned built-in models, under its own '
+    testWidgets('is listed below the built-in models, under its own '
         'heading', (tester) async {
       final catalog = ModelCatalog(
         file: MemoryAddedModelsFile(),
+        builtIn: testModels,
         local: MemoryLocalModels([local]),
       );
       await _pump(
@@ -492,16 +485,13 @@ void main() {
       );
 
       double top(Finder f) => tester.getTopLeft(f).dy;
-      final warning = find.textContaining('not trained for gin');
       final heading = find.text('Your models', skipOffstage: false);
       final lastBuiltIn = find.text(
-        modelCatalog.last.label,
+        testModels.last.label,
         skipOffstage: false,
       );
       final row = find.text(local.label, skipOffstage: false);
-      expect(warning, findsOneWidget);
       expect(heading, findsOneWidget);
-      expect(top(warning), lessThan(top(lastBuiltIn)));
       expect(top(lastBuiltIn), lessThan(top(heading)));
       expect(top(heading), lessThan(top(row)));
     });
@@ -509,6 +499,7 @@ void main() {
     testWidgets('whose file is gone offers no Download', (tester) async {
       final catalog = ModelCatalog(
         file: MemoryAddedModelsFile(),
+        builtIn: testModels,
         local: MemoryLocalModels([local]),
       );
       await _pump(tester, FakeModelStore(), device, catalog: catalog);
@@ -526,6 +517,7 @@ void main() {
       final folder = MemoryLocalModels([local]);
       final catalog = ModelCatalog(
         file: MemoryAddedModelsFile(),
+        builtIn: testModels,
         local: folder,
       );
       final store = _FolderStore(folder, installed: {local.id});
@@ -551,6 +543,7 @@ void main() {
       final folder = MemoryLocalModels();
       final catalog = ModelCatalog(
         file: MemoryAddedModelsFile(),
+        builtIn: testModels,
         local: folder,
       );
       final store = FakeModelStore(installed: {local.id});

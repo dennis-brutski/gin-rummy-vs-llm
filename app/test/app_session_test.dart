@@ -12,8 +12,9 @@ import 'package:gin_llm/gin_llm.dart';
 import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
+import 'support/memory_added_models_file.dart';
 
-final _model = modelCatalog[1];
+final _model = testModels[1];
 
 /// A [FakeModelStore] with [_model] installed whose [open] waits for [gate].
 class _SlowModelStore extends FakeModelStore {
