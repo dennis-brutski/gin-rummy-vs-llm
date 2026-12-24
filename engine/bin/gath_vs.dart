@@ -91,16 +91,25 @@ final class House implements Player {
     if (!await _answers.moveNext()) throw StateError('the bridge stopped at ${jsonEncode(request)}');
     watch.stop();
     final a = jsonDecode(_answers.current) as Map<String, dynamic>;
-    final action = switch (a['t']) {
+    values = [
+      for (final c in (a['values'] as List? ?? const []).cast<Map<String, dynamic>>())
+        [_action(c['a'] as Map<String, dynamic>, legal).id, c['win'], c['points'], c['error'], c['deals']],
+    ];
+    return Decision(_action(a, legal));
+  }
+
+  /// His numbers for the moves of his last decision, if the bridge sends them: move, chance to win the game,
+  /// points, error of the chance, deals.
+  List<List<Object?>> values = const [];
+
+  static Action _action(Map<String, dynamic> a, List<Action> legal) => switch (a['t']) {
       'pass' => legal.whereType<PassUpcard>().single,
       'stock' => const DrawStock(),
       'take' => legal.firstWhere((x) => x is TakeUpcard || x is TakeDiscard),
       'disc' when a['knock'] == true => legal.firstWhere((x) => (x is Knock && _id(x.discard) == a['c']) || (x is Gin && _id(x.discard) == a['c'])),
       'disc' => legal.firstWhere((x) => x is Discard && _id(x.card) == a['c']),
-      _ => throw StateError(_answers.current),
+      _ => throw StateError('$a'),
     };
-    return Decision(action);
-  }
 }
 
 Future<(GameRecord, int, int)> _game(String bridge, String strength, String ours, int seed, int g) async {

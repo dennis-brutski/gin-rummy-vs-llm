@@ -1,6 +1,8 @@
 // Scratch tool: matches of `net`, `search:DEALS:MARGIN`, `house` or `house:STRENGTH` (Rust bridge) and `contest:CLASS` (BRIDGE is then the folder of
 // tool/contest/build.sh), contest scoring, each deal twice.
 // search_vs BRIDGE NET A B GAMES SEED JOBS
+// Env RECORD: a file for every move of every game and what the players thought of it, a line per game (see game_replay_check.dart).
+// Games already in it are not played again, so the same command goes on after a stop.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -17,7 +19,7 @@ import 'src/opponent_memory.dart';
 import 'src/own_guess.dart';
 
 typedef _Setup = ({String bridge, String net, String a, String b, int seed});
-typedef _Played = (GameRecord, int ms, int asked, int searched, int changed, int waited);
+typedef _Played = (GameRecord, int ms, int asked, int searched, int changed, int waited, String line);
 
 Future<_Played> _game(_Setup o, int g) async {
   final gameSeed = o.seed + g ~/ 2;
@@ -64,7 +66,16 @@ Future<_Played> _game(_Setup o, int g) async {
   final a = await player(o.a), b = await player(o.b);
   final seats = g.isEven ? [a, b] : [b, a];
   try {
+    final moves = <List<Object>>[];
     void saw(GameState s, int turn, List<Action> legal, Decision d) {
+      moves.add([
+        d.action.id,
+        switch (seats[turn]) {
+          House(:final values) => values,
+          NetSearchPlayer(:final chances) => [for (final x in legal) if (chances[netActionIndex(x)] case final c?) [x.id, c]],
+          _ => const <Object>[],
+        },
+      ]);
       final after = apply(s, d.action);
       if (after.phase != Phase.handOver) return;
       for (final p in searches) {
@@ -77,7 +88,8 @@ Future<_Played> _game(_Setup o, int g) async {
 
     final r = contest.isNotEmpty ? await playOrForfeit(seats, gameSeed, onDecision: saw) : await playGame(seats, gameSeed, onDecision: saw);
     int sum(int Function(NetSearchPlayer) f) => searches.fold(0, (t, p) => t + f(p));
-    return (r, sum((p) => p.watch.elapsedMilliseconds), sum((p) => p.asked), sum((p) => p.searched), sum((p) => p.changed), sum((p) => p.waited));
+    return (r, sum((p) => p.watch.elapsedMilliseconds), sum((p) => p.asked), sum((p) => p.searched), sum((p) => p.changed), sum((p) => p.waited),
+        jsonEncode({'game': g + 1, 'seed': gameSeed, 'players': [for (final n in g.isEven ? [o.a, o.b] : [o.b, o.a]) n], 'winner': r.winner, 'final': r.finalScores, 'moves': moves}));
   } finally {
     for (final b in contest) {
       await b.stop();
@@ -98,12 +110,25 @@ Future<void> main(List<String> args) async {
   final games = int.parse(gamesText);
   final o = (bridge: bridge, net: net, a: a, b: b, seed: int.parse(seedText));
   final records = <GameRecord>[];
+  final record = Platform.environment['RECORD'];
+  final done = <int>{};
+  if (record != null && File(record).existsSync()) {
+    for (final line in File(record).readAsLinesSync()) {
+      final old = jsonDecode(line) as Map<String, dynamic>;
+      final g = (old['game'] as int) - 1;
+      if (old['seed'] != o.seed + g ~/ 2 || '${old['players']}' != '${g.isEven ? [a, b] : [b, a]}') throw StateError('$record holds another match');
+      done.add(g);
+    }
+    print('${done.length} games are in $record already');
+  }
+  final open = [for (var g = 0; g < games; g++) if (!done.contains(g)) g];
   final watch = Stopwatch()..start();
   var next = 0, ms = 0, asked = 0, searched = 0, changed = 0, waited = 0, won = 0;
   Future<void> work() async {
-    while (next < games) {
-      final g = next++;
-      final (r, t, n, s, c, w) = await _isolated(o, g);
+    while (next < open.length) {
+      final g = open[next++];
+      final (r, t, n, s, c, w, line) = await _isolated(o, g);
+      if (record != null) File(record).writeAsStringSync('$line\n', mode: FileMode.append);
       records.add(r);
       ms += t;
       asked += n;
@@ -112,7 +137,7 @@ Future<void> main(List<String> args) async {
       waited += w;
       if (r.winner != null && r.players[r.winner!] == a) won++;
       final min = watch.elapsedMilliseconds / 60000;
-      print('game ${g + 1} seed ${r.seed}: ${r.winner == null ? 'nobody' : r.players[r.winner!]} won ${r.finalScores[g % 2]}–${r.finalScores[1 - g % 2]} in ${r.hands} hands  [${records.length}/$games, $a $won, ${min.toStringAsFixed(1)} min, about ${(min / records.length * (games - records.length)).toStringAsFixed(1)} min left]');
+      print('game ${g + 1} seed ${r.seed}: ${r.winner == null ? 'nobody' : r.players[r.winner!]} won ${r.finalScores[g % 2]}–${r.finalScores[1 - g % 2]} in ${r.hands} hands  [${records.length}/${open.length}, $a $won, ${min.toStringAsFixed(1)} min, about ${(min / records.length * (open.length - records.length)).toStringAsFixed(1)} min left]');
     }
   }
 
