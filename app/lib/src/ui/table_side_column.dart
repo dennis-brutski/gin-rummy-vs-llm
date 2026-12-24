@@ -85,8 +85,8 @@ class _Story extends StatelessWidget {
   final String? reason;
   final String? note;
 
-  /// The height of a line in font sizes, with room for a fallback font's.
-  static const double _line = 1.35;
+  /// The height of a line in font sizes: that of the theme (1.43), rounded up.
+  static const double _line = 1.45;
 
   @override
   Widget build(BuildContext context) {
