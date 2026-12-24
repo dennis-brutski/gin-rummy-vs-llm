@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,11 +9,13 @@ import '../models/opponent.dart';
 import '../models/opponent_roster.dart';
 import '../settings.dart';
 import 'opponent_sections.dart';
+import 'phone_layout.dart';
 import 'playing_card.dart';
 import 'theme.dart';
 
 /// Home: `New game` (asks for the opponent), `Watch a match`, `Results`,
-/// `Models`, the saved game to continue, and the settings sheet.
+/// `Models`, the saved game to continue, and the settings sheet. On a phone held
+/// sideways, the tiles are flatter and stand beside the title.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -51,115 +55,155 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final landscape = isLandscapePhone(context);
+    final intro = _intro(context);
+    final tiles = _tiles(context, flat: landscape);
     return Scaffold(
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Expanded(child: _CardFan()),
-                  Semantics(
-                    label: 'Settings',
-                    button: true,
-                    excludeSemantics: true,
-                    child: IconButton(
-                      onPressed: () => _openSettings(context, settings),
-                      icon: const Icon(
-                        Icons.settings_outlined,
-                        color: AppColors.muted,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Gin Rummy\nvs Local AI',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w700,
-                  height: 1.1,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Play gin rummy against language models running on this '
-                'phone, or watch two of them play each other.',
-                style: TextStyle(
-                  fontSize: 15,
-                  height: 1.5,
-                  color: AppColors.muted,
-                ),
-              ),
-              const SizedBox(height: 20),
-              _NewGameCard(onTap: () => _pickOpponent(context)),
-              if (busy != null) ...[
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.teal,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(busy!, style: const TextStyle(color: AppColors.teal)),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 16),
-              _WideTile(
-                icon: Icons.visibility_outlined,
-                title: 'Watch a match',
-                detail: 'Models or bots, reasons shown',
-                onTap: onWatch,
-              ),
-              const SizedBox(height: 12),
-              IntrinsicHeight(
-                child: Row(
+        child: landscape
+            ? _sideBySide(intro, tiles)
+            : SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _SmallTile(
-                        icon: Icons.bar_chart_rounded,
-                        iconColour: AppColors.amber,
-                        title: 'Results',
-                        detail: 'Win rates, speed, legal moves',
-                        onTap: onResults,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ListenableBuilder(
-                        listenable: roster,
-                        builder: (context, _) => _SmallTile(
-                          icon: Icons.memory_outlined,
-                          iconColour: AppColors.teal,
-                          title: 'Models',
-                          detail: _onDevice(roster.installedModels),
-                          onTap: onModels,
-                        ),
-                      ),
-                    ),
-                  ],
+                  children: [...intro, const SizedBox(height: 20), ...tiles],
                 ),
               ),
-              if (continueDetail != null) ...[
-                const SizedBox(height: 16),
-                _ContinueCard(detail: continueDetail!, onTap: onContinue),
-              ],
+      ),
+    );
+  }
+
+  /// [intro] at the left and [tiles] at the right, centred vertically; they
+  /// scroll together when they are too high.
+  static Widget _sideBySide(List<Widget> intro, List<Widget> tiles) {
+    const padding = EdgeInsets.symmetric(horizontal: 20, vertical: 10);
+    Widget column(List<Widget> children) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: padding,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: math.max(0, constraints.maxHeight - padding.vertical),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: math.min(330, constraints.maxWidth * 0.4),
+                child: column(intro),
+              ),
+              const SizedBox(width: 28),
+              Expanded(child: column(tiles)),
             ],
           ),
         ),
       ),
     );
   }
+
+  /// The cards, the settings button, the title and the sentence.
+  List<Widget> _intro(BuildContext context) => [
+    Row(
+      children: [
+        const Expanded(child: _CardFan()),
+        Semantics(
+          label: 'Settings',
+          button: true,
+          excludeSemantics: true,
+          child: IconButton(
+            onPressed: () => _openSettings(context, settings),
+            icon: const Icon(Icons.settings_outlined, color: AppColors.muted),
+          ),
+        ),
+      ],
+    ),
+    const SizedBox(height: 16),
+    Text(
+      'Gin Rummy\nvs Local AI',
+      style: Theme.of(context).textTheme.headlineMedium
+          ?.copyWith(fontSize: 34, fontWeight: FontWeight.w700, height: 1.1),
+    ),
+    const SizedBox(height: 6),
+    const Text(
+      'Play gin rummy against language models running on this '
+      'phone, or watch two of them play each other.',
+      style: TextStyle(fontSize: 15, height: 1.5, color: AppColors.muted),
+    ),
+  ];
+
+  static Widget _busyText(String text) =>
+      Text(text, style: const TextStyle(color: AppColors.teal));
+
+  /// `New game` with what the app is busy with, and the other tiles; [flat]
+  /// makes them lower.
+  List<Widget> _tiles(BuildContext context, {required bool flat}) => [
+    _NewGameCard(flat: flat, onTap: () => _pickOpponent(context)),
+    if (busy != null) ...[
+      SizedBox(height: flat ? 8 : 10),
+      Row(
+        children: [
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppColors.teal,
+            ),
+          ),
+          const SizedBox(width: 10),
+          // In the narrow column a long text wraps.
+          if (flat) Expanded(child: _busyText(busy!)) else _busyText(busy!),
+        ],
+      ),
+    ],
+    SizedBox(height: flat ? 10 : 16),
+    _WideTile(
+      icon: Icons.visibility_outlined,
+      title: 'Watch a match',
+      detail: 'Models or bots, reasons shown',
+      flat: flat,
+      onTap: onWatch,
+    ),
+    SizedBox(height: flat ? 10 : 12),
+    IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _SmallTile(
+              icon: Icons.bar_chart_rounded,
+              iconColour: AppColors.amber,
+              title: 'Results',
+              detail: 'Win rates, speed, legal moves',
+              flat: flat,
+              onTap: onResults,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: roster,
+              builder: (context, _) => _SmallTile(
+                icon: Icons.memory_outlined,
+                iconColour: AppColors.teal,
+                title: 'Models',
+                detail: _onDevice(roster.installedModels),
+                flat: flat,
+                onTap: onModels,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+    if (continueDetail != null) ...[
+      SizedBox(height: flat ? 10 : 16),
+      _ContinueCard(detail: continueDetail!, flat: flat, onTap: onContinue),
+    ],
+  ];
 }
 
 /// Home's `New game` sheet: asks for the opponent, then plays a bot or an
@@ -484,8 +528,9 @@ class _CardFan extends StatelessWidget {
 }
 
 class _NewGameCard extends StatelessWidget {
-  const _NewGameCard({required this.onTap});
+  const _NewGameCard({required this.flat, required this.onTap});
 
+  final bool flat;
   final VoidCallback onTap;
 
   @override
@@ -501,9 +546,12 @@ class _NewGameCard extends StatelessWidget {
         child: InkWell(
           borderRadius: radius,
           onTap: onTap,
-          child: const Padding(
-            padding: EdgeInsets.all(20),
-            child: Row(
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: flat ? 12 : 20,
+            ),
+            child: const Row(
               children: [
                 Expanded(
                   child: Text(
@@ -535,12 +583,14 @@ class _WideTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.detail,
+    required this.flat,
     required this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String detail;
+  final bool flat;
   final VoidCallback onTap;
 
   @override
@@ -560,7 +610,10 @@ class _WideTile extends StatelessWidget {
           borderRadius: radius,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+            padding: EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: flat ? 8 : 18,
+            ),
             child: Row(
               children: [
                 Container(
@@ -610,6 +663,7 @@ class _SmallTile extends StatelessWidget {
     required this.iconColour,
     required this.title,
     required this.detail,
+    required this.flat,
     required this.onTap,
   });
 
@@ -617,11 +671,23 @@ class _SmallTile extends StatelessWidget {
   final Color iconColour;
   final String title;
   final String detail;
+
+  /// Puts the icon beside the title, not above it.
+  final bool flat;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(20);
+    final mark = Icon(icon, size: 22, color: iconColour);
+    final name = Text(
+      title,
+      style: const TextStyle(
+        fontFamily: 'Space Grotesk',
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+      ),
+    );
     return Semantics(
       label: '$title, $detail',
       button: true,
@@ -636,20 +702,26 @@ class _SmallTile extends StatelessWidget {
           borderRadius: radius,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: flat ? 10 : 16,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, size: 22, color: iconColour),
-                const SizedBox(height: 10),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                if (flat)
+                  Row(
+                    children: [
+                      mark,
+                      const SizedBox(width: 10),
+                      Expanded(child: name),
+                    ],
+                  )
+                else ...[
+                  mark,
+                  const SizedBox(height: 10),
+                  name,
+                ],
                 const SizedBox(height: 4),
                 Text(
                   detail,
@@ -665,9 +737,14 @@ class _SmallTile extends StatelessWidget {
 }
 
 class _ContinueCard extends StatelessWidget {
-  const _ContinueCard({required this.detail, required this.onTap});
+  const _ContinueCard({
+    required this.detail,
+    required this.flat,
+    required this.onTap,
+  });
 
   final String detail;
+  final bool flat;
   final VoidCallback? onTap;
 
   @override
@@ -687,7 +764,10 @@ class _ContinueCard extends StatelessWidget {
           borderRadius: radius,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: flat ? 8 : 14,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

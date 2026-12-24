@@ -1265,4 +1265,110 @@ void main() {
     expect(again.showNeuralMoves, isTrue);
     expect(again.showGuess, isFalse);
   });
+
+  group('in landscape', () {
+    Future<void> show(
+      WidgetTester tester, {
+      Size size = landscapePhone,
+      EdgeInsets insets = landscapeInsets,
+      double textScale = 1,
+      String? busy,
+    }) async {
+      await loadAppFonts(tester);
+      setPhoneView(tester, size: size, insets: insets);
+      final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+      final downloads = ModelDownloads(
+        store: FakeModelStore(),
+        catalog: catalog,
+        device: device,
+      );
+      addTearDown(downloads.dispose);
+      await pumpThemed(
+        tester,
+        HomeScreen(
+          roster: OpponentRoster(
+            downloads: downloads,
+            catalog: catalog,
+            mode: () => AnswerMode.jsonReason,
+          ),
+          settings: Settings(),
+          onPlay: (_) {},
+          onModels: () {},
+          onResults: () {},
+          onWatch: () {},
+          continueDetail: 'Hand 3 vs Terse 0.8B · you 42, Terse 0.8B 31',
+          onContinue: () {},
+          busy: busy,
+        ),
+        textScale: textScale,
+      );
+      await tester.pump();
+    }
+
+    Finder tile(String label) => find.bySemanticsLabel(RegExp('^$label'));
+    const tiles = [
+      'New game',
+      'Watch a match',
+      'Results',
+      'Models',
+      'Continue game',
+    ];
+
+    testWidgets('all tiles show without scrolling', (tester) async {
+      await show(tester, busy: 'Loading Terse 0.8B');
+      expect(tester.takeException(), isNull);
+      for (final label in [...tiles, 'Settings']) {
+        expectOnScreen(tester, tile(label), tappable: true);
+      }
+      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+      expect(scroll.position.maxScrollExtent, 0);
+
+      // The title at the left of the tiles, what the app does under New game.
+      final title = tester.getRect(find.textContaining('Gin Rummy'));
+      for (final label in tiles) {
+        expect(tester.getRect(tile(label)).left, greaterThan(title.right));
+      }
+      final busy = tester.getRect(find.text('Loading Terse 0.8B'));
+      expect(busy.top, greaterThan(tester.getRect(tile('New game')).bottom));
+      expect(busy.bottom, lessThan(tester.getRect(tile('Watch')).top));
+      final results = tester.getRect(tile('Results'));
+      final models = tester.getRect(tile('Models'));
+      expect(results.top, models.top);
+      expect(results.right, lessThan(models.left));
+    });
+
+    testWidgets('both columns are centred vertically', (tester) async {
+      await show(tester);
+      const middle = (419 - 20) / 2;
+      final left = tester
+          .getRect(find.bySemanticsLabel('Settings'))
+          .expandToInclude(
+            tester.getRect(find.textContaining('Play gin rummy')),
+          );
+      final right = tester
+          .getRect(tile('New game'))
+          .expandToInclude(tester.getRect(tile('Continue game')));
+      expect(left.center.dy, closeTo(middle, 12));
+      expect(right.center.dy, closeTo(middle, 1));
+    });
+
+    for (final (:size, :insets, :textScale) in landscapeCases) {
+      testWidgets('nothing overflows on ${size.width.round()}x'
+          '${size.height.round()} at text scale $textScale', (tester) async {
+        await show(
+          tester,
+          size: size,
+          insets: insets,
+          textScale: textScale,
+          busy: 'Loading Terse 0.8B',
+        );
+        expect(tester.takeException(), isNull);
+        for (final label in tiles) {
+          await tester.ensureVisible(tile(label));
+          await tester.pump();
+          expectOnScreen(tester, tile(label), tappable: true);
+        }
+      });
+    }
+  });
 }
