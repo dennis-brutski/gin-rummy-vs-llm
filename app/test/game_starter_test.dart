@@ -18,13 +18,13 @@ import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
 
-final _qwen = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
-final _gemma = modelCatalog.firstWhere((m) => m.id == 'gemma-4-e2b');
+final _terse = testModels.firstWhere((m) => m.id == 'terse-0.8b');
+final _chatty = testModels.firstWhere((m) => m.id == 'chatty-2b');
 
 /// A [FakeModelStore] with every model installed that cannot load [broken].
 class _BrokenModelStore extends FakeModelStore {
   _BrokenModelStore(this.broken)
-    : super(installed: {for (final m in modelCatalog) m.id});
+    : super(installed: {for (final m in testModels) m.id});
 
   final ModelInfo broken;
 
@@ -52,12 +52,9 @@ Future<void> _playOut(GameController c) async {
   expect(c.state.phase, Phase.gameOver);
 }
 
-/// The built-in bots as the player should meet them.
-final _bots = [
-  (id: 'greedy', player: isA<GreedyPlayer>()),
-  (id: 'careful', player: isA<CarefulPlayer>()),
-  (id: 'neural', player: isA<NetPlayer>()),
-];
+/// The built-in bots as the player should meet them, but for the Thinking
+/// Neural bot, which is too slow for whole games.
+final _bots = [(id: 'neural', player: isA<NetPlayer>())];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -80,7 +77,7 @@ void main() {
     ModelCatalog? catalog,
     int seed = 5,
   }) => GameStarter(
-    models: models ?? FakeModelStore(installed: {_qwen.id, _gemma.id}),
+    models: models ?? FakeModelStore(installed: {_terse.id, _chatty.id}),
     catalog: catalog ?? builtInCatalog(),
     games: games,
     log: log,
@@ -99,19 +96,19 @@ void main() {
 
     test('one to continue, described for Home', () async {
       await games.save(
-        SavedGame(seed: 7, players: ['human', _qwen.id], actions: ['pass']),
+        SavedGame(seed: 7, players: ['human', _terse.id], actions: ['pass']),
       );
       final saved = await starter().loadSaved();
       expect(saved, isA<ContinuableGame>());
       saved as ContinuableGame;
       expect(saved.game.seed, 7);
-      expect(saved.detail, 'Hand 1 vs Qwen3.5 0.8B · you 0, Qwen3.5 0.8B 0');
+      expect(saved.detail, 'Hand 1 vs Terse 0.8B · you 0, Terse 0.8B 0');
       expect(await games.load(), isNotNull);
     });
 
     test('one that no longer replays is removed', () async {
       await games.save(
-        SavedGame(seed: 7, players: ['human', 'greedy'], actions: ['no move']),
+        SavedGame(seed: 7, players: ['human', 'neural'], actions: ['no move']),
       );
       expect(await starter().loadSaved(), isA<BrokenSavedGame>());
       expect(await games.load(), isNull);
@@ -120,17 +117,17 @@ void main() {
 
   group('new game', () {
     test('against a bot: seats, seed and saved as it is played', () async {
-      final c = _ready(await starter(seed: 3).startGame(greedyBot));
+      final c = _ready(await starter(seed: 3).startGame(neuralBot));
       expect(
         [for (final s in c.seats) s.participant.logName],
-        ['You', greedyBot.label],
+        ['You', neuralBot.label],
       );
       expect(
         [for (final s in c.seats) s.participant.logType],
         ['human', 'bot'],
       );
       expect(c.seats[0].player, isA<HumanPlayer>());
-      expect(c.seats[1].player, isA<GreedyPlayer>());
+      expect(c.seats[1].player, isA<NetPlayer>());
       expect(c.state.seed, 3);
       expect(loading, isEmpty);
 
@@ -140,15 +137,15 @@ void main() {
       await pumpEventQueue();
       final saved = (await games.load())!;
       expect(saved.seed, 3);
-      expect(saved.players, ['human', 'greedy']);
+      expect(saved.players, ['human', 'neural']);
       expect(saved.actions, ['pass']);
     });
 
     test('against a model: the seed is also the player\'s', () async {
-      final c = _ready(await starter().startGame(_qwen));
+      final c = _ready(await starter().startGame(_terse));
       expect(
         [for (final s in c.seats) s.participant.logName],
-        ['You', _qwen.id],
+        ['You', _terse.id],
       );
       expect(
         [for (final s in c.seats) s.participant.logType],
@@ -157,20 +154,20 @@ void main() {
       expect(c.state.seed, 5);
       final player = c.seats[1].player as LlmPlayer;
       expect(player.gameSeed, 5);
-      expect(player.client.model, _qwen.id);
-      expect(loading, [_qwen.id, null]);
+      expect(player.client.model, _terse.id);
+      expect(loading, [_terse.id, null]);
     });
 
     test('a model answers in the mode set when the game starts', () async {
       final s = starter();
       settings = Settings(mode: AnswerMode.jsonAction);
-      final c = _ready(await s.startGame(_gemma));
+      final c = _ready(await s.startGame(_chatty));
       expect((c.seats[1].player as LlmPlayer).mode, AnswerMode.jsonAction);
       expect((c.seats[1].player as LlmPlayer).withRules, isTrue);
     });
 
     test('a model with a fixed mode ignores the setting', () async {
-      final m = modelCatalog.firstWhere((x) => x.id == 'qwen3.5-0.8b');
+      final m = testModels.firstWhere((x) => x.id == 'terse-0.8b');
       settings = Settings(mode: AnswerMode.jsonReason);
       final c = _ready(
         await starter(models: FakeModelStore(installed: {m.id})).startGame(m),
@@ -217,21 +214,21 @@ void main() {
 
     test('a model that is not installed is not loaded', () async {
       final models = FakeModelStore();
-      final result = await starter(models: models).startGame(_qwen);
+      final result = await starter(models: models).startGame(_terse);
       expect(result, isA<ModelNotInstalled>());
-      expect((result as ModelNotInstalled).id, _qwen.id);
+      expect((result as ModelNotInstalled).id, _terse.id);
       expect(models.opened, isEmpty);
       expect(loading, isEmpty);
     });
 
     test('a model that fails to load gives the error', () async {
-      final result = await starter(models: _BrokenModelStore(_qwen))
-          .startGame(_qwen);
+      final result = await starter(models: _BrokenModelStore(_terse))
+          .startGame(_terse);
       expect(result, isA<ModelLoadFailed>());
       result as ModelLoadFailed;
-      expect(result.model, _qwen);
+      expect(result.model, _terse);
       expect('${result.error}', contains('out of memory'));
-      expect(loading, [_qwen.id, null]);
+      expect(loading, [_terse.id, null]);
     });
   });
 
@@ -247,7 +244,7 @@ void main() {
       onLoading: (_) {},
       pacing: pacing,
     );
-    final c = _ready(await s.startMatch(greedyBot, greedyBot));
+    final c = _ready(await s.startMatch(neuralBot, neuralBot));
     unawaited(c.start());
     await pumpEventQueue();
     expect(c.state.history, hasLength(1));
@@ -283,14 +280,14 @@ void main() {
       });
 
       test('a finished match against a model is logged', () async {
-        final c = _ready(await starter().startMatch(_qwen, botById(id)!));
+        final c = _ready(await starter().startMatch(_terse, botById(id)!));
         expect(c.seats[1].player, player);
         await _playOut(c);
-        expect((await games.finished()).single.players, [_qwen.id, id]);
+        expect((await games.finished()).single.players, [_terse.id, id]);
         final end = logged('game').single;
         expect(end['game_id'], '5');
         expect(end['winner'], c.state.lastHand!.winner);
-        expect(end['players'], [_qwen.id, label]);
+        expect(end['players'], [_terse.id, label]);
         expect(end['player_types'], ['local_llm', 'bot']);
         // Only the model's moves are decisions.
         expect({for (final d in logged('decision')) d['seat']}, {0});
@@ -304,7 +301,7 @@ void main() {
         await starter().continueGame(
           SavedGame(
             seed: 7,
-            players: [_qwen.id, 'human'],
+            players: [_terse.id, 'human'],
             actions: ['pass', 'pass'],
           ),
         ),
@@ -322,7 +319,7 @@ void main() {
       final s = starter();
       final first = _ready(
         await s.continueGame(
-          SavedGame(seed: 7, players: [_gemma.id, 'human'], actions: const []),
+          SavedGame(seed: 7, players: [_chatty.id, 'human'], actions: const []),
         ),
       )..pause();
       await first.step();
@@ -336,7 +333,7 @@ void main() {
 
     test('a model gone from the phone or the catalog is missing', () async {
       final models = FakeModelStore(installed: {'old-model'});
-      for (final id in [_qwen.id, 'old-model']) {
+      for (final id in [_terse.id, 'old-model']) {
         final result = await starter(models: models).continueGame(
           SavedGame(seed: 7, players: ['human', id], actions: const []),
         );
@@ -347,35 +344,35 @@ void main() {
     });
   });
 
-  group('a model removed from the catalog', () {
-    // Qwen3 0.6B was built in once; a saved game may still name it.
-    const removed = 'qwen3-0.6b';
+  // Built in once; a saved game may still name them.
+  for (final removed in ['qwen3-0.6b', 'greedy']) {
+    group('$removed, removed from the catalog:', () {
+      test('a saved game against it is described by its id', () async {
+        await games.save(
+          SavedGame(seed: 7, players: ['human', removed], actions: ['pass']),
+        );
+        final saved = await starter().loadSaved() as ContinuableGame;
+        expect(saved.detail, 'Hand 1 vs $removed · you 0, $removed 0');
+      });
 
-    test('a saved game against it is described by its id', () async {
-      await games.save(
-        SavedGame(seed: 7, players: ['human', removed], actions: ['pass']),
-      );
-      final saved = await starter().loadSaved() as ContinuableGame;
-      expect(saved.detail, 'Hand 1 vs $removed · you 0, $removed 0');
+      test('continuing that game finds it missing, even if on the phone', () async {
+        final models = FakeModelStore(installed: {removed, _terse.id});
+        final result = await starter(models: models).continueGame(
+          SavedGame(seed: 7, players: ['human', removed], actions: ['pass']),
+        );
+        expect(result, isA<ModelNotInstalled>());
+        expect((result as ModelNotInstalled).id, removed);
+        expect(models.opened, isEmpty);
+      });
     });
-
-    test('continuing that game finds it missing, even if on the phone', () async {
-      final models = FakeModelStore(installed: {removed, _qwen.id});
-      final result = await starter(models: models).continueGame(
-        SavedGame(seed: 7, players: ['human', removed], actions: ['pass']),
-      );
-      expect(result, isA<ModelNotInstalled>());
-      expect((result as ModelNotInstalled).id, removed);
-      expect(models.opened, isEmpty);
-    });
-  });
+  }
 
   group('match', () {
     test('two models stay loaded together, on the same seed', () async {
-      final c = _ready(await starter().startMatch(_qwen, _gemma));
+      final c = _ready(await starter().startMatch(_terse, _chatty));
       expect(
         [for (final s in c.seats) s.participant.logName],
-        [_qwen.id, _gemma.id],
+        [_terse.id, _chatty.id],
       );
       expect(
         [for (final s in c.seats) s.participant.logType],
@@ -387,25 +384,25 @@ void main() {
         expect(player.gameSeed, 5);
         expect((player.client as FakeAppLlmClient).unloaded, isFalse);
       }
-      expect(loading, [_qwen.id, null, _gemma.id, null]);
+      expect(loading, [_terse.id, null, _chatty.id, null]);
     });
 
     test('a model against itself is loaded once', () async {
-      final models = FakeModelStore(installed: {_qwen.id});
-      final c = _ready(await starter(models: models).startMatch(_qwen, _qwen));
+      final models = FakeModelStore(installed: {_terse.id});
+      final c = _ready(await starter(models: models).startMatch(_terse, _terse));
       expect(
         [for (final s in c.seats) s.participant.logName],
-        [_qwen.id, _qwen.id],
+        [_terse.id, _terse.id],
       );
-      expect(models.opened, [_qwen.id]);
+      expect(models.opened, [_terse.id]);
     });
 
     test('leaves the saved game alone and is kept once finished', () async {
       await games.save(
-        SavedGame(seed: 9, players: ['human', 'greedy'], actions: const []),
+        SavedGame(seed: 9, players: ['human', 'neural'], actions: const []),
       );
-      final c = _ready(await starter().startMatch(greedyBot, _qwen));
-      expect(c.seats[0].player, isA<GreedyPlayer>());
+      final c = _ready(await starter().startMatch(neuralBot, _terse));
+      expect(c.seats[0].player, isA<NetPlayer>());
       c.pause();
       await c.step();
       expect((await games.load())?.seed, 9);
@@ -414,53 +411,53 @@ void main() {
       expect((await games.load())?.seed, 9);
       final finished = (await games.finished()).single;
       expect(finished.seed, 5);
-      expect(finished.players, ['greedy', _qwen.id]);
+      expect(finished.players, ['neural', _terse.id]);
       final end = logged('game').single;
       expect(end['game_id'], '5');
       expect(end['player_types'], ['bot', 'local_llm']);
     });
 
     test('nothing is loaded when one of the models is missing', () async {
-      final models = FakeModelStore(installed: {_qwen.id});
-      final result = await starter(models: models).startMatch(_qwen, _gemma);
+      final models = FakeModelStore(installed: {_terse.id});
+      final result = await starter(models: models).startMatch(_terse, _chatty);
       expect(result, isA<ModelNotInstalled>());
-      expect((result as ModelNotInstalled).id, _gemma.id);
+      expect((result as ModelNotInstalled).id, _chatty.id);
       expect(models.opened, isEmpty);
     });
 
     test('a second model that fails to load gives its error', () async {
-      final result = await starter(models: _BrokenModelStore(_gemma))
-          .startMatch(_qwen, _gemma);
+      final result = await starter(models: _BrokenModelStore(_chatty))
+          .startMatch(_terse, _chatty);
       expect(result, isA<ModelLoadFailed>());
-      expect((result as ModelLoadFailed).model, _gemma);
+      expect((result as ModelLoadFailed).model, _chatty);
     });
   });
 
   group('the files keep their form', () {
     test('a saved game against a model', () async {
-      final c = _ready(await starter().startGame(_qwen));
+      final c = _ready(await starter().startGame(_terse));
       await c.start();
       c.pause();
       c.act(const PassUpcard());
       await pumpEventQueue();
       expect(
         jsonEncode((await games.load())!.toJson()),
-        '{"seed":5,"players":["human","qwen3.5-0.8b"],"actions":["pass"]}',
+        '{"seed":5,"players":["human","terse-0.8b"],"actions":["pass"]}',
       );
     });
 
     test('the log lines of a match of a bot against a model', () async {
-      final c = _ready(await starter().startMatch(greedyBot, _qwen));
+      final c = _ready(await starter().startMatch(neuralBot, _terse));
       await _playOut(c);
       expect(
         jsonEncode(logged('game').single),
         startsWith(
           '{"type":"game","game_id":"5","seed":5,'
-          '"players":["${greedyBot.label}","qwen3.5-0.8b"],'
+          '"players":["${neuralBot.label}","terse-0.8b"],'
           '"player_types":["bot","local_llm"],"winner":',
         ),
       );
-      expect(logged('decision').first['model'], 'qwen3.5-0.8b');
+      expect(logged('decision').first['model'], 'terse-0.8b');
       expect(logged('decision').first['player_type'], 'local_llm');
     });
   });

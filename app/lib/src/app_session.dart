@@ -31,7 +31,8 @@ typedef AfterGame = ({
 /// or [busy] changes.
 class AppSession extends ChangeNotifier {
   /// [newSeed] gives the deal of each new game, random by default; [pacing] is
-  /// how games wait between bot moves, real time by default.
+  /// how games wait between bot moves, real time by default; [builtInModels]
+  /// are the models that need not be added, by default the app's own list.
   AppSession({
     required ModelStore models,
     required this.games,
@@ -43,7 +44,12 @@ class AppSession extends ChangeNotifier {
     required this.settings,
     int Function()? newSeed,
     Pacing pacing = const TimedPacing(),
-  }) : catalog = ModelCatalog(file: addedModels, local: localModels),
+    List<ModelInfo> builtInModels = modelCatalog,
+  }) : catalog = ModelCatalog(
+         file: addedModels,
+         local: localModels,
+         builtIn: builtInModels,
+       ),
        _wakelock = SharedWakelock(wakelock) {
     downloads = ModelDownloads(
       store: models,

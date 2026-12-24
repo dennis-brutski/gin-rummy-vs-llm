@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
-import 'package:gin_app/src/models/opponent.dart';
 import 'package:gin_app/src/models/opponent_roster.dart';
+import 'package:gin_app/src/ui/opponent_sections.dart';
 import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 
 import 'support/fake_device_services.dart';
@@ -18,8 +18,8 @@ void main() {
       uri: 'hf://someone/Tiny-GGUF/Tiny.gguf',
       approxMb: 100,
     );
-    final first = modelCatalog[0];
-    final second = modelCatalog[1];
+    final first = testModels[0];
+    final second = testModels[1];
     late ModelCatalog catalog;
     late ModelDownloads downloads;
     late FakeModelStore store;
@@ -51,7 +51,7 @@ void main() {
       expect(r.bots, builtInBots);
       expect(r.models, [
         (model: first, installed: false),
-        for (final m in modelCatalog.skip(1))
+        for (final m in testModels.skip(1))
           (model: m, installed: m.id == second.id),
         (model: added, installed: true),
       ]);
@@ -87,12 +87,12 @@ void main() {
       changes = 0;
       await catalog.remove(added);
       expect(changes, 1);
-      expect([for (final e in r.models) e.model], modelCatalog);
+      expect([for (final e in r.models) e.model], testModels);
 
       expect(r.detail(added), '~100 MB');
       mode = AnswerMode.score;
       expect(r.detail(added), '~100 MB · No reasons');
-      expect(r.detail(greedyBot), greedyBot.detail);
+      expect(r.detail(neuralBot), neuralBot.detail);
 
       changes = 0;
       r.removeListener(changed);
@@ -101,16 +101,16 @@ void main() {
     });
 
     group('the players of a match', () {
-      final careful = botById('careful')!;
+      final thinking = botById('neural-search')!;
 
-      test('without a model: the Greedy bot twice', () async {
+      test('without a model: the Neural bot twice', () async {
         final r = await roster({});
-        expect(r.matchPlayers(null, null), (greedyBot, greedyBot));
+        expect(r.matchPlayers(null, null), (neuralBot, neuralBot));
       });
 
-      test('with one model: it against the Greedy bot', () async {
+      test('with one model: it against the Neural bot', () async {
         final r = await roster({second.id});
-        expect(r.matchPlayers(null, null), (second, greedyBot));
+        expect(r.matchPlayers(null, null), (second, neuralBot));
       });
 
       test('with two or more models: the first two', () async {
@@ -126,8 +126,8 @@ void main() {
         final r = await roster({first.id, second.id});
         expect(r.matchPlayers(second, null), (second, second));
         expect(r.matchPlayers(null, first), (first, first));
-        expect(r.matchPlayers(careful, first), (careful, first));
-        expect(r.matchPlayers(greedyBot, careful), (greedyBot, careful));
+        expect(r.matchPlayers(thinking, first), (thinking, first));
+        expect(r.matchPlayers(neuralBot, thinking), (neuralBot, thinking));
       });
 
       test('a pick that was uninstalled gives way to the default', () async {
@@ -136,38 +136,30 @@ void main() {
         store.installedIds.remove(added.id);
         await downloads.refresh();
         expect(r.matchPlayers(added, added), (first, second));
-        expect(r.matchPlayers(added, careful), (first, careful));
+        expect(r.matchPlayers(added, thinking), (first, thinking));
         store.installedIds.clear();
         await downloads.refresh();
-        expect(r.matchPlayers(added, first), (greedyBot, greedyBot));
+        expect(r.matchPlayers(added, first), (neuralBot, neuralBot));
       });
     });
+  });
+
+  test('a screen reader says name and description, for a model its badge '
+      'between them', () {
+    for (final b in builtInBots) {
+      expect(opponentLabel(b), '${b.label}, ${b.description}');
+    }
+    final m = testModels.first;
+    expect(
+      opponentLabel(m, badge: 'Installed'),
+      '${m.label}, Installed, ${m.description}',
+    );
   });
 
   test('every bot and catalog model has a description', () {
     for (final o in [...builtInBots, ...modelCatalog]) {
       expect(o.description, isNotEmpty, reason: o.id);
       expect(o.description, isNot('Added by you'), reason: o.id);
-    }
-  });
-
-  test('the bots climb the levels; models have none', () {
-    expect([for (final b in builtInBots) b.level], [
-      Level.easy,
-      Level.medium,
-      Level.hard,
-      Level.hardest,
-      Level.hardest,
-    ]);
-    expect([for (final b in builtInBots) b.level.label], [
-      'Easy',
-      'Medium',
-      'Hard',
-      'Hardest',
-      'Hardest',
-    ]);
-    for (final m in modelCatalog) {
-      expect(m.level, isNull, reason: m.id);
     }
   });
 
@@ -187,9 +179,6 @@ void main() {
     expect(
       [for (final b in builtInBots) (b.id, b.label, b.detail)],
       [
-        ('greedy', 'Greedy bot', 'Built in · instant'),
-        ('careful', 'Careful bot', 'Built in · instant'),
-        ('teacher', 'Teacher bot', 'Built in · up to 10 s a move'),
         ('neural', 'Neural bot', 'Built in · instant'),
         (
           'neural-search',
@@ -198,8 +187,11 @@ void main() {
         ),
       ],
     );
-    expect(botById('teacher'), same(builtInBots[2]));
-    expect(botById('gone'), isNull);
+    expect(botById('neural'), same(neuralBot));
+    expect(botById('neural-search'), same(builtInBots[1]));
+    for (final gone in ['greedy', 'careful', 'teacher', 'gone']) {
+      expect(botById(gone), isNull, reason: gone);
+    }
   });
 
   test('only the Thinking Neural bot is called the strongest', () {

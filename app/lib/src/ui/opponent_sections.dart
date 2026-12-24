@@ -3,10 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../models/opponent.dart';
 import 'theme.dart';
 
-/// What a screen reader says for [o]'s tile: name, level (bots) or [badge]
-/// (models), then the description.
+/// What a screen reader says for [o]'s tile: name, [badge] (models), then the
+/// description.
 String opponentLabel(Opponent o, {String? badge}) =>
-    [o.label, ?o.level?.label, ?badge, o.description].join(', ');
+    [o.label, ?badge, o.description].join(', ');
 
 /// The header button of the Bots or Models section where an opponent is
 /// picked: [title], how many it has and a chevron. Closed, it shows on one line
@@ -103,7 +103,7 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
-/// [o]'s name with its level chip, its description, then [detail] and
+/// [opponent]'s name, its description, then [detail] and
 /// [trailing] (a model's badge) on the last line.
 class OpponentText extends StatelessWidget {
   const OpponentText({
@@ -119,39 +119,18 @@ class OpponentText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final level = opponent.level;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                opponent.label,
-                style: const TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.text,
-                ),
-              ),
-            ),
-            if (level != null) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  color: AppColors.amber.withValues(alpha: 0.15),
-                ),
-                child: Text(
-                  level.label,
-                  style: const TextStyle(fontSize: 11, color: AppColors.amber),
-                ),
-              ),
-            ],
-          ],
+        Text(
+          opponent.label,
+          style: const TextStyle(
+            fontFamily: 'Space Grotesk',
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: AppColors.text,
+          ),
         ),
         const SizedBox(height: 4),
         Text(

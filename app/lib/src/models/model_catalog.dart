@@ -34,9 +34,6 @@ class ModelInfo implements Opponent {
   @override
   final String description;
 
-  @override
-  Level? get level => null;
-
   /// Download size, roughly, in megabytes.
   final int approxMb;
 
@@ -95,40 +92,10 @@ String opponentDetail(Opponent o, AnswerMode appMode) =>
     ? '${o.detail} · No reasons'
     : o.detail;
 
-/// The models offered on the Models screen, each pinned to a commit and the
-/// SHA-256 of its file, so that a file replaced later is not installed.
-const List<ModelInfo> modelCatalog = [
-  ModelInfo(
-    id: 'gemma-4-e2b',
-    label: 'Gemma 4 E2B',
-    uri:
-        'hf://unsloth/gemma-4-E2B-it-GGUF'
-        '@0314792d7f1f7e229411f620751375812bb9faf2'
-        '/gemma-4-E2B-it-Q4_K_M.gguf',
-    approxMb: 3100,
-    description:
-        'A general language model from Google. Says why it plays each move; '
-        'weaker than the bots.',
-    sha256: '740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8',
-  ),
-  ModelInfo(
-    id: 'qwen3.5-0.8b',
-    label: 'Qwen3.5 0.8B',
-    uri:
-        'hf://unsloth/Qwen3.5-0.8B-GGUF'
-        '@6ab461498e2023f6e3c1baea90a8f0fe38ab64d0'
-        '/Qwen3.5-0.8B-Q4_K_M.gguf',
-    approxMb: 530,
-    description:
-        'A small, fast language model from Alibaba. Picks moves without '
-        'giving reasons.',
-    sha256: 'bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517',
-    // Too slow with the rules text: llama.cpp reads the whole prompt again for
-    // every move with this model.
-    mode: AnswerMode.score,
-    withRules: false,
-  ),
-];
+/// The app's own models, offered on the Models screen; none for now. Each is
+/// pinned to a commit and the SHA-256 of its file, so that a file replaced
+/// later is not installed.
+const List<ModelInfo> modelCatalog = [];
 
 /// Where the added models are saved, as JSON.
 abstract interface class AddedModelsFile {
@@ -144,19 +111,25 @@ abstract interface class LocalModels {
   Future<List<ModelInfo>> list();
 }
 
-/// The models the app knows: the built-in [modelCatalog], then those added
-/// by the user, in the order added, then those in the [LocalModels] folder.
+/// The models the app knows: the built-in ones, then those added by the user,
+/// in the order added, then those in the [LocalModels] folder.
 /// Every change to the added ones is saved to [AddedModelsFile].
 class ModelCatalog extends ChangeNotifier {
-  ModelCatalog({required this._file, this._local});
+  /// [builtIn] are the built-in models, by default the app's own list.
+  ModelCatalog({
+    required this._file,
+    this._local,
+    this._builtIn = modelCatalog,
+  });
 
   final AddedModelsFile _file;
   final LocalModels? _local;
+  final List<ModelInfo> _builtIn;
   final List<ModelInfo> _added = [];
   List<ModelInfo> _inFolder = const [];
 
   List<ModelInfo> get models =>
-      List.unmodifiable([...modelCatalog, ..._added, ..._inFolder]);
+      List.unmodifiable([..._builtIn, ..._added, ..._inFolder]);
 
   /// Whether [m] was added by the user, not built in.
   bool isAdded(ModelInfo m) => _added.any((a) => a.id == m.id);

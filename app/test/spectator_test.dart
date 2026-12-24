@@ -9,6 +9,7 @@ import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
+import 'package:gin_app/src/models/net_asset.dart';
 import 'package:gin_app/src/models/opponent.dart';
 import 'package:gin_app/src/models/opponent_roster.dart';
 import 'package:gin_app/src/settings.dart';
@@ -37,12 +38,12 @@ import 'support/scripted_players.dart';
 import 'support/seats.dart';
 
 /// A tile or section header of the seat pickers whose label starts with
-/// [label] (`Seat 1: Greedy bot`, `Seat 2: Models`).
+/// [label] (`Seat 1: Neural bot`, `Seat 2: Models`).
 Finder _seatChoice(String label) =>
     find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}(, |\$)'));
 
-final _qwen = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
-final _gemma = modelCatalog.firstWhere((m) => m.id == 'gemma-4-e2b');
+final _terse = testModels.firstWhere((m) => m.id == 'terse-0.8b');
+final _chatty = testModels.firstWhere((m) => m.id == 'chatty-2b');
 
 /// Holds every model load until [gate] completes; [opens] counts the loads.
 class _GatedModelStore extends ScriptedModelStore {
@@ -102,7 +103,7 @@ GameController _owned(GameController c) {
   return c;
 }
 
-/// Qwen against Gemma, both LLM players over [store]'s clients; disposed after
+/// Terse against Chatty, both LLM players over [store]'s clients; disposed after
 /// the test.
 Future<GameController> _match(
   ScriptedModelStore store, {
@@ -110,7 +111,7 @@ Future<GameController> _match(
 }) async {
   const seed = 1;
   final seats = <SeatInfo>[];
-  for (final m in [_qwen, _gemma]) {
+  for (final m in [_terse, _chatty]) {
     final client = await store.open(
       m,
       alongside: {for (final s in seats) s.participant.id},
@@ -163,6 +164,9 @@ Future<void> _pass(WidgetTester tester, SteppedPacing pacing, int n) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(NetAsset.neuralBot.load);
+
   testWidgets('both hands are face up', (tester) async {
     final c = await _match(ScriptedModelStore());
     c.pause();
@@ -178,8 +182,8 @@ void main() {
       }
     }
     expect(find.bySemanticsLabel('Face-down card'), findsNothing);
-    expect(find.text('Qwen3.5 0.8B'), findsOneWidget);
-    expect(find.text('Gemma 4 E2B'), findsOneWidget);
+    expect(find.text('Terse 0.8B'), findsOneWidget);
+    expect(find.text('Chatty 2B'), findsOneWidget);
   });
 
   testWidgets('the panel shows the latest move and its reason only', (
@@ -187,13 +191,13 @@ void main() {
   ) async {
     final store = ScriptedModelStore(
       clients: {
-        _qwen.id: ScriptedAppLlmClient(
-          _qwen.id,
-          (r, n) => _valid(r, 'Qwen likes runs $n'),
+        _terse.id: ScriptedAppLlmClient(
+          _terse.id,
+          (r, n) => _valid(r, 'Terse likes runs $n'),
         ),
-        _gemma.id: ScriptedAppLlmClient(
-          _gemma.id,
-          (r, n) => _valid(r, 'Gemma keeps low cards $n'),
+        _chatty.id: ScriptedAppLlmClient(
+          _chatty.id,
+          (r, n) => _valid(r, 'Chatty keeps low cards $n'),
         ),
       },
     );
@@ -225,7 +229,7 @@ void main() {
     c.pause();
     await _show(tester, c);
     final first = c.state.turn;
-    final names = ['Qwen3.5 0.8B', 'Gemma 4 E2B'];
+    final names = ['Terse 0.8B', 'Chatty 2B'];
     await _tapStep(tester);
     final action = describeAction(c.lastDecision[first]!.action);
     expect(find.textContaining('${names[first]}: $action'), findsOneWidget);
@@ -241,8 +245,8 @@ void main() {
   ) async {
     final c = _owned(
       _game([
-        seatOf(_qwen.id, _Unreasoned()),
-        seatOf(_gemma.id, _Unreasoned()),
+        seatOf(_terse.id, _Unreasoned()),
+        seatOf(_chatty.id, _Unreasoned()),
       ]),
     )..pause();
     await _show(tester, c);
@@ -273,8 +277,8 @@ void main() {
     // Seat 0 takes every discard, seat 1 draws from the stock.
     final c = _owned(
       _game([
-        greedySeat(ScriptedPlayer.takingDiscards()),
-        greedySeat(ScriptedPlayer()),
+        neuralSeat(ScriptedPlayer.takingDiscards()),
+        neuralSeat(ScriptedPlayer()),
       ]),
     )..pause();
     await _show(tester, c);
@@ -292,7 +296,7 @@ void main() {
     final took = (h[h.length - 2].action as TakeDiscard).card;
     final first = (h.last.action as Discard).card;
     final tookMove =
-        'Greedy bot: Took $took from the discard. '
+        'Neural bot: Took $took from the discard. '
         'Discarded $first.';
     expect(find.textContaining(tookMove), findsOneWidget);
 
@@ -302,7 +306,7 @@ void main() {
     final second = (c.state.history.last.action as Discard).card;
     expect(
       find.textContaining(
-        'Greedy bot: Drew from the stock. Discarded $second.',
+        'Neural bot: Drew from the stock. Discarded $second.',
       ),
       findsOneWidget,
     );
@@ -316,7 +320,7 @@ void main() {
     final c = _owned(
       _game([
         for (final takes in [true, false])
-          greedySeat(
+          neuralSeat(
             takes ? ScriptedPlayer.takingDiscards() : ScriptedPlayer(),
           ),
       ]),
@@ -399,19 +403,19 @@ void main() {
   });
 
   testWidgets('counters count illegal and fallback decisions', (tester) async {
-    // Gemma: an unreadable reply then a good one (illegal, no fallback), then
+    // Chatty: an unreadable reply then a good one (illegal, no fallback), then
     // two unreadable replies (illegal, fallback), then good ones.
-    final gemma = ScriptedAppLlmClient(
-      _gemma.id,
+    final chatty = ScriptedAppLlmClient(
+      _chatty.id,
       (r, n) => switch (n) {
         0 || 2 || 3 => 'no idea',
-        _ => _valid(r, 'Gemma $n'),
+        _ => _valid(r, 'Chatty $n'),
       },
     );
     final store = ScriptedModelStore(
       clients: {
-        _qwen.id: ScriptedAppLlmClient(_qwen.id, (r, n) => _valid(r, 'Q $n')),
-        _gemma.id: gemma,
+        _terse.id: ScriptedAppLlmClient(_terse.id, (r, n) => _valid(r, 'Q $n')),
+        _chatty.id: chatty,
       },
     );
     final c = await _match(store);
@@ -421,10 +425,10 @@ void main() {
       find.text('Move 0 · 0.0s/move · illegal 0 / 0 fallback'),
       findsOneWidget,
     );
-    for (var i = 0; i < 20 && gemma.requests < 4; i++) {
+    for (var i = 0; i < 20 && chatty.requests < 4; i++) {
       await _tapStep(tester);
     }
-    expect(gemma.requests, 4);
+    expect(chatty.requests, 4);
     final moves = c.decisions.length;
     expect(find.textContaining('Move $moves · '), findsOneWidget);
     expect(find.textContaining('illegal 2 / 1 fallback'), findsOneWidget);
@@ -479,11 +483,11 @@ void main() {
   });
 
   group('hand result', () {
-    /// Two Greedy bots, [before] moves before the end of their first hand.
+    /// Two Neural bots, [before] moves before the end of their first hand.
     GameController bots(int before, {Pacing pacing = const InstantPacing()}) {
       final at = greedyFirstHand.back(before);
       return _game(
-        [greedySeat(), greedySeat()],
+        [neuralSeat(), neuralSeat()],
         seed: at.seed,
         replay: at.actions,
         pacing: pacing,
@@ -535,7 +539,7 @@ void main() {
         await _tapStep(tester);
       }
       expect(
-        find.textContaining('Greedy bot: Drew from the stock. Discarded J♣.'),
+        find.textContaining('Neural bot: Drew from the stock. Discarded J♣.'),
         findsOneWidget,
       );
       for (var i = 0; i < 2; i++) {
@@ -544,7 +548,7 @@ void main() {
       expect(c.state.phase, Phase.handOver);
       expect(
         find.textContaining(
-          'Greedy bot: Drew from the stock. Knocked, discarding 6♠.',
+          'Neural bot: Drew from the stock. Knocked, discarding 6♠.',
         ),
         findsOneWidget,
       );
@@ -562,7 +566,7 @@ void main() {
       final mover = c.state.turn;
       await _tapStep(tester);
       final first = describeAction(c.lastDecision[mover]!.action);
-      expect(find.textContaining('Greedy bot: $first'), findsOneWidget);
+      expect(find.textContaining('Neural bot: $first'), findsOneWidget);
       expect(find.textContaining('Drew from the stock. $first'), findsNothing);
     });
   });
@@ -571,21 +575,21 @@ void main() {
       'reasons', (tester) async {
     final store = ScriptedModelStore(
       clients: {
-        _qwen.id: ScriptedAppLlmClient(
-          _qwen.id,
-          (r, n) => _valid(r, 'Qwen says $n'),
+        _terse.id: ScriptedAppLlmClient(
+          _terse.id,
+          (r, n) => _valid(r, 'Terse says $n'),
         ),
       },
     );
     final model = seatOf(
-      _qwen.id,
+      _terse.id,
       LlmPlayer(
-        client: await store.open(_qwen),
+        client: await store.open(_terse),
         mode: AnswerMode.jsonReason,
         gameSeed: greedyFirstHand.seed,
       ),
     );
-    final bot = greedySeat();
+    final bot = neuralSeat();
     // The model has the last turn but one, the bot ends the hand.
     final at = greedyFirstHand.back(4);
     final c = _game(
@@ -599,8 +603,8 @@ void main() {
     }
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(HandResultScreen), findsOneWidget);
-    expect(find.text('How Qwen3.5 0.8B played the hand'), findsOneWidget);
-    expect(find.textContaining('“Qwen says 0”'), findsOneWidget);
+    expect(find.text('How Terse 0.8B played the hand'), findsOneWidget);
+    expect(find.textContaining('“Terse says 0”'), findsOneWidget);
     expect(find.textContaining('played the hand'), findsOneWidget);
   });
 
@@ -616,7 +620,7 @@ void main() {
     expect(hands, hasLength(2));
     expect(hands[0].accent, AppColors.amber);
     expect(hands[1].accent, AppColors.teal);
-    expect([for (final h in hands) h.name], ['Qwen3.5 0.8B', 'Gemma 4 E2B']);
+    expect([for (final h in hands) h.name], ['Terse 0.8B', 'Chatty 2B']);
     // The score takes the seat's colour, as in the mockup.
     for (final (i, h) in hands.indexed) {
       final score = tester.widget<Text>(
@@ -659,8 +663,8 @@ void main() {
     );
     final c = _owned(
       _game([
-        seatOf(_qwen.id, gated),
-        seatOf(_gemma.id, gated),
+        seatOf(_terse.id, gated),
+        seatOf(_chatty.id, gated),
       ], pacing: pacing),
     );
     await _show(tester, c);
@@ -701,7 +705,7 @@ void main() {
           body: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: ReplayHandView(
-              name: 'Qwen3.5 0.8B',
+              name: 'Terse 0.8B',
               isAi: true,
               score: 100,
               cards: const [],
@@ -721,12 +725,17 @@ void main() {
       WidgetTester tester,
       Set<String> installed, {
       List<String> taps = const [],
-      VoidCallback? onModels,
       List<ModelInfo> added = const [],
+      List<ModelInfo> local = const [],
     }) async {
       final device = FakeDeviceServices();
       addTearDown(device.dispose);
-      final catalog = builtInCatalog();
+      final catalog = ModelCatalog(
+        file: MemoryAddedModelsFile(),
+        local: MemoryLocalModels(local),
+        builtIn: testModels,
+      );
+      await tester.runAsync(catalog.load);
       for (final m in added) {
         await tester.runAsync(() => catalog.add(m));
       }
@@ -747,7 +756,6 @@ void main() {
             mode: () => AnswerMode.jsonReason,
           ),
           onStart: (a, b) => started = (a, b),
-          onModels: onModels ?? () {},
         ),
       );
       await tester.pump();
@@ -757,17 +765,15 @@ void main() {
         await tester.tap(_seatChoice(t));
         await tester.pump();
       }
-      if (find.bySemanticsLabel('Start').evaluate().isNotEmpty) {
-        await tester.tap(find.bySemanticsLabel('Start'));
-        await tester.pump();
-      }
+      await tester.tap(find.bySemanticsLabel('Start'));
+      await tester.pump();
       return started;
     }
 
     testWidgets('each seat starts with Bots open and Models closed', (
       tester,
     ) async {
-      await pick(tester, {_qwen.id, _gemma.id});
+      await pick(tester, {_terse.id, _chatty.id});
       for (final seat in [1, 2]) {
         expect(
           tester.getSemantics(_seatChoice('Seat $seat: Bots')),
@@ -783,27 +789,27 @@ void main() {
         );
         expect(
           find.bySemanticsLabel(
-            'Seat $seat: Neural bot, Hardest, A small neural network that '
+            'Seat $seat: Neural bot, A small neural network that '
             'got better by playing against itself. It answers at once.',
           ),
           findsOneWidget,
         );
-        expect(_seatChoice('Seat $seat: Qwen3.5 0.8B'), findsNothing);
+        expect(_seatChoice('Seat $seat: Terse 0.8B'), findsNothing);
       }
-      expect(find.text('Selected: Gemma 4 E2B'), findsOneWidget);
-      expect(find.text('Selected: Qwen3.5 0.8B'), findsOneWidget);
-      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsNothing);
-      expect(find.text('Hardest'), findsNWidgets(4));
+      expect(find.text('Selected: Chatty 2B'), findsOneWidget);
+      expect(find.text('Selected: Terse 0.8B'), findsOneWidget);
+      expect(find.text('Chatty 2B, Terse 0.8B'), findsNothing);
+      expect(find.text('Hardest'), findsNothing);
     });
 
     testWidgets("tapping a seat's header shows or hides that seat's tiles", (
       tester,
     ) async {
-      await pick(tester, {_qwen.id, _gemma.id}, taps: ['Seat 1: Models']);
-      expect(_seatChoice('Seat 1: Qwen3.5 0.8B'), findsOneWidget);
-      expect(_seatChoice('Seat 2: Qwen3.5 0.8B'), findsNothing);
-      expect(find.text('Selected: Gemma 4 E2B'), findsNothing);
-      expect(find.text('Selected: Qwen3.5 0.8B'), findsOneWidget);
+      await pick(tester, {_terse.id, _chatty.id}, taps: ['Seat 1: Models']);
+      expect(_seatChoice('Seat 1: Terse 0.8B'), findsOneWidget);
+      expect(_seatChoice('Seat 2: Terse 0.8B'), findsNothing);
+      expect(find.text('Selected: Chatty 2B'), findsNothing);
+      expect(find.text('Selected: Terse 0.8B'), findsOneWidget);
       expect(
         tester.getSemantics(_seatChoice('Seat 1: Models')),
         isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
@@ -813,12 +819,11 @@ void main() {
       await tester.pump();
       await tester.tap(_seatChoice('Seat 1: Bots'));
       await tester.pump();
-      expect(_seatChoice('Seat 1: Greedy bot'), findsNothing);
-      expect(_seatChoice('Seat 2: Greedy bot'), findsOneWidget);
+      expect(_seatChoice('Seat 1: Neural bot'), findsNothing);
+      expect(_seatChoice('Seat 2: Neural bot'), findsOneWidget);
       expect(
         find.text(
-          'Greedy bot, Careful bot, Teacher bot, Neural bot, '
-          'Thinking Neural bot',
+          'Neural bot, Thinking Neural bot',
         ),
         findsOneWidget,
       );
@@ -826,10 +831,10 @@ void main() {
 
     testWidgets("a closed section shows the seat's default pick in its accent "
         'colour and its label', (tester) async {
-      await pick(tester, {_qwen.id, _gemma.id});
+      await pick(tester, {_terse.id, _chatty.id});
       for (final (seat, name, accent) in [
-        (1, 'Gemma 4 E2B', AppColors.amber),
-        (2, 'Qwen3.5 0.8B', AppColors.teal),
+        (1, 'Chatty 2B', AppColors.amber),
+        (2, 'Terse 0.8B', AppColors.teal),
       ]) {
         final shown = tester.widget<Text>(find.text('Selected: $name'));
         expect(shown.style!.color, accent);
@@ -847,54 +852,54 @@ void main() {
     ) async {
       await pick(
         tester,
-        {_qwen.id, _gemma.id},
-        taps: ['Seat 1: Models', 'Seat 1: Qwen3.5 0.8B', 'Seat 1: Models'],
+        {_terse.id, _chatty.id},
+        taps: ['Seat 1: Models', 'Seat 1: Terse 0.8B', 'Seat 1: Models'],
       );
       expect(
-        find.bySemanticsLabel('Seat 1: Models, 2, Selected: Qwen3.5 0.8B'),
+        find.bySemanticsLabel('Seat 1: Models, 2, Selected: Terse 0.8B'),
         findsOneWidget,
       );
       // Seat 1's pick and seat 2's default.
-      expect(find.text('Selected: Qwen3.5 0.8B'), findsNWidgets(2));
+      expect(find.text('Selected: Terse 0.8B'), findsNWidgets(2));
     });
 
     testWidgets('after picking a bot, closed Models shows its names and '
         'closed Bots the bot', (tester) async {
       await pick(
         tester,
-        {_qwen.id, _gemma.id},
-        taps: ['Seat 1: Careful bot', 'Seat 1: Bots'],
+        {_terse.id, _chatty.id},
+        taps: ['Seat 1: Thinking Neural bot', 'Seat 1: Bots'],
       );
-      expect(find.text('Gemma 4 E2B, Qwen3.5 0.8B'), findsOneWidget);
+      expect(find.text('Chatty 2B, Terse 0.8B'), findsOneWidget);
       expect(find.bySemanticsLabel('Seat 1: Models, 2'), findsOneWidget);
-      expect(find.text('Selected: Careful bot'), findsOneWidget);
+      expect(find.text('Selected: Thinking Neural bot'), findsOneWidget);
       expect(
         find.bySemanticsLabel(
-          'Seat 1: Bots, ${builtInBots.length}, Selected: Careful bot',
+          'Seat 1: Bots, ${builtInBots.length}, Selected: Thinking Neural bot',
         ),
         findsOneWidget,
       );
     });
 
-    testWidgets('starts the first installed model against the Greedy bot', (
+    testWidgets('starts the first installed model against the Neural bot', (
       tester,
     ) async {
-      expect(await pick(tester, {_qwen.id}), (_qwen, greedyBot));
+      expect(await pick(tester, {_terse.id}), (_terse, neuralBot));
     });
 
     testWidgets('starts two picked models', (tester) async {
       expect(
         await pick(
           tester,
-          {_qwen.id, _gemma.id},
+          {_terse.id, _chatty.id},
           taps: [
             'Seat 1: Models',
-            'Seat 1: Qwen3.5 0.8B',
+            'Seat 1: Terse 0.8B',
             'Seat 2: Models',
-            'Seat 2: Gemma 4 E2B',
+            'Seat 2: Chatty 2B',
           ],
         ),
-        (_qwen, _gemma),
+        (_terse, _chatty),
       );
     });
 
@@ -908,11 +913,11 @@ void main() {
       expect(
         await pick(
           tester,
-          {_qwen.id, added.id},
+          {_terse.id, added.id},
           added: [added],
           taps: ['Seat 2: Models', 'Seat 2: ${added.label}'],
         ),
-        (_qwen, added),
+        (_terse, added),
       );
     });
 
@@ -920,22 +925,22 @@ void main() {
       tester,
     ) async {
       for (final bot in builtInBots) {
-        expect(await pick(tester, {_qwen.id}, taps: ['Seat 2: ${bot.label}']), (
-          _qwen,
+        expect(await pick(tester, {_terse.id}, taps: ['Seat 2: ${bot.label}']), (
+          _terse,
           bot,
         ));
         await tester.pumpWidget(const SizedBox());
         expect(
           await pick(
             tester,
-            {_qwen.id},
+            {_terse.id},
             taps: [
               'Seat 1: ${bot.label}',
               'Seat 2: Models',
-              'Seat 2: Qwen3.5 0.8B',
+              'Seat 2: Terse 0.8B',
             ],
           ),
-          (bot, _qwen),
+          (bot, _terse),
         );
         expect(find.text(bot.description), findsNWidgets(2));
         await tester.pumpWidget(const SizedBox());
@@ -948,7 +953,7 @@ void main() {
           expect(
             await pick(
               tester,
-              {_qwen.id},
+              {_terse.id},
               taps: ['Seat 1: ${first.label}', 'Seat 2: ${second.label}'],
             ),
             (first, second),
@@ -958,19 +963,101 @@ void main() {
       }
     });
 
-    testWidgets('without models it sends you to Models', (tester) async {
-      var opened = false;
-      expect(await pick(tester, {}, onModels: () => opened = true), isNull);
-      expect(find.text('Download a model first'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Models'));
-      expect(opened, isTrue);
+    testWidgets('without an installed model it offers the bots only, and '
+        'starts the Neural bot against itself', (tester) async {
+      expect(await pick(tester, {}), (neuralBot, neuralBot));
+      for (final seat in [1, 2]) {
+        expect(
+          find.bySemanticsLabel('Seat $seat: Bots, 2'),
+          findsOneWidget,
+        );
+        expect(_seatChoice('Seat $seat: Models'), findsNothing);
+      }
+      expect(find.text('MODELS'), findsNothing);
+      expect(find.text('Download a model first'), findsNothing);
     });
+
+    testWidgets('without a model any two bots start against each other', (
+      tester,
+    ) async {
+      for (final first in builtInBots) {
+        for (final second in builtInBots) {
+          expect(
+            await pick(
+              tester,
+              {},
+              taps: ['Seat 1: ${first.label}', 'Seat 2: ${second.label}'],
+            ),
+            (first, second),
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+
+    testWidgets('an installed local model can be picked', (tester) async {
+      const local = ModelInfo(
+        id: 'local:mine.gguf',
+        label: 'mine',
+        uri: '/models/mine.gguf',
+        approxMb: 535,
+      );
+      expect(
+        await pick(
+          tester,
+          {local.id},
+          local: [local],
+          taps: [
+            'Seat 1: Neural bot',
+            'Seat 2: Models',
+            'Seat 2: ${local.label}',
+          ],
+        ),
+        (neuralBot, local),
+      );
+    });
+  });
+
+  testWidgets('a new installation watches the Neural bot against itself', (
+    tester,
+  ) async {
+    final device = FakeDeviceServices();
+    addTearDown(device.dispose);
+    setPhoneView(tester);
+    final pacing = SteppedPacing();
+    await tester.pumpWidget(
+      GinApp(
+        session: fakeSession(
+          device: device,
+          builtInModels: modelCatalog,
+          seed: 3,
+          pacing: pacing,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Watch a match'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Start'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final c = tester
+        .widget<SpectatorScreen>(find.byType(SpectatorScreen))
+        .controller;
+    expect(
+      [for (final s in c.seats) s.participant.label],
+      ['Neural bot', 'Neural bot'],
+    );
+    await _pass(tester, pacing, 4);
+    expect(c.state.history, hasLength(5));
   });
 
   testWidgets('MatchSetup shows the loading model and disables Start', (
     tester,
   ) async {
-    final models = _GatedModelStore(installed: {_qwen.id});
+    final models = _GatedModelStore(installed: {_terse.id});
     final device = FakeDeviceServices();
     addTearDown(device.dispose);
     setPhoneView(tester);
@@ -991,7 +1078,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Start'));
     await tester.pump();
     expect(find.byType(MatchSetup), findsOneWidget);
-    expect(find.text('Loading Qwen3.5 0.8B…'), findsOneWidget);
+    expect(find.text('Loading Terse 0.8B…'), findsOneWidget);
     expect(
       tester.getSemantics(find.bySemanticsLabel('Start')),
       isSemantics(isButton: true, isEnabled: false, hasEnabledState: true),
@@ -1005,18 +1092,18 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(SpectatorScreen), findsOneWidget);
-    expect(find.text('Loading Qwen3.5 0.8B…'), findsNothing);
+    expect(find.text('Loading Terse 0.8B…'), findsNothing);
   });
 
   testWidgets('Watch a match plays it awake and keeps the saved game', (
     tester,
   ) async {
     final pacing = SteppedPacing();
-    final models = ScriptedModelStore(installed: {_qwen.id, _gemma.id});
+    final models = ScriptedModelStore(installed: {_terse.id, _chatty.id});
     final games = MemoryGameStore();
     final log = MemoryDecisionLog();
     await games.save(
-      SavedGame(seed: 5, players: ['human', 'greedy'], actions: const []),
+      SavedGame(seed: 5, players: ['human', 'neural'], actions: const []),
     );
     final device = FakeDeviceServices();
     addTearDown(device.dispose);
@@ -1040,9 +1127,9 @@ void main() {
     expect(find.byType(MatchSetup), findsOneWidget);
     for (final label in [
       'Seat 1: Models',
-      'Seat 1: Qwen3.5 0.8B',
+      'Seat 1: Terse 0.8B',
       'Seat 2: Models',
-      'Seat 2: Gemma 4 E2B',
+      'Seat 2: Chatty 2B',
     ]) {
       await tester.ensureVisible(_seatChoice(label));
       await tester.pump();
@@ -1054,12 +1141,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(SpectatorScreen), findsOneWidget);
-    expect(models.opened, containsAll([_qwen.id, _gemma.id]));
+    expect(models.opened, containsAll([_terse.id, _chatty.id]));
     expect(device.isAwake, isTrue);
     await _pass(tester, pacing, 4);
 
     final decisions = log.ofType('decision');
-    expect({for (final d in decisions) d['model']}, {_qwen.id, _gemma.id});
+    expect({for (final d in decisions) d['model']}, {_terse.id, _chatty.id});
     expect([for (final d in decisions) d['fallback']], everyElement(isFalse));
 
     await tester.tap(find.bySemanticsLabel('Back'));
@@ -1075,11 +1162,11 @@ void main() {
     final device = FakeDeviceServices();
     addTearDown(device.dispose);
     setPhoneView(tester);
-    final small = modelCatalog.firstWhere((m) => m.id == 'qwen3.5-0.8b');
+    final small = testModels.firstWhere((m) => m.id == 'terse-0.8b');
     await tester.pumpWidget(
       GinApp(
         session: fakeSession(
-          models: ScriptedModelStore(installed: {_gemma.id, small.id}),
+          models: ScriptedModelStore(installed: {_chatty.id, small.id}),
           device: device,
           seed: 3,
           settings: Settings(),

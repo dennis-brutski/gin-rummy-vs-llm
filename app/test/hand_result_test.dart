@@ -17,7 +17,7 @@ class _Explaining implements Player {
   var _n = 0;
 
   @override
-  String get name => 'Gemma 4 E2B';
+  String get name => 'Chatty 2B';
 
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async {
@@ -61,7 +61,7 @@ GameController _game(List<SeatInfo> seats, {Position? at}) {
 }
 
 GameController _restored(Position at) =>
-    _game([humanSeat(GreedyPlayer()), greedySeat()], at: at);
+    _game([humanSeat(GreedyPlayer()), neuralSeat()], at: at);
 
 Future<void> _show(
   WidgetTester tester,
@@ -109,7 +109,7 @@ void main() {
     }
     expect(
       find.bySemanticsLabel(
-        'Score, You ${c.state.scores[0]}, Greedy bot ${c.state.scores[1]}',
+        'Score, You ${c.state.scores[0]}, Neural bot ${c.state.scores[1]}',
       ),
       findsOneWidget,
     );
@@ -181,13 +181,13 @@ void main() {
   testWidgets('AI reasons listed after the hand', (tester) async {
     final c = _game([
       humanSeat(GreedyPlayer()),
-      seatOf('gemma-4-e2b', _Explaining()),
+      seatOf('chatty-2b', _Explaining()),
     ]);
     await c.start();
     expect(c.lastHandResult, isNotNull);
     await _show(tester, c);
 
-    expect(find.text('How Gemma 4 E2B played the hand'), findsOneWidget);
+    expect(find.text('How Chatty 2B played the hand'), findsOneWidget);
     final aiMoves = c.state.history.where((h) => h.seat == 1).length;
     expect(aiMoves, greaterThan(0));
     for (var n = 1; n <= aiMoves; n++) {
@@ -205,16 +205,16 @@ void main() {
     tester,
   ) async {
     final c = _game([
-      seatOf('qwen3.5-0.8b', _Saying('Qwen')),
-      seatOf('gemma-4-e2b', _Saying('Gemma')),
+      seatOf('terse-0.8b', _Saying('Terse')),
+      seatOf('chatty-2b', _Saying('Chatty')),
     ]);
     await c.start();
     expect(c.lastHandResult, isNotNull);
     await _show(tester, c);
 
-    expect(find.text('How Qwen3.5 0.8B played the hand'), findsOneWidget);
-    expect(find.text('How Gemma 4 E2B played the hand'), findsOneWidget);
-    for (final (seat, who) in [(0, 'Qwen'), (1, 'Gemma')]) {
+    expect(find.text('How Terse 0.8B played the hand'), findsOneWidget);
+    expect(find.text('How Chatty 2B played the hand'), findsOneWidget);
+    for (final (seat, who) in [(0, 'Terse'), (1, 'Chatty')]) {
       final moves = c.state.history.where((h) => h.seat == seat).length;
       expect(moves, greaterThan(0));
       for (var n = 1; n <= moves; n++) {
@@ -226,26 +226,26 @@ void main() {
   testWidgets('a model in seat 1 against a bot lists its moves', (
     tester,
   ) async {
-    final c = _game([seatOf('qwen3.5-0.8b', _Saying('Qwen')), greedySeat()]);
+    final c = _game([seatOf('terse-0.8b', _Saying('Terse')), neuralSeat()]);
     await c.start();
     expect(c.lastHandResult, isNotNull);
     await _show(tester, c);
 
-    expect(find.text('How Qwen3.5 0.8B played the hand'), findsOneWidget);
-    expect(find.text('How Greedy bot played the hand'), findsNothing);
-    expect(find.textContaining('“Qwen 1”'), findsOneWidget);
+    expect(find.text('How Terse 0.8B played the hand'), findsOneWidget);
+    expect(find.text('How Neural bot played the hand'), findsNothing);
+    expect(find.textContaining('“Terse 1”'), findsOneWidget);
   });
 
   testWidgets('game over with no human seat: the winner wins', (tester) async {
     final c = _game([
-      seatOf('qwen3.5-0.8b', GreedyPlayer()),
-      seatOf('gemma-4-e2b', GreedyPlayer()),
+      seatOf('terse-0.8b', GreedyPlayer()),
+      seatOf('chatty-2b', GreedyPlayer()),
     ], at: greedyGame);
     expect(c.state.phase, Phase.gameOver);
     final w = c.lastHandResult!.winner!;
     final f = c.state.finalScores!;
     await _show(tester, c);
-    final who = w == 0 ? 'Qwen3.5 0.8B wins' : 'Gemma 4 E2B wins';
+    final who = w == 0 ? 'Terse 0.8B wins' : 'Chatty 2B wins';
     expect(find.text('Game over: $who ${f[w]}–${f[1 - w]}'), findsOneWidget);
   });
 
@@ -256,7 +256,7 @@ void main() {
     final f = c.state.finalScores!;
     var home = 0;
     await _show(tester, c, onHome: () => home++);
-    final who = w == 0 ? 'You win' : 'Greedy bot wins';
+    final who = w == 0 ? 'You win' : 'Neural bot wins';
     expect(find.text('Game over: $who ${f[w]}–${f[1 - w]}'), findsOneWidget);
     expect(find.text('Next hand'), findsNothing);
     await tester.tap(find.text('Home'));

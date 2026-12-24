@@ -31,7 +31,7 @@ NetSearchPlayer Function(int seed, List<NetWeights> nets) _searching(
     );
 
 /// A runner of the engine's [NetSearchPlayer].
-BackgroundPlayer<NetSearchPlayer> _search({
+BackgroundPlayer _search({
   int deals = 20,
   int mostDeals = 40,
   List<Future<NetWeights> Function()>? nets,
@@ -80,19 +80,6 @@ void main() {
   final Future<void> never = Completer<void>().future;
 
   group('decides', () {
-    test("as the engine's Teacher does, meta included, while the screen "
-        'goes on', () async {
-      expect(startLegal.length, greaterThan(1));
-      final (d, ticks) = await _countingTicks(
-        newTeacherPlayer(seed: 11).decide(startView, startLegal),
-      );
-      final expected = TeacherPlayer(seed: 11).decideNow(startView, startLegal);
-      expect(d.action, expected.action);
-      expect(d.meta, expected.meta);
-      expect(d.meta, isNotEmpty);
-      expect(ticks, greaterThan(3));
-    });
-
     test('as NetSearchPlayer does, while the screen goes on', () async {
       final engine = await _engineSearch();
       final (view, legal) = _position(engine);
@@ -180,13 +167,6 @@ void main() {
       search.lookAhead(startView, startLegal, stop: never),
       refused,
     );
-    // There is nothing to choose from.
-    await expectLater(
-      newTeacherPlayer(seed: 1).decide(startView, []),
-      throwsA(
-        isA<RemoteError>().having((e) => '$e', 'text', contains('Bad state')),
-      ),
-    );
   });
 
   test('weights that do not load are told to whoever asked', () async {
@@ -197,7 +177,7 @@ void main() {
   test('a single legal move is the answer, without loading weights or '
       'making the player', () async {
     const only = PassUpcard();
-    final search = BackgroundPlayer<NetSearchPlayer>(
+    final search = BackgroundPlayer(
       name: 'search',
       nets: [() => throw StateError('loaded')],
       newPlayer: (_, _) => throw StateError('made'),
@@ -206,12 +186,9 @@ void main() {
     final look = await search.lookAhead(startView, [only], stop: never);
     expect(look!.move, only);
     expect(look.winChances, isEmpty);
-    final teacher = await newTeacherPlayer().decide(startView, [only]);
-    expect(teacher.action, only);
   });
 
   test('without a seed, each takes a random one', () {
-    expect({for (var i = 0; i < 5; i++) newTeacherPlayer().seed}.length, 5);
     expect(
       {for (var i = 0; i < 5; i++) newThinkingNeuralPlayer().seed}.length,
       5,
@@ -236,15 +213,10 @@ void main() {
     expect(d.action, (await engine.decide(view, legal)).action);
   });
 
-  test('the bots of the catalog are named by their ids, as in the engine', () {
-    for (final (id, player) in [
-      ('teacher', isA<BackgroundPlayer<TeacherPlayer>>()),
-      ('neural-search', isA<BackgroundPlayer<NetSearchPlayer>>()),
-    ]) {
-      expect(
-        botById(id)!.newPlayer(),
-        player.having((p) => p.name, 'name', id),
-      );
-    }
+  test('the Thinking Neural bot is named by its id, as in the engine', () {
+    expect(
+      botById('neural-search')!.newPlayer(),
+      isA<BackgroundPlayer>().having((p) => p.name, 'name', 'neural-search'),
+    );
   });
 }

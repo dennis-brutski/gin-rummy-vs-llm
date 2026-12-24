@@ -1,18 +1,17 @@
 # Gin Rummy vs Local AI
 
-A gin rummy game for Android, built with Flutter, where your opponent is a small language model
-(LLM) running on the phone itself. Play against it, or watch a match between any two players (models
-or bots) and read the reason a model gives for each move. The app logs every AI decision, so it is
-also a test bed for how well small LLMs play cards: win rates, seconds per move, and how often the
-model's answer isn't one of the legal moves, per model.
+A gin rummy game for Android, built with Flutter, where your opponent is a neural network running on
+the phone itself. No account, no server.
 
-The models (Gemma 4 E2B and Qwen3.5 0.8B) are downloaded in the app and run on the CPU
-through llama.cpp. Five built-in opponents need no download: the Greedy bot, which knocks as soon
-as it can; the Careful bot, which plans ahead and reads your discards; the Teacher bot, which
-plays each move out over many deals and takes up to ten seconds a move; the Neural bot, a small
-network that got better by playing against itself and answers at once; and the Thinking Neural bot,
-the strongest, which plays the Neural bot's best moves out against hands you might hold and thinks
-a few seconds.
+Two opponents are built in and need no download. The Neural bot is a small network that got better
+by playing against itself, and answers at once. The Thinking Neural bot, the strongest, plays the
+Neural bot's best moves out against hands you might hold, and thinks a few seconds.
+
+You can also play against a language model (LLM): add one with its Hugging Face link, and it runs on
+the phone's CPU through llama.cpp. General models play gin rummy badly; models trained for it will
+be published later. Or watch a match between any two players, and read the reason a model gives for
+each move. The app logs every AI decision, so it is also a test bed for how well small LLMs play
+cards: win rates, seconds per move, and how often a model's answer isn't one of the legal moves.
 
 | Home | Settings | Models |
 |---|---|---|
@@ -64,7 +63,8 @@ after reinstalling, move the old copy out of `train/phone/` before you pull agai
 | `docs/` | [Design](docs/superpowers/specs/2026-12-10-gin-rummy-vs-llm-design.md), plans and mockups |
 
 The engine decides what is legal. A model only picks from the legal moves; if its answer is
-unusable twice in a row, the Greedy bot plays that move and the log says so.
+unusable twice in a row, a simple built-in rule plays that move (it knocks as soon as it can) and
+the log says so.
 
 ## Licence
 

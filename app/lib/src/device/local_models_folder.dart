@@ -19,8 +19,8 @@ Future<Directory?> _externalFolder(String name) async {
   return files == null ? null : Directory('${files.path}/$name');
 }
 
-/// The `*.gguf` files in a folder, each a model that plays as the built-in
-/// Qwen3.5 0.8B does: our own models are trained on that prompt.
+/// The `*.gguf` files in a folder, each a model that answers with a letter only
+/// and gets no rules text: our own models are trained on that prompt.
 class FolderLocalModels implements LocalModels {
   /// [folder] gives the folder; null, missing or failing means no models.
   FolderLocalModels(this._folder);

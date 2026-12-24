@@ -120,7 +120,7 @@ void main() {
   test('exporting shares the file the game store writes', () async {
     final store = FileGameStore(device.dir);
     await store.addFinished(
-      SavedGame(seed: 3, players: ['human', 'greedy'], actions: ['pass']),
+      SavedGame(seed: 3, players: ['human', 'neural'], actions: ['pass']),
     );
     expect(await file().export(), isTrue);
     expect(
@@ -133,7 +133,7 @@ void main() {
     final record = await playGame([GreedyPlayer(), GreedyPlayer()], 3);
     file().ofGame('3').onGameEnd(record, ['human', 'bot']);
     await FileGameStore(device.dir).addFinished(
-      SavedGame(seed: 3, players: ['human', 'greedy'], actions: ['pass']),
+      SavedGame(seed: 3, players: ['human', 'neural'], actions: ['pass']),
     );
     expect(await file().export(), isTrue);
     final [decisions, games] = device.shares.single;

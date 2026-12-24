@@ -4,19 +4,19 @@ import 'dart:math';
 
 import 'package:gin_engine/gin_engine.dart';
 
-/// Makes an engine player in the background isolate from its seed and the
+/// Makes the engine's player in the background isolate from its seed and the
 /// weights it needs.
-typedef NewEnginePlayer<P extends Player> = P Function(
+typedef NewSearchPlayer = NetSearchPlayer Function(
   int seed,
   List<NetWeights> nets,
 );
 
-/// Runs an engine player in a background isolate, so that the screen does not
-/// freeze while it thinks. Decides exactly as that player does with the same
-/// [seed], `meta` included.
+/// Runs the engine's [NetSearchPlayer] in a background isolate, so that the
+/// screen does not freeze while it thinks. Decides and looks ahead exactly as
+/// that player does with the same [seed], `meta` included.
 ///
 /// Every move is made by a new player in a new isolate.
-final class BackgroundPlayer<P extends Player> implements Player {
+final class BackgroundPlayer implements Player {
   /// Runs what [newPlayer] makes from the seed and the weights that [nets]
   /// load, in that order. They are loaded when there is first a choice to make.
   /// [newPlayer] goes to the isolate, so it may hold nothing of the app.
@@ -24,22 +24,42 @@ final class BackgroundPlayer<P extends Player> implements Player {
   BackgroundPlayer({
     required this.name,
     required this._newPlayer,
-    this._nets = const [],
+    required this._nets,
     int? seed,
   }) : seed = seed ?? Random().nextInt(1 << 31);
 
   @override
   final String name;
   final int seed;
-  final NewEnginePlayer<P> _newPlayer;
+  final NewSearchPlayer _newPlayer;
   final List<Future<NetWeights> Function()> _nets;
 
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async =>
       (await _ask(view, legal, single: Decision.new, ask: _decide))!;
 
+  /// What [NetSearchPlayer.lookAhead] finds. Once [stop] completes, the work
+  /// ends within a part of a round and the answer is null.
+  Future<LookAhead?> lookAhead(
+    PlayerView view,
+    List<Action> legal, {
+    required Future<void> stop,
+  }) => _ask(
+    view,
+    legal,
+    single: (move) => (move: move, winChances: const <Action, double>{}),
+    ask: _lookAhead,
+    stop: stop,
+  );
+
+  static Future<LookAhead> _lookAhead(
+    NetSearchPlayer player,
+    PlayerView view,
+    List<Action> legal,
+  ) => player.lookAhead(view, legal);
+
   static Future<Decision> _decide(
-    Player player,
+    NetSearchPlayer player,
     PlayerView view,
     List<Action> legal,
   ) => player.decide(view, legal);
@@ -52,7 +72,11 @@ final class BackgroundPlayer<P extends Player> implements Player {
     PlayerView view,
     List<Action> legal, {
     required A Function(Action move) single,
-    required Future<A> Function(P player, PlayerView view, List<Action> legal)
+    required Future<A> Function(
+      NetSearchPlayer player,
+      PlayerView view,
+      List<Action> legal,
+    )
     ask,
     Future<void>? stop,
   }) async {
@@ -94,11 +118,16 @@ final class BackgroundPlayer<P extends Player> implements Player {
 
   /// What the isolate does. Static, so that it gets a copy of these arguments
   /// and no more.
-  static Future<Object> Function() _work<P extends Player, A extends Object>(
-    NewEnginePlayer<P> newPlayer,
+  static Future<Object> Function() _work<A extends Object>(
+    NewSearchPlayer newPlayer,
     int seed,
     List<NetWeights> nets,
-    Future<A> Function(P player, PlayerView view, List<Action> legal) ask,
+    Future<A> Function(
+      NetSearchPlayer player,
+      PlayerView view,
+      List<Action> legal,
+    )
+    ask,
     PlayerView view,
     List<Action> legal,
   ) =>
@@ -107,27 +136,4 @@ final class BackgroundPlayer<P extends Player> implements Player {
   static Future<void> _run(
     ({SendPort answer, Future<Object> Function() work}) message,
   ) async => Isolate.exit(message.answer, await message.work());
-}
-
-/// What only the engine's [NetSearchPlayer] can be asked.
-extension BackgroundLookAhead on BackgroundPlayer<NetSearchPlayer> {
-  /// What [NetSearchPlayer.lookAhead] finds. Once [stop] completes, the work
-  /// ends within a part of a round and the answer is null.
-  Future<LookAhead?> lookAhead(
-    PlayerView view,
-    List<Action> legal, {
-    required Future<void> stop,
-  }) => _ask(
-    view,
-    legal,
-    single: (move) => (move: move, winChances: const <Action, double>{}),
-    ask: _lookAhead,
-    stop: stop,
-  );
-
-  static Future<LookAhead> _lookAhead(
-    NetSearchPlayer player,
-    PlayerView view,
-    List<Action> legal,
-  ) => player.lookAhead(view, legal);
 }

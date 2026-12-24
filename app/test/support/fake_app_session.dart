@@ -5,6 +5,7 @@ import 'package:gin_app/src/device/added_models_file.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/models/hugging_face.dart';
+import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/settings.dart';
 
 import 'fake_device_services.dart';
@@ -21,6 +22,7 @@ AppSession fakeSession({
   GameStore? games,
   MemoryDecisionLog? log,
   Settings? settings,
+  List<ModelInfo> builtInModels = testModels,
   int? seed,
   Pacing pacing = const TimedPacing(),
 }) => AppSession(
@@ -28,6 +30,7 @@ AppSession fakeSession({
   games: games ?? MemoryGameStore(),
   log: log ?? MemoryDecisionLog(),
   addedModels: DocumentsAddedModelsFile(device),
+  builtInModels: builtInModels,
   localModels: MemoryLocalModels(),
   hf: HttpHuggingFace(),
   wakelock: device,

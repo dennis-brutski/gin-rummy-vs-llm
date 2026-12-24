@@ -233,12 +233,13 @@ Future<void> pickOpponent(
                   ),
                 ),
                 ...section('Bots', bots, botsOpen, () => botsOpen = !botsOpen),
-                ...section(
-                  'Models',
-                  models,
-                  modelsOpen,
-                  () => modelsOpen = !modelsOpen,
-                ),
+                if (models.isNotEmpty)
+                  ...section(
+                    'Models',
+                    models,
+                    modelsOpen,
+                    () => modelsOpen = !modelsOpen,
+                  ),
               ],
             ),
           );

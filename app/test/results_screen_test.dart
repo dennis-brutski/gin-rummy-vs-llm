@@ -18,8 +18,8 @@ import 'support/memory_decision_log.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
 
-const _qwen = 'qwen3.5-0.8b';
-const _gemma = 'gemma-4-e2b';
+const _terse = 'terse-0.8b';
+const _chatty = 'chatty-2b';
 
 /// A model added by a link; removed in some tests.
 const _tiny = ModelInfo(
@@ -68,7 +68,7 @@ Map<String, Object?> _game(
   'hands': 5,
 };
 
-/// A whole game (seat 0 the human, seat 1 Qwen) and the model's decision
+/// A whole game (seat 0 the human, seat 1 Terse) and the model's decision
 /// lines, the reason naming hand and turn.
 (SavedGame, List<Map<String, Object?>>) _played() {
   final Position(:seed, :actions) = greedyGame;
@@ -82,7 +82,7 @@ Map<String, Object?> _game(
           'reason': 'why ${before.handNo}/${before.history.length}',
         },
   ];
-  final players = ['human', _qwen];
+  final players = ['human', _terse];
   return (SavedGame(seed: seed, players: players, actions: actions), decisions);
 }
 
@@ -140,17 +140,17 @@ void main() {
     setPhoneView(tester);
     writeLog([
       _decision('1', 1, 1000),
-      _game('1', ['You', _qwen], 1),
+      _game('1', ['You', _terse], 1),
       _decision('2', 0, 2000, valid: false, fallback: true),
-      _game('2', [_qwen, 'You'], 0),
+      _game('2', [_terse, 'You'], 0),
       _decision('3', 1, 3000),
-      _game('3', ['You', _qwen], 0),
-      _game('4', ['You', 'Greedy bot'], 1),
-      _game('5', [_gemma, 'Greedy bot'], 0),
+      _game('3', ['You', _terse], 0),
+      _game('4', ['You', 'Neural bot'], 1),
+      _game('5', [_chatty, 'Neural bot'], 0),
     ]);
     await open(tester);
-    expect(find.text('Qwen3.5 0.8B'), findsOneWidget);
-    // Qwen's win rate, and the tab's legal moves in the totals.
+    expect(find.text('Terse 0.8B'), findsOneWidget);
+    // Terse's win rate, and the tab's legal moves in the totals.
     expect(find.text('66.7%'), findsNWidgets(2));
     final ci = wilson(2, 3);
     String pct(double x) => (x * 100).toStringAsFixed(1);
@@ -166,10 +166,10 @@ void main() {
     );
     expect(find.text('3 games'), findsOneWidget);
     // The bot's card has no speed: its moves are not logged.
-    expect(find.text('Greedy bot'), findsOneWidget);
+    expect(find.text('Neural bot'), findsOneWidget);
     expect(find.text('1 game'), findsOneWidget);
     expect(find.textContaining('s/move'), findsOneWidget);
-    expect(find.textContaining('Gemma'), findsNothing);
+    expect(find.textContaining('Chatty'), findsNothing);
   });
 
   testWidgets('Round robin shows watched games with both sides', (
@@ -179,33 +179,33 @@ void main() {
     writeLog([
       _decision('1', 0, 1000),
       _decision('1', 1, 4000),
-      _game('1', [_qwen, _gemma], 0),
-      _game('2', ['You', 'Greedy bot'], 1),
+      _game('1', [_terse, _chatty], 0),
+      _game('2', ['You', 'Neural bot'], 1),
     ]);
     await open(tester);
     await tester.tap(find.bySemanticsLabel('Round robin'));
     await tester.pump();
-    expect(find.text('Gemma 4 E2B vs Qwen3.5 0.8B'), findsOneWidget);
+    expect(find.text('Chatty 2B vs Terse 0.8B'), findsOneWidget);
     expect(find.text('0%'), findsOneWidget);
     expect(
       find.text(
-        'Gemma 4 E2B: 4.0 s/move · p95 4.0 s · 100% legal · 0% fallback',
+        'Chatty 2B: 4.0 s/move · p95 4.0 s · 100% legal · 0% fallback',
       ),
       findsOneWidget,
     );
     expect(
       find.text(
-        'Qwen3.5 0.8B: 1.0 s/move · p95 1.0 s · 100% legal · 0% fallback',
+        'Terse 0.8B: 1.0 s/move · p95 1.0 s · 100% legal · 0% fallback',
       ),
       findsOneWidget,
     );
-    expect(find.text('Greedy bot'), findsNothing);
+    expect(find.text('Neural bot'), findsNothing);
   });
 
   testWidgets('export shares the log file', (tester) async {
     setPhoneView(tester);
     writeLog([
-      _game('1', ['You', 'Greedy bot'], 1),
+      _game('1', ['You', 'Neural bot'], 1),
     ]);
     await open(tester);
     await tester.tap(find.bySemanticsLabel('Export log'));
@@ -220,17 +220,17 @@ void main() {
     final (game, decisions) = _played();
     await games.addFinished(game);
     await games.addFinished(
-      SavedGame(seed: 9, players: ['greedy', _gemma], actions: const ['pass']),
+      SavedGame(seed: 9, players: ['neural', _chatty], actions: const ['pass']),
     );
     writeLog([
       ...decisions,
-      _game('${game.seed}', ['You', _qwen], 1, scores: [35, 240]),
+      _game('${game.seed}', ['You', _terse], 1, scores: [35, 240]),
       _decision('9', 1, 1000),
     ]);
     await open(tester);
-    expect(find.text('Greedy bot vs Gemma 4 E2B'), findsNothing);
-    expect(find.text('Qwen3.5 0.8B won 240–35 · 5 hands'), findsOneWidget);
-    await tester.tap(find.text('You vs Qwen3.5 0.8B'));
+    expect(find.text('Neural bot vs Chatty 2B'), findsNothing);
+    expect(find.text('Terse 0.8B won 240–35 · 5 hands'), findsOneWidget);
+    await tester.tap(find.text('You vs Terse 0.8B'));
     await tester.pumpAndSettle();
     final replay = tester.widget<ReplayScreen>(find.byType(ReplayScreen));
     expect(replay.game.seed, game.seed);
@@ -241,7 +241,7 @@ void main() {
     expect(find.byType(ReplayScreen), findsNothing);
     await tester.tap(find.bySemanticsLabel('Round robin'));
     await tester.pump();
-    expect(find.text('Greedy bot vs Gemma 4 E2B'), findsOneWidget);
+    expect(find.text('Neural bot vs Chatty 2B'), findsOneWidget);
   });
 
   testWidgets('an added model is named by its label', (tester) async {
@@ -301,7 +301,7 @@ void main() {
     writeLog([
       {..._decision('1', 1, 9000, valid: false, fallback: true), ...move},
       {..._decision('1', 1, 1000), ...move},
-      _game('1', ['You', _qwen], 1),
+      _game('1', ['You', _terse], 1),
     ]);
     await open(tester);
     expect(
@@ -317,14 +317,14 @@ void main() {
     setPhoneView(tester);
     writeLog([
       _decision('1', 1, 1000, mode: 'json_reason'),
-      _game('1', ['You', _qwen], 1),
-      _game('2', ['You', 'Greedy bot'], 1),
+      _game('1', ['You', _terse], 1),
+      _game('2', ['You', 'Neural bot'], 1),
       _decision('3', 0, 2000, mode: 'json_reason'),
       _decision('3', 1, 3000, mode: 'json_reason'),
       _decision('3', 1, 3000, mode: 'json_action'),
-      _game('3', [_qwen, _gemma], 0),
+      _game('3', [_terse, _chatty], 0),
       _decision('4', 0, 4000, mode: 'score'),
-      _game('4', [_gemma, 'Greedy bot'], 0),
+      _game('4', [_chatty, 'Neural bot'], 0),
     ]);
     await open(tester);
 
@@ -339,12 +339,12 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Round robin'));
     await tester.pump();
     expect(lines(), [
-      'Gemma 4 E2B: Mixed settings',
-      'Gemma 4 E2B: 3.0 s/move',
-      'Qwen3.5 0.8B: With reason · prompt v1',
-      'Qwen3.5 0.8B: 2.0 s/move',
-      'Gemma 4 E2B: Score · prompt v1',
-      'Gemma 4 E2B: 4.0 s/move',
+      'Chatty 2B: Mixed settings',
+      'Chatty 2B: 3.0 s/move',
+      'Terse 0.8B: With reason · prompt v1',
+      'Terse 0.8B: 2.0 s/move',
+      'Chatty 2B: Score · prompt v1',
+      'Chatty 2B: 4.0 s/move',
     ]);
   });
 
@@ -354,9 +354,9 @@ void main() {
     writeLog([
       _decision('1', 0, 1000, mode: 'json_reason'),
       _decision('1', 1, 4000, valid: false, mode: 'json_action'),
-      _game('1', [_qwen, _gemma], 0),
+      _game('1', [_terse, _chatty], 0),
       _decision('2', 1, 1000, mode: 'json_reason'),
-      _game('2', ['You', _qwen], 1),
+      _game('2', ['You', _terse], 1),
     ]);
     await open(tester, textScale: 1.3);
     expect(tester.takeException(), isNull);
@@ -364,7 +364,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Round robin'));
     await tester.pump();
     expect(tester.takeException(), isNull);
-    expect(find.text('Gemma 4 E2B: Action only · prompt v1'), findsOneWidget);
+    expect(find.text('Chatty 2B: Action only · prompt v1'), findsOneWidget);
   });
 
   group('replay', () {
@@ -455,7 +455,7 @@ void main() {
       // One short hand, then the first move of the next.
       final game = SavedGame(
         seed: knockedHand.seed,
-        players: ['human', _qwen],
+        players: ['human', _terse],
         actions: [...knockedHand.actions, 'pass'],
       );
       final steps = replaySteps(game.seed, game.actions)!;
@@ -492,7 +492,7 @@ void main() {
       for (var n = steps.indexWhere((s) => s.seat == 1); n > 0; n--) {
         await step(tester, 'Step forward');
       }
-      final move = tester.widget<Text>(find.textContaining('Qwen3.5 0.8B: '));
+      final move = tester.widget<Text>(find.textContaining('Terse 0.8B: '));
       expect(move.maxLines, isNull);
     });
 
@@ -507,7 +507,7 @@ void main() {
         expect(find.text('No reason given'), findsNothing);
         await step(tester, 'Step forward');
       }
-      expect(find.textContaining('Qwen3.5 0.8B: '), findsOneWidget);
+      expect(find.textContaining('Terse 0.8B: '), findsOneWidget);
       expect(find.text('No reason given'), findsNothing);
     });
 
@@ -516,7 +516,7 @@ void main() {
         tester,
         SavedGame(
           seed: 5,
-          players: ['human', 'greedy'],
+          players: ['human', 'neural'],
           actions: const ['bogus'],
         ),
         const [],
@@ -640,8 +640,8 @@ void main() {
 
     testWidgets('the human is at the bottom in either seat', (tester) async {
       for (final players in [
-        ['human', _qwen],
-        [_qwen, 'human'],
+        ['human', _terse],
+        [_terse, 'human'],
       ]) {
         final game = SavedGame(
           seed: greedyGame.seed,
@@ -651,7 +651,7 @@ void main() {
         await showAt(tester, game, 0);
         final you = tester.getRect(find.text('You'));
         expect(
-          tester.getRect(find.text('Qwen3.5 0.8B')).top,
+          tester.getRect(find.text('Terse 0.8B')).top,
           lessThan(you.top),
         );
         for (final c in newGame(game.seed).hands[players.indexOf('human')]) {
@@ -669,13 +669,13 @@ void main() {
     ) async {
       final game = SavedGame(
         seed: greedyGame.seed,
-        players: const [_gemma, _qwen],
+        players: const [_chatty, _terse],
         actions: greedyGame.actions,
       );
       await showAt(tester, game, 0);
       expect(
-        tester.getRect(find.text('Gemma 4 E2B')).top,
-        lessThan(tester.getRect(find.text('Qwen3.5 0.8B')).top),
+        tester.getRect(find.text('Chatty 2B')).top,
+        lessThan(tester.getRect(find.text('Terse 0.8B')).top),
       );
       final icons = tester
           .widgetList<Icon>(find.byIcon(Icons.smart_toy_outlined))
@@ -747,7 +747,7 @@ void main() {
         greedyGame.seed,
         greedyGame.actions,
       )!.indexWhere((s) => s.seat == 1);
-      for (final (model, textScale) in [(_tiny.id, 1.0), (_qwen, 1.3)]) {
+      for (final (model, textScale) in [(_tiny.id, 1.0), (_terse, 1.3)]) {
         final game = SavedGame(
           seed: greedyGame.seed,
           players: ['human', model],
@@ -767,7 +767,7 @@ void main() {
       final steps = replaySteps(greedyGame.seed, greedyGame.actions)!;
       final at = steps.indexWhere((s) => s.action is TakeUpcard);
       final seat = steps[at].seat!;
-      for (final model in [_qwen, _gemma, 'careful']) {
+      for (final model in [_terse, _chatty, 'neural-search']) {
         final game = SavedGame(
           seed: greedyGame.seed,
           players: [for (var i = 0; i < 2; i++) i == seat ? model : 'human'],
@@ -870,11 +870,11 @@ void main() {
       for (final s in ends) {
         final r = s.lastHand!;
         final won =
-            '${r.winner == 0 ? 'You' : 'Qwen3.5 0.8B'} won ${r.points}'
+            '${r.winner == 0 ? 'You' : 'Terse 0.8B'} won ${r.points}'
             '${s.handNo == 4 ? ' and the game' : ''}';
         final row = find.bySemanticsLabel(
           'Hand ${s.handNo}, $won, '
-          'You ${s.scores[0]}, Qwen3.5 0.8B ${s.scores[1]}',
+          'You ${s.scores[0]}, Terse 0.8B ${s.scores[1]}',
         );
         expect(row, findsOneWidget);
         expect(tester.getSize(row).height, greaterThanOrEqualTo(44));
@@ -904,7 +904,7 @@ void main() {
     ) async {
       final game = SavedGame(
         seed: greedyGame.seed,
-        players: const [_qwen, _qwen],
+        players: const [_terse, _terse],
         actions: greedyGame.actions,
       );
       final ends = [
@@ -918,11 +918,11 @@ void main() {
       for (final s in ends) {
         final r = s.lastHand!;
         final won =
-            'Qwen3.5 0.8B (seat ${r.winner! + 1}) won ${r.points}'
+            'Terse 0.8B (seat ${r.winner! + 1}) won ${r.points}'
             '${s.handNo == 4 ? ' and the game' : ''}';
         final score =
-            'Qwen3.5 0.8B (seat 1) ${s.scores[0]}, '
-            'Qwen3.5 0.8B (seat 2) ${s.scores[1]}';
+            'Terse 0.8B (seat 1) ${s.scores[0]}, '
+            'Terse 0.8B (seat 2) ${s.scores[1]}';
         expect(find.text(won), findsWidgets);
         expect(find.text(score), findsOneWidget);
         expect(
@@ -951,12 +951,12 @@ void main() {
       expect(s.scores, knockedHand.state.scores);
       final game = SavedGame(
         seed: knockedHand.seed,
-        players: ['human', _qwen],
+        players: ['human', _terse],
         actions: ids,
       );
       await showAt(tester, game, 0);
       await openList(tester, 'Hand 1 of 2');
-      final score = 'You ${s.scores[0]}, Qwen3.5 0.8B ${s.scores[1]}';
+      final score = 'You ${s.scores[0]}, Terse 0.8B ${s.scores[1]}';
       expect(find.text('Draw'), findsOneWidget);
       expect(find.text(score), findsNWidgets(2));
       expect(find.bySemanticsLabel('Hand 2, Draw, $score'), findsOneWidget);

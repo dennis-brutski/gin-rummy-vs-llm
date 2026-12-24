@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
 import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/models/net_asset.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_engine/gin_engine.dart';
@@ -48,30 +49,33 @@ Future<void> _knock(WidgetTester tester, Card card) async {
   expect(find.byType(HandResultScreen), findsOneWidget);
 }
 
-/// Starts a game against the Greedy bot and waits for the table.
+/// Starts a game against the Neural bot and waits for the table.
 Future<void> _openTable(WidgetTester tester) async {
   setPhoneView(tester);
   await tester.pumpWidget(_app(seed: 1));
   await tester.pumpAndSettle();
   await tester.tap(find.text('New game'));
   await tester.pumpAndSettle();
-  await tester.tap(find.bySemanticsLabel(RegExp('^Greedy bot, Easy, ')));
+  await tester.tap(find.bySemanticsLabel(RegExp('^Neural bot, ')));
   await tester.pumpAndSettle();
   expect(find.byType(TableScreen), findsOneWidget);
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(NetAsset.neuralBot.load);
+
   testWidgets('home, new game against a bot, knock, result, next hand', (
     tester,
   ) async {
-    final Position(:seed, :actions) = knockChoicePosition;
+    final Position(:seed, :actions) = neuralKnockChoicePosition;
     setPhoneView(tester);
     await tester.pumpWidget(_app(seed: seed));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel(RegExp('^Greedy bot, Easy, ')));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Neural bot, ')));
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsOneWidget);
     final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
@@ -91,7 +95,7 @@ void main() {
         default:
           fail('unexpected move $action');
       }
-      await tester.pump();
+      await tester.pumpAndSettle();
     }
     expect([for (final h in c.state.history) h.action.id], actions);
     await _knock(tester, choiceKnock(c.state).discard);
@@ -116,7 +120,7 @@ void main() {
     await games.save(
       SavedGame(
         seed: knockChoicePosition.seed,
-        players: ['human', 'greedy'],
+        players: ['human', 'neural'],
         actions: knockChoicePosition.actions,
       ),
     );
@@ -150,7 +154,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsNothing);
     expect(
-      find.bySemanticsLabel(RegExp(r'^Continue game, Hand 1 vs Greedy bot')),
+      find.bySemanticsLabel(RegExp(r'^Continue game, Hand 1 vs Neural bot')),
       findsOneWidget,
     );
   });
@@ -167,7 +171,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsNothing);
     expect(find.text('Choose opponent'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel(RegExp('^Greedy bot, Easy, ')));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Neural bot, ')));
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsOneWidget);
   });
