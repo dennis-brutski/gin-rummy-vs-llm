@@ -1554,6 +1554,63 @@ void main() {
           );
         });
 
+        testWidgets("a new card's chip covers no action and no hint $on", (
+          tester,
+        ) async {
+          await loadFonts(tester);
+          final k = _at(knockPosition.back(1));
+          await _show(
+            tester,
+            k,
+            insights: _insights(k, Settings(showNeuralMoves: true)),
+            size: size,
+            insets: insets,
+            textScale: textScale,
+          );
+          final height = tester.getSize(_stock).height;
+          await tester.tap(_stock);
+          await tester.pump(); // The card leaves the pile.
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(tester.getSize(_stock).height, height);
+          final drawn = _shown(tester).fresh!;
+          expect(_shown(tester).cards.last, drawn);
+          final card = find.descendant(
+            of: find.byType(ArrangedHand),
+            matching: find.bySemanticsLabel('$drawn'),
+          );
+          Rect chip() => tester.getRect(
+            find.descendant(
+              of: card,
+              matching: find.byKey(const ValueKey('arranged-hand-move-chance')),
+            ),
+          );
+          void expectClearOf(String text) {
+            final at = tester.getRect(find.text(text));
+            // Under it, or the test shows nothing.
+            expect(at.left, lessThan(chip().right));
+            expect(
+              chip().top,
+              greaterThanOrEqualTo(at.bottom),
+              reason: '${chip()} covers "$text" at $at',
+            );
+          }
+
+          expectClearOf('Tap a card to discard or move it');
+          expectFits(tester, k, size, insets);
+
+          await _tapCard(tester, drawn);
+          await tester.pump(const Duration(seconds: 1));
+          expectClearOf('Discard $drawn');
+          expectFits(
+            tester,
+            k,
+            size,
+            insets,
+            actions: ['Move', 'Knock', 'Discard $drawn'],
+          );
+        });
+
         testWidgets('the thinking opponent fits $on', (tester) async {
           await loadFonts(tester);
           final bot = GatedPlayer(ScriptedPlayer(), gate: Completer());

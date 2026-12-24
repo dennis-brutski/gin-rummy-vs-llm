@@ -13,6 +13,7 @@ import '../settings.dart';
 import 'arranged_hand.dart';
 import 'gin_warning.dart';
 import 'hand_history_sheet.dart';
+import 'hand_parts.dart';
 import 'knock_sheet.dart';
 import 'move_chance_chip.dart';
 import 'phone_layout.dart';
@@ -285,6 +286,21 @@ class _TableScreenState extends State<TableScreen> {
       const padding = EdgeInsets.fromLTRB(16, 10, 16, 8);
       final width =
           media.size.width - media.padding.horizontal - padding.horizontal;
+      // Room above the hand for the chip or the tag of a new card, where there
+      // is: three actions come first.
+      final spare =
+          safeHeight -
+          padding.vertical -
+          _TopBar.height -
+          handRowHeight(context, cardWidth, single: true) -
+          _ActionBar.stackHeight(3);
+      final wanted = settings.showNeuralMoves
+          ? ArrangedHand.chipAbove
+          : cardWidth == 72
+          ? 12.0
+          : 4.0;
+      final belowBar = (spare - wanted).clamp(2.0, 6.0);
+      final aboveHand = (spare - belowBar).clamp(4.0, wanted);
       return Scaffold(
         body: SafeArea(
           child: Padding(
@@ -293,7 +309,7 @@ class _TableScreenState extends State<TableScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 topBar,
-                const SizedBox(height: 6),
+                SizedBox(height: belowBar),
                 Expanded(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -321,8 +337,7 @@ class _TableScreenState extends State<TableScreen> {
                     ],
                   ),
                 ),
-                // Room for the chip and the tag of a new card, where there is.
-                SizedBox(height: cardWidth == 72 ? 12 : 4),
+                SizedBox(height: aboveHand),
                 hand,
               ],
             ),
@@ -381,12 +396,14 @@ class _TopBar extends StatelessWidget {
   final VoidCallback onMenu;
   final VoidCallback onHistory;
 
+  static const double height = 44;
+
   @override
   Widget build(BuildContext context) {
     final score = _Score(you: you, ai: ai);
     final opponent = this.opponent;
     return SizedBox(
-      height: 44,
+      height: height,
       child: Row(
         children: [
           _BarButton(
@@ -864,6 +881,9 @@ class _ActionBar extends StatelessWidget {
   final bool stacked;
 
   static const double _gap = 8;
+
+  /// The least height [n] stacked buttons need.
+  static double stackHeight(int n) => n * 44 + (n - 1) * _gap;
 
   @override
   Widget build(BuildContext context) {
