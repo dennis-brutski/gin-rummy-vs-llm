@@ -8,8 +8,8 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/hand_arrangement.dart';
 import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/game/table_insights.dart';
-import 'package:gin_app/src/models/hand_guess_net.dart';
-import 'package:gin_app/src/models/neural_bot.dart';
+import 'package:gin_app/src/models/bot_catalog.dart';
+import 'package:gin_app/src/models/net_asset.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/rules_screen.dart';
@@ -82,14 +82,14 @@ Future<void> _show(
 TableInsights _insights(
   GameController c,
   Settings settings, {
-  Future<NetWeights> Function() guessWeights = loadGuessWeights,
+  Future<NetWeights> Function()? guessWeights,
   NetPlayer Function()? neuralBot,
   FakeLookAhead? lookAhead,
 }) {
   final i = TableInsights(
     controller: c,
     settings: settings,
-    guessWeights: guessWeights,
+    guessWeights: guessWeights ?? NetAsset.handGuess.load,
     neuralBot: neuralBot ?? FixedNet({}).call,
     lookAhead: (lookAhead ?? FakeLookAhead()).call,
   );
@@ -1096,7 +1096,7 @@ void main() {
 
     /// The guess weights, read outside the fake clock of the test.
     Future<NetWeights> weights(WidgetTester tester) async =>
-        (await tester.runAsync(loadGuessWeights))!;
+        (await tester.runAsync(NetAsset.handGuess.load))!;
 
     /// Each card of your hand and its chip's text, as the table shows them.
     void expectGuesses(WidgetTester tester, GameController c, NetWeights net) {
@@ -1357,7 +1357,7 @@ void main() {
     testWidgets("the table's own insights ask the app's Neural bot", (
       tester,
     ) async {
-      await tester.runAsync(loadNeuralWeights);
+      await tester.runAsync(NetAsset.neuralBot.load);
       final c = _controller(ScriptedPlayer());
       final settings = Settings();
       await _show(tester, c, settings: settings);

@@ -181,19 +181,25 @@ void main() {
     expect(added.description, 'Added by you');
   });
 
-  test('the Neural bots come last, after Teacher', () {
-    expect([for (final b in builtInBots) b.id], [
-      'greedy',
-      'careful',
-      'teacher',
-      'neural',
-      'neural-search',
-    ]);
-    expect(builtInBots[2].detail, 'Built in · up to 10 s a move');
-    expect(builtInBots[3].label, 'Neural bot');
-    expect(builtInBots[3].detail, 'Built in · instant');
-    expect(builtInBots[4].label, 'Thinking Neural bot');
-    expect(builtInBots[4].detail, 'Built in · thinks a few seconds');
+  // The one place that pins these texts: other tests take them from the
+  // catalog. Saved games name the bots by their ids.
+  test('the ids, labels and details of the built-in bots', () {
+    expect(
+      [for (final b in builtInBots) (b.id, b.label, b.detail)],
+      [
+        ('greedy', 'Greedy bot', 'Built in · instant'),
+        ('careful', 'Careful bot', 'Built in · instant'),
+        ('teacher', 'Teacher bot', 'Built in · up to 10 s a move'),
+        ('neural', 'Neural bot', 'Built in · instant'),
+        (
+          'neural-search',
+          'Thinking Neural bot',
+          'Built in · thinks a few seconds',
+        ),
+      ],
+    );
+    expect(botById('teacher'), same(builtInBots[2]));
+    expect(botById('gone'), isNull);
   });
 
   test('only the Thinking Neural bot is called the strongest', () {

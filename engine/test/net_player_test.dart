@@ -6,6 +6,9 @@ import 'dart:typed_data';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:test/test.dart';
 
+import 'look_ahead/net_files.dart';
+import 'look_ahead/nets.dart';
+
 Card c(String text) => Card.parse(text);
 List<Card> cards(String texts) => [for (final t in texts.split(' ')) c(t)];
 
@@ -469,6 +472,48 @@ void main() {
           throwsA(
             isA<ArgumentError>().having((e) => '$e', 'text', contains(path)),
           ),
+        );
+      }
+    });
+  });
+
+  group('NetWeights.load by format', () {
+    test('a network gives the same outputs from either format', () {
+      final path = writeBinaryNet(
+        '${dir.path}/same.bin',
+        randomNet(guessInputs, guessOutputs, 3),
+      );
+      NetWeights load(String path) =>
+          NetWeights.load(path, inputs: guessInputs, outputs: guessOutputs);
+      final binary = load(path);
+      final json = load(writeJsonNet('${dir.path}/same.json', binary));
+      final input = Float64List.fromList([
+        for (var i = 0; i < guessInputs; i++) i % 3 / 2,
+      ]);
+      final out = binary.forward(input);
+      expect(out.toSet(), hasLength(guessOutputs));
+      expect(json.forward(input), out);
+    });
+
+    test('a binary file that is broken or of other sizes is refused, '
+        'naming it', () {
+      final whole = gnn([layer(Random(1), netOutputs, netInputs)]);
+      for (final (n, bytes) in [
+        Uint8List.sublistView(whole, 0, whole.length - 1),
+        Uint8List.sublistView(whole, 0, 4),
+        gnn([layer(Random(1), netOutputs, netInputs + 1)]),
+        gnn([layer(Random(1), 0, netInputs), layer(Random(1), netOutputs, 0)]),
+        // Neither format, nor text.
+        Uint8List.fromList([255, 254, 0, 1, 2]),
+      ].indexed) {
+        final path = '${dir.path}/broken$n.bin';
+        File(path).writeAsBytesSync(bytes);
+        expect(
+          () => NetWeights.load(path),
+          throwsA(
+            isA<ArgumentError>().having((e) => '$e', 'text', contains(path)),
+          ),
+          reason: '$n',
         );
       }
     });

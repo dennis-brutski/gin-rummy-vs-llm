@@ -1,8 +1,10 @@
+import 'dart:io';
+import 'dart:math';
+
 import 'package:gin_engine/gin_engine.dart';
 
-import 'background_net_search.dart';
-import 'background_teacher.dart';
-import 'neural_bot.dart';
+import 'background_player.dart';
+import 'net_asset.dart';
 import 'opponent.dart';
 
 /// A bot of the engine that can be played without a download.
@@ -66,7 +68,7 @@ const List<BotInfo> builtInBots = [
         'Plays each move out hundreds of times before it picks one, so a '
         'move can take up to 10 seconds.',
     detail: 'Built in · up to 10 s a move',
-    newPlayer: BackgroundTeacher.new,
+    newPlayer: newTeacherPlayer,
   ),
   BotInfo(
     id: 'neural',
@@ -86,9 +88,41 @@ const List<BotInfo> builtInBots = [
         'The Neural bot, but it plays its best moves out against hands you '
         'might hold before it picks one. The strongest bot.',
     detail: 'Built in · thinks a few seconds',
-    newPlayer: BackgroundNetSearch.new,
+    newPlayer: newThinkingNeuralPlayer,
   ),
 ];
+
+/// The Teacher bot: the engine's [TeacherPlayer], in the background.
+BackgroundPlayer<TeacherPlayer> newTeacherPlayer({int? seed}) =>
+    BackgroundPlayer(name: 'teacher', seed: seed, newPlayer: _teacher);
+
+TeacherPlayer _teacher(int seed, List<NetWeights> _) =>
+    TeacherPlayer(seed: seed);
+
+/// The Neural bot, deciding on the main isolate: a move takes about a
+/// millisecond. Throws a [StateError] before [NetAsset.neuralBot] is loaded.
+NetPlayer newNeuralPlayer() => NetPlayer.withWeights(NetAsset.neuralBot.loaded);
+
+/// The Thinking Neural bot: the engine's [NetSearchPlayer] with the Neural
+/// bot's network, in the background.
+BackgroundPlayer<NetSearchPlayer> newThinkingNeuralPlayer({int? seed}) =>
+    BackgroundPlayer(
+      name: 'neural-search',
+      seed: seed,
+      nets: [NetAsset.neuralBot.load, NetAsset.handDeal.load],
+      newPlayer: _thinkingNeural,
+    );
+
+/// Shares the work over all processor cores but one, which is left to the
+/// screen. It still runs in an isolate of its own: choosing the moves and
+/// copying the weights for the others would hold the screen up.
+NetSearchPlayer _thinkingNeural(int seed, List<NetWeights> nets) =>
+    NetSearchPlayer(
+      net: nets[0],
+      dealing: nets[1],
+      seed: seed,
+      cores: max(1, Platform.numberOfProcessors - 1),
+    );
 
 /// The built-in bot with [id], or null.
 BotInfo? botById(String id) {

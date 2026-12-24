@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:gin_engine/gin_engine.dart';
 
-import '../models/background_net_search.dart';
-import '../models/hand_guess_net.dart';
+import '../models/background_player.dart';
+import '../models/bot_catalog.dart';
 import '../models/move_chances.dart';
-import '../models/neural_bot.dart';
+import '../models/net_asset.dart';
 import '../settings.dart';
 import 'game_controller.dart';
 
@@ -30,10 +30,11 @@ class TableInsights extends ChangeNotifier {
   TableInsights({
     required this.controller,
     required this.settings,
-    this._guessWeights = loadGuessWeights,
+    Future<NetWeights> Function()? guessWeights,
     this._neuralBot = newNeuralPlayer,
     LookAheadRun? lookAhead,
-  }) : _lookAhead = lookAhead ?? BackgroundNetSearch().lookAhead,
+  }) : _guessWeights = guessWeights ?? NetAsset.handGuess.load,
+       _lookAhead = lookAhead ?? newThinkingNeuralPlayer().lookAhead,
        _guessOn = settings.showGuess {
     if (_guessOn) _loadGuessNet();
     _followTurn();

@@ -124,19 +124,15 @@ int netActionIndex(Action action) => switch (action) {
 
 /// Plays the legal move the network scores highest.
 final class NetPlayer implements Player {
-  /// Plays with the weights at [path]; throws the [ArgumentError] of
+  /// Plays with the weights at [path], which players of the same file share
+  /// ([NetWeights.shared]); throws the [ArgumentError] of
   /// [NetWeights.load] if they don't load.
-  NetPlayer(String this.path)
-    : _net = _cache.putIfAbsent(path, () => NetWeights.load(path));
+  NetPlayer(String this.path) : _net = NetWeights.shared(path);
 
   /// Plays with [weights] loaded by the caller, as the app does from its asset.
   NetPlayer.withWeights(NetWeights weights) : path = null, _net = weights;
 
-  /// Weights by path: players of the same file share one copy, loaded once
-  /// per isolate and kept for its lifetime, as a run of games needs.
-  static final _cache = <String, NetWeights>{};
-
-  /// The JSON file the weights came from; null for [NetPlayer.withWeights].
+  /// The file the weights came from; null for [NetPlayer.withWeights].
   final String? path;
   final NetWeights _net;
 
