@@ -15,7 +15,7 @@ import 'memory_decision_log.dart';
 
 /// An [AppSession] over fakes. The added models and, unless [settings] is
 /// given, the settings are files in [device]'s documents folder; [seed] fixes
-/// the deal of every new game. Without [localModels] the local folder is empty.
+/// the deal of every new game.
 AppSession fakeSession({
   required FakeDeviceServices device,
   FakeModelStore? models,
@@ -23,7 +23,6 @@ AppSession fakeSession({
   MemoryDecisionLog? log,
   Settings? settings,
   List<ModelInfo> builtInModels = testModels,
-  LocalModels? localModels,
   int? seed,
   Pacing pacing = const TimedPacing(),
 }) => AppSession(
@@ -32,7 +31,7 @@ AppSession fakeSession({
   log: log ?? MemoryDecisionLog(),
   addedModels: DocumentsAddedModelsFile(device),
   builtInModels: builtInModels,
-  localModels: localModels ?? MemoryLocalModels(),
+  localModels: MemoryLocalModels(),
   hf: HttpHuggingFace(),
   wakelock: device,
   settings:

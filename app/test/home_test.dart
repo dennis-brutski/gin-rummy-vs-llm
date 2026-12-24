@@ -10,13 +10,17 @@ import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/models/background_player.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
+import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/models/net_asset.dart';
 import 'package:gin_app/src/models/opponent.dart';
+import 'package:gin_app/src/models/opponent_roster.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
+import 'package:gin_app/src/ui/home_screen.dart';
 import 'package:gin_app/src/ui/models_screen.dart';
 import 'package:gin_app/src/ui/results_screen.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
+import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
@@ -1181,13 +1185,32 @@ void main() {
         approxMb: 535,
       );
       setPhoneView(tester);
+      final catalog = ModelCatalog(
+        file: MemoryAddedModelsFile(),
+        local: MemoryLocalModels([local]),
+      );
+      await catalog.load();
+      final downloads = ModelDownloads(
+        store: FakeModelStore(installed: {local.id}),
+        catalog: catalog,
+        device: device,
+      );
+      addTearDown(downloads.dispose);
+      await downloads.refresh();
       await tester.pumpWidget(
-        GinApp(
-          session: fakeSession(
-            device: device,
-            builtInModels: modelCatalog,
-            localModels: MemoryLocalModels([local]),
-            models: FakeModelStore(installed: {local.id}),
+        MaterialApp(
+          theme: buildTheme(),
+          home: HomeScreen(
+            roster: OpponentRoster(
+              downloads: downloads,
+              catalog: catalog,
+              mode: () => AnswerMode.jsonReason,
+            ),
+            settings: Settings(),
+            onPlay: (_) {},
+            onModels: () {},
+            onResults: () {},
+            onWatch: () {},
           ),
         ),
       );
