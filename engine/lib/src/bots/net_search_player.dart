@@ -34,8 +34,8 @@ final class NetSearchPlayer implements Player {
     required this.net,
     required this.dealing,
     required this.seed,
-    this.deals = 60,
-    this.mostDeals = 960,
+    this.deals = defaultDeals,
+    this.mostDeals = defaultMostDeals,
     this.margin = 1.5,
     this.cores = 1,
   }) : _bot = NetPlayer.withWeights(net) {
@@ -46,6 +46,9 @@ final class NetSearchPlayer implements Player {
       throw ArgumentError.value(mostDeals, 'mostDeals', 'less than deals');
     }
   }
+
+  static const defaultDeals = 60;
+  static const defaultMostDeals = 960;
 
   final NetWeights net;
   final NetWeights dealing;

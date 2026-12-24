@@ -1,5 +1,10 @@
+import 'dart:io';
+
 import 'package:gin_engine/gin_engine.dart';
 import 'package:test/test.dart';
+
+import 'look_ahead/net_files.dart';
+import 'look_ahead/nets.dart';
 
 void main() {
   test('makes each bot from its name', () {
@@ -209,6 +214,95 @@ void main() {
       expect(
         botNamesHelp,
         contains('teacher[:deals[:margin]][+end<T>][+saved<W>]'),
+      );
+    });
+  });
+
+  group('net-search', () {
+    late Directory dir;
+    late String net;
+    late String dealing;
+    setUpAll(() {
+      dir = Directory.systemTemp.createTempSync('net_search_name');
+      net = writeBinaryNet(
+        '${dir.path}/net.bin',
+        randomNet(netInputs, netOutputs, 1),
+      );
+      dealing = writeJsonNet(
+        '${dir.path}/dealing.json',
+        randomNet(dealInputs, dealOutputs, 2),
+      );
+    });
+    tearDownAll(() => dir.deleteSync(recursive: true));
+
+    test('with its defaults, or given numbers of deals, on one core', () {
+      final defaults = NetSearchPlayer(
+        net: neverEnds,
+        dealing: neverEnds,
+        seed: 1,
+      );
+      for (final (numbers, deals, mostDeals) in [
+        ('', defaults.deals, defaults.mostDeals),
+        (':40', 40, defaults.mostDeals),
+        (':40:80', 40, 80),
+        (':2:2', 2, 2),
+      ]) {
+        final name = 'net-search:$net:$dealing$numbers';
+        expect(isBotName(name), isTrue, reason: name);
+        expect(
+          botByName(name, 7),
+          isA<NetSearchPlayer>()
+              .having((p) => p.seed, 'seed', 7)
+              .having((p) => p.deals, 'deals', deals)
+              .having((p) => p.mostDeals, 'mostDeals', mostDeals)
+              .having((p) => p.margin, 'margin', defaults.margin)
+              .having((p) => p.cores, 'cores', 1),
+          reason: name,
+        );
+      }
+    });
+
+    test('loads the weights at a path once, for net: too', () {
+      final a = botByName('net-search:$net:$dealing', 1) as NetSearchPlayer;
+      final b = botByName('net-search:$net:$dealing:4', 2) as NetSearchPlayer;
+      expect(b.net, same(a.net));
+      expect(b.dealing, same(a.dealing));
+      expect((botByName('net:$net', 1) as NetPlayer).weights, same(a.net));
+    });
+
+    test('with bad files or numbers is no bot, and the error names it', () {
+      final noNet = '${dir.path}/no-net.bin';
+      File(noNet).writeAsStringSync('hello');
+      for (final name in [
+        'net-search:', 'net-search:$net', 'net-search:$net:', //
+        'net-search::$dealing', 'net-search:$net:40',
+        'net-search:$net:${dir.path}/missing.bin',
+        'net-search:$noNet:$dealing', 'net-search:$net:$noNet',
+        // Each has the other's sizes.
+        'net-search:$dealing:$net',
+        'net-search:$net:$net',
+        'net-search:$net:$dealing:', 'net-search:$net:$dealing:x',
+        'net-search:$net:$dealing:1', 'net-search:$net:$dealing:-4',
+        'net-search:$net:$dealing:40:', 'net-search:$net:$dealing:40:x',
+        'net-search:$net:$dealing:40:39', 'net-search:$net:$dealing:40:80:2',
+      ]) {
+        expect(isBotName(name), isFalse, reason: name);
+        expect(
+          () => botByName(name, 1),
+          throwsA(
+            isA<ArgumentError>()
+                .having((e) => e.invalidValue, 'value', name)
+                .having((e) => '$e', 'text', contains('no such bot')),
+          ),
+          reason: name,
+        );
+      }
+    });
+
+    test('is in the help', () {
+      expect(
+        botNamesHelp,
+        contains('net-search:<weights>:<dealing weights>[:deals[:most deals]]'),
       );
     });
   });

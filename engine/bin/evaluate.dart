@@ -6,6 +6,11 @@
 //
 //   dart run bin/evaluate.dart --players greedy,careful,patient,random
 //       --games 1000 --seed 1 [--jobs N]
+//
+// The app's Thinking Neural bot against Careful:
+//
+//   dart run bin/evaluate.dart --players net-search:../app/assets/net/neural-bot.bin:../app/assets/net/hand-deal.bin,careful
+//       --games 20 --seed 1
 import 'dart:io';
 
 import 'src/evaluate_command.dart';

@@ -14,12 +14,27 @@ final class NetWeights {
         for (final (:w, :b) in layers) (w: _byInput(w, b.length), b: b),
       ];
 
-  /// Reads the JSON file at [path]: `{"layers": [{"w": [[…]], "b": […]}]}`,
-  /// a network from [inputs] to [outputs] numbers.
+  /// The weights at [path] as [NetWeights.load] reads them, loaded once per
+  /// isolate and kept for its lifetime, as a run of games needs.
+  factory NetWeights.shared(
+    String path, {
+    int inputs = netInputs,
+    int outputs = netOutputs,
+  }) => _shared.putIfAbsent((
+    path,
+    inputs,
+    outputs,
+  ), () => NetWeights.load(path, inputs: inputs, outputs: outputs));
+
+  static final _shared = <(String, int, int), NetWeights>{};
+
+  /// Reads the file at [path], a network from [inputs] to [outputs] numbers:
+  /// the format of [NetWeights.fromBytes] if it starts with `GNN1`, otherwise
+  /// JSON, `{"layers": [{"w": [[…]], "b": […]}]}`.
   ///
   /// Throws an [ArgumentError] that names [path] if the file can't be read,
-  /// is not such JSON, or its layer sizes do not fit each other, [inputs] or
-  /// [outputs].
+  /// is in neither format, or its layer sizes do not fit each other, [inputs]
+  /// or [outputs].
   factory NetWeights.load(
     String path, {
     int inputs = netInputs,
@@ -30,11 +45,22 @@ final class NetWeights {
       'path',
       'not the weights of a network from $inputs to $outputs numbers: $why',
     );
-    final Object? json;
+    final Uint8List bytes;
     try {
-      json = jsonDecode(File(path).readAsStringSync());
+      bytes = File(path).readAsBytesSync();
     } on FileSystemException catch (e) {
       refuse(e.osError?.message ?? e.message);
+    }
+    if (_isBinary(bytes)) {
+      try {
+        return NetWeights.fromBytes(bytes, inputs: inputs, outputs: outputs);
+      } on FormatException catch (e) {
+        refuse(e.message);
+      }
+    }
+    final Object? json;
+    try {
+      json = jsonDecode(utf8.decode(bytes));
     } on FormatException catch (e) {
       refuse('not JSON (${e.message})');
     }
@@ -87,7 +113,7 @@ final class NetWeights {
       return out;
     }
 
-    if (bytes.length < 4 || String.fromCharCodes(bytes, 0, 4) != 'GNN1') {
+    if (!_isBinary(bytes)) {
       throw const FormatException('Net weights do not start with GNN1');
     }
     at = 4;
@@ -101,6 +127,7 @@ final class NetWeights {
       if (ins != expected) {
         throw FormatException('Layer $i takes $ins inputs, not $expected');
       }
+      if (outs == 0) throw FormatException('Layer $i has no outputs');
       layers.add((w: floats(outs * ins), b: floats(outs)));
       expected = outs;
     }
@@ -114,6 +141,9 @@ final class NetWeights {
     }
     return NetWeights(layers);
   }
+
+  static bool _isBinary(Uint8List bytes) =>
+      bytes.length >= 4 && String.fromCharCodes(bytes, 0, 4) == 'GNN1';
 
   /// Each layer's weights in × out: all of an input's weights together, so
   /// that [forward] never reads those of an input that is 0. Single precision,

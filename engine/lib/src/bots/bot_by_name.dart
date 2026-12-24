@@ -1,8 +1,11 @@
 import '../careful_options.dart';
+import '../guess_layout.dart';
+import '../net_weights.dart';
 import '../player.dart';
 import 'careful_player.dart';
 import 'greedy_player.dart';
 import 'net_player.dart';
+import 'net_search_player.dart';
 import 'patient_player.dart';
 import 'random_player.dart';
 import 'teacher_player.dart';
@@ -30,24 +33,26 @@ const String _optionsHelp = '[+end<T>][+saved<W>]';
 final String botNamesHelp = [
   for (final name in botNames) name == 'careful' ? '$name$_optionsHelp' : name,
   for (final name in _teachers.keys) '$name[:deals[:margin]]$_optionsHelp',
-  '$_net<weights.json>',
+  '$_net<weights.json> or $_net<weights.bin>',
+  '$_netSearch<weights>:<dealing weights>[:deals[:most deals]]',
 ].join(', ');
 
 /// The start of the name of a [NetPlayer]; the path of its weights follows.
 const String _net = 'net:';
 
-/// Whether [botByName] knows [name]. For a [NetPlayer], whether its weights
-/// load.
+/// The start of the name of a [NetSearchPlayer]; the paths of its weights
+/// follow.
+const String _netSearch = 'net-search:';
+
+/// Whether [botByName] knows [name]. For a bot with a network, whether its
+/// weights load.
 bool isBotName(String name) {
-  if (name.startsWith(_net)) {
-    try {
-      NetPlayer(name.substring(_net.length));
-      return true;
-    } on ArgumentError {
-      return false;
-    }
+  try {
+    botByName(name, 0);
+    return true;
+  } on ArgumentError {
+    return false;
   }
-  return _makerOf(name) != null;
 }
 
 /// The bot called [name]; [seed] is for those that play at random. A Teacher,
@@ -61,16 +66,22 @@ bool isBotName(String name) {
 /// `teacher:640:2+saved16`. They are read from the end of the name, so a
 /// margin may still contain a `+`: `teacher:40:1e+2+end80`.
 ///
-/// `net:<path>` is a [NetPlayer] with the weights at that path.
+/// `net:<path>` is a [NetPlayer] with the weights at that path, in either
+/// format of [NetWeights.load].
+///
+/// `net-search:<path>:<dealing path>` is a [NetSearchPlayer] on one core with
+/// the weights at those paths, which may not contain a `:`. Its first and its
+/// highest number of deals may follow: `net-search:a.bin:b.bin:60:960`.
 ///
 /// Throws an [ArgumentError] for any other name, or weights that don't load.
 Player botByName(String name, int seed) {
-  if (name.startsWith(_net)) {
-    try {
-      return NetPlayer(name.substring(_net.length));
-    } on ArgumentError catch (e) {
-      throw ArgumentError.value(name, 'name', 'no such bot: ${e.message}');
+  try {
+    if (name.startsWith(_net)) return NetPlayer(name.substring(_net.length));
+    if (name.startsWith(_netSearch)) {
+      return _netSearchPlayer(name.substring(_netSearch.length), seed);
     }
+  } on ArgumentError catch (e) {
+    throw ArgumentError.value(name, 'name', 'no such bot: ${e.message}');
   }
   final make = _makerOf(name);
   if (make == null) {
@@ -81,6 +92,32 @@ Player botByName(String name, int seed) {
     );
   }
   return make(seed);
+}
+
+/// The [NetSearchPlayer] with [settings], what follows [_netSearch] in its
+/// name.
+NetSearchPlayer _netSearchPlayer(String settings, int seed) {
+  final parts = settings.split(':');
+  if (parts.length < 2 || parts.length > 4) {
+    throw ArgumentError(
+      'needs two paths and at most two numbers, separated by ":"',
+    );
+  }
+  int number(int part, int otherwise) => part < parts.length
+      ? int.tryParse(parts[part]) ??
+            (throw ArgumentError('"${parts[part]}" is not a number of deals'))
+      : otherwise;
+  return NetSearchPlayer(
+    net: NetWeights.shared(parts[0]),
+    dealing: NetWeights.shared(
+      parts[1],
+      inputs: dealInputs,
+      outputs: dealOutputs,
+    ),
+    seed: seed,
+    deals: number(2, NetSearchPlayer.defaultDeals),
+    mostDeals: number(3, NetSearchPlayer.defaultMostDeals),
+  );
 }
 
 /// Takes the options from the end of [name], one `+part` at a time while the

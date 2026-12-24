@@ -7,6 +7,8 @@ import 'package:test/test.dart';
 import '../bin/src/evaluate_command.dart';
 import '../bin/src/positions_command.dart';
 import '../bin/src/simulate_command.dart';
+import 'look_ahead/net_files.dart';
+import 'look_ahead/nets.dart';
 
 HandResult hand(
   EndKind kind,
@@ -426,6 +428,34 @@ greedy(p1)  wins 1/3  33.3% [6.1–79.2]  avg points 136
       expect(r.exitCode, 0, reason: r.stderr);
       expect(r.stdout, contains('teacher:2 – teacher:3:1, 1 games'));
       expect(r.stdout, contains('teacher:3:1 – random, 1 games'));
+    });
+
+    test('evaluate plays the bot that looks ahead, from its files', () async {
+      final dir = Directory.systemTemp.createTempSync('evaluate_net_search');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      // Plays as Careful would, so that the game is short.
+      final net = writeJsonNet(
+        '${dir.path}/net.json',
+        fixedNet(netInputs, netOutputs, {}, {
+          for (var o = 0; o < netOutputs; o++)
+            (o, NetInput.carefulMove.start + o): 5,
+        }),
+      );
+      final dealing = writeBinaryNet(
+        '${dir.path}/dealing.bin',
+        randomNet(dealInputs, dealOutputs, 2),
+      );
+      final name = 'net-search:$net:$dealing:2:4';
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await evaluateCommand(
+        ['--players', '$name,greedy', '--games', '1', '--jobs', '1'],
+        out,
+        err,
+      );
+      expect(code, 0, reason: '$err');
+      expect('$out', startsWith('$name – greedy, 1 games\n'));
+      expect('$err', startsWith('game 1 of 1 done · '));
     });
 
     test('positions with --teacher, the same for any number of jobs', () async {
