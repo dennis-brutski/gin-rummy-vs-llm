@@ -13,7 +13,7 @@ import 'src/game/game_controller.dart';
 import 'src/game/game_starter.dart';
 import 'src/game/game_store.dart';
 import 'src/models/hugging_face.dart';
-import 'src/models/neural_bot.dart';
+import 'src/models/net_asset.dart';
 import 'src/models/opponent.dart';
 import 'src/settings.dart';
 import 'src/ui/game_flow.dart';
@@ -52,7 +52,7 @@ class GinApp extends StatefulWidget {
     required Directory documents,
     required Future<Directory?> Function() logs,
   }) async {
-    await loadNeuralWeights();
+    await NetAsset.neuralBot.load();
     final gameFiles = await _created(logs) ?? documents;
     return GinApp(
       session: AppSession(

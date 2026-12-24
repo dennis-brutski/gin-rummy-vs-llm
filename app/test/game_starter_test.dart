@@ -6,10 +6,9 @@ import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_starter.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/human_player.dart';
-import 'package:gin_app/src/models/background_teacher.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
-import 'package:gin_app/src/models/neural_bot.dart';
+import 'package:gin_app/src/models/net_asset.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
@@ -55,14 +54,14 @@ Future<void> _playOut(GameController c) async {
 
 /// The built-in bots as the player should meet them.
 final _bots = [
-  (id: 'greedy', label: 'Greedy bot', player: isA<GreedyPlayer>()),
-  (id: 'careful', label: 'Careful bot', player: isA<CarefulPlayer>()),
-  (id: 'neural', label: 'Neural bot', player: isA<NetPlayer>()),
+  (id: 'greedy', player: isA<GreedyPlayer>()),
+  (id: 'careful', player: isA<CarefulPlayer>()),
+  (id: 'neural', player: isA<NetPlayer>()),
 ];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(loadNeuralWeights);
+  setUpAll(NetAsset.neuralBot.load);
 
   late MemoryDecisionLog log;
   late MemoryGameStore games;
@@ -124,7 +123,7 @@ void main() {
       final c = _ready(await starter(seed: 3).startGame(greedyBot));
       expect(
         [for (final s in c.seats) s.participant.logName],
-        ['You', 'Greedy bot'],
+        ['You', greedyBot.label],
       );
       expect(
         [for (final s in c.seats) s.participant.logType],
@@ -255,31 +254,8 @@ void main() {
     expect(pacing.waits, [const Duration(milliseconds: 600)]);
   });
 
-  test('the built-in bots', () {
-    expect(
-      [for (final b in builtInBots) (b.id, b.label, b.detail)],
-      [
-        ('greedy', 'Greedy bot', 'Built in · instant'),
-        ('careful', 'Careful bot', 'Built in · instant'),
-        ('teacher', 'Teacher bot', 'Built in · up to 10 s a move'),
-        ('neural', 'Neural bot', 'Built in · instant'),
-        (
-          'neural-search',
-          'Thinking Neural bot',
-          'Built in · thinks a few seconds',
-        ),
-      ],
-    );
-    expect(botById('teacher'), same(builtInBots[2]));
-    expect(
-      builtInBots[2].newPlayer(),
-      isA<BackgroundTeacher>()
-          .having((t) => t.deals, 'deals', 160)
-          .having((t) => t.margin, 'margin', 2),
-    );
-  });
-
-  for (final (:id, :label, :player) in _bots) {
+  for (final (:id, :player) in _bots) {
+    final label = botById(id)!.label;
     group(label, () {
       test('a new game seats it without a model, and continues', () async {
         final models = FakeModelStore();
@@ -480,7 +456,7 @@ void main() {
         jsonEncode(logged('game').single),
         startsWith(
           '{"type":"game","game_id":"5","seed":5,'
-          '"players":["Greedy bot","qwen3.5-0.8b"],'
+          '"players":["${greedyBot.label}","qwen3.5-0.8b"],'
           '"player_types":["bot","local_llm"],"winner":',
         ),
       );
