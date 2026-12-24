@@ -1,15 +1,19 @@
+import 'dart:math' as math;
+
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
 import '../game/game_store.dart';
 import 'action_text.dart';
+import 'phone_layout.dart';
 import 'playing_card.dart';
 import 'theme.dart';
 
 /// After a hand: who scored and how, both hands with melds and lay-offs, the
 /// running score, how each model played (when it gives reasons), and `Next hand`
-/// or, at game over, the winner and `Home`.
+/// or, at game over, the winner and `Home`. On a phone held sideways, the hands
+/// are side by side.
 class HandResultScreen extends StatelessWidget {
   const HandResultScreen({
     super.key,
@@ -30,6 +34,39 @@ class HandResultScreen extends StatelessWidget {
     final r = c.lastHandResult ?? engine.HandResult.drawn;
     final you = c.humanSeat;
     final names = [for (final seat in c.seats) seat.participant.label];
+    final headline = _Headline(handNo: s.handNo, result: r, names: names);
+    final hands = [
+      for (final seat in _handOrder(r, you))
+        _HandPanel(
+          name: names[seat],
+          role: _role(r, seat),
+          isAi: _isTeal(seat, you),
+          arrangement: _arrangement(r, seat, s.hands[seat]),
+          laidOff: seat == r.knocker ? const [] : r.laidOff,
+          note: _note(r, seat, names),
+        ),
+    ];
+    final moves = [
+      for (final seat in [0, 1])
+        if (seat != you && c.seats[seat].participant.givesReasons)
+          _AiMoves(name: names[seat], moves: _aiMoves(c, seat)),
+    ];
+    final score = _ScoreLine(names: names, scores: s.scores, you: you);
+    final gameOver = s.phase == engine.Phase.gameOver
+        ? _gameOverText(s, names, you)
+        : null;
+    if (isLandscapePhone(context)) {
+      return _Landscape(
+        headline: headline,
+        hands: hands,
+        moves: moves,
+        score: score,
+        gameOver: gameOver,
+        button: gameOver == null
+            ? _BigButton(text: 'Next hand', onPressed: onNext)
+            : _BigButton(text: 'Home', onPressed: onHome),
+      );
+    }
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -42,34 +79,21 @@ class HandResultScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _Headline(handNo: s.handNo, result: r, names: names),
+                      headline,
                       const SizedBox(height: 14),
-                      for (final seat in _handOrder(r, you)) ...[
-                        _HandPanel(
-                          name: names[seat],
-                          role: _role(r, seat),
-                          isAi: _isTeal(seat, you),
-                          arrangement: _arrangement(r, seat, s.hands[seat]),
-                          laidOff: seat == r.knocker ? const [] : r.laidOff,
-                          note: _note(r, seat, names),
-                        ),
+                      for (final part in [...hands, ...moves]) ...[
+                        part,
                         const SizedBox(height: 14),
                       ],
-                      for (final seat in [0, 1])
-                        if (seat != you &&
-                            c.seats[seat].participant.givesReasons) ...[
-                          _AiMoves(name: names[seat], moves: _aiMoves(c, seat)),
-                          const SizedBox(height: 14),
-                        ],
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 10),
-              _ScoreLine(names: names, scores: s.scores, you: you),
+              score,
               const SizedBox(height: 10),
-              if (s.phase == engine.Phase.gameOver)
-                _GameOver(text: _gameOverText(s, names, you), onHome: onHome)
+              if (gameOver != null)
+                _GameOver(text: gameOver, onHome: onHome)
               else
                 _BigButton(text: 'Next hand', onPressed: onNext),
             ],
@@ -152,6 +176,117 @@ class HandResultScreen extends StatelessWidget {
   }
 }
 
+/// The result on a phone held sideways: the two [hands] side by side with the
+/// [moves] below them, which scroll between the [headline] and one line with
+/// the [score], the [gameOver] text and the [button].
+class _Landscape extends StatelessWidget {
+  const _Landscape({
+    required this.headline,
+    required this.hands,
+    required this.moves,
+    required this.score,
+    required this.gameOver,
+    required this.button,
+  });
+
+  final Widget headline;
+  final List<Widget> hands;
+  final List<Widget> moves;
+  final Widget score;
+  final String? gameOver;
+  final Widget button;
+
+  /// Larger text above and below would leave no room for the hands.
+  static const double _maxScale = 1.3;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MediaQuery.withClampedTextScaling(
+                maxScaleFactor: _maxScale,
+                child: headline,
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Larger, the deadwood would not fit half the width.
+                      MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 2,
+                        child: IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: hands.first),
+                              const SizedBox(width: 12),
+                              Expanded(child: hands.last),
+                            ],
+                          ),
+                        ),
+                      ),
+                      for (final part in moves) ...[
+                        const SizedBox(height: 14),
+                        part,
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              MediaQuery.withClampedTextScaling(
+                maxScaleFactor: _maxScale,
+                child: _bottomLine(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _bottomLine() {
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          Expanded(
+            // Too narrow for both, the end of the game goes below the score.
+            child: Wrap(
+              spacing: 24,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                score,
+                if (gameOver case final text?)
+                  Text(
+                    text,
+                    style: const TextStyle(
+                      fontFamily: 'Space Grotesk',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.text,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          SizedBox(
+            width: math.min(300, constraints.maxWidth * 0.36),
+            child: button,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// `You` takes the plural verb.
 String _verb(String name, String singular, String plural) =>
     name == 'You' ? plural : singular;
@@ -177,32 +312,57 @@ class _Headline extends StatelessWidget {
       engine.EndKind.knock when r.undercut => 'Undercut! +${r.points}',
       engine.EndKind.knock => 'Knock +${r.points}',
     };
+    final hand = Text(
+      'HAND $handNo',
+      style: const TextStyle(
+        fontSize: 12,
+        letterSpacing: 1,
+        color: AppColors.muted,
+      ),
+    );
+    final landscape = isLandscapePhone(context);
+    final align = landscape ? TextAlign.left : TextAlign.center;
+    final headline = Text(
+      title,
+      textAlign: align,
+      style: const TextStyle(
+        fontFamily: 'Space Grotesk',
+        fontSize: 30,
+        fontWeight: FontWeight.w700,
+        color: AppColors.amber,
+      ),
+    );
+    final sentence = Text(
+      _subtitle(),
+      textAlign: align,
+      style: const TextStyle(fontSize: 14, color: AppColors.muted),
+    );
+    if (!landscape) {
+      return Column(
+        children: [
+          hand,
+          const SizedBox(height: 4),
+          headline,
+          const SizedBox(height: 4),
+          sentence,
+        ],
+      );
+    }
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'HAND $handNo',
-          style: const TextStyle(
-            fontSize: 12,
-            letterSpacing: 1,
-            color: AppColors.muted,
+        hand,
+        LayoutBuilder(
+          builder: (context, constraints) => Row(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+                child: headline,
+              ),
+              const SizedBox(width: 16),
+              Expanded(child: sentence),
+            ],
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontFamily: 'Space Grotesk',
-            fontSize: 30,
-            fontWeight: FontWeight.w700,
-            color: AppColors.amber,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          _subtitle(),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 14, color: AppColors.muted),
         ),
       ],
     );
@@ -468,6 +628,9 @@ class _ScoreLine extends StatelessWidget {
       label: 'Score, ${names[0]} ${scores[0]}, ${names[1]} ${scores[1]}',
       excludeSemantics: true,
       child: Row(
+        mainAxisSize: isLandscapePhone(context)
+            ? MainAxisSize.min
+            : MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,

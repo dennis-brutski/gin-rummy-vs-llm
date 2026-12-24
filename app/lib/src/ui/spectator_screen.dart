@@ -8,6 +8,7 @@ import '../game/game_store.dart';
 import '../models/participant.dart';
 import 'action_text.dart';
 import 'icon_control.dart';
+import 'phone_layout.dart';
 import 'replay_hand.dart';
 import 'replay_hands.dart';
 import 'replay_panel.dart';
@@ -18,7 +19,8 @@ import 'theme.dart';
 /// Watching two players (LLMs, or an LLM and a bot) play, laid out as Replay:
 /// both hands face up and between them the piles and the latest move (with
 /// the turn's draw, its time and reason); `Pause`/`Play`, `Step`, speed, and
-/// the match's speed and illegal / fallback counts.
+/// the match's speed and illegal / fallback counts. On a phone held sideways,
+/// the controls are in the top bar and the counts in the panel.
 ///
 /// The game runs only while it is watched: leaving the screen or sending the
 /// app to the background pauses it. The caller owns [controller], handles the
@@ -75,6 +77,30 @@ class _SpectatorScreenState extends State<SpectatorScreen>
     final stats = MoveStats(
       _c.decisions.map((d) => DecisionOutcome.of(d.decision)),
     );
+    final title = 'Match · Hand ${s.handNo}';
+    final live = _LiveChip(paused: _c.paused);
+    final counts =
+        'Move ${stats.moves} · '
+        '${stats.meanSeconds.toStringAsFixed(1)}s/move · '
+        'illegal ${stats.illegal} / ${stats.fallbacks} fallback';
+    if (isLandscapePhone(context)) {
+      return ReplayLandscape(
+        header: ScreenHeader.bar(
+          title,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: FittedBox(fit: BoxFit.scaleDown, child: live),
+              ),
+              const SizedBox(width: 12),
+              _Controls(controller: _c, inBar: true),
+            ],
+          ),
+        ),
+        body: _table(footer: counts),
+      );
+    }
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -82,25 +108,14 @@ class _SpectatorScreenState extends State<SpectatorScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ScreenHeader(
-                'Match · Hand ${s.handNo}',
-                trailing: _LiveChip(paused: _c.paused),
-              ),
+              ScreenHeader(title, trailing: live),
               const SizedBox(height: 8),
-              Expanded(
-                child: ReplayTable(
-                  top: (w) => _handOf(0, w),
-                  panel: _panel(),
-                  bottom: (w) => _handOf(1, w),
-                ),
-              ),
+              Expanded(child: _table()),
               const SizedBox(height: 8),
               _Controls(controller: _c),
               const SizedBox(height: 10),
               Text(
-                'Move ${stats.moves} · '
-                '${stats.meanSeconds.toStringAsFixed(1)}s/move · '
-                'illegal ${stats.illegal} / ${stats.fallbacks} fallback',
+                counts,
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -112,6 +127,12 @@ class _SpectatorScreenState extends State<SpectatorScreen>
       ),
     );
   }
+
+  Widget _table({String? footer}) => ReplayTable(
+    top: (w) => _handOf(0, w),
+    panel: _panel(footer),
+    bottom: (w) => _handOf(1, w),
+  );
 
   ReplayHandView _handOf(int seat, double cardWidth) {
     final last = _c.steps.last;
@@ -128,8 +149,8 @@ class _SpectatorScreenState extends State<SpectatorScreen>
   }
 
   /// The piles and the latest move, with the draw that began its turn, its
-  /// time and its reason.
-  ReplayPanel _panel() {
+  /// time and its reason; [footer] as [ReplayPanel.footer].
+  ReplayPanel _panel(String? footer) {
     final steps = _c.steps;
     final last = steps.last;
     final seat = last.seat;
@@ -151,6 +172,7 @@ class _SpectatorScreenState extends State<SpectatorScreen>
         if (outcome?.fallback ?? false) 'fallback',
       ].join(' · '),
       reason: reason,
+      footer: footer,
     );
   }
 }
@@ -182,63 +204,82 @@ class _LiveChip extends StatelessWidget {
   }
 }
 
-/// `Pause`/`Play`, `Step one move` (while paused) and the speed buttons.
+/// `Pause`/`Play`, `Step one move` (while paused) and the speed buttons, over
+/// the whole width or, with [inBar], as small as a top bar needs them.
 class _Controls extends StatelessWidget {
-  const _Controls({required this.controller});
+  const _Controls({required this.controller, this.inBar = false});
 
   final GameController controller;
+  final bool inBar;
+
+  /// The width of each speed's button in the bar.
+  static const double _speedWidth = 46;
 
   @override
   Widget build(BuildContext context) {
     final c = controller;
     final paused = c.paused;
+    final speeds = _speeds();
     return SizedBox(
-      height: 48,
+      height: inBar ? 44 : 48,
       child: Row(
+        mainAxisSize: inBar ? MainAxisSize.min : MainAxisSize.max,
         children: [
           IconControl(
             label: paused ? 'Play' : 'Pause',
             icon: paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
             primary: true,
+            inBar: inBar,
             onPressed: paused ? c.resume : c.pause,
           ),
           const SizedBox(width: 8),
           IconControl(
             label: 'Step one move',
             icon: Icons.skip_next_rounded,
+            inBar: inBar,
             onPressed: paused ? () => unawaited(c.step()) : null,
           ),
           const SizedBox(width: 8),
-          Expanded(
-            child: Semantics(
-              label: 'Speed',
-              container: true,
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final s in const [1.0, 2.0, 4.0])
-                      Expanded(
-                        child: _SpeedButton(
-                          speed: s,
-                          selected: c.speed == s,
-                          onPressed: () => c.setSpeed(s),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          if (inBar)
+            SizedBox(width: 3 * _speedWidth, child: speeds)
+          else
+            Expanded(child: speeds),
         ],
       ),
     );
   }
+
+  Widget _speeds() => Semantics(
+    label: 'Speed',
+    container: true,
+    child: Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: inBar ? null : Border.all(color: AppColors.border),
+      ),
+      // In the low bar the border lies over the buttons, not around them.
+      foregroundDecoration: inBar
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            )
+          : null,
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final s in const [1.0, 2.0, 4.0])
+            Expanded(
+              child: _SpeedButton(
+                speed: s,
+                selected: controller.speed == s,
+                onPressed: () => controller.setSpeed(s),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _SpeedButton extends StatelessWidget {

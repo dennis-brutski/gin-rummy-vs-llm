@@ -7,6 +7,7 @@ import '../models/model_catalog.dart';
 import '../models/participant.dart';
 import 'action_text.dart';
 import 'icon_control.dart';
+import 'phone_layout.dart';
 import 'replay_hand.dart';
 import 'replay_hand_list.dart';
 import 'replay_hands.dart';
@@ -16,7 +17,8 @@ import 'screen_header.dart';
 import 'theme.dart';
 
 /// A finished game, move by move: both hands face up, and between them the
-/// piles, the move just made and, for a model's move, its reason.
+/// piles, the move just made and, for a model's move, its reason. On a phone
+/// held sideways, the controls are in the top bar.
 ///
 /// [decisions] are this game's decisions in the decision log.
 class ReplayScreen extends StatefulWidget {
@@ -46,6 +48,10 @@ class _ReplayScreenState extends State<ReplayScreen> {
   late final _hands = replayHands(_steps ?? const []);
   int _at = 0;
 
+  /// The width of the move's text in the top bar: the same for every move, so
+  /// that the buttons stay under the finger.
+  static const double _moveWidth = 112;
+
   /// The index in [_hands] of the hand shown.
   int get _hand => _hands.lastIndexWhere((h) => h.start <= _at);
 
@@ -63,6 +69,38 @@ class _ReplayScreenState extends State<ReplayScreen> {
   @override
   Widget build(BuildContext context) {
     final steps = _steps;
+    final hands = steps == null
+        ? null
+        : _HandButton(
+            'Hand ${_hands[_hand].number} of ${_hands.length}',
+            onPressed: _chooseHand,
+          );
+    final body = steps == null
+        ? const Center(
+            child: Text(
+              'This game no longer replays',
+              style: TextStyle(color: AppColors.muted),
+            ),
+          )
+        : _table(steps[_at]);
+    if (isLandscapePhone(context)) {
+      return ReplayLandscape(
+        header: steps == null
+            ? const ScreenHeader('Replay')
+            : ScreenHeader.bar(
+                'Replay',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: hands!),
+                    const SizedBox(width: 8),
+                    _controls(steps, inBar: true),
+                  ],
+                ),
+              ),
+        body: body,
+      );
+    }
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -70,27 +108,10 @@ class _ReplayScreenState extends State<ReplayScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ScreenHeader(
-                'Replay',
-                trailing: steps == null
-                    ? null
-                    : _HandButton(
-                        'Hand ${_hands[_hand].number} of ${_hands.length}',
-                        onPressed: _chooseHand,
-                      ),
-              ),
+              ScreenHeader('Replay', trailing: hands),
               const SizedBox(height: 8),
-              if (steps == null)
-                const Expanded(
-                  child: Center(
-                    child: Text(
-                      'This game no longer replays',
-                      style: TextStyle(color: AppColors.muted),
-                    ),
-                  ),
-                )
-              else ...[
-                Expanded(child: _table(steps[_at])),
+              Expanded(child: body),
+              if (steps != null) ...[
                 const SizedBox(height: 8),
                 _controls(steps),
               ],
@@ -150,16 +171,31 @@ class _ReplayScreenState extends State<ReplayScreen> {
     );
   }
 
-  Widget _controls(List<ReplayStep> steps) {
+  /// The step buttons and the move shown, over the whole width or, [inBar],
+  /// as small as the top bar needs them.
+  Widget _controls(List<ReplayStep> steps, {bool inBar = false}) {
     final hand = _hand;
     final ReplayHand(:start, :end) = _hands[hand];
     final last = steps.length - 1;
     final move = steps.take(_at + 1).where((s) => s.action != null).length;
+    final count = SizedBox(
+      height: 48,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          'Move $move of ${widget.game.actions.length}',
+          maxLines: 1,
+          style: const TextStyle(fontSize: 13, color: AppColors.muted),
+        ),
+      ),
+    );
     return Row(
+      mainAxisSize: inBar ? MainAxisSize.min : MainAxisSize.max,
       children: [
         IconControl(
           label: 'Start of hand',
           icon: Icons.skip_previous_rounded,
+          inBar: inBar,
           onPressed: _at == 0
               ? null
               : () => _goTo(_at > start ? start : _hands[hand - 1].start),
@@ -168,26 +204,18 @@ class _ReplayScreenState extends State<ReplayScreen> {
         IconControl(
           label: 'Step back',
           icon: Icons.chevron_left_rounded,
+          inBar: inBar,
           onPressed: _at == 0 ? null : () => _goTo(_at - 1),
         ),
         const SizedBox(width: 8),
-        Expanded(
-          child: SizedBox(
-            height: 48,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                'Move $move of ${widget.game.actions.length}',
-                maxLines: 1,
-                style: const TextStyle(fontSize: 13, color: AppColors.muted),
-              ),
-            ),
-          ),
-        ),
+        inBar
+            ? SizedBox(width: _moveWidth, child: count)
+            : Expanded(child: count),
         const SizedBox(width: 8),
         IconControl(
           label: 'Step forward',
           icon: Icons.chevron_right_rounded,
+          inBar: inBar,
           primary: _at < last,
           onPressed: _at == last ? null : () => _goTo(_at + 1),
         ),
@@ -195,6 +223,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
         IconControl(
           label: 'End of hand',
           icon: Icons.skip_next_rounded,
+          inBar: inBar,
           onPressed: _at == last
               ? null
               : () => _goTo(_at < end ? end : _hands[hand + 1].end),

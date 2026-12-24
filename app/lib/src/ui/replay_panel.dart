@@ -1,12 +1,14 @@
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
+import 'phone_layout.dart';
 import 'playing_card.dart';
 import 'theme.dart';
 
 /// The middle of the replay: the stock and the top discard, and beside them
-/// the [move] and the model's [reason]. Text too long for the panel scrolls
-/// inside it.
+/// the [move] and the model's [reason]. On a phone held sideways, these are
+/// below the piles, and [footer] at the bottom. Text too long for the panel
+/// scrolls inside it.
 class ReplayPanel extends StatelessWidget {
   const ReplayPanel({
     super.key,
@@ -14,6 +16,7 @@ class ReplayPanel extends StatelessWidget {
     required this.discard,
     required this.move,
     required this.reason,
+    this.footer,
   });
 
   final int stock;
@@ -22,6 +25,9 @@ class ReplayPanel extends StatelessWidget {
 
   /// Null when nobody is asked for one.
   final String? reason;
+
+  /// A line about the whole game, shown in landscape only.
+  final String? footer;
 
   static const double _cardWidth = 52;
   static const double _cardHeight = _cardWidth * 74 / 52;
@@ -43,8 +49,7 @@ class ReplayPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final discard = this.discard;
-    final reason = this.reason;
+    final landscape = isLandscapePhone(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: _padding),
       decoration: BoxDecoration(
@@ -52,67 +57,103 @@ class ReplayPanel extends StatelessWidget {
         borderRadius: BorderRadius.circular(28),
         border: Border.all(color: AppColors.border),
       ),
-      child: Row(
-        children: [
-          MediaQuery.withClampedTextScaling(
-            maxScaleFactor: _maxCaptionScale,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+      child: landscape
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Pile(
-                  label: 'Stock, $stock cards',
-                  caption: 'Stock · $stock',
-                  child: const _PileCard(null),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: _piles(),
                 ),
-                const SizedBox(width: 8),
-                _Pile(
-                  label: discard == null
-                      ? 'Discard pile, empty'
-                      : 'Discard pile, top $discard',
-                  caption: 'Discard',
-                  child: discard == null
-                      ? DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                        )
-                      : _PileCard(discard),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: SingleChildScrollView(
-              // Every step starts at the top of its text.
-              key: ValueKey((move, reason, stock)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    move,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.35,
-                      color: AppColors.text,
-                    ),
-                  ),
-                  if (reason != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      reason,
+                const SizedBox(height: 8),
+                Expanded(child: _text()),
+                if (footer case final footer?) ...[
+                  const SizedBox(height: 6),
+                  MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: _maxCaptionScale,
+                    child: Text(
+                      footer,
                       style: const TextStyle(
-                        fontSize: 13,
-                        height: 1.35,
-                        color: AppColors.teal,
+                        fontSize: _captionSize,
+                        height: 1.3,
+                        color: AppColors.muted,
                       ),
                     ),
-                  ],
+                  ),
                 ],
-              ),
+              ],
+            )
+          : Row(
+              children: [
+                _piles(),
+                const SizedBox(width: 12),
+                Expanded(child: _text()),
+              ],
+            ),
+    );
+  }
+
+  Widget _piles() {
+    final discard = this.discard;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: _maxCaptionScale,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Pile(
+            label: 'Stock, $stock cards',
+            caption: 'Stock · $stock',
+            child: const _PileCard(null),
+          ),
+          const SizedBox(width: 8),
+          _Pile(
+            label: discard == null
+                ? 'Discard pile, empty'
+                : 'Discard pile, top $discard',
+            caption: 'Discard',
+            child: discard == null
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                  )
+                : _PileCard(discard),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The move and the reason; they scroll when they are too long.
+  Widget _text() {
+    final reason = this.reason;
+    return SingleChildScrollView(
+      // Every step starts at the top of its text.
+      key: ValueKey((move, reason, stock)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            move,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.35,
+              color: AppColors.text,
             ),
           ),
+          if (reason != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              reason,
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.35,
+                color: AppColors.teal,
+              ),
+            ),
+          ],
         ],
       ),
     );

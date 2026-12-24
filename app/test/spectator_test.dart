@@ -34,6 +34,7 @@ import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
+import 'support/replay_table_fits.dart';
 import 'support/scripted_players.dart';
 import 'support/seats.dart';
 
@@ -1186,5 +1187,117 @@ void main() {
     expect(find.text('~530 MB · No reasons'), findsNWidgets(2));
     expect(find.text('~3100 MB'), findsNWidgets(2));
     expect(find.text('~3100 MB · No reasons'), findsNothing);
+  });
+
+  group('in landscape', () {
+    /// Terse draws from the stock and Chatty too, both with a reason.
+    GameController game({Pacing pacing = const InstantPacing()}) => _owned(
+      _game([
+        for (final m in [_terse, _chatty])
+          seatOf(
+            m.id,
+            ScriptedPlayer(
+              reason: 'That discard does not fit my hand, so I draw.',
+            ),
+          ),
+      ], pacing: pacing),
+    );
+
+    for (final (:size, :insets, :textScale) in landscapeCases) {
+      testWidgets('10 and 11 cards and all controls fit '
+          '${size.width.round()}x${size.height.round()} at text scale '
+          '$textScale', (tester) async {
+        await loadAppFonts(tester);
+        final c = game()..pause();
+        setPhoneView(tester, size: size, insets: insets);
+        await pumpThemed(
+          tester,
+          SpectatorScreen(controller: c),
+          textScale: textScale,
+        );
+        await tester.pump();
+
+        void expectFits() {
+          final width = expectLandscapeTable(tester, c.state.hands);
+          if (size == landscapePhone) expect(width, 62);
+          final panel = find.byType(ReplayPanel);
+          for (final label in [
+            'Back',
+            c.paused ? 'Play' : 'Pause',
+            'Step one move',
+            for (final s in [1, 2, 4]) 'Speed $s×',
+          ]) {
+            final f = find.bySemanticsLabel(label);
+            expectOnScreen(tester, f, tappable: true);
+            // They are in the top bar.
+            expect(
+              tester.getRect(f).bottom,
+              lessThan(tester.getRect(panel).top),
+            );
+          }
+          expectOnScreen(tester, find.text(c.paused ? 'PAUSED' : 'LIVE'));
+          expectOnScreen(tester, find.textContaining('Match'));
+          final counts = find.textContaining('s/move · illegal ');
+          expectOnScreen(tester, counts, within: panel);
+          expect(
+            tester.getRect(counts).bottom,
+            greaterThan(tester.getRect(panel).bottom - 20),
+          );
+        }
+
+        expect(c.state.hands.map((h) => h.length), [10, 10]);
+        expectFits();
+        for (var i = 0; i < 8 && c.steps.last.action is! DrawStock; i++) {
+          await _tapStep(tester);
+        }
+        expect(c.state.hands.map((h) => h.length), containsAll([10, 11]));
+        expect(find.text('New'), findsOneWidget);
+        expectFits();
+      });
+    }
+
+    testWidgets('turning the phone keeps the match running or paused', (
+      tester,
+    ) async {
+      final pacing = SteppedPacing();
+      final c = game(pacing: pacing);
+      await _show(tester, c);
+      await _pass(tester, pacing, 2);
+      final steps = c.steps.length;
+
+      setPhoneView(tester, size: landscapePhone, insets: landscapeInsets);
+      await tester.pump();
+      expectLandscapeTable(tester, c.state.hands);
+      expect(c.paused, isFalse);
+      expect(c.steps, hasLength(steps));
+      await _pass(tester, pacing, 1);
+      expect(c.steps, hasLength(steps + 1));
+
+      await tester.tap(find.bySemanticsLabel('Pause'));
+      await tester.pump();
+      setPhoneView(tester);
+      await tester.pump();
+      expect(c.paused, isTrue);
+      expect(find.text('PAUSED'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a small window and large text do not overflow', (
+      tester,
+    ) async {
+      final c = game()..pause();
+      for (final size in const [Size(568, 320), Size(480, 270)]) {
+        for (final scale in [1.0, 3.0]) {
+          setPhoneView(tester, size: size);
+          await pumpThemed(
+            tester,
+            SpectatorScreen(controller: c),
+            textScale: scale,
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull, reason: '$size $scale');
+        }
+      }
+    });
   });
 }

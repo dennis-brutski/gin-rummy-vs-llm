@@ -6,6 +6,7 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/ui/action_text.dart';
 import 'package:gin_app/src/models/participant.dart';
+import 'package:gin_app/src/ui/replay_panel.dart';
 import 'package:gin_app/src/ui/replay_screen.dart';
 import 'package:gin_app/src/ui/results_screen.dart';
 import 'package:gin_app/src/ui/theme.dart';
@@ -17,6 +18,7 @@ import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
+import 'support/replay_table_fits.dart';
 
 const _terse = 'terse-0.8b';
 const _chatty = 'chatty-2b';
@@ -1009,6 +1011,147 @@ void main() {
         expect(tester.takeException(), isNull, reason: '$scale');
         await tester.pumpWidget(const SizedBox());
       }
+    });
+
+    group('in landscape', () {
+      const controls = [
+        'Back',
+        'Start of hand',
+        'Step back',
+        'Step forward',
+        'End of hand',
+      ];
+
+      for (final (:size, :insets, :textScale) in landscapeCases) {
+        testWidgets('10 and 11 cards and all controls fit '
+            '${size.width.round()}x${size.height.round()} at text scale '
+            '$textScale', (tester) async {
+          await loadAppFonts(tester);
+          final (game, decisions) = _played();
+          final steps = replaySteps(game.seed, game.actions)!;
+          final at = steps.indexWhere(
+            (s) => s.seat == 1 && s.state.hands[1].length == 11,
+          );
+          await showAt(
+            tester,
+            game,
+            at,
+            decisions: decisions,
+            size: size,
+            textScale: textScale,
+          );
+          setPhoneView(tester, size: size, insets: insets);
+          await tester.pump();
+
+          final hands = steps[at].state.hands;
+          final width = expectLandscapeTable(tester, [hands[1], hands[0]]);
+          if (size == landscapePhone) expect(width, 62);
+          for (final label in controls) {
+            final f = find.bySemanticsLabel(label);
+            expectOnScreen(tester, f, tappable: true);
+            // They are in the top bar.
+            expect(
+              tester.getRect(f).bottom,
+              lessThan(tester.getRect(find.byType(ReplayPanel)).top),
+            );
+          }
+          expectOnScreen(
+            tester,
+            find.widgetWithText(OutlinedButton, 'Hand 1 of 4'),
+            tappable: true,
+          );
+          expectOnScreen(tester, find.textContaining(RegExp(r'^Move \d+ of ')));
+        });
+      }
+
+      testWidgets('a long reason scrolls inside the panel only', (
+        tester,
+      ) async {
+        final (game, decisions) = _played();
+        final steps = replaySteps(game.seed, game.actions)!;
+        final at = steps.indexWhere((s) => s.seat == 1);
+        decisions.first['reason'] = 'because ' * 200;
+        await showAt(
+          tester,
+          game,
+          at,
+          decisions: decisions,
+          size: landscapePhone,
+        );
+        final hands = steps[at].state.hands;
+        expectLandscapeTable(tester, [hands[1], hands[0]]);
+        expect(scrollExtents(tester).where((e) => e > 0), hasLength(1));
+        final stock = tester.getRect(find.bySemanticsLabel(RegExp('^Stock, ')));
+        final reason = find.textContaining('because');
+        final top = tester.getRect(reason).top;
+        expect(top, greaterThan(stock.bottom));
+        await tester.dragFrom(
+          stock.bottomLeft + const Offset(10, 60),
+          const Offset(0, -60),
+        );
+        await tester.pump();
+        expect(tester.getRect(reason).top, lessThan(top));
+      });
+
+      testWidgets('the step buttons keep their place from move to move', (
+        tester,
+      ) async {
+        await loadAppFonts(tester);
+        final (game, _) = _played();
+        await showAt(tester, game, 9, size: landscapePhone);
+        final back = find.bySemanticsLabel('Step back');
+        final before = tester.getRect(back);
+        await step(tester, 'Step forward');
+        expect(find.textContaining('Move 10 of '), findsOneWidget);
+        expect(tester.getRect(back), before);
+      });
+
+      testWidgets('a small window and large text do not overflow', (
+        tester,
+      ) async {
+        final (game, decisions) = _played();
+        for (final size in const [Size(568, 320), Size(480, 270)]) {
+          for (final scale in [1.0, 3.0]) {
+            await showAt(
+              tester,
+              game,
+              2,
+              decisions: decisions,
+              size: size,
+              textScale: scale,
+            );
+            expect(tester.takeException(), isNull, reason: '$size $scale');
+            await tester.pumpWidget(const SizedBox());
+          }
+        }
+      });
+
+      testWidgets('turning the phone keeps the step shown', (tester) async {
+        final (game, _) = _played();
+        await showAt(tester, game, 5);
+        final shown = find.text('Move 5 of ${game.actions.length}');
+        expect(shown, findsOneWidget);
+        setPhoneView(tester, size: landscapePhone, insets: landscapeInsets);
+        await tester.pump();
+        expect(shown, findsOneWidget);
+        final hands = replaySteps(game.seed, game.actions)![5].state.hands;
+        expectLandscapeTable(tester, [hands[1], hands[0]]);
+        setPhoneView(tester);
+        await tester.pump();
+        expect(shown, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a game that no longer replays says so', (tester) async {
+        final game = SavedGame(
+          seed: 7,
+          players: ['human', _terse],
+          actions: ['gin, discarding K♠'],
+        );
+        await show(tester, game, const [], size: landscapePhone);
+        expect(tester.takeException(), isNull);
+        expect(find.text('This game no longer replays'), findsOneWidget);
+      });
     });
   });
 }

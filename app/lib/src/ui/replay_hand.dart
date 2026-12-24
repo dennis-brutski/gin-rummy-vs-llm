@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import '../game/hand_arrangement.dart';
 import 'hand_layout.dart';
 import 'hand_parts.dart';
+import 'phone_layout.dart';
 import 'playing_card.dart';
 import 'thinking_chip.dart';
 import 'theme.dart';
 
 /// A player's line and hand in the replay: the best melds, then the loose
-/// cards, in up to two rows, face up. The cards do nothing when tapped.
+/// cards, face up, in up to two rows or, on a phone held sideways, in one. The
+/// cards do nothing when tapped.
 class ReplayHandView extends StatelessWidget {
   const ReplayHandView({
     super.key,
@@ -41,9 +43,14 @@ class ReplayHandView extends StatelessWidget {
   /// not.
   final Duration? thinking;
 
-  /// The height of this view with two rows of cards [cardWidth] wide.
+  /// The height of this view with cards [cardWidth] wide.
   static double heightOf(BuildContext context, double cardWidth) =>
-      _SeatLine.heightOf(context) + 2 * handRowHeight(context, cardWidth);
+      _SeatLine.heightOf(context) + _cardsHeight(context, cardWidth);
+
+  static double _cardsHeight(BuildContext context, double cardWidth) =>
+      isLandscapePhone(context)
+      ? handRowHeight(context, cardWidth, single: true)
+      : 2 * handRowHeight(context, cardWidth);
 
   @override
   Widget build(BuildContext context) {
@@ -63,13 +70,15 @@ class ReplayHandView extends StatelessWidget {
           thinking: thinking,
         ),
         SizedBox(
-          height: 2 * rowHeight,
+          height: _cardsHeight(context, cardWidth),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final layout = layoutHand(
                 groups,
                 width: constraints.maxWidth,
                 cardWidth: cardWidth,
+                oneRow: isLandscapePhone(context),
+                centred: false,
               );
               return Stack(
                 clipBehavior: Clip.none,

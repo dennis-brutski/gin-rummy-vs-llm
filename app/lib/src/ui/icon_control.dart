@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'theme.dart';
 
 /// A playback button (`Pause`, `Step forward`); disabled without [onPressed].
+/// With [inBar], it is 44x44, to stand in a top bar.
 class IconControl extends StatelessWidget {
   const IconControl({
     super.key,
@@ -10,12 +11,14 @@ class IconControl extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.primary = false,
+    this.inBar = false,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback? onPressed;
   final bool primary;
+  final bool inBar;
 
   @override
   Widget build(BuildContext context) {
@@ -26,8 +29,8 @@ class IconControl extends StatelessWidget {
       excludeSemantics: true,
       onTap: onPressed,
       child: SizedBox(
-        width: 52,
-        height: 48,
+        width: inBar ? 44 : 52,
+        height: inBar ? 44 : 48,
         child: IconButton(
           onPressed: onPressed,
           icon: Icon(icon, size: 22),
