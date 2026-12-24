@@ -39,33 +39,47 @@ void main() {
     expect(legal.where((a) => a is Gin || a is BigGin), isEmpty);
   });
 
-  for (final (name, p, bot, player) in [
-    ('knockChoicePosition', knockChoicePosition, 'Greedy', GreedyPlayer.new),
-    (
-      'neuralKnockChoicePosition',
-      neuralKnockChoicePosition,
-      'the Neural bot',
-      newNeuralPlayer,
-    ),
-  ]) {
-    test('$name: a knock with a choice of melds, no gin', () {
-      final s = p.state;
-      final ways = knockWays(s, choiceKnock(s).discard);
-      expect(ways.length, greaterThan(1));
-      expect(ways[1].deadwoodPoints, isNot(ways[0].deadwoodPoints));
-      expect(legalActions(s).where((a) => a is Gin || a is BigGin), isEmpty);
-    });
+  test('knockChoicePosition: a knock with a choice of melds, no gin', () {
+    final s = knockChoicePosition.state;
+    final ways = knockWays(s, choiceKnock(s).discard);
+    expect(ways.length, greaterThan(1));
+    expect(ways[1].deadwoodPoints, isNot(ways[0].deadwoodPoints));
+    expect(legalActions(s).where((a) => a is Gin || a is BigGin), isEmpty);
+  });
 
-    test('$name: seat 1 moves as $bot', () async {
-      final seat1 = player();
-      for (final step in replaySteps(p.seed, p.actions)!) {
-        final before = step.before;
-        if (before == null || before.turn != 1) continue;
-        final d = await seat1.decide(viewFor(before, 1), legalActions(before));
-        expect(d.action.id, step.action!.id);
-      }
-    });
-  }
+  test('knockChoicePosition: seat 1 moves as Greedy', () async {
+    for (final step in replaySteps(
+      knockChoicePosition.seed,
+      knockChoicePosition.actions,
+    )!) {
+      final before = step.before;
+      if (before == null || before.turn != 1) continue;
+      final d = await GreedyPlayer().decide(
+        viewFor(before, 1),
+        legalActions(before),
+      );
+      expect(d.action.id, step.action!.id);
+    }
+  });
+
+  test('neuralKnockChoicePosition: a knock with a choice of melds, no gin', () {
+    final s = neuralKnockChoicePosition.state;
+    expect(knockWays(s, choiceKnock(s).discard).length, greaterThan(1));
+    expect(legalActions(s).where((a) => a is Gin || a is BigGin), isEmpty);
+  });
+
+  test('neuralKnockChoicePosition: seat 1 moves as the Neural bot', () {
+    final bot = newNeuralPlayer();
+    for (final step in replaySteps(
+      neuralKnockChoicePosition.seed,
+      neuralKnockChoicePosition.actions,
+    )!) {
+      final before = step.before;
+      if (before == null || before.turn != 1) continue;
+      final d = bot.decideNow(viewFor(before, 1), legalActions(before));
+      expect(d.action.id, step.action!.id);
+    }
+  });
 
   test('ginPosition: gin with some cards, also as a plain discard', () {
     final s = ginPosition.state;

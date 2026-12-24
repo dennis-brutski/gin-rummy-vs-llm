@@ -189,7 +189,7 @@ void main() {
     );
     expect(botById('neural'), same(neuralBot));
     expect(botById('neural-search'), same(builtInBots[1]));
-    for (final gone in ['greedy', 'careful', 'teacher']) {
+    for (final gone in ['greedy', 'careful', 'teacher', 'gone']) {
       expect(botById(gone), isNull, reason: gone);
     }
   });
