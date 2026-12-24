@@ -129,7 +129,7 @@ void main() {
   test('label names built-in bots, models, the human and unknown ids', () {
     final catalog = builtInCatalog();
     expect(catalog.label('human'), 'You');
-    expect(catalog.label('greedy'), 'Greedy bot');
+    expect(catalog.label('neural'), 'Neural bot');
     expect(catalog.label(testModels[0].id), testModels[0].label);
     expect(catalog.label('gone-model'), 'gone-model');
     expect(catalog.byId(testModels[1].id), testModels[1]);
@@ -204,7 +204,7 @@ void main() {
     });
 
     test('a bot keeps its detail', () {
-      expect(opponentDetail(greedyBot, AnswerMode.score), greedyBot.detail);
+      expect(opponentDetail(neuralBot, AnswerMode.score), neuralBot.detail);
     });
   });
 

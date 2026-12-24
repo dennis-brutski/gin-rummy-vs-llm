@@ -471,7 +471,7 @@ void main() {
         illegal: 4,
       ),
       ..._log('b', ['You', _terse], [0, 1, 0, 1, 0], ms: 2000, illegal: 1),
-      ..._log('c', ['You', 'Greedy bot'], [1, 0, 1, 1]),
+      ..._log('c', ['You', 'Neural bot'], [1, 0, 1, 1]),
     ];
     final log = MemoryDecisionLog()..addAll(lines);
     await _show(

@@ -50,9 +50,6 @@ void main() {
   test('each built-in bot is logged by its label', () {
     final catalog = builtInCatalog();
     for (final (id, label) in [
-      ('greedy', 'Greedy bot'),
-      ('careful', 'Careful bot'),
-      ('teacher', 'Teacher bot'),
       ('neural', 'Neural bot'),
       ('neural-search', 'Thinking Neural bot'),
     ]) {
@@ -63,7 +60,7 @@ void main() {
         check(p, id: id, label: label, logType: 'bot', logName: label);
       }
     }
-    expect(builtInBots, hasLength(5));
+    expect(builtInBots, hasLength(2));
   });
 
   test('a built-in and an added model are logged by their id', () async {
@@ -84,14 +81,17 @@ void main() {
   });
 
   test('an id that is no bot and not in the catalog shows as the id', () {
-    check(
-      Participant.fromId('gone-model', builtInCatalog()),
-      id: 'gone-model',
-      label: 'gone-model',
-      logType: 'local_llm',
-      logName: 'gone-model',
-      givesReasons: true,
-    );
+    // The Greedy bot was built in once.
+    for (final id in ['gone-model', 'greedy']) {
+      check(
+        Participant.fromId(id, builtInCatalog()),
+        id: id,
+        label: id,
+        logType: 'local_llm',
+        logName: id,
+        givesReasons: true,
+      );
+    }
   });
 
   test('only a known model plays without reasons, as its mode says', () {
@@ -101,7 +101,7 @@ void main() {
     const follows = ModelInfo(id: 'm', label: 'M', uri: 'u', approxMb: 1);
     expect(without(Participant.of(follows), AnswerMode.score), isTrue);
     expect(without(Participant.of(follows), AnswerMode.jsonReason), isFalse);
-    for (final id in ['human', 'greedy', 'gone-model']) {
+    for (final id in ['human', 'neural', 'gone-model']) {
       expect(
         without(Participant.fromId(id, catalog), AnswerMode.score),
         isFalse,

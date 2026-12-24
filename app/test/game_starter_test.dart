@@ -52,12 +52,9 @@ Future<void> _playOut(GameController c) async {
   expect(c.state.phase, Phase.gameOver);
 }
 
-/// The built-in bots as the player should meet them.
-final _bots = [
-  (id: 'greedy', player: isA<GreedyPlayer>()),
-  (id: 'careful', player: isA<CarefulPlayer>()),
-  (id: 'neural', player: isA<NetPlayer>()),
-];
+/// The built-in bots as the player should meet them, but for the Thinking
+/// Neural bot, which is too slow for whole games.
+final _bots = [(id: 'neural', player: isA<NetPlayer>())];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -111,7 +108,7 @@ void main() {
 
     test('one that no longer replays is removed', () async {
       await games.save(
-        SavedGame(seed: 7, players: ['human', 'greedy'], actions: ['no move']),
+        SavedGame(seed: 7, players: ['human', 'neural'], actions: ['no move']),
       );
       expect(await starter().loadSaved(), isA<BrokenSavedGame>());
       expect(await games.load(), isNull);
@@ -120,17 +117,17 @@ void main() {
 
   group('new game', () {
     test('against a bot: seats, seed and saved as it is played', () async {
-      final c = _ready(await starter(seed: 3).startGame(greedyBot));
+      final c = _ready(await starter(seed: 3).startGame(neuralBot));
       expect(
         [for (final s in c.seats) s.participant.logName],
-        ['You', greedyBot.label],
+        ['You', neuralBot.label],
       );
       expect(
         [for (final s in c.seats) s.participant.logType],
         ['human', 'bot'],
       );
       expect(c.seats[0].player, isA<HumanPlayer>());
-      expect(c.seats[1].player, isA<GreedyPlayer>());
+      expect(c.seats[1].player, isA<NetPlayer>());
       expect(c.state.seed, 3);
       expect(loading, isEmpty);
 
@@ -140,7 +137,7 @@ void main() {
       await pumpEventQueue();
       final saved = (await games.load())!;
       expect(saved.seed, 3);
-      expect(saved.players, ['human', 'greedy']);
+      expect(saved.players, ['human', 'neural']);
       expect(saved.actions, ['pass']);
     });
 
@@ -247,7 +244,7 @@ void main() {
       onLoading: (_) {},
       pacing: pacing,
     );
-    final c = _ready(await s.startMatch(greedyBot, greedyBot));
+    final c = _ready(await s.startMatch(neuralBot, neuralBot));
     unawaited(c.start());
     await pumpEventQueue();
     expect(c.state.history, hasLength(1));
@@ -347,28 +344,28 @@ void main() {
     });
   });
 
-  group('a model removed from the catalog', () {
-    // Qwen3 0.6B was built in once; a saved game may still name it.
-    const removed = 'qwen3-0.6b';
+  // Built in once; a saved game may still name them.
+  for (final removed in ['qwen3-0.6b', 'greedy']) {
+    group('$removed, removed from the catalog:', () {
+      test('a saved game against it is described by its id', () async {
+        await games.save(
+          SavedGame(seed: 7, players: ['human', removed], actions: ['pass']),
+        );
+        final saved = await starter().loadSaved() as ContinuableGame;
+        expect(saved.detail, 'Hand 1 vs $removed · you 0, $removed 0');
+      });
 
-    test('a saved game against it is described by its id', () async {
-      await games.save(
-        SavedGame(seed: 7, players: ['human', removed], actions: ['pass']),
-      );
-      final saved = await starter().loadSaved() as ContinuableGame;
-      expect(saved.detail, 'Hand 1 vs $removed · you 0, $removed 0');
+      test('continuing that game finds it missing, even if on the phone', () async {
+        final models = FakeModelStore(installed: {removed, _terse.id});
+        final result = await starter(models: models).continueGame(
+          SavedGame(seed: 7, players: ['human', removed], actions: ['pass']),
+        );
+        expect(result, isA<ModelNotInstalled>());
+        expect((result as ModelNotInstalled).id, removed);
+        expect(models.opened, isEmpty);
+      });
     });
-
-    test('continuing that game finds it missing, even if on the phone', () async {
-      final models = FakeModelStore(installed: {removed, _terse.id});
-      final result = await starter(models: models).continueGame(
-        SavedGame(seed: 7, players: ['human', removed], actions: ['pass']),
-      );
-      expect(result, isA<ModelNotInstalled>());
-      expect((result as ModelNotInstalled).id, removed);
-      expect(models.opened, isEmpty);
-    });
-  });
+  }
 
   group('match', () {
     test('two models stay loaded together, on the same seed', () async {
@@ -402,10 +399,10 @@ void main() {
 
     test('leaves the saved game alone and is kept once finished', () async {
       await games.save(
-        SavedGame(seed: 9, players: ['human', 'greedy'], actions: const []),
+        SavedGame(seed: 9, players: ['human', 'neural'], actions: const []),
       );
-      final c = _ready(await starter().startMatch(greedyBot, _terse));
-      expect(c.seats[0].player, isA<GreedyPlayer>());
+      final c = _ready(await starter().startMatch(neuralBot, _terse));
+      expect(c.seats[0].player, isA<NetPlayer>());
       c.pause();
       await c.step();
       expect((await games.load())?.seed, 9);
@@ -414,7 +411,7 @@ void main() {
       expect((await games.load())?.seed, 9);
       final finished = (await games.finished()).single;
       expect(finished.seed, 5);
-      expect(finished.players, ['greedy', _terse.id]);
+      expect(finished.players, ['neural', _terse.id]);
       final end = logged('game').single;
       expect(end['game_id'], '5');
       expect(end['player_types'], ['bot', 'local_llm']);
@@ -450,13 +447,13 @@ void main() {
     });
 
     test('the log lines of a match of a bot against a model', () async {
-      final c = _ready(await starter().startMatch(greedyBot, _terse));
+      final c = _ready(await starter().startMatch(neuralBot, _terse));
       await _playOut(c);
       expect(
         jsonEncode(logged('game').single),
         startsWith(
           '{"type":"game","game_id":"5","seed":5,'
-          '"players":["${greedyBot.label}","terse-0.8b"],'
+          '"players":["${neuralBot.label}","terse-0.8b"],'
           '"player_types":["bot","local_llm"],"winner":',
         ),
       );

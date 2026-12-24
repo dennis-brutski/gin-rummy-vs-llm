@@ -70,12 +70,12 @@ void main() {
       await _records('''
 $_threeGames
 {"type":"decision","game_id":"4","seat":1,"valid":false,"fallback":true,"latency_ms":{"total":9000}}
-{"type":"game","game_id":"5","players":["terse","Greedy bot"],"player_types":["local_llm","bot"],"winner":1,"final_scores":[0,200],"hands":5}
+{"type":"game","game_id":"5","players":["terse","Neural bot"],"player_types":["local_llm","bot"],"winner":1,"final_scores":[0,200],"hands":5}
 '''),
     );
     expect(
       [for (final r in rs) (r.a.name, r.b.name, r.games, r.a.wins, r.b.wins)],
-      [('You', 'terse', 3, 1, 2), ('Greedy bot', 'terse', 1, 1, 0)],
+      [('You', 'terse', 3, 1, 2), ('Neural bot', 'terse', 1, 1, 0)],
     );
     expect(rs.first.b.moves.meanSeconds, closeTo(2.0, 1e-9));
   });
@@ -250,7 +250,7 @@ $_threeGames
       final tabs = resultTabs(await log(), [
         SavedGame(seed: 3, players: ['human', 'terse'], actions: const []),
         SavedGame(seed: 4, players: ['terse', 'chatty'], actions: const []),
-        SavedGame(seed: 6, players: ['greedy', 'human'], actions: const []),
+        SavedGame(seed: 6, players: ['neural', 'human'], actions: const []),
       ]);
       List<(String, String, int)> pairs(ResultsTab tab) => [
         for (final p in tab.pairs) (p.a.name, p.b.name, p.games),
@@ -266,7 +266,7 @@ $_threeGames
       final tabs = resultTabs(
         await _records('''
 $_threeGames
-{"type":"game","game_id":"4","players":["terse","Greedy bot"],"player_types":["local_llm","bot"],"winner":1}
+{"type":"game","game_id":"4","players":["terse","Neural bot"],"player_types":["local_llm","bot"],"winner":1}
 '''),
         const [],
       );
@@ -276,7 +276,7 @@ $_threeGames
       final bot = tabs.roundRobin.pairs.single.a;
       expect(
         (bot.name, bot.isHuman, bot.isModel),
-        ('Greedy bot', false, false),
+        ('Neural bot', false, false),
       );
     });
 
@@ -307,7 +307,7 @@ $_threeGames
       final tab = resultTabs(await log(), [
         SavedGame(
           seed: 9,
-          players: ['human', 'greedy'],
+          players: ['human', 'neural'],
           actions: ['pass', 'x'],
         ),
       ]).vsYou;
@@ -316,7 +316,7 @@ $_threeGames
       expect(f.decisions, isEmpty);
       expect(
         (f.title(label), f.detail(label)),
-        ('You vs Greedy bot', '2 moves'),
+        ('You vs Neural bot', '2 moves'),
       );
     });
 
@@ -324,7 +324,7 @@ $_threeGames
       final none = resultTabs(const [], const []);
       expect((none.vsYou.isEmpty, none.roundRobin.isEmpty), (true, true));
       final one = resultTabs(const [], [
-        SavedGame(seed: 9, players: ['human', 'greedy'], actions: const []),
+        SavedGame(seed: 9, players: ['human', 'neural'], actions: const []),
       ]);
       expect((one.vsYou.isEmpty, one.roundRobin.isEmpty), (false, true));
     });

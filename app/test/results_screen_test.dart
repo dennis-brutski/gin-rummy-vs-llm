@@ -145,8 +145,8 @@ void main() {
       _game('2', [_terse, 'You'], 0),
       _decision('3', 1, 3000),
       _game('3', ['You', _terse], 0),
-      _game('4', ['You', 'Greedy bot'], 1),
-      _game('5', [_chatty, 'Greedy bot'], 0),
+      _game('4', ['You', 'Neural bot'], 1),
+      _game('5', [_chatty, 'Neural bot'], 0),
     ]);
     await open(tester);
     expect(find.text('Terse 0.8B'), findsOneWidget);
@@ -166,7 +166,7 @@ void main() {
     );
     expect(find.text('3 games'), findsOneWidget);
     // The bot's card has no speed: its moves are not logged.
-    expect(find.text('Greedy bot'), findsOneWidget);
+    expect(find.text('Neural bot'), findsOneWidget);
     expect(find.text('1 game'), findsOneWidget);
     expect(find.textContaining('s/move'), findsOneWidget);
     expect(find.textContaining('Chatty'), findsNothing);
@@ -180,7 +180,7 @@ void main() {
       _decision('1', 0, 1000),
       _decision('1', 1, 4000),
       _game('1', [_terse, _chatty], 0),
-      _game('2', ['You', 'Greedy bot'], 1),
+      _game('2', ['You', 'Neural bot'], 1),
     ]);
     await open(tester);
     await tester.tap(find.bySemanticsLabel('Round robin'));
@@ -199,13 +199,13 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Greedy bot'), findsNothing);
+    expect(find.text('Neural bot'), findsNothing);
   });
 
   testWidgets('export shares the log file', (tester) async {
     setPhoneView(tester);
     writeLog([
-      _game('1', ['You', 'Greedy bot'], 1),
+      _game('1', ['You', 'Neural bot'], 1),
     ]);
     await open(tester);
     await tester.tap(find.bySemanticsLabel('Export log'));
@@ -220,7 +220,7 @@ void main() {
     final (game, decisions) = _played();
     await games.addFinished(game);
     await games.addFinished(
-      SavedGame(seed: 9, players: ['greedy', _chatty], actions: const ['pass']),
+      SavedGame(seed: 9, players: ['neural', _chatty], actions: const ['pass']),
     );
     writeLog([
       ...decisions,
@@ -228,7 +228,7 @@ void main() {
       _decision('9', 1, 1000),
     ]);
     await open(tester);
-    expect(find.text('Greedy bot vs Chatty 2B'), findsNothing);
+    expect(find.text('Neural bot vs Chatty 2B'), findsNothing);
     expect(find.text('Terse 0.8B won 240–35 · 5 hands'), findsOneWidget);
     await tester.tap(find.text('You vs Terse 0.8B'));
     await tester.pumpAndSettle();
@@ -241,7 +241,7 @@ void main() {
     expect(find.byType(ReplayScreen), findsNothing);
     await tester.tap(find.bySemanticsLabel('Round robin'));
     await tester.pump();
-    expect(find.text('Greedy bot vs Chatty 2B'), findsOneWidget);
+    expect(find.text('Neural bot vs Chatty 2B'), findsOneWidget);
   });
 
   testWidgets('an added model is named by its label', (tester) async {
@@ -318,13 +318,13 @@ void main() {
     writeLog([
       _decision('1', 1, 1000, mode: 'json_reason'),
       _game('1', ['You', _terse], 1),
-      _game('2', ['You', 'Greedy bot'], 1),
+      _game('2', ['You', 'Neural bot'], 1),
       _decision('3', 0, 2000, mode: 'json_reason'),
       _decision('3', 1, 3000, mode: 'json_reason'),
       _decision('3', 1, 3000, mode: 'json_action'),
       _game('3', [_terse, _chatty], 0),
       _decision('4', 0, 4000, mode: 'score'),
-      _game('4', [_chatty, 'Greedy bot'], 0),
+      _game('4', [_chatty, 'Neural bot'], 0),
     ]);
     await open(tester);
 
@@ -516,7 +516,7 @@ void main() {
         tester,
         SavedGame(
           seed: 5,
-          players: ['human', 'greedy'],
+          players: ['human', 'neural'],
           actions: const ['bogus'],
         ),
         const [],
@@ -767,7 +767,7 @@ void main() {
       final steps = replaySteps(greedyGame.seed, greedyGame.actions)!;
       final at = steps.indexWhere((s) => s.action is TakeUpcard);
       final seat = steps[at].seat!;
-      for (final model in [_terse, _chatty, 'careful']) {
+      for (final model in [_terse, _chatty, 'neural-search']) {
         final game = SavedGame(
           seed: greedyGame.seed,
           players: [for (var i = 0; i < 2; i++) i == seat ? model : 'human'],

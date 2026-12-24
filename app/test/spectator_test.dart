@@ -9,6 +9,7 @@ import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
+import 'package:gin_app/src/models/net_asset.dart';
 import 'package:gin_app/src/models/opponent.dart';
 import 'package:gin_app/src/models/opponent_roster.dart';
 import 'package:gin_app/src/settings.dart';
@@ -37,7 +38,7 @@ import 'support/scripted_players.dart';
 import 'support/seats.dart';
 
 /// A tile or section header of the seat pickers whose label starts with
-/// [label] (`Seat 1: Greedy bot`, `Seat 2: Models`).
+/// [label] (`Seat 1: Neural bot`, `Seat 2: Models`).
 Finder _seatChoice(String label) =>
     find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}(, |\$)'));
 
@@ -163,6 +164,9 @@ Future<void> _pass(WidgetTester tester, SteppedPacing pacing, int n) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(NetAsset.neuralBot.load);
+
   testWidgets('both hands are face up', (tester) async {
     final c = await _match(ScriptedModelStore());
     c.pause();
@@ -273,8 +277,8 @@ void main() {
     // Seat 0 takes every discard, seat 1 draws from the stock.
     final c = _owned(
       _game([
-        greedySeat(ScriptedPlayer.takingDiscards()),
-        greedySeat(ScriptedPlayer()),
+        neuralSeat(ScriptedPlayer.takingDiscards()),
+        neuralSeat(ScriptedPlayer()),
       ]),
     )..pause();
     await _show(tester, c);
@@ -292,7 +296,7 @@ void main() {
     final took = (h[h.length - 2].action as TakeDiscard).card;
     final first = (h.last.action as Discard).card;
     final tookMove =
-        'Greedy bot: Took $took from the discard. '
+        'Neural bot: Took $took from the discard. '
         'Discarded $first.';
     expect(find.textContaining(tookMove), findsOneWidget);
 
@@ -302,7 +306,7 @@ void main() {
     final second = (c.state.history.last.action as Discard).card;
     expect(
       find.textContaining(
-        'Greedy bot: Drew from the stock. Discarded $second.',
+        'Neural bot: Drew from the stock. Discarded $second.',
       ),
       findsOneWidget,
     );
@@ -316,7 +320,7 @@ void main() {
     final c = _owned(
       _game([
         for (final takes in [true, false])
-          greedySeat(
+          neuralSeat(
             takes ? ScriptedPlayer.takingDiscards() : ScriptedPlayer(),
           ),
       ]),
@@ -479,11 +483,11 @@ void main() {
   });
 
   group('hand result', () {
-    /// Two Greedy bots, [before] moves before the end of their first hand.
+    /// Two Neural bots, [before] moves before the end of their first hand.
     GameController bots(int before, {Pacing pacing = const InstantPacing()}) {
       final at = greedyFirstHand.back(before);
       return _game(
-        [greedySeat(), greedySeat()],
+        [neuralSeat(), neuralSeat()],
         seed: at.seed,
         replay: at.actions,
         pacing: pacing,
@@ -535,7 +539,7 @@ void main() {
         await _tapStep(tester);
       }
       expect(
-        find.textContaining('Greedy bot: Drew from the stock. Discarded J♣.'),
+        find.textContaining('Neural bot: Drew from the stock. Discarded J♣.'),
         findsOneWidget,
       );
       for (var i = 0; i < 2; i++) {
@@ -544,7 +548,7 @@ void main() {
       expect(c.state.phase, Phase.handOver);
       expect(
         find.textContaining(
-          'Greedy bot: Drew from the stock. Knocked, discarding 6♠.',
+          'Neural bot: Drew from the stock. Knocked, discarding 6♠.',
         ),
         findsOneWidget,
       );
@@ -562,7 +566,7 @@ void main() {
       final mover = c.state.turn;
       await _tapStep(tester);
       final first = describeAction(c.lastDecision[mover]!.action);
-      expect(find.textContaining('Greedy bot: $first'), findsOneWidget);
+      expect(find.textContaining('Neural bot: $first'), findsOneWidget);
       expect(find.textContaining('Drew from the stock. $first'), findsNothing);
     });
   });
@@ -585,7 +589,7 @@ void main() {
         gameSeed: greedyFirstHand.seed,
       ),
     );
-    final bot = greedySeat();
+    final bot = neuralSeat();
     // The model has the last turn but one, the bot ends the hand.
     final at = greedyFirstHand.back(4);
     final c = _game(
@@ -783,7 +787,7 @@ void main() {
         );
         expect(
           find.bySemanticsLabel(
-            'Seat $seat: Neural bot, Hardest, A small neural network that '
+            'Seat $seat: Neural bot, A small neural network that '
             'got better by playing against itself. It answers at once.',
           ),
           findsOneWidget,
@@ -793,7 +797,7 @@ void main() {
       expect(find.text('Selected: Chatty 2B'), findsOneWidget);
       expect(find.text('Selected: Terse 0.8B'), findsOneWidget);
       expect(find.text('Chatty 2B, Terse 0.8B'), findsNothing);
-      expect(find.text('Hardest'), findsNWidgets(4));
+      expect(find.text('Hardest'), findsNothing);
     });
 
     testWidgets("tapping a seat's header shows or hides that seat's tiles", (
@@ -813,12 +817,11 @@ void main() {
       await tester.pump();
       await tester.tap(_seatChoice('Seat 1: Bots'));
       await tester.pump();
-      expect(_seatChoice('Seat 1: Greedy bot'), findsNothing);
-      expect(_seatChoice('Seat 2: Greedy bot'), findsOneWidget);
+      expect(_seatChoice('Seat 1: Neural bot'), findsNothing);
+      expect(_seatChoice('Seat 2: Neural bot'), findsOneWidget);
       expect(
         find.text(
-          'Greedy bot, Careful bot, Teacher bot, Neural bot, '
-          'Thinking Neural bot',
+          'Neural bot, Thinking Neural bot',
         ),
         findsOneWidget,
       );
@@ -863,23 +866,23 @@ void main() {
       await pick(
         tester,
         {_terse.id, _chatty.id},
-        taps: ['Seat 1: Careful bot', 'Seat 1: Bots'],
+        taps: ['Seat 1: Thinking Neural bot', 'Seat 1: Bots'],
       );
       expect(find.text('Chatty 2B, Terse 0.8B'), findsOneWidget);
       expect(find.bySemanticsLabel('Seat 1: Models, 2'), findsOneWidget);
-      expect(find.text('Selected: Careful bot'), findsOneWidget);
+      expect(find.text('Selected: Thinking Neural bot'), findsOneWidget);
       expect(
         find.bySemanticsLabel(
-          'Seat 1: Bots, ${builtInBots.length}, Selected: Careful bot',
+          'Seat 1: Bots, ${builtInBots.length}, Selected: Thinking Neural bot',
         ),
         findsOneWidget,
       );
     });
 
-    testWidgets('starts the first installed model against the Greedy bot', (
+    testWidgets('starts the first installed model against the Neural bot', (
       tester,
     ) async {
-      expect(await pick(tester, {_terse.id}), (_terse, greedyBot));
+      expect(await pick(tester, {_terse.id}), (_terse, neuralBot));
     });
 
     testWidgets('starts two picked models', (tester) async {
@@ -1016,7 +1019,7 @@ void main() {
     final games = MemoryGameStore();
     final log = MemoryDecisionLog();
     await games.save(
-      SavedGame(seed: 5, players: ['human', 'greedy'], actions: const []),
+      SavedGame(seed: 5, players: ['human', 'neural'], actions: const []),
     );
     final device = FakeDeviceServices();
     addTearDown(device.dispose);

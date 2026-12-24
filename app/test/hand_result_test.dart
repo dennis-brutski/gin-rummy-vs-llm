@@ -61,7 +61,7 @@ GameController _game(List<SeatInfo> seats, {Position? at}) {
 }
 
 GameController _restored(Position at) =>
-    _game([humanSeat(GreedyPlayer()), greedySeat()], at: at);
+    _game([humanSeat(GreedyPlayer()), neuralSeat()], at: at);
 
 Future<void> _show(
   WidgetTester tester,
@@ -109,7 +109,7 @@ void main() {
     }
     expect(
       find.bySemanticsLabel(
-        'Score, You ${c.state.scores[0]}, Greedy bot ${c.state.scores[1]}',
+        'Score, You ${c.state.scores[0]}, Neural bot ${c.state.scores[1]}',
       ),
       findsOneWidget,
     );
@@ -226,13 +226,13 @@ void main() {
   testWidgets('a model in seat 1 against a bot lists its moves', (
     tester,
   ) async {
-    final c = _game([seatOf('terse-0.8b', _Saying('Terse')), greedySeat()]);
+    final c = _game([seatOf('terse-0.8b', _Saying('Terse')), neuralSeat()]);
     await c.start();
     expect(c.lastHandResult, isNotNull);
     await _show(tester, c);
 
     expect(find.text('How Terse 0.8B played the hand'), findsOneWidget);
-    expect(find.text('How Greedy bot played the hand'), findsNothing);
+    expect(find.text('How Neural bot played the hand'), findsNothing);
     expect(find.textContaining('“Terse 1”'), findsOneWidget);
   });
 
@@ -256,7 +256,7 @@ void main() {
     final f = c.state.finalScores!;
     var home = 0;
     await _show(tester, c, onHome: () => home++);
-    final who = w == 0 ? 'You win' : 'Greedy bot wins';
+    final who = w == 0 ? 'You win' : 'Neural bot wins';
     expect(find.text('Game over: $who ${f[w]}–${f[1 - w]}'), findsOneWidget);
     expect(find.text('Next hand'), findsNothing);
     await tester.tap(find.text('Home'));

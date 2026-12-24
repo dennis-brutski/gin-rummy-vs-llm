@@ -34,9 +34,6 @@ class ModelInfo implements Opponent {
   @override
   final String description;
 
-  @override
-  Level? get level => null;
-
   /// Download size, roughly, in megabytes.
   final int approxMb;
 

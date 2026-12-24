@@ -7,6 +7,7 @@ import 'package:gin_app/src/game/game_starter.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
+import 'package:gin_app/src/models/net_asset.dart';
 import 'package:gin_llm/gin_llm.dart';
 
 import 'support/fake_app_session.dart';
@@ -41,6 +42,9 @@ GameController _ready(StartResult? result) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(NetAsset.neuralBot.load);
+
   late FakeDeviceServices device;
   late MemoryGameStore games;
   setUp(() {
@@ -59,13 +63,13 @@ void main() {
   group('starting once', () {
     test('a start is ignored until the game before it is left', () async {
       final s = session();
-      final c = _ready(await s.playNew(greedyBot));
+      final c = _ready(await s.playNew(neuralBot));
       expect(c.state.seed, 3);
 
-      expect(await s.playNew(greedyBot), isNull);
-      expect(await s.watch(greedyBot, greedyBot), isNull);
+      expect(await s.playNew(neuralBot), isNull);
+      expect(await s.watch(neuralBot, neuralBot), isNull);
       await s.leave();
-      _ready(await s.playNew(greedyBot));
+      _ready(await s.playNew(neuralBot));
     });
 
     test('a start is ignored while a model loads', () async {
@@ -102,7 +106,7 @@ void main() {
       final result = await s.playNew(_model);
       expect((result! as ModelNotInstalled).id, _model.id);
       expect(device.awake, isEmpty);
-      _ready(await s.playNew(greedyBot));
+      _ready(await s.playNew(neuralBot));
     });
 
     test('tells why the model did not load and allows the next', () async {
@@ -114,25 +118,25 @@ void main() {
       expect((result.model, result.error), (_model, 'out of memory'));
       expect(s.busy, isNull);
       expect(device.awake, isEmpty);
-      _ready(await s.playNew(greedyBot));
+      _ready(await s.playNew(neuralBot));
     });
 
     test('there is nothing to continue without a saved game', () async {
       final s = session();
       await s.load();
       expect(await s.continueGame(), isNull);
-      _ready(await s.playNew(greedyBot));
+      _ready(await s.playNew(neuralBot));
     });
   });
 
   group('the saved game', () {
     test('is offered once loaded, and continued', () async {
-      await save('greedy');
+      await save('neural');
       final s = session();
       var changes = 0;
       s.addListener(() => changes++);
       expect(await s.load(), isA<ContinuableGame>());
-      expect(s.saved?.detail, 'Hand 1 vs Greedy bot · you 0, Greedy bot 0');
+      expect(s.saved?.detail, 'Hand 1 vs Neural bot · you 0, Neural bot 0');
       expect(changes, greaterThan(0));
       final c = _ready(await s.continueGame());
       expect((c.state.seed, c.state.history.length), (7, 1));
@@ -140,7 +144,7 @@ void main() {
 
     test('is dropped when it no longer replays', () async {
       await games.save(
-        SavedGame(seed: 7, players: ['human', 'greedy'], actions: ['no move']),
+        SavedGame(seed: 7, players: ['human', 'neural'], actions: ['no move']),
       );
       final s = session();
       expect(await s.load(), isA<BrokenSavedGame>());
@@ -151,8 +155,8 @@ void main() {
     test('is read again when a played game is left', () async {
       final s = session();
       await s.load();
-      _ready(await s.playNew(greedyBot));
-      await save('greedy');
+      _ready(await s.playNew(neuralBot));
+      await save('neural');
       expect(s.saved, isNull);
       await s.leave();
       expect(s.saved?.game.seed, 7);
@@ -160,19 +164,19 @@ void main() {
 
     test('leaving tells when it was dropped', () async {
       final s = session();
-      _ready(await s.playNew(greedyBot));
+      _ready(await s.playNew(neuralBot));
       await games.save(
-        SavedGame(seed: 7, players: ['human', 'greedy'], actions: ['no move']),
+        SavedGame(seed: 7, players: ['human', 'neural'], actions: ['no move']),
       );
       expect((await s.leave()).savedGameDropped, isTrue);
     });
 
     test('stays as it is when a match is watched', () async {
-      await save('greedy');
+      await save('neural');
       final s = session();
       await s.load();
       final before = s.saved;
-      _ready(await s.watch(greedyBot, builtInBots[1]));
+      _ready(await s.watch(neuralBot, builtInBots[1]));
       expect((await s.leave()).savedGameDropped, isFalse);
       expect(s.saved, same(before));
     });
@@ -181,11 +185,11 @@ void main() {
   group('the next opponent', () {
     test('is asked for once after New game on the table', () async {
       final s = session();
-      _ready(await s.playNew(greedyBot));
+      _ready(await s.playNew(neuralBot));
       s.pickNextOpponent();
       expect((await s.leave()).pickNextOpponent, isTrue);
 
-      _ready(await s.playNew(greedyBot));
+      _ready(await s.playNew(neuralBot));
       expect((await s.leave()).pickNextOpponent, isFalse);
     });
   });
@@ -193,7 +197,7 @@ void main() {
   group('the screen', () {
     test('stays awake until the game is left', () async {
       final s = session();
-      _ready(await s.playNew(greedyBot));
+      _ready(await s.playNew(neuralBot));
       expect(device.awake, [true]);
       await s.leave();
       expect(device.awake, [true, false]);
@@ -203,7 +207,7 @@ void main() {
       final models = FakeModelStore();
       final s = session(models: models);
       s.downloads.download(_model);
-      _ready(await s.playNew(greedyBot));
+      _ready(await s.playNew(neuralBot));
       await s.leave();
       expect(device.isAwake, isTrue);
       await models.finish(_model);
@@ -227,7 +231,7 @@ void main() {
     final s = fakeSession(device: device);
     final seeds = <int>{};
     for (var i = 0; i < 5; i++) {
-      seeds.add(_ready(await s.playNew(greedyBot)).state.seed);
+      seeds.add(_ready(await s.playNew(neuralBot)).state.seed);
       await s.leave();
     }
     expect(seeds.length, greaterThan(1));

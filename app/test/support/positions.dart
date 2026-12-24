@@ -38,6 +38,15 @@ final knockChoicePosition = Position(
   'draw stock; discard 9♥; take discard 9♥; discard J♠; draw stock',
 );
 
+/// As [knockChoicePosition], but seat 1 played as the Neural bot does.
+final neuralKnockChoicePosition = Position(
+  619,
+  'pass; take upcard K♥; discard 9♦; draw stock; discard Q♥; '
+  'draw stock; discard Q♦; draw stock; discard 10♥; draw stock; '
+  'discard 10♦; draw stock; discard 8♦; take discard 8♦; discard 10♣; '
+  'draw stock',
+);
+
 /// Seat 0 is to discard and may go gin, not big gin, with a card it did not
 /// take this turn; not with every card.
 final ginPosition = Position(

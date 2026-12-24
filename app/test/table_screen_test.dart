@@ -34,7 +34,7 @@ GameController _controller(
   Player bot, {
   int seed = 1,
   List<String> replay = const [],
-  String id = 'greedy',
+  String id = 'neural',
   Pacing pacing = const InstantPacing(),
 }) {
   final c = GameController(
@@ -424,7 +424,7 @@ void main() {
     ('chatty-2b', AnswerMode.score, true, true),
     ('terse-0.8b', AnswerMode.jsonReason, false, false),
     ('chatty-2b', AnswerMode.jsonReason, true, false),
-    ('greedy', AnswerMode.score, true, false),
+    ('neural', AnswerMode.score, true, false),
   ]) {
     testWidgets('the table says $name plays without reasons: $shown '
         '(app mode ${mode.wire}, live $live)', (tester) async {
@@ -558,8 +558,8 @@ void main() {
     final c = _controller(ScriptedPlayer());
     await _pushTable(tester, c);
     await _openMenu(tester);
-    expect(find.text('Hand 1 vs Greedy bot'), findsOneWidget);
-    expect(find.text('You 0, Greedy bot 0 · game to 100'), findsOneWidget);
+    expect(find.text('Hand 1 vs Neural bot'), findsOneWidget);
+    expect(find.text('You 0, Neural bot 0 · game to 100'), findsOneWidget);
     expect(find.text('Back to home'), findsOneWidget);
     expect(find.text('Rules'), findsOneWidget);
     expect(find.text('New game'), findsOneWidget);
@@ -657,7 +657,7 @@ void main() {
       matching: find.bySemanticsLabel('Face-down card'),
     );
     expect(backs, findsNWidgets(10));
-    final name = tester.getRect(find.text('Greedy bot'));
+    final name = tester.getRect(find.text('Neural bot'));
     expect(tester.getRect(backs.first).left, greaterThan(name.left));
   });
 
@@ -668,7 +668,7 @@ void main() {
       tester,
       const Scaffold(
         body: SeatHeader(
-          name: 'Greedy bot',
+          name: 'Neural bot',
           score: 0,
           cards: 10,
           thinking: Duration(milliseconds: 1200),
@@ -679,7 +679,7 @@ void main() {
     expect(find.bySemanticsLabel('Face-down card'), findsNothing);
     await pumpThemed(
       tester,
-      const Scaffold(body: SeatHeader(name: 'Greedy bot', score: 0, cards: 10)),
+      const Scaffold(body: SeatHeader(name: 'Neural bot', score: 0, cards: 10)),
     );
     expect(find.bySemanticsLabel('Face-down card'), findsNWidgets(10));
   });
@@ -689,7 +689,7 @@ void main() {
       tester,
       const Scaffold(
         body: SeatHeader(
-          name: 'Greedy bot',
+          name: 'Neural bot',
           score: 0,
           thinking: Duration(milliseconds: 1200),
         ),
@@ -957,10 +957,10 @@ void main() {
     expect(find.text('Newest first'), findsOneWidget);
     final rows = [
       find.bySemanticsLabel(
-        '4. Greedy bot: Drew from the stock, discarded $theirs',
+        '4. Neural bot: Drew from the stock, discarded $theirs',
       ),
       find.bySemanticsLabel('3. You: Drew from the stock, discarded $mine'),
-      find.bySemanticsLabel('2. Greedy bot: Passed on the upcard $upcard'),
+      find.bySemanticsLabel('2. Neural bot: Passed on the upcard $upcard'),
       find.bySemanticsLabel('1. You: Passed on the upcard $upcard'),
     ];
     for (final r in rows) {
@@ -985,7 +985,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.bySemanticsLabel(
-        '4. Greedy bot: Took $taken from the discard, discarded $discarded',
+        '4. Neural bot: Took $taken from the discard, discarded $discarded',
       ),
       findsOneWidget,
     );
@@ -1012,7 +1012,7 @@ void main() {
       expect(
         find.descendant(
           of: sheet,
-          matching: find.text("Newest first · Greedy bot's reasons shown"),
+          matching: find.text("Newest first · Neural bot's reasons shown"),
         ),
         live ? findsOneWidget : findsNothing,
       );
@@ -1033,7 +1033,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(
-      find.bySemanticsLabel('2. Greedy bot: Passed on the upcard $upcard'),
+      find.bySemanticsLabel('2. Neural bot: Passed on the upcard $upcard'),
       findsOneWidget,
     );
     expect(
@@ -1056,7 +1056,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.bySemanticsLabel('2. Greedy bot: Passed on the upcard $upcard'),
+      find.bySemanticsLabel('2. Neural bot: Passed on the upcard $upcard'),
       findsOneWidget,
     );
   });

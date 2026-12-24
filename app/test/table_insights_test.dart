@@ -24,7 +24,7 @@ Future<GameController> _controller([
   Player? opponent,
 ]) async {
   final c = GameController(
-    seats: [humanSeat(), greedySeat(opponent ?? ScriptedPlayer())],
+    seats: [humanSeat(), neuralSeat(opponent ?? ScriptedPlayer())],
     seed: position?.seed ?? 1,
     store: MemoryGameStore(),
     replay: position?.actions ?? const [],

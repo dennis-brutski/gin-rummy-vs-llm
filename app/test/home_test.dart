@@ -10,6 +10,8 @@ import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/models/background_player.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
+import 'package:gin_app/src/models/net_asset.dart';
+import 'package:gin_app/src/models/opponent.dart';
 import 'package:gin_app/src/settings.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/models_screen.dart';
@@ -100,12 +102,12 @@ Future<void> _startDownload(WidgetTester tester, ModelInfo m) async {
   await _back(tester);
 }
 
-/// The tile of the opponent [name] where one is picked: its label goes on
-/// with its level or badge.
-Finder _opponentTile(String name) => find.bySemanticsLabel(
+/// The tile of [o] where an opponent is picked: its name, a model's badge and
+/// its description.
+Finder _opponentTile(Opponent o) => find.bySemanticsLabel(
   RegExp(
-    '^${RegExp.escape(name)}, '
-    '(Easy|Medium|Hard|Hardest|Installed|Not downloaded), ',
+    '^${RegExp.escape(o.label)}, (Installed, |Not downloaded, )?'
+    '${RegExp.escape(o.description)}\$',
   ),
 );
 
@@ -132,12 +134,15 @@ Future<void> _tapTile(WidgetTester tester, Finder tile) async {
 Future<void> _playBot(WidgetTester tester) async {
   await tester.tap(find.text('New game'));
   await tester.pumpAndSettle();
-  await tester.tap(_opponentTile(greedyBot.label));
+  await tester.tap(_opponentTile(neuralBot));
   await tester.pumpAndSettle();
   expect(find.byType(TableScreen), findsOneWidget);
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(NetAsset.neuralBot.load);
+
   late FakeDeviceServices device;
   setUp(() => device = FakeDeviceServices());
   tearDown(() => device.dispose());
@@ -154,7 +159,7 @@ void main() {
 
     final first = legalActions(newGame(7)).first.id;
     await games.save(
-      SavedGame(seed: 7, players: ['human', 'greedy'], actions: [first]),
+      SavedGame(seed: 7, players: ['human', 'neural'], actions: [first]),
     );
     await tester.pumpWidget(const SizedBox());
     await _pumpApp(
@@ -174,11 +179,8 @@ void main() {
   });
 
   for (final (bot, engine) in [
-    (builtInBots[0], isA<GreedyPlayer>()),
-    (builtInBots[1], isA<CarefulPlayer>()),
-    (builtInBots[2], isA<BackgroundPlayer<TeacherPlayer>>()),
-    (builtInBots[3], isA<NetPlayer>()),
-    (builtInBots[4], isA<BackgroundPlayer<NetSearchPlayer>>()),
+    (builtInBots[0], isA<NetPlayer>()),
+    (builtInBots[1], isA<BackgroundPlayer>()),
   ]) {
     testWidgets('new game against the ${bot.label} opens the table', (
       tester,
@@ -200,9 +202,9 @@ void main() {
       await tester.tap(find.text('New game'));
       await tester.pumpAndSettle();
       expect(find.text(bot.description), findsOneWidget);
-      await tester.ensureVisible(_opponentTile(bot.label));
+      await tester.ensureVisible(_opponentTile(bot));
       await tester.pumpAndSettle();
-      await tester.tap(_opponentTile(bot.label));
+      await tester.tap(_opponentTile(bot));
       await tester.pumpAndSettle();
 
       expect(find.byType(TableScreen), findsOneWidget);
@@ -227,13 +229,12 @@ void main() {
     );
     await _playBot(tester);
     final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
-    // The bot's whole turn after two passes: a draw, a wait, a discard.
-    c.act(const PassUpcard());
-    await tester.pump();
-    c.act(const DrawStock());
-    await tester.pump();
-    c.act(c.humanLegal.whereType<Discard>().first);
-    await tester.pump();
+    // Plays you until the bot drew: it waits before it discards.
+    for (var i = 0; i < 20 && pacing.waits.isEmpty; i++) {
+      c.act(c.humanLegal.first);
+      await tester.pump();
+    }
+    expect(c.state.turn, 1);
     expect(c.state.phase, Phase.discard);
     expect(pacing.waits, [const Duration(milliseconds: 600)]);
     pacing.next();
@@ -261,8 +262,8 @@ void main() {
     // The bots come first.
     final tops = [
       for (final tile in [
-        _opponentTile(greedyBot.label),
-        _opponentTile(botById('teacher')!.label),
+        _opponentTile(neuralBot),
+        _opponentTile(botById('neural-search')!),
         _modelTile(testModels[0], 'Not downloaded'),
       ])
         tester.getTopLeft(tile).dy,
@@ -383,7 +384,7 @@ void main() {
         find.text('~3100 MB'),
         mode == AnswerMode.score ? findsNothing : findsOneWidget,
       );
-      expect(find.text(greedyBot.description), findsOneWidget);
+      expect(find.text(neuralBot.description), findsOneWidget);
     });
   }
 
@@ -404,7 +405,7 @@ void main() {
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
     await _openModels(tester);
-    await _tapTile(tester, _opponentTile(m.label));
+    await _tapTile(tester, _opponentTile(m));
     await tester.pumpAndSettle();
 
     expect(find.byType(TableScreen), findsOneWidget);
@@ -939,7 +940,7 @@ void main() {
     Future<void> play(AppSession s) async {
       final game = SavedGame(
         seed: 3,
-        players: ['human', 'greedy'],
+        players: ['human', 'neural'],
         actions: ['pass'],
       );
       await s.games.save(game);
@@ -1071,34 +1072,37 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('shows the Neural bots after Careful and Teacher, with their '
-        'level and description', (tester) async {
+    testWidgets('offers exactly the Neural bot and the Thinking Neural bot, '
+        'without a level', (tester) async {
       await openSheet(tester);
+      expect(find.bySemanticsLabel('Bots, 2'), findsOneWidget);
+      expect(
+        [for (final bot in builtInBots) bot.label],
+        ['Neural bot', 'Thinking Neural bot'],
+      );
       final tops = [
-        for (final id in ['careful', 'teacher', 'neural', 'neural-search'])
-          tester.getTopLeft(_opponentTile(botById(id)!.label)).dy,
+        for (final bot in builtInBots) tester.getTopLeft(_opponentTile(bot)).dy,
       ];
       expect(tops[0], lessThan(tops[1]));
-      expect(tops[1], lessThan(tops[2]));
-      expect(tops[2], lessThan(tops[3]));
-      expect(find.text('Hardest'), findsNWidgets(2));
-      final details = [for (final bot in builtInBots) bot.detail];
       for (final bot in builtInBots) {
-        expect(find.text(bot.description), findsOneWidget, reason: bot.id);
         expect(
-          find.text(bot.detail),
-          findsNWidgets(details.where((d) => d == bot.detail).length),
-          reason: bot.id,
+          tester
+              .widgetList<Text>(
+                find.descendant(
+                  of: _opponentTile(bot),
+                  matching: find.byType(Text),
+                ),
+              )
+              .map((t) => t.data),
+          [bot.label, bot.description, bot.detail],
         );
       }
     });
 
-    testWidgets('a tile reads its name, level and description', (tester) async {
+    testWidgets('a tile reads its name, badge and description', (tester) async {
       await openSheet(tester);
       expect(
-        find.bySemanticsLabel(
-          '${greedyBot.label}, Easy, ${greedyBot.description}',
-        ),
+        find.bySemanticsLabel('${neuralBot.label}, ${neuralBot.description}'),
         findsOneWidget,
       );
       await toggle(tester, 'Models');
@@ -1126,8 +1130,8 @@ void main() {
           isExpanded: false,
         ),
       );
-      expect(_opponentTile(botById('neural')!.label), findsOneWidget);
-      expect(_opponentTile('Chatty 2B'), findsNothing);
+      expect(_opponentTile(botById('neural')!), findsOneWidget);
+      expect(_opponentTile(testModels.first), findsNothing);
       expect(find.text('Chatty 2B, Terse 0.8B'), findsOneWidget);
     });
 
@@ -1138,18 +1142,18 @@ void main() {
         tester.getSemantics(header('Models')),
         isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
       );
-      expect(_opponentTile('Chatty 2B'), findsOneWidget);
+      expect(_opponentTile(testModels.first), findsOneWidget);
       expect(find.text('Chatty 2B, Terse 0.8B'), findsNothing);
 
       await toggle(tester, 'Bots');
-      expect(_opponentTile(greedyBot.label), findsNothing);
+      expect(_opponentTile(neuralBot), findsNothing);
       expect(
         find.text([for (final bot in builtInBots) bot.label].join(', ')),
         findsOneWidget,
       );
 
       await toggle(tester, 'Models');
-      expect(_opponentTile('Chatty 2B'), findsNothing);
+      expect(_opponentTile(testModels.first), findsNothing);
       expect(find.text('Chatty 2B, Terse 0.8B'), findsOneWidget);
     });
 

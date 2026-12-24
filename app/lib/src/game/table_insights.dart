@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:gin_engine/gin_engine.dart';
 
-import '../models/background_player.dart';
 import '../models/bot_catalog.dart';
 import '../models/move_chances.dart';
 import '../models/net_asset.dart';

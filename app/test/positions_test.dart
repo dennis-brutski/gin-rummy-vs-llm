@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/models/bot_catalog.dart';
+import 'package:gin_app/src/models/net_asset.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 import 'support/positions.dart';
@@ -7,9 +9,13 @@ import 'support/positions.dart';
 /// Checks that the fixed positions of `support/positions.dart` are still what
 /// they say: an engine change that breaks one fails here first.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(NetAsset.neuralBot.load);
+
   for (final (name, p) in [
     ('knockPosition', knockPosition),
     ('knockChoicePosition', knockChoicePosition),
+    ('neuralKnockChoicePosition', neuralKnockChoicePosition),
     ('ginPosition', ginPosition),
   ]) {
     test('$name: seat 0 is to discard', () {
@@ -33,28 +39,33 @@ void main() {
     expect(legal.where((a) => a is Gin || a is BigGin), isEmpty);
   });
 
-  test('knockChoicePosition: a knock with a choice of melds, no gin', () {
-    final s = knockChoicePosition.state;
-    final ways = knockWays(s, choiceKnock(s).discard);
-    expect(ways.length, greaterThan(1));
-    expect(ways[1].deadwoodPoints, isNot(ways[0].deadwoodPoints));
-    expect(legalActions(s).where((a) => a is Gin || a is BigGin), isEmpty);
-  });
+  for (final (name, p, bot, player) in [
+    ('knockChoicePosition', knockChoicePosition, 'Greedy', GreedyPlayer.new),
+    (
+      'neuralKnockChoicePosition',
+      neuralKnockChoicePosition,
+      'the Neural bot',
+      newNeuralPlayer,
+    ),
+  ]) {
+    test('$name: a knock with a choice of melds, no gin', () {
+      final s = p.state;
+      final ways = knockWays(s, choiceKnock(s).discard);
+      expect(ways.length, greaterThan(1));
+      expect(ways[1].deadwoodPoints, isNot(ways[0].deadwoodPoints));
+      expect(legalActions(s).where((a) => a is Gin || a is BigGin), isEmpty);
+    });
 
-  test('knockChoicePosition: seat 1 moves as Greedy', () async {
-    for (final step in replaySteps(
-      knockChoicePosition.seed,
-      knockChoicePosition.actions,
-    )!) {
-      final before = step.before;
-      if (before == null || before.turn != 1) continue;
-      final d = await GreedyPlayer().decide(
-        viewFor(before, 1),
-        legalActions(before),
-      );
-      expect(d.action.id, step.action!.id);
-    }
-  });
+    test('$name: seat 1 moves as $bot', () async {
+      final seat1 = player();
+      for (final step in replaySteps(p.seed, p.actions)!) {
+        final before = step.before;
+        if (before == null || before.turn != 1) continue;
+        final d = await seat1.decide(viewFor(before, 1), legalActions(before));
+        expect(d.action.id, step.action!.id);
+      }
+    });
+  }
 
   test('ginPosition: gin with some cards, also as a plain discard', () {
     final s = ginPosition.state;
