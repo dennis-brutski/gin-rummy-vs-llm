@@ -197,12 +197,37 @@ Float64List opponentFeatures(FastHand h, int opponentHand) => netFeaturesOf(
 /// Cards as bits; the top of [stock] is last.
 typedef ImaginedDeal = ({int hand, double weight, List<int> stock});
 
+/// Hands by [guesser] for the player of [view]. The guesses hold too many points late in a hand (measured
+/// 2026-12-24), so with [tilt] above 0 each is one of four, picked by exp(-[tilt] x turns past the fourth x points left).
+(List<int>, List<int>) dealFor(PlayerView view, FastNet guesser, {required int known, required int unseen, required int count, required int seed, double tilt = 0}) {
+  final missing = 10 - bitsToCards(known).length;
+  final late = tilt * max(0, view.history.where((m) => m.seat != view.seat && m.action is Discard).length - 4);
+  final each = late > 0 && missing > 0 ? 4 : 1;
+  final (hands, stocks) = guesser.deal(guessFeatures(view), known: known, unseen: unseen, missing: missing, count: count * each, seed: seed);
+  if (each == 1) return (hands, stocks);
+  final random = Random(seed), size = stocks.length ~/ hands.length;
+  final outHands = <int>[], outStocks = <int>[];
+  for (var n = 0; n < hands.length; n += each) {
+    final weights = [for (var k = n; k < n + each; k++) exp(-late * deadwoodOf(hands[k]))];
+    var at = random.nextDouble() * weights.reduce((a, b) => a + b), k = 0;
+    while (k < each - 1 && (at -= weights[k]) > 0) {
+      k++;
+    }
+    outHands.add(hands[n + k]);
+    outStocks.addAll(stocks.getRange((n + k) * size, (n + k + 1) * size));
+  }
+  return (outHands, outStocks);
+}
+
 final class NetSearchPlayer implements Player {
-  NetSearchPlayer(this.name, this.net, {required this.deals, required this.margin, required this.seed, this.keep = 4, this.floor = 0.01, this.worlds, this.guesser, this.waits = false, this.opponentWaits = 0, this.second, this.secondDeals = 0, this.weight = 0, this.record, this.most = 0, this.surely = 2});
+  NetSearchPlayer(this.name, this.net, {required this.deals, required this.margin, required this.seed, this.keep = 4, this.floor = 0.01, this.worlds, this.guesser, this.waits = false, this.opponentWaits = 0, this.second, this.secondDeals = 0, this.weight = 0, this.record, this.most = 0, this.surely = 2, this.tilt = 0});
 
   /// Above [deals]: up to this many deals for moves that are close, see [_untilClear].
   final int most;
   final double surely;
+
+  /// How much stronger the guessed hands are made late in a hand, see [dealFor].
+  final double tilt;
 
   /// Deals played out in all by [_untilClear].
   int dealt = 0;
@@ -291,7 +316,7 @@ final class NetSearchPlayer implements Player {
     final hands = <int>[], stocks = <int>[];
     var weights = List.filled(deals, 1.0);
     if (own != null) {
-      final (h, s) = own.deal(guessFeatures(view), known: known, unseen: unseen, missing: 10 - bitsToCards(known).length, count: max(deals, secondDeals), seed: random.nextInt(1 << 32));
+      final (h, s) = dealFor(view, own, known: known, unseen: unseen, count: max(deals, secondDeals), seed: random.nextInt(1 << 32), tilt: tilt);
       hands.addAll(h);
       stocks.addAll(s);
     } else {
@@ -310,9 +335,7 @@ final class NetSearchPlayer implements Player {
     }
     final start = FastHand.of(view, legal, hands[0], stocks.sublist(0, view.stockCount))..order = pile;
     if (most > deals && own != null) {
-      return _untilClear(view, moves, start, hands, stocks, (count) => own.deal(
-        guessFeatures(view), known: known, unseen: unseen, missing: 10 - bitsToCards(known).length, count: count, seed: random.nextInt(1 << 32),
-      ));
+      return _untilClear(view, moves, start, hands, stocks, (count) => dealFor(view, own, known: known, unseen: unseen, count: count, seed: random.nextInt(1 << 32), tilt: tilt));
     }
     if (second != null) return _withSecond(view, legal, moves, start, hands, stocks);
     final out = net.playOut(start.state(), hands, stocks, [for (final m in moves) netActionIndex(m)], [

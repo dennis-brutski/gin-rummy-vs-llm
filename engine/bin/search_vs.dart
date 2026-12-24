@@ -1,4 +1,5 @@
-// Scratch tool: matches of `net`, `search:DEALS:MARGIN` and `house` (Rust bridge), contest scoring, each deal twice.
+// Scratch tool: matches of `net`, `search:DEALS:MARGIN`, `house` (Rust bridge) and `contest:CLASS` (BRIDGE is then the folder of
+// tool/contest/build.sh), contest scoring, each deal twice.
 // search_vs BRIDGE NET A B GAMES SEED JOBS
 import 'dart:async';
 import 'dart:convert';
@@ -8,6 +9,7 @@ import 'dart:isolate';
 import 'package:gin_engine/gin_engine.dart';
 
 import 'gath_vs.dart' show House;
+import 'src/contest_player.dart';
 import 'src/contest_vs_command.dart';
 import 'src/fast_net.dart';
 import 'src/net_search.dart';
@@ -20,6 +22,7 @@ Future<_Played> _game(_Setup o, int g) async {
   final gameSeed = o.seed + g ~/ 2;
   final searches = <NetSearchPlayer>[];
   final houses = <House, Player>{};
+  final contest = <ContestBot>[];
   Future<House> start(List<String> command) async {
     final p = await Process.start(command.first, command.sublist(1));
     unawaited(p.stderr.forEach(stderr.add));
@@ -29,6 +32,10 @@ Future<_Played> _game(_Setup o, int g) async {
 
   Future<Player> player(String name) async {
     if (name == 'net') return ContestRules(name, NetPlayer(o.net));
+    if (name.startsWith('contest:')) {
+      contest.add(await ContestBot.start(o.bridge, name.substring(8)));
+      return ContestPlayer(name, contest.last.ask);
+    }
     if (name == 'house') {
       final h = await start(['${o.bridge}/bridge', 'tournament', '${o.seed * 1000 + g}']);
       return houses[h] = h;
@@ -36,7 +43,8 @@ Future<_Played> _game(_Setup o, int g) async {
     // `guess:` takes the opponent's hands from the Rust bridge, `search:` from the Teacher's rule.
     // `wait:DEALS:MARGIN:SHARE` is `fast:` that also tries to wait for gin, against a SHARE in percent of opponents that do.
     // `second:DEALS:MARGIN:HANDS:WEIGHT` is `fast:` with the second opinion network (env SECOND), WEIGHT in percent.
-    // `more:DEALS:MARGIN:MOST:ERRORS` is `fast:` with up to MOST deals while moves are within ERRORS (in tenths) of the best.
+    // `more:DEALS:MARGIN:MOST:ERRORS` is `fast:` with up to MOST deals while moves are within ERRORS (in tenths) of the best;
+    // a fifth number makes the guessed hands stronger late in a hand, in thousandths (see dealFor).
     final [kind, deals, margin, ...share] = name.split(':');
     // `once:` and `steps:` take them from our own guessing networks (env GUESS: their folder).
     final own = kind == 'once' || kind == 'steps' || kind == 'mixed' ? OwnGuess('${Platform.environment['GUESS']}/$kind.json', steps: kind != 'once', seed: o.seed * 1000 + g) : null;
@@ -46,7 +54,8 @@ Future<_Played> _game(_Setup o, int g) async {
     searches.add(NetSearchPlayer(name, FastNet(NetWeights.cached(o.net)), deals: int.parse(deals), margin: double.parse(margin), seed: gameSeed * 2 + g % 2, worlds: guesser?.worlds ?? own?.worlds, guesser: dealer, waits: kind == 'wait', opponentWaits: kind == 'wait' ? int.parse(share.single) : 0,
         second: kind == 'second' ? FastNet(NetWeights.load(Platform.environment['SECOND']!, inputs: secondInputs), inputs: secondInputs) : null,
         secondDeals: kind == 'second' ? int.parse(share[0]) : 0, weight: kind == 'second' ? int.parse(share[1]) / 100 : 0,
-        most: kind == 'more' ? int.parse(share[0]) : 0, surely: kind == 'more' ? int.parse(share[1]) / 10 : 2));
+        most: kind == 'more' ? int.parse(share[0]) : 0, surely: kind == 'more' ? int.parse(share[1]) / 10 : 2,
+        tilt: kind == 'more' && share.length > 2 ? int.parse(share[2]) / 1000 : 0));
     if (guesser != null) houses[guesser] = searches.last;
     return searches.last;
   }
@@ -54,7 +63,7 @@ Future<_Played> _game(_Setup o, int g) async {
   final a = await player(o.a), b = await player(o.b);
   final seats = g.isEven ? [a, b] : [b, a];
   try {
-    final r = await playGame(seats, gameSeed, onDecision: (s, turn, legal, d) {
+    final r = contest.isNotEmpty ? await playOrForfeit(seats, gameSeed) : await playGame(seats, gameSeed, onDecision: (s, turn, legal, d) {
       if (d.action is! Knock && d.action is! Gin) return;
       for (final MapEntry(key: h, value: p) in houses.entries) {
         h.sawHand(apply(s, d.action).lastHand!, seats.indexOf(p));
@@ -63,6 +72,9 @@ Future<_Played> _game(_Setup o, int g) async {
     int sum(int Function(NetSearchPlayer) f) => searches.fold(0, (t, p) => t + f(p));
     return (r, sum((p) => p.watch.elapsedMilliseconds), sum((p) => p.asked), sum((p) => p.searched), sum((p) => p.changed), sum((p) => p.waited));
   } finally {
+    for (final b in contest) {
+      await b.stop();
+    }
     for (final p in processes) {
       await p.stdin.close();
       await p.exitCode;
