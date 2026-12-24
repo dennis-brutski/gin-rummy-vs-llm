@@ -1403,6 +1403,9 @@ void main() {
       matching: find.byType(OutlinedButton),
     );
 
+    /// You are to discard, may knock and have three ways to group your hand.
+    final threeWays = Position(26542, 'pass; pass; draw stock');
+
     /// Nothing overflows; the piles, your hand in one row, `Sort`, the bar's
     /// buttons and the [actions] are inside the safe area, and what can be
     /// tapped is large enough.
@@ -1456,6 +1459,30 @@ void main() {
           closeTo(tester.getRect(button(actions[i - 1])).bottom + 8, 0.01),
         );
       }
+
+      // `Sort`: at the top right of the right column, clear of the rest.
+      final s = tester.getRect(sort);
+      expect(s.left, greaterThan(tester.getRect(_discardPile).right));
+      expect(s.right, closeTo(safe.right - 16, 0.01));
+      expect(s.height, 44);
+      expect(
+        s.top,
+        lessThan(tester.getRect(find.byTooltip('Menu')).bottom + 7),
+      );
+      final others = {
+        for (final a in actions) a: button(a),
+        for (final text in [
+          'Tap a card to discard or move it',
+          'Your opponent is thinking',
+        ])
+          text: find.text(text),
+      };
+      others.forEach((what, f) {
+        for (final e in f.evaluate()) {
+          final r = tester.getRect(find.byElementPredicate((x) => x == e));
+          expect(s.overlaps(r), isFalse, reason: 'Sort at $s, $what at $r');
+        }
+      });
     }
 
     for (final (size, insets) in [
@@ -1553,6 +1580,53 @@ void main() {
             actions: ['Move', 'Knock', 'Discard ${knock.discard}'],
           );
         });
+
+        for (final neural in [false, true]) {
+          testWidgets('Sort with three ways keeps its place $on, '
+              'chances $neural', (tester) async {
+            await loadFonts(tester);
+            final c = _at(threeWays);
+            await _show(
+              tester,
+              c,
+              insights: _insights(c, Settings(showNeuralMoves: neural)),
+              size: size,
+              insets: insets,
+              textScale: textScale,
+            );
+            await tester.pump(const Duration(seconds: 1));
+            expect(find.text('Sort · 3 ways'), findsOneWidget);
+            expect(find.text('Tap a card to discard or move it'), findsOne);
+            expectFits(tester, c, size, insets);
+            final before = tester.getRect(sort);
+
+            final knock = legalActions(c.state).whereType<Knock>().first;
+            await _tapCard(tester, knock.discard);
+            await tester.pump(const Duration(seconds: 1));
+            final actions = ['Move', 'Knock', 'Discard ${knock.discard}'];
+            expectFits(tester, c, size, insets, actions: actions);
+            expect(tester.getRect(sort), before);
+            // One line: the first action, 8 left of `Sort`.
+            final move = tester.getRect(button('Move'));
+            expect(move.top, closeTo(before.top, 0.01));
+            expect(move.right, closeTo(before.left - 8, 0.01));
+
+            await tester.tap(find.text('Move'));
+            await tester.pump();
+            expectFits(
+              tester,
+              c,
+              size,
+              insets,
+              actions: ['Cancel', 'Start a new group'],
+            );
+            expect(tester.getRect(sort), before);
+            expect(
+              tester.getRect(button('Cancel')).right,
+              closeTo(before.right, 0.01),
+            );
+          });
+        }
 
         testWidgets("a new card's chip covers no action and no hint $on", (
           tester,
@@ -1673,11 +1747,13 @@ void main() {
       expect(status.left, 54);
       expect(status.right, lessThan(rect(_stock).left));
       expect(deadwood.top, greaterThan(status.bottom));
-      expect(rect(sort).right, lessThan(rect(_stock).left));
+      expect(rect(sort).topRight, Offset(892, status.top));
+      expect(rect(sort).left, greaterThan(rect(_discardPile).right));
+      expect(rect(sort).bottom, lessThanOrEqualTo(pass.top - 8));
       expect(rect(_discardPile).right, lessThan(pass.left));
       expect(take.top, pass.bottom + 8);
       expect((pass.height, take.height), (52, 52));
-      expect(take.bottom, closeTo(rect(sort).bottom, 0.01));
+      expect(take.bottom, closeTo(deadwood.bottom, 0.01));
 
       // The hand: 72 wide cards, centred.
       final cards = [
@@ -1716,26 +1792,54 @@ void main() {
       });
     }
 
-    testWidgets('Sort stays in place when the deadwood goes above it', (
+    testWidgets('Sort is in the same place with no, one and three actions', (
+      tester,
+    ) async {
+      await loadFonts(tester);
+      final bot = GatedPlayer(ScriptedPlayer(), gate: Completer());
+      final c = _controller(bot);
+      await _show(tester, c, size: phone, insets: phoneInsets);
+      final pass = find.text('Pass');
+      Offset place() => tester.getRect(sort).topRight;
+      final before = place();
+
+      // The opponent's turn: no action and no hint, then `Move` alone.
+      await tester.tap(pass);
+      await tester.pump();
+      expect(pass, findsNothing);
+      expect(button('Move'), findsNothing);
+      expect(place(), before);
+      await _tapCard(tester, _shown(tester).cards.first);
+      expect(button('Move'), findsOneWidget);
+      expect(tester.getRect(button('Move')).height, 52);
+      expect(place(), before);
+      bot.gate!.complete();
+      await tester.pump();
+
+      final k = _at(knockPosition);
+      await _show(tester, k, size: phone, insets: phoneInsets);
+      final knock = legalActions(k.state).whereType<Knock>().first;
+      await _tapCard(tester, knock.discard);
+      expect(button('Knock'), findsOneWidget);
+      expect(place(), before);
+    });
+
+    testWidgets('the deadwood stays at the bottom left when Sort is tapped', (
       tester,
     ) async {
       await loadFonts(tester);
       final c = _controller(ScriptedPlayer(), seed: twoWaysSeed);
       await _show(tester, c, size: phone);
       final deadwood = find.textContaining('Deadwood', findRichText: true);
-      final before = tester.getRect(sort);
-      expect(
-        tester.getCenter(deadwood).dy,
-        closeTo(before.center.dy, 1),
-      );
-      expect(tester.getRect(deadwood).left, 16);
+      final place = tester.getRect(sort);
+      final before = tester.getRect(deadwood);
+      expect(before.left, 16);
 
       await tester.tap(sort);
       await tester.pump();
       expect(find.textContaining('best', findRichText: true), findsOneWidget);
-      expect(tester.getRect(sort), before);
-      expect(tester.getRect(deadwood).left, 16);
-      expect(tester.getRect(deadwood).bottom, lessThanOrEqualTo(before.top));
+      expect(tester.getRect(sort), place);
+      expect(tester.getRect(deadwood).bottomLeft, before.bottomLeft);
     });
 
     testWidgets('the note that a model gives no reasons is shown', (
