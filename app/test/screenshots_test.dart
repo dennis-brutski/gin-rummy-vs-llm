@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/hugging_face.dart';
+import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/models/opponent_roster.dart';
 import 'package:gin_app/src/settings.dart';
@@ -57,6 +58,15 @@ const _names = [
 ];
 
 final bool _write = Platform.environment['SCREENSHOTS'] == '1';
+
+/// The catalog of an app whose user added [testModels]; none is built in.
+Future<ModelCatalog> _addedCatalog() async {
+  final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+  for (final m in testModels) {
+    await catalog.add(m);
+  }
+  return catalog;
+}
 
 /// Tests run in `app/`.
 final _out = Directory('../screenshots');
@@ -307,7 +317,7 @@ void main() {
   Future<ModelDownloads> downloads(FakeModelStore store) async {
     final d = ModelDownloads(
       store: store,
-      catalog: builtInCatalog(),
+      catalog: await _addedCatalog(),
       device: device,
     );
     addTearDown(d.dispose);
@@ -323,7 +333,7 @@ void main() {
           downloads: await downloads(
             FakeModelStore(installed: {_chatty, _terse}),
           ),
-          catalog: builtInCatalog(),
+          catalog: await _addedCatalog(),
           mode: () => AnswerMode.jsonReason,
         ),
         settings: Settings(),
@@ -476,7 +486,7 @@ void main() {
     final log = MemoryDecisionLog()..addAll(lines);
     await _show(
       tester,
-      ResultsScreen(games: games, log: log, catalog: builtInCatalog()),
+      ResultsScreen(games: games, log: log, catalog: await _addedCatalog()),
     );
     // Let the reading of the log finish.
     final loading = find.byType(CircularProgressIndicator);
@@ -497,7 +507,7 @@ void main() {
       ReplayScreen(
         game: SavedGame(seed: seed, players: ['human', _terse], actions: ids),
         decisions: _decisions(seed, ids),
-        catalog: builtInCatalog(),
+        catalog: await _addedCatalog(),
       ),
     );
     return replaySteps(seed, ids)!;
@@ -536,5 +546,19 @@ void main() {
       expect(File('${_out.path}/$name.png').existsSync(), isTrue, reason: name);
     }
     expect(text, contains(_command));
+  });
+
+  test('the README opens with the neural networks and names no model', () {
+    final text = File('../README.md').readAsStringSync()
+        .replaceAll(RegExp(r'\s+'), ' ');
+    expect(
+      text,
+      startsWith(
+        '# Gin Rummy vs Local AI A gin rummy game for Android, built with '
+        'Flutter, where your opponent is a neural network running on the '
+        'phone itself.',
+      ),
+    );
+    expect(text, isNot(matches(RegExp('gemma|qwen', caseSensitive: false))));
   });
 }
