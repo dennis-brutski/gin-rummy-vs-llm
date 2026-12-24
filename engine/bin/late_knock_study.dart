@@ -1,6 +1,6 @@
 // Every point where our search bot could knock: what it expected from knocking and from waiting, and what
 // really happens. The move it did not make is played out against the real opponent, from the real cards.
-// late_knock_study NET BRIDGE GAMES SEED JOBS > rows.tsv   (env FASTNET, GUESS; BRIDGE: folder of `bridge`)
+// late_knock_study NET BRIDGE GAMES SEED JOBS > rows.tsv   (env FASTNET, GUESS; BRIDGE: folder of `bridge`, or `net` / `search` for our own bot without / with search)
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -14,6 +14,7 @@ import 'package:gin_engine/src/win_chances.dart';
 import 'gath_vs.dart' show House;
 import 'src/fast_net.dart';
 import 'src/net_search.dart';
+import 'src/styled_player.dart';
 
 const _deals = 300;
 
@@ -37,17 +38,20 @@ bool _over(GameState s) => s.phase == Phase.handOver || s.phase == Phase.gameOve
 
 Future<List<String>> _game(String net, String bridge, int seed, int g) async {
   final gameSeed = seed + g ~/ 2, me = g % 2;
-  final process = await Process.start('$bridge/bridge', ['tournament', '${seed * 1000 + g}']);
-  unawaited(process.stderr.forEach(stderr.add));
-  final house = House(process, StreamIterator(process.stdout.transform(utf8.decoder).transform(const LineSplitter())));
+  final own = bridge == 'net' || bridge == 'search';
+  final process = own ? null : await Process.start('$bridge/bridge', ['tournament', '${seed * 1000 + g}']);
+  unawaited(process?.stderr.forEach(stderr.add));
+  final house = process == null ? null : House(process, StreamIterator(process.stdout.transform(utf8.decoder).transform(const LineSplitter())));
   final guesser = FastNet(NetWeights.load('${Platform.environment['GUESS']}/mixed.json', inputs: guessInputs + 53, outputs: guessOutputs), inputs: guessInputs + 53, outputs: guessOutputs);
-  final us = NetSearchPlayer('us', FastNet(NetWeights.cached(net)), deals: 60, margin: 0, seed: gameSeed * 2 + me, guesser: guesser, most: 960, surely: 1.5);
+  NetSearchPlayer searcher(int seat) => NetSearchPlayer('$seat', FastNet(NetWeights.cached(net)), deals: 60, margin: 0, seed: gameSeed * 2 + seat, guesser: guesser, most: 960, surely: 1.5);
+  final us = searcher(me);
+  final Player them = house ?? (bridge == 'net' ? StyledPlayer(FastNet(NetWeights.cached(net))) : searcher(1 - me));
   final rows = <String>[];
 
   Future<GameState> step(GameState s, {bool waiting = false}) async {
     var legal = [for (final a in legalActions(s)) if (a is! BigGin) a];
     if (waiting) legal = [for (final a in legal) if (a is Discard) a];
-    final d = await (s.turn == me ? us : house).decide(viewFor(s, s.turn), legal);
+    final d = await (s.turn == me ? us : them).decide(viewFor(s, s.turn), legal);
     return apply(s, d.action);
   }
 
@@ -63,7 +67,7 @@ Future<List<String>> _game(String net, String bridge, int seed, int g) async {
       if (s.turn != me || knocks.isEmpty || legal.any((a) => a is Gin)) {
         final before = s;
         s = await step(s);
-        if (_over(s) && s.lastHand!.knocker != null) house.sawHand(s.lastHand!, 1 - me);
+        if (_over(s) && s.lastHand!.knocker != null) house?.sawHand(s.lastHand!, 1 - me);
         if (before.history.length > 150) break;
         continue;
       }
@@ -98,24 +102,24 @@ Future<List<String>> _game(String net, String bridge, int seed, int g) async {
         ];
         rows.add([
           action is Knock ? 'knock' : 'wait', s.history.where((m) => m.seat == me && m.action is Discard).length,
-          apply(s, knock).lastHand!.undercut ? 1 : 0, ...under.map((x) => x.toStringAsFixed(3)),
+          apply(s, knock).lastHand!.undercut ? 1 : 0, ...under.map((x) => x.toStringAsFixed(3)), '$gameSeed/$me/${s.handNo}',
         ].join('\t'));
         s = apply(s, action);
-        if (_over(s) && s.lastHand!.knocker != null) house.sawHand(s.lastHand!, 1 - me);
+        if (_over(s) && s.lastHand!.knocker != null) house?.sawHand(s.lastHand!, 1 - me);
         continue;
       }
 
       final real = apply(s, knock).lastHand!;
       final now = _points(real, me);
       // Playing on: what it did itself, or its best discard, with both real players to the end of the hand.
-      final profile = Map.of(house.profile);
+      final profile = {...?house?.profile};
       var on = action is Knock ? await step(s, waiting: true) : apply(s, action);
       final next = on;
       while (!_over(on)) {
         if (on.history.length > 150) break;
         on = await step(on);
       }
-      house.profile.addAll(profile);
+      house?.profile.addAll(profile);
       final later = _over(on) ? _points(on.lastHand!, me) : 0;
       rows.add([
         action is Knock ? 'knock' : 'wait', low(knock.discard), s.history.where((m) => m.seat == me && m.action is Discard).length, s.stock.length,
@@ -125,11 +129,11 @@ Future<List<String>> _game(String net, String bridge, int seed, int g) async {
         _chance(s, me, now).toStringAsFixed(4), _chance(s, me, later).toStringAsFixed(4), '$gameSeed/$me/${s.handNo}',
       ].join('\t'));
       s = action is Knock ? apply(s, action) : next;
-      if (_over(s) && s.lastHand!.knocker != null) house.sawHand(s.lastHand!, 1 - me);
+      if (_over(s) && s.lastHand!.knocker != null) house?.sawHand(s.lastHand!, 1 - me);
     }
   } finally {
-    await process.stdin.close();
-    await process.exitCode;
+    await process?.stdin.close();
+    await process?.exitCode;
   }
   return rows;
 }

@@ -1,6 +1,10 @@
 // Spike: positions with the opponent's real hand, from games of the network against itself.
-// guess_games NET GAMES FIRST_SEED JOBS OUT_PREFIX self|mixed. `mixed` gives each seat a style per game. A record: 1,100 inputs (byte, times 250),
+// guess_games NET GAMES FIRST_SEED JOBS OUT_PREFIX self|mixed|bridge:DIR|contest:DIR:CLASS.
+// `mixed` gives each seat a style per game. The last two are outside bots (see search_vs.dart) in seat 1, against the network with a style;
+// only what the network sees of them is kept. A record: 1,100 inputs (byte, times 250),
 // the opponent's hidden cards (int64), the game's seed (int64).
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
@@ -9,6 +13,8 @@ import 'dart:typed_data';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_engine/src/fast_hand.dart';
 
+import 'gath_vs.dart' show House;
+import 'src/contest_player.dart';
 import 'src/fast_net.dart';
 import 'src/styled_player.dart';
 
@@ -22,7 +28,8 @@ Player _style(FastNet net, Random r) => switch (r.nextInt(10)) {
   _ => StyledPlayer.any(net, r),
 };
 
-Future<int> _work(String weights, int games, int first, int job, int jobs, String out, bool mixed) async {
+Future<int> _work(String weights, int games, int first, int job, int jobs, String out, String styles) async {
+  final mixed = styles == 'mixed', outside = styles.contains(':');
   final net = FastNet(NetWeights.load(weights));
   final file = File('$out-$job.bin').openSync(mode: FileMode.write);
   var written = 0, dropped = 0;
@@ -30,6 +37,21 @@ Future<int> _work(String weights, int games, int first, int job, int jobs, Strin
     final seed = first + g;
     final random = Random(seed);
     final players = [for (var i = 0; i < 2; i++) mixed ? _style(net, random) : StyledPlayer(net)];
+    Process? process;
+    ContestBot? bot;
+    House? house;
+    if (outside) {
+      players[0] = random.nextBool() ? StyledPlayer(net) : StyledPlayer.any(net, random);
+      final [kind, dir, ...name] = styles.split(':');
+      if (kind == 'contest') {
+        bot = await ContestBot.start(dir, name.single);
+        players[1] = ContestPlayer(name.single, bot.ask);
+      } else {
+        process = await Process.start('$dir/bridge', ['tournament', '$seed']);
+        unawaited(process.stderr.forEach(stderr.add));
+        players[1] = house = House(process, StreamIterator(process.stdout.transform(utf8.decoder).transform(const LineSplitter())));
+      }
+    }
     final block = BytesBuilder(copy: false);
     var s = newGame(seed);
     while (s.phase != Phase.gameOver && s.handNo < 200) {
@@ -49,7 +71,7 @@ Future<int> _work(String weights, int games, int first, int job, int jobs, Strin
         continue;
       }
       final v = viewFor(s, s.turn);
-      if (random.nextDouble() < _share) {
+      if (outside ? s.turn == 0 && random.nextBool() : random.nextDouble() < _share) {
         final x = guessFeatures(v);
         final row = Uint8List(guessInputs + 16);
         for (var i = 0; i < guessInputs; i++) {
@@ -61,8 +83,13 @@ Future<int> _work(String weights, int games, int first, int job, int jobs, Strin
           ..setInt64(guessInputs + 8, seed, Endian.little);
         block.add(row);
       }
-      s = apply(s, (await players[s.turn].decide(v, legal)).action);
+      final action = (await players[s.turn].decide(v, legal)).action;
+      s = apply(s, action);
+      if (action is Knock || action is Gin) house?.sawHand(s.lastHand!, 1);
     }
+    await bot?.stop();
+    await process?.stdin.close();
+    await process?.exitCode;
     written += block.length ~/ (guessInputs + 16);
     file.writeFromSync(block.takeBytes());
   }
@@ -75,6 +102,6 @@ Future<void> main(List<String> args) async {
   final [net, games, first, jobs, out, styles] = args;
   final n = int.parse(jobs), g = int.parse(games), f = int.parse(first);
   final watch = Stopwatch()..start();
-  final counts = await Future.wait([for (var j = 0; j < n; j++) Isolate.run(() => _work(net, g, f, j, n, out, styles == 'mixed'))]);
+  final counts = await Future.wait([for (var j = 0; j < n; j++) Isolate.run(() => _work(net, g, f, j, n, out, styles))]);
   print('$g games, ${counts.reduce((a, b) => a + b)} positions, ${watch.elapsed.inSeconds} s');
 }

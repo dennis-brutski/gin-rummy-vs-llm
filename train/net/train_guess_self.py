@@ -16,8 +16,8 @@ sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from train_guess import INPUTS, UNSEEN, suit_swaps, surprise
 
 
-def load(prefix):
-    rows = np.concatenate([np.fromfile(p, np.uint8).reshape(-1, INPUTS + 16) for p in sorted(glob.glob(prefix + '-*.bin'))])
+def load(prefixes):
+    rows = np.concatenate([np.fromfile(p, np.uint8).reshape(-1, INPUTS + 16) for prefix in prefixes for p in sorted(glob.glob(prefix + '-*.bin'))])
     tail = rows[:, INPUTS:].copy().view('<i8')
     held = ((tail[:, :1] >> np.arange(52)) & 1).astype(np.uint8)
     return torch.from_numpy(rows[:, :INPUTS].copy()), torch.from_numpy(held), torch.from_numpy(tail[:, 1].copy())
@@ -37,7 +37,7 @@ def steps_loss(net, x, held, gen=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--data', required=True)
+    ap.add_argument('--data', required=True, nargs='+')
     ap.add_argument('--kind', choices=['once', 'steps'], required=True)
     ap.add_argument('--choose-from', type=int, required=True)
     ap.add_argument('--out', required=True)
