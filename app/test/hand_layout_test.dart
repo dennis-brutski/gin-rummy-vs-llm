@@ -111,12 +111,10 @@ void main() {
       ('10 cards in one group', [ten]),
       ('11 cards in one group', [eleven]),
       ('10 cards in four groups', ['6♣ 6♦ 6♠', '7♦ 7♥ 7♠', '3♠ 5♣ 9♦', '2♠']),
-      ('11 cards in four groups', [
-        '6♣ 6♦ 6♠',
-        '7♦ 7♥ 7♠',
-        '3♠ 5♣ 9♦ 9♠',
-        '2♠',
-      ]),
+      (
+        '11 cards in four groups',
+        ['6♣ 6♦ 6♠', '7♦ 7♥ 7♠', '3♠ 5♣ 9♦ 9♠', '2♠'],
+      ),
     ]) {
       for (final width in [818.0, 358.0]) {
         test('$name, $width wide', () {
