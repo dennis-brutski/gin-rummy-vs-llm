@@ -356,15 +356,16 @@ impl Rng {
     fn unit(&mut self) -> f64 { (self.next() >> 11) as f64 / (1u64 << 53) as f64 }
 }
 /// Deals the opponent's `missing` cards from `unseen` one by one with the guessing network, whose inputs
-/// for the view (1,100) are in net_input; the rest of `unseen`, shuffled, is the stock.
+/// for the view are the first ones of net_input; 53 more say what is dealt; the rest of `unseen`, shuffled, is the stock.
 #[no_mangle]
 pub unsafe extern "C" fn deal_hands(net: *const Net, known: u64, unseen: u64, missing: usize, count: usize, seed: u64, hands: *mut i64, stocks: *mut i64) {
     let net = &*net;
     let mut rng = Rng(seed);
     let (w, b) = &net.layers[0];
-    let base: Vec<f32> = net.input[..1100].iter().map(|&v| v as f32).collect();
+    let own = net.input.len() - 53;
+    let base: Vec<f32> = net.input[..own].iter().map(|&v| v as f32).collect();
     let mut seen = b.clone();
-    add_columns(&base, &w[..1100 * b.len()], &mut seen);
+    add_columns(&base, &w[..own * b.len()], &mut seen);
     let add = |y: &mut [f32], input: usize, v: f32| for (t, c) in y.iter_mut().zip(&w[input * b.len()..]) { *t += c * v; };
     let odds = |y: &[f32], free: u64| -> [f64; 52] {
         let top = bits(free).map(|c| y[idx(c)]).fold(f32::NEG_INFINITY, f32::max);
@@ -381,7 +382,7 @@ pub unsafe extern "C" fn deal_hands(net: *const Net, known: u64, unseen: u64, mi
             let free = unseen & !dealt;
             let p = if dealt == 0 && first.is_some() { first.unwrap() } else {
                 let mut y = y0.clone();
-                add(&mut y, 1152, left as f32 / 10.0);
+                add(&mut y, own + 52, left as f32 / 10.0);
                 let p = odds(&rest(net, 1, y), free);
                 if dealt == 0 { first = Some(p); }
                 p
@@ -390,7 +391,7 @@ pub unsafe extern "C" fn deal_hands(net: *const Net, known: u64, unseen: u64, mi
             let mut pick = 0;
             for c in bits(free) { pick = c; at -= p[idx(c)]; if at < 0.0 { break; } }
             dealt |= pick;
-            add(&mut y0, 1100 + idx(pick), 1.0);
+            add(&mut y0, own + idx(pick), 1.0);
         }
         *hands.add(d) = (known | dealt) as i64;
         let stock = std::slice::from_raw_parts_mut(stocks.add(d * stock_count), stock_count);

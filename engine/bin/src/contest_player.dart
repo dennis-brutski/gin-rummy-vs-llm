@@ -150,6 +150,9 @@ final class ContestBot {
     return _answers.current;
   }
 
+  /// Ends a bot that no longer answers.
+  void kill() => _process.kill(ProcessSignal.sigkill);
+
   Future<void> stop() async {
     await _process.stdin.close();
     await _process.exitCode;

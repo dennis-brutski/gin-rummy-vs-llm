@@ -10,6 +10,7 @@ import 'package:gin_engine/src/opponent_reading.dart';
 import 'package:gin_engine/src/win_chances.dart';
 
 import 'fast_net.dart';
+import 'opponent_memory.dart';
 
 const _moveOfCareful = {CarefulMove.discard: 3, CarefulMove.knock: 55, CarefulMove.gin: 107};
 
@@ -199,11 +200,11 @@ typedef ImaginedDeal = ({int hand, double weight, List<int> stock});
 
 /// Hands by [guesser] for the player of [view]. The guesses hold too many points late in a hand (measured
 /// 2026-12-24), so with [tilt] above 0 each is one of four, picked by exp(-[tilt] x turns past the fourth x points left).
-(List<int>, List<int>) dealFor(PlayerView view, FastNet guesser, {required int known, required int unseen, required int count, required int seed, double tilt = 0}) {
+(List<int>, List<int>) dealFor(PlayerView view, FastNet guesser, {required int known, required int unseen, required int count, required int seed, double tilt = 0, OpponentMemory? memory}) {
   final missing = 10 - bitsToCards(known).length;
   final late = tilt * max(0, view.history.where((m) => m.seat != view.seat && m.action is Discard).length - 4);
   final each = late > 0 && missing > 0 ? 4 : 1;
-  final (hands, stocks) = guesser.deal(guessFeatures(view), known: known, unseen: unseen, missing: missing, count: count * each, seed: seed);
+  final (hands, stocks) = guesser.deal(guesserFeatures(guesser, view, memory ?? OpponentMemory()), known: known, unseen: unseen, missing: missing, count: count * each, seed: seed);
   if (each == 1) return (hands, stocks);
   final random = Random(seed), size = stocks.length ~/ hands.length;
   final outHands = <int>[], outStocks = <int>[];
@@ -228,6 +229,9 @@ final class NetSearchPlayer implements Player {
 
   /// How much stronger the guessed hands are made late in a hand, see [dealFor].
   final double tilt;
+
+  /// What the caller told of this game's finished hands; for a [guesser] that takes it.
+  final memory = OpponentMemory();
 
   /// Deals played out in all by [_untilClear].
   int dealt = 0;
@@ -316,7 +320,7 @@ final class NetSearchPlayer implements Player {
     final hands = <int>[], stocks = <int>[];
     var weights = List.filled(deals, 1.0);
     if (own != null) {
-      final (h, s) = dealFor(view, own, known: known, unseen: unseen, count: max(deals, secondDeals), seed: random.nextInt(1 << 32), tilt: tilt);
+      final (h, s) = dealFor(view, own, known: known, unseen: unseen, count: max(deals, secondDeals), seed: random.nextInt(1 << 32), tilt: tilt, memory: memory);
       hands.addAll(h);
       stocks.addAll(s);
     } else {
@@ -335,7 +339,7 @@ final class NetSearchPlayer implements Player {
     }
     final start = FastHand.of(view, legal, hands[0], stocks.sublist(0, view.stockCount))..order = pile;
     if (most > deals && own != null) {
-      return _untilClear(view, moves, start, hands, stocks, (count) => dealFor(view, own, known: known, unseen: unseen, count: count, seed: random.nextInt(1 << 32), tilt: tilt));
+      return _untilClear(view, moves, start, hands, stocks, (count) => dealFor(view, own, known: known, unseen: unseen, count: count, seed: random.nextInt(1 << 32), tilt: tilt, memory: memory));
     }
     if (second != null) return _withSecond(view, legal, moves, start, hands, stocks);
     final out = net.playOut(start.state(), hands, stocks, [for (final m in moves) netActionIndex(m)], [

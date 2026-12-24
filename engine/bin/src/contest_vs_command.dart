@@ -142,9 +142,9 @@ Future<GameRecord> _game(
 
 /// [playGame], but a [ContestForfeit] gives the game to the opponent, as in
 /// the contest: a record without hands or points.
-Future<GameRecord> playOrForfeit(List<Player> players, int seed) async {
+Future<GameRecord> playOrForfeit(List<Player> players, int seed, {void Function(GameState, int, List<Action>, Decision)? onDecision}) async {
   try {
-    return await playGame(players, seed);
+    return await playGame(players, seed, onDecision: onDecision);
   } on ContestForfeit catch (e) {
     final names = [for (final p in players) p.name];
     return GameRecord(

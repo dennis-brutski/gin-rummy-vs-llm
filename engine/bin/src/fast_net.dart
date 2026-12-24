@@ -8,7 +8,7 @@ typedef _P = Pointer<Void>;
 
 /// The arithmetic of [NetWeights.forward] in native code (env FASTNET: the library). One per isolate; never freed.
 final class FastNet {
-  FastNet(NetWeights net, {int inputs = netInputs, int outputs = netOutputs}) {
+  FastNet(NetWeights net, {this.inputs = netInputs, int outputs = netOutputs}) {
     final lib = DynamicLibrary.open(Platform.environment['FASTNET']!);
     final layer = lib.lookupFunction<Pointer<Float> Function(_P, Size, Size), Pointer<Float> Function(_P, int, int)>('net_layer');
     final bias = lib.lookupFunction<Pointer<Float> Function(_P), Pointer<Float> Function(_P)>('net_bias');
@@ -28,6 +28,7 @@ final class FastNet {
     _forward = lib.lookupFunction<Void Function(_P), void Function(_P)>('net_forward', isLeaf: true);
   }
 
+  final int inputs;
   late final _P _net;
   late final Float64List _input;
   late final Float32List _output;

@@ -1,7 +1,7 @@
 // Spike: positions with the opponent's real hand, from games of the network against itself.
 // guess_games NET GAMES FIRST_SEED JOBS OUT_PREFIX self|mixed|bridge:DIR|contest:DIR:CLASS.
 // `mixed` gives each seat a style per game. The last two are outside bots (see search_vs.dart) in seat 1, against the network with a style;
-// only what the network sees of them is kept. A record: 1,100 inputs (byte, times 250),
+// only what the network sees of them is kept. A record: 1,100 inputs and the 12 of OpponentMemory (byte, times 250),
 // the opponent's hidden cards (int64), the game's seed (int64).
 import 'dart:async';
 import 'dart:convert';
@@ -16,6 +16,7 @@ import 'package:gin_engine/src/fast_hand.dart';
 import 'gath_vs.dart' show House;
 import 'src/contest_player.dart';
 import 'src/fast_net.dart';
+import 'src/opponent_memory.dart';
 import 'src/styled_player.dart';
 
 const _share = 0.25;
@@ -27,6 +28,12 @@ Player _style(FastNet net, Random r) => switch (r.nextInt(10)) {
   5 => GreedyPlayer(),
   _ => StyledPlayer.any(net, r),
 };
+
+void _tell(List<OpponentMemory> memory, GameState s) {
+  for (var seat = 0; seat < 2; seat++) {
+    memory[seat].sawHand(s, seat);
+  }
+}
 
 Future<int> _work(String weights, int games, int first, int job, int jobs, String out, String styles) async {
   final mixed = styles == 'mixed', outside = styles.contains(':');
@@ -53,6 +60,7 @@ Future<int> _work(String weights, int games, int first, int job, int jobs, Strin
       }
     }
     final block = BytesBuilder(copy: false);
+    final memory = [OpponentMemory(), OpponentMemory()];
     var s = newGame(seed);
     while (s.phase != Phase.gameOver && s.handNo < 200) {
       if (s.phase == Phase.handOver) {
@@ -68,29 +76,41 @@ Future<int> _work(String weights, int games, int first, int job, int jobs, Strin
       final legal = [for (final a in legalActions(s)) if (a is! BigGin) a];
       if (legal.length == 1) {
         s = apply(s, legal.single);
+        if (s.phase == Phase.handOver) _tell(memory, s);
         continue;
       }
       final v = viewFor(s, s.turn);
       if (outside ? s.turn == 0 && random.nextBool() : random.nextDouble() < _share) {
-        final x = guessFeatures(v);
-        final row = Uint8List(guessInputs + 16);
-        for (var i = 0; i < guessInputs; i++) {
+        final x = [...guessFeatures(v), ...memory[s.turn].features()];
+        final row = Uint8List(x.length + 16);
+        for (var i = 0; i < x.length; i++) {
           row[i] = (x[i] * 250).round().clamp(0, 255);
         }
         final hidden = cardsToBits(s.hands[1 - s.turn]) & ~cardsToBits(knownOpponentCards(v));
         ByteData.sublistView(row)
-          ..setInt64(guessInputs, hidden, Endian.little)
-          ..setInt64(guessInputs + 8, seed, Endian.little);
+          ..setInt64(x.length, hidden, Endian.little)
+          ..setInt64(x.length + 8, seed, Endian.little);
         block.add(row);
       }
-      final action = (await players[s.turn].decide(v, legal)).action;
+      final Action action;
+      try {
+        action = (await players[s.turn].decide(v, legal).timeout(const Duration(minutes: 1))).action;
+      } on TimeoutException {
+        // A bot in an endless loop (Florida has one): leave the game out.
+        bot?.kill();
+        process?.kill(ProcessSignal.sigkill);
+        block.clear();
+        dropped++;
+        break;
+      }
       s = apply(s, action);
+      if (s.phase == Phase.handOver) _tell(memory, s);
       if (action is Knock || action is Gin) house?.sawHand(s.lastHand!, 1);
     }
     await bot?.stop();
     await process?.stdin.close();
     await process?.exitCode;
-    written += block.length ~/ (guessInputs + 16);
+    written += block.length ~/ (guessInputs + memoryInputs + 16);
     file.writeFromSync(block.takeBytes());
   }
   file.closeSync();

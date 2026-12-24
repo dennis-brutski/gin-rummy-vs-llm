@@ -1,4 +1,4 @@
-// Scratch tool: matches of `net`, `search:DEALS:MARGIN`, `house` (Rust bridge) and `contest:CLASS` (BRIDGE is then the folder of
+// Scratch tool: matches of `net`, `search:DEALS:MARGIN`, `house` or `house:STRENGTH` (Rust bridge) and `contest:CLASS` (BRIDGE is then the folder of
 // tool/contest/build.sh), contest scoring, each deal twice.
 // search_vs BRIDGE NET A B GAMES SEED JOBS
 import 'dart:async';
@@ -13,6 +13,7 @@ import 'src/contest_player.dart';
 import 'src/contest_vs_command.dart';
 import 'src/fast_net.dart';
 import 'src/net_search.dart';
+import 'src/opponent_memory.dart';
 import 'src/own_guess.dart';
 
 typedef _Setup = ({String bridge, String net, String a, String b, int seed});
@@ -36,8 +37,8 @@ Future<_Played> _game(_Setup o, int g) async {
       contest.add(await ContestBot.start(o.bridge, name.substring(8)));
       return ContestPlayer(name, contest.last.ask);
     }
-    if (name == 'house') {
-      final h = await start(['${o.bridge}/bridge', 'tournament', '${o.seed * 1000 + g}']);
+    if (name == 'house' || name.startsWith('house:')) {
+      final h = await start(['${o.bridge}/bridge', name == 'house' ? 'tournament' : name.substring(6), '${o.seed * 1000 + g}']);
       return houses[h] = h;
     }
     // `guess:` takes the opponent's hands from the Rust bridge, `search:` from the Teacher's rule.
@@ -50,7 +51,7 @@ Future<_Played> _game(_Setup o, int g) async {
     final own = kind == 'once' || kind == 'steps' || kind == 'mixed' ? OwnGuess('${Platform.environment['GUESS']}/$kind.json', steps: kind != 'once', seed: o.seed * 1000 + g) : null;
     final guesser = kind == 'guess' ? await start(['${o.bridge}/worlds', '${o.seed * 1000 + g}']) : null;
     // `fast:` is `mixed:` with the deals made in native code too.
-    final dealer = kind == 'fast' || kind == 'wait' || kind == 'second' || kind == 'more' ? FastNet(NetWeights.load('${Platform.environment['GUESS']}/mixed.json', inputs: guessInputs + 53, outputs: guessOutputs), inputs: guessInputs + 53, outputs: guessOutputs) : null;
+    final dealer = kind == 'fast' || kind == 'wait' || kind == 'second' || kind == 'more' ? loadGuesser('${Platform.environment['GUESS']}/mixed.json') : null;
     searches.add(NetSearchPlayer(name, FastNet(NetWeights.cached(o.net)), deals: int.parse(deals), margin: double.parse(margin), seed: gameSeed * 2 + g % 2, worlds: guesser?.worlds ?? own?.worlds, guesser: dealer, waits: kind == 'wait', opponentWaits: kind == 'wait' ? int.parse(share.single) : 0,
         second: kind == 'second' ? FastNet(NetWeights.load(Platform.environment['SECOND']!, inputs: secondInputs), inputs: secondInputs) : null,
         secondDeals: kind == 'second' ? int.parse(share[0]) : 0, weight: kind == 'second' ? int.parse(share[1]) / 100 : 0,
@@ -63,12 +64,18 @@ Future<_Played> _game(_Setup o, int g) async {
   final a = await player(o.a), b = await player(o.b);
   final seats = g.isEven ? [a, b] : [b, a];
   try {
-    final r = contest.isNotEmpty ? await playOrForfeit(seats, gameSeed) : await playGame(seats, gameSeed, onDecision: (s, turn, legal, d) {
-      if (d.action is! Knock && d.action is! Gin) return;
-      for (final MapEntry(key: h, value: p) in houses.entries) {
-        h.sawHand(apply(s, d.action).lastHand!, seats.indexOf(p));
+    void saw(GameState s, int turn, List<Action> legal, Decision d) {
+      final after = apply(s, d.action);
+      if (after.phase != Phase.handOver) return;
+      for (final p in searches) {
+        p.memory.sawHand(after, seats.indexOf(p));
       }
-    });
+      for (final MapEntry(key: h, value: p) in houses.entries) {
+        h.sawHand(after.lastHand!, seats.indexOf(p));
+      }
+    }
+
+    final r = contest.isNotEmpty ? await playOrForfeit(seats, gameSeed, onDecision: saw) : await playGame(seats, gameSeed, onDecision: saw);
     int sum(int Function(NetSearchPlayer) f) => searches.fold(0, (t, p) => t + f(p));
     return (r, sum((p) => p.watch.elapsedMilliseconds), sum((p) => p.asked), sum((p) => p.searched), sum((p) => p.changed), sum((p) => p.waited));
   } finally {
@@ -111,7 +118,7 @@ Future<void> main(List<String> args) async {
 
   await Future.wait([for (var j = 0; j < int.parse(jobsText); j++) work()]);
   String p(double x) => '${(x * 100).toStringAsFixed(1)}%';
-  final pair = evaluate([a, b], records).pairs.single;
+  final pair = evaluate([for (final n in [a, b]) n.split(':').first == 'house' ? 'house' : n], records).pairs.single;
   for (final s in [pair.a, pair.b]) {
     print('${s.player} won ${s.wins} of ${s.games}: ${p(s.winRate)} [${p(s.interval.lo)}–${p(s.interval.hi)}], hands ${p(s.handWinRate)}, gin ${p(s.ginShare)}, undercuts ${p(s.undercutShare)}, ${s.averagePoints.round()} points per game');
   }
