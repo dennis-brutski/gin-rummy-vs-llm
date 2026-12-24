@@ -23,6 +23,10 @@ cards: win rates, seconds per move, and how often a model's answer isn't one of 
 | **Replay: choose a hand** | | |
 | <img src="screenshots/replay-hands.png" width="240" alt="Replay: choose a hand"> | | |
 
+**Play, with the phone held sideways**
+
+<img src="screenshots/play-landscape.png" width="600" alt="Play in landscape">
+
 The screenshots are rendered by a test, with made-up games and results. After a UI change,
 regenerate them with:
 
