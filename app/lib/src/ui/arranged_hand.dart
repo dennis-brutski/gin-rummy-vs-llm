@@ -17,8 +17,9 @@ typedef CardMove = void Function(
   required bool after,
 });
 
-/// Your hand in your order: up to two rows of groups, each labelled `Set`,
-/// `Run` or `Loose`, the drawn card ringed and tagged `New`.
+/// Your hand in your order: up to two rows of groups, or with [oneRow] a
+/// single centred one, each group labelled `Set`, `Run` or `Loose`, the drawn
+/// card ringed and tagged `New`.
 ///
 /// A tap reports the card through [onTap]. A dragged card dropped on another
 /// goes before or after it ([onMove]); dropped on the [discardPile] it is
@@ -34,6 +35,7 @@ class ArrangedHand extends StatefulWidget {
     this.selected,
     this.moving = false,
     required this.cardWidth,
+    this.oneRow = false,
     this.drawnFrom,
     this.discardPile,
     this.guesses,
@@ -49,6 +51,9 @@ class ArrangedHand extends StatefulWidget {
   /// Whether the [selected] card waits for the card it should follow.
   final bool moving;
   final double cardWidth;
+
+  /// Whether all cards make one row, however many they are.
+  final bool oneRow;
 
   /// The global rectangle of the pile the new card came from.
   final Rect? drawnFrom;
@@ -122,6 +127,7 @@ class _ArrangedHandState extends State<ArrangedHand> {
           a.groups,
           width: width,
           cardWidth: widget.cardWidth,
+          oneRow: widget.oneRow,
         );
         final height = rowHeight * (layout.rows < 1 ? 1 : layout.rows);
         final cards = <Widget>[];

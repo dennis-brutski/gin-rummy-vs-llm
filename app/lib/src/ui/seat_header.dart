@@ -35,10 +35,6 @@ class SeatHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = isAi ? AppColors.teal : AppColors.amber;
-    final thinking = this.thinking;
-    final reason = this.reason;
-    final note = this.note;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -52,82 +48,141 @@ class SeatHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: accent.withValues(alpha: 0.4)),
-                ),
-                child: Icon(
-                  isAi ? Icons.smart_toy_outlined : Icons.person_outline,
-                  size: 20,
-                  color: accent,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Space Grotesk',
-                        fontWeight: FontWeight.w600,
-                        fontSize: 16,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    Text(
-                      'Score $score',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (thinking != null)
-                ThinkingChip(thinking)
-              else if (cards case final n? when n > 0)
-                _FaceDownCards(count: n),
-            ],
+          SeatTitle(
+            name: name,
+            score: score,
+            isAi: isAi,
+            thinking: thinking,
+            cards: cards,
           ),
-          if (reason != null && reason.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                '“$reason”',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontStyle: FontStyle.italic,
-                  color: AppColors.teal,
-                ),
-              ),
-            )
-          else if (note != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                note,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: AppColors.muted),
-              ),
-            ),
+          SeatReason(reason: reason, note: note),
         ],
       ),
+    );
+  }
+}
+
+/// The line of a [SeatHeader]: the seat's icon, name, [score], and its
+/// face-down cards or the `Thinking 1.2s` chip at the right end.
+///
+/// Without a [score] there is no line for it, and the cards or the chip
+/// follow right after the name.
+class SeatTitle extends StatelessWidget {
+  const SeatTitle({
+    super.key,
+    required this.name,
+    this.score,
+    this.isAi = true,
+    this.thinking,
+    this.cards,
+  });
+
+  final String name;
+  final int? score;
+  final bool isAi;
+  final Duration? thinking;
+  final int? cards;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = isAi ? AppColors.teal : AppColors.amber;
+    final score = this.score;
+    final thinking = this.thinking;
+    return Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: accent.withValues(alpha: 0.4)),
+          ),
+          child: Icon(
+            isAi ? Icons.smart_toy_outlined : Icons.person_outline,
+            size: 20,
+            color: accent,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          fit: score == null ? FlexFit.loose : FlexFit.tight,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: 'Space Grotesk',
+                  fontWeight: FontWeight.w600,
+                  fontSize: 16,
+                  color: AppColors.text,
+                ),
+              ),
+              if (score != null)
+                Text(
+                  'Score $score',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+            ],
+          ),
+        ),
+        if (score == null) const SizedBox(width: 12),
+        if (thinking != null)
+          ThinkingChip(thinking)
+        else if (cards case final n? when n > 0)
+          _FaceDownCards(count: n),
+      ],
+    );
+  }
+}
+
+/// A seat's last [reason], or else the muted [note], [gap] below what is
+/// above it; nothing without either. At most [maxLines] long, by default 2
+/// for a reason and 1 for a note.
+class SeatReason extends StatelessWidget {
+  const SeatReason({super.key, this.reason, this.note, this.maxLines});
+
+  final String? reason;
+  final String? note;
+  final int? maxLines;
+
+  static const double gap = 6;
+
+  @override
+  Widget build(BuildContext context) {
+    final reason = this.reason;
+    final note = this.note;
+    final Widget text;
+    if (reason != null && reason.isNotEmpty) {
+      text = Text(
+        '“$reason”',
+        maxLines: maxLines ?? 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 12,
+          fontStyle: FontStyle.italic,
+          color: AppColors.teal,
+        ),
+      );
+    } else if (note != null) {
+      text = Text(
+        note,
+        maxLines: maxLines ?? 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12, color: AppColors.muted),
+      );
+    } else {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: gap),
+      child: text,
     );
   }
 }
