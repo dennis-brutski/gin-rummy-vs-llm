@@ -32,3 +32,4 @@ export 'src/series.dart';
 export 'src/stats.dart';
 export 'src/value_lost.dart';
 export 'src/view.dart';
+export 'src/workers.dart' show endWith;

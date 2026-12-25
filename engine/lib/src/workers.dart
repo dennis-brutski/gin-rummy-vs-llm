@@ -99,7 +99,7 @@ void workFor<Q, A>(
   ({Isolate parent, SendPort answers, A Function(Q question) work}) job,
 ) {
   final (:parent, :answers, :work) = job;
-  _endWith(parent);
+  endWith(parent);
   final questions = ReceivePort();
   answers.send(questions.sendPort);
   questions.listen((question) {
@@ -116,8 +116,8 @@ void workFor<Q, A>(
   });
 }
 
-/// Ends this isolate once [parent] is gone, however it went.
-void _endWith(Isolate parent) {
+/// Ends this isolate once [parent], which started it, is gone, however it went.
+void endWith(Isolate parent) {
   final gone = ReceivePort()..listen((_) => Isolate.exit());
   parent.addOnExitListener(gone.sendPort);
 
