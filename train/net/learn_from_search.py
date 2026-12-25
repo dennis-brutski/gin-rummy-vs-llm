@@ -15,8 +15,9 @@ import time
 import numpy as np
 import torch
 
+from export_bin import export
 from layout import INPUTS, OUTPUTS, suit_swaps
-from networks import linears, load_actor, network, save_gnn, save_json
+from networks import linears, load_actor, network, replace, save_json
 
 ROW = INPUTS + OUTPUTS + 2
 
@@ -156,7 +157,7 @@ def main():
         print(f'epoch {epoch}/{a.epochs}  loss {total / len(train):.5f}  gain {gain:+.3f} ± {error:.3f}  '
               f'moves changed {100 * changed:.1f}%, to one not played out {100 * lost:.2f}%  {time.time() - began:.0f} s', flush=True)
     save_json(net, pathlib.Path(a.out + '.json'))
-    save_gnn(net, pathlib.Path(a.out + '.gnn'))
+    replace(pathlib.Path(a.out + '.gnn'), lambda part: export(a.out + '.json', part))
 
 
 if __name__ == '__main__':

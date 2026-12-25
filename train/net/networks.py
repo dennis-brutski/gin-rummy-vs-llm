@@ -57,12 +57,3 @@ def replace(path, write):
 def save_json(net, path):
     layers = [{'w': m.weight.tolist(), 'b': m.bias.tolist()} for m in linears(net)]
     replace(path, lambda p: p.write_text(json.dumps({'layers': layers}), encoding='utf-8'))
-
-
-def save_gnn(net, path):
-    layers = linears(net)
-    out = [b'GNN1', struct.pack('<I', len(layers))]
-    for m in layers:
-        out += [struct.pack('<II', *m.weight.shape)]
-        out += [t.detach().cpu().numpy().astype('<f4').tobytes() for t in (m.weight, m.bias)]
-    replace(path, lambda p: p.write_bytes(b''.join(out)))
