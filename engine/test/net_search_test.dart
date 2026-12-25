@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_engine/src/fast_hand.dart';
+import 'package:gin_engine/src/win_chances.dart';
 import 'package:test/test.dart';
 
 import 'look_ahead/nets.dart';
@@ -340,6 +341,53 @@ void main() {
         (p.deals, p.mostDeals, p.margin, p.name),
         (60, 960, 1.5, 'neural-search'),
       );
+    });
+
+    test('mega compares up to 8 moves of at least 0.1%, on 120 to 1920 '
+        'deals', () {
+      final net = fixedNet(netInputs, netOutputs, {
+        for (final (i, card) in knockView.hand.indexed)
+          NetOutput.discard.start + bit(card).bitLength - 1: i / 10,
+        // About 0.4% and 0.03% of the others' chances together.
+        NetOutput.discard.start + idx('A♠'): -4,
+        NetOutput.discard.start + idx('2♠'): -7,
+      });
+      NetSearchPlayer mega(NetWeights net) => NetSearchPlayer.mega(
+        net: net,
+        playouts: neverEnds,
+        dealing: dealing,
+        seed: 8,
+      );
+      final p = mega(net);
+      expect((p.deals, p.mostDeals, p.margin), (120, 1920, 2));
+      expect(p.table, same(WinChances.neural));
+      final legal = knockLegal.whereType<Discard>().toList();
+      expect(p.compared(knockView, legal), [
+        for (final card in knockView.hand.reversed.take(8)) Discard(card),
+      ]);
+      final three = [Discard(c('K♣')), Discard(c('A♠')), Discard(c('2♠'))];
+      expect(p.compared(knockView, three), three.take(2));
+    });
+
+    test('playouts plays the moves out that net picks', () async {
+      final net = randomNet(netInputs, netOutputs, 2);
+      final other = randomNet(netInputs, netOutputs, 3);
+      Future<LookAhead> look(NetWeights net, NetWeights? playouts) =>
+          NetSearchPlayer(
+            net: net,
+            playouts: playouts,
+            dealing: dealing,
+            seed: 8,
+            deals: 6,
+            mostDeals: 12,
+          ).lookAhead(knockView, knockLegal);
+      final own = await look(net, null);
+      final same = await look(net, net);
+      expect(same.move, own.move);
+      expect(same.winChances, own.winChances);
+      final mixed = await look(net, other);
+      expect(mixed.winChances.keys, own.winChances.keys);
+      expect(mixed.winChances, isNot(own.winChances));
     });
 
     test('goes gin when it can, whatever the network says', () async {

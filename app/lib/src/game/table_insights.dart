@@ -9,7 +9,7 @@ import '../models/net_asset.dart';
 import '../settings.dart';
 import 'game_controller.dart';
 
-/// The Thinking Neural bot's look at your moves; null when [stop] completed
+/// A thinking bot's look at your moves; null when [stop] completed
 /// first.
 typedef LookAheadRun =
     Future<LookAhead?> Function(
@@ -32,8 +32,10 @@ class TableInsights extends ChangeNotifier {
     Future<NetWeights> Function()? guessWeights,
     this._neuralBot = newNeuralPlayer,
     LookAheadRun? lookAhead,
+    LookAheadRun? megaLookAhead,
   }) : _guessWeights = guessWeights ?? NetAsset.handGuess.load,
        _lookAhead = lookAhead ?? newThinkingNeuralPlayer().lookAhead,
+       _megaLookAhead = megaLookAhead ?? newMegaPlayer().lookAhead,
        _guessOn = settings.showGuess {
     if (_guessOn) _loadGuessNet();
     _followTurn();
@@ -50,8 +52,9 @@ class TableInsights extends ChangeNotifier {
   /// Makes the Neural bot of [Settings.showNeuralMoves].
   final NetPlayer Function() _neuralBot;
 
-  /// Asks the Thinking Neural bot of [Settings.showNeuralMoves].
+  /// Ask the Thinking Neural bot and the Mega bot, by [Settings.megaMoves].
   final LookAheadRun _lookAhead;
+  final LookAheadRun _megaLookAhead;
 
   /// [Settings.showGuess] as last followed, to see when it is switched on.
   bool _guessOn;
@@ -70,9 +73,10 @@ class TableInsights extends ChangeNotifier {
   GameState? _scoredFor;
   MoveChances? _moveChances;
 
-  /// The state the Thinking Neural bot was last asked about, and what stops it
-  /// while it thinks.
+  /// The state a thinking bot was last asked about, whether that was the Mega
+  /// bot, and what stops it while it thinks.
   GameState? _lookedAt;
+  bool _lookedMega = false;
   Completer<void>? _stop;
 
   bool _disposed = false;
@@ -101,11 +105,11 @@ class TableInsights extends ChangeNotifier {
     return _guesses;
   }
 
-  /// Whether the Thinking Neural bot is still thinking about your moves.
+  /// Whether the thinking bot is still at work on your moves.
   bool get lookingAhead => _stop != null;
 
   /// At first how likely the Neural bot is to choose each of your legal moves
-  /// and the move it would play; once the Thinking Neural bot is done, your
+  /// and the move it would play; once the thinking bot is done, your
   /// chance to win after each move it compared, and its move. When it had
   /// nothing to compare, only the marked move is its own. Both see only what
   /// you see; worked out once per state. Null when off or when it is not your
@@ -130,24 +134,27 @@ class TableInsights extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Asks the Thinking Neural bot about your turn, once per state, and stops
+  /// Asks the thinking bot about your turn, once per state and bot, and stops
   /// it when that turn is over: the opponent needs the processor then.
   void _followTurn() {
     final yours = settings.showNeuralMoves && controller.humanLegal.isNotEmpty;
     final s = yours ? controller.state : null;
-    if (identical(s, _lookedAt)) return;
+    final mega = settings.megaMoves;
+    if (identical(s, _lookedAt) && (s == null || mega == _lookedMega)) return;
     _stopLooking();
     _lookedAt = s;
+    _lookedMega = mega;
     if (s != null) unawaited(_look(s, controller.humanLegal));
   }
 
   Future<void> _look(GameState s, List<Action> legal) async {
     final stop = _stop = Completer<void>();
-    // Back to the first view when the setting was switched off and on.
+    // Back to the first view when a setting was switched on the same turn.
     _scoredFor = null;
     LookAhead? look;
     try {
-      look = await _lookAhead(viewFor(s, _you), legal, stop: stop.future);
+      final ask = _lookedMega ? _megaLookAhead : _lookAhead;
+      look = await ask(viewFor(s, _you), legal, stop: stop.future);
     } on Object catch (e) {
       debugPrint('No look ahead: $e');
     }

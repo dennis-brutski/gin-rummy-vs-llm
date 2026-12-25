@@ -1,4 +1,5 @@
 import 'careful_hand_outcomes.dart';
+import 'neural_hand_outcomes.dart';
 
 /// The chance to win the game from every score and for either dealer, worked
 /// out from how often each result of a hand comes up.
@@ -11,6 +12,9 @@ final class WinChances {
 
   /// With both players playing as Careful; worked out when first used.
   static final WinChances careful = WinChances(carefulHandOutcomes);
+
+  /// With both players playing as a strong network; worked out when first used.
+  static final WinChances neural = WinChances(neuralHandOutcomes);
 
   /// The steps of a game already won.
   static const certain = 100000;

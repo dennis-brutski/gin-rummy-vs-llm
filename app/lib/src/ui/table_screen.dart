@@ -620,7 +620,7 @@ class _Centre extends StatelessWidget {
 class _OverlayLine extends StatelessWidget {
   const _OverlayLine({required this.looking, required this.toWin});
 
-  /// Whether the Thinking Neural bot is still at work.
+  /// Whether the thinking bot is still at work.
   final bool looking;
 
   /// [MoveChances.toWin]; null while there are no numbers.

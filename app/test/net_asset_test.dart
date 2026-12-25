@@ -16,6 +16,8 @@ void main() {
     ("the Neural bot's network", NetAsset.neuralBot, netInputs, netOutputs),
     ('the guessing network', NetAsset.handGuess, guessInputs, guessOutputs),
     ('the dealing network', NetAsset.handDeal, dealInputs, dealOutputs),
+    ("the Mega bot's moves", NetAsset.megaMoves, netInputs, netOutputs),
+    ("the Mega bot's playouts", NetAsset.megaPlayouts, netInputs, netOutputs),
   ]) {
     group(what, () {
       test('loads from the app, once, with the sizes of the engine', () async {

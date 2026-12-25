@@ -213,10 +213,12 @@ void main() {
     expect(d.action, (await engine.decide(view, legal)).action);
   });
 
-  test('the Thinking Neural bot is named by its id, as in the engine', () {
-    expect(
-      botById('neural-search')!.newPlayer(),
-      isA<BackgroundPlayer>().having((p) => p.name, 'name', 'neural-search'),
-    );
+  test('the thinking bots are named by their ids', () {
+    for (final id in ['neural-search', 'mega']) {
+      expect(
+        botById(id)!.newPlayer(),
+        isA<BackgroundPlayer>().having((p) => p.name, 'name', id),
+      );
+    }
   });
 }

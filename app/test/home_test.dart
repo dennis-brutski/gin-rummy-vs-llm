@@ -186,6 +186,7 @@ void main() {
   for (final (bot, engine) in [
     (builtInBots[0], isA<NetPlayer>()),
     (builtInBots[1], isA<BackgroundPlayer>()),
+    (builtInBots[2], isA<BackgroundPlayer>()),
   ]) {
     testWidgets('new game against the ${bot.label} opens the table', (
       tester,
@@ -589,6 +590,33 @@ void main() {
     final saved = Settings.load(File('${device.dir.path}/settings.json'));
     expect(saved.showNeuralMoves, isTrue);
     expect(saved.showGuess, isFalse);
+  });
+
+  testWidgets('with its switch on, the bot that thinks can be chosen', (
+    tester,
+  ) async {
+    await loadAppFonts(tester);
+    setPhoneView(tester, size: const Size(360, 780));
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(),
+      games: MemoryGameStore(),
+      device: device,
+    );
+    await tester.tap(find.bySemanticsLabel('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mega bot'), findsNothing);
+    final toggle = find.bySemanticsLabel("Show Neural bot's moves");
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('Thinking Neural bot'), findsOneWidget);
+    await tester.ensureVisible(find.text('Mega bot'));
+    await tester.tap(find.text('Mega bot'));
+    await tester.pumpAndSettle();
+    final saved = Settings.load(File('${device.dir.path}/settings.json'));
+    expect(saved.megaMoves, isTrue);
+    expect(saved.showNeuralMoves, isTrue);
   });
 
   testWidgets('screen stays awake while a download outlives a game', (
@@ -1077,18 +1105,18 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('offers exactly the Neural bot and the Thinking Neural bot, '
-        'without a level', (tester) async {
+    testWidgets('offers exactly the three built-in bots, without a level', (tester) async {
       await openSheet(tester);
-      expect(find.bySemanticsLabel('Bots, 2'), findsOneWidget);
+      expect(find.bySemanticsLabel('Bots, 3'), findsOneWidget);
       expect(
         [for (final bot in builtInBots) bot.label],
-        ['Neural bot', 'Thinking Neural bot'],
+        ['Neural bot', 'Thinking Neural bot', 'Mega bot'],
       );
       final tops = [
         for (final bot in builtInBots) tester.getTopLeft(_opponentTile(bot)).dy,
       ];
       expect(tops[0], lessThan(tops[1]));
+      expect(tops[1], lessThan(tops[2]));
       for (final bot in builtInBots) {
         expect(
           tester
@@ -1206,6 +1234,7 @@ void main() {
     final again = Settings.load(file);
     expect(again.showNeuralMoves, isTrue);
     expect(again.showGuess, isFalse);
+    expect(again.megaMoves, isFalse);
   });
 
   group('in landscape', () {

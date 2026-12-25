@@ -52,6 +52,7 @@ void main() {
     for (final (id, label) in [
       ('neural', 'Neural bot'),
       ('neural-search', 'Thinking Neural bot'),
+      ('mega', 'Mega bot'),
     ]) {
       for (final p in [
         Participant.of(botById(id)!),
@@ -60,7 +61,7 @@ void main() {
         check(p, id: id, label: label, logType: 'bot', logName: label);
       }
     }
-    expect(builtInBots, hasLength(2));
+    expect(builtInBots, hasLength(3));
   });
 
   test('a built-in and an added model are logged by their id', () async {

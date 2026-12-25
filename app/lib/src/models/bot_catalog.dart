@@ -49,11 +49,23 @@ const List<BotInfo> builtInBots = [
     label: 'Thinking Neural bot',
     description:
         'The Neural bot, but it plays its best moves out against hands you '
-        'might hold before it picks one. The strongest bot.',
+        'might hold before it picks one.',
     detail: 'Built in · thinks a few seconds',
     newPlayer: newThinkingNeuralPlayer,
   ),
+  BotInfo(
+    id: 'mega',
+    label: 'Mega bot',
+    description:
+        'Thinks like the Thinking Neural bot, but longer and with larger '
+        'networks. The strongest bot.',
+    detail: 'Built in · thinks longest',
+    newPlayer: newMegaPlayer,
+  ),
 ];
+
+/// All processor cores but one, which is left to the screen.
+final int _cores = max(1, Platform.numberOfProcessors - 1);
 
 /// The Neural bot, deciding on the main isolate: a move takes about a
 /// millisecond. Throws a [StateError] before [NetAsset.neuralBot] is loaded.
@@ -68,16 +80,36 @@ BackgroundPlayer newThinkingNeuralPlayer({int? seed}) => BackgroundPlayer(
   newPlayer: _thinkingNeural,
 );
 
-/// Shares the work over all processor cores but one, which is left to the
-/// screen. It still runs in an isolate of its own: choosing the moves and
-/// copying the weights for the others would hold the screen up.
+/// It still runs in an isolate of its own: choosing the moves and copying the
+/// weights for the others would hold the screen up.
 NetSearchPlayer _thinkingNeural(int seed, List<NetWeights> nets) =>
     NetSearchPlayer(
       net: nets[0],
       dealing: nets[1],
       seed: seed,
-      cores: max(1, Platform.numberOfProcessors - 1),
+      cores: _cores,
     );
+
+/// The Mega bot: [NetSearchPlayer.mega], whose large network picks the moves
+/// and whose smaller one plays them out, in the background.
+BackgroundPlayer newMegaPlayer({int? seed}) => BackgroundPlayer(
+  name: 'mega',
+  seed: seed,
+  nets: [
+    NetAsset.megaMoves.load,
+    NetAsset.megaPlayouts.load,
+    NetAsset.handDeal.load,
+  ],
+  newPlayer: _mega,
+);
+
+NetSearchPlayer _mega(int seed, List<NetWeights> nets) => NetSearchPlayer.mega(
+  net: nets[0],
+  playouts: nets[1],
+  dealing: nets[2],
+  seed: seed,
+  cores: _cores,
+);
 
 /// The built-in bot with [id], or null.
 BotInfo? botById(String id) {

@@ -347,6 +347,28 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
                 value: settings.showNeuralMoves,
                 onChanged: (v) => settings.showNeuralMoves = v,
               ),
+              if (settings.showNeuralMoves) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _Choice(
+                        label: 'Thinking Neural bot',
+                        selected: !settings.megaMoves,
+                        onTap: () => settings.megaMoves = false,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _Choice(
+                        label: 'Mega bot',
+                        selected: settings.megaMoves,
+                        onTap: () => settings.megaMoves = true,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
