@@ -285,9 +285,9 @@ E2 is a 640 → 512 → 512 → 160 network trained on 500,000 labelled position
 (`docs/training/2026-12-small-net-spike.md`). It was the app's Neural bot; the
 app now plays with a network of the same layout that started from E2, got
 better by playing against itself and then learned from the Thinking Neural
-bot's search in 18,000 games. The scripts for these two steps are not on
+bot's search in 18,000 games. The scripts for playing against itself are not on
 `master` yet, so the steps below rebuild E2, the starting point, not the app's
-network.
+network. The search step is the next section.
 
 Start from the label files, or get them back from the published dataset
 ([gin-rummy-teacher-positions](https://huggingface.co/datasets/dennis-brutski/gin-rummy-teacher-positions)):
@@ -317,6 +317,86 @@ python net/export_bin.py net-e2.json net-e2.bin   # E2 in the app's GNN1 format
 Training keeps the epoch with the lowest value lost on
 `net-choose-meld.jsonl`. The order and the halving were checked line by line against the mix E2
 was trained on (2026-12-21); training itself is not bit-for-bit repeatable.
+
+## Learning from the search on the RTX 3080 machine
+
+`learn_round.py` does a whole round: the bot plays games against itself and
+records how good each move was (`engine/bin/search_games.dart`), then a network
+learns from that (`net/learn_from_search.py`). Both steps use the graphics card.
+
+**Nobody has run this on the card yet.** Do the two checks below first.
+
+### Install and build
+
+After the steps of `docs/training/windows-rtx-3080.md` (with `build-essential`
+and `uv sync`), also install [Rust](https://rustup.rs) and
+[Dart](https://dart.dev/get-dart) 3.14 or newer. CUDA's own compiler (`nvcc`)
+is not needed. Then:
+
+```sh
+(cd engine && dart pub get)
+cd train
+uv run net/build_native.py
+```
+
+This writes `libfastnet.so` (the playouts, for this PC's processor) and
+`libcardnet.so` (the network, through the PyTorch in `train/.venv`) to
+`train/runs/native/`. Build again after a `git pull` or a new PyTorch.
+
+### Files to copy
+
+The networks and tables are not in git. Copy these from `train/runs/` on the
+main PC to `train/runs/` here:
+
+- the network that plays, and the one that learns if it is another (`.json` or
+  `.gnn`; the two may have different widths);
+- the guessing network, which deals the opponent's cards one by one (1153 inputs,
+  52 outputs);
+- the win table that `WIN_TABLE` named there (`.json`).
+
+### Check
+
+In `train/`, with the names of your files:
+
+```sh
+(cd ../engine && dart compile exe bin/playout_check.dart -o ../train/runs/native/playout_check)
+export FASTNET=$PWD/runs/native/libfastnet.so CARDNET=$PWD/runs/native/libcardnet.so
+export NET_DEVICE=cuda WIN_TABLE=runs/table.json
+# Same play: at least 99.5% of the playouts make the same moves as on the processor, or it fails.
+runs/native/playout_check same runs/plays.json
+# Speed: the same games on the processor and on the card, about a minute each.
+runs/native/playout_check speed runs/plays.json runs/guesser.json
+```
+
+`speed` prints for both ways the games per hour and the share of the time spent
+guessing hands (on the processor in both), and for the card the average batch
+and how much of the time the network was busy. Two numbers after the networks
+change the seconds (60) and the games played at the same time on the card (4
+per processor thread): `speed runs/plays.json runs/guesser.json 60 96`. If the
+network is busy most of the time, the card is the limit; if not, the processor
+is, or too few games run at the same time.
+
+### Start, and go on after a stop
+
+```sh
+uv run learn_round.py --plays runs/plays.json --learns runs/learns.json \
+  --guesser runs/guesser.json --win-table runs/table.json \
+  --first-seed 5000000 --games 18000 --out runs/round-1 --device cuda
+```
+
+- Ctrl+C is safe. The same command goes on: finished parts of 1,000 games stay,
+  a half one is played again. The training starts again from its beginning.
+- A folder belongs to one round: with other networks, another win table, other
+  seeds or another number of games it refuses to go on.
+- Take seeds no earlier round used. All must be below 2^24 (16,777,216).
+- The last 1,000 games only measure the result (`gain` in the training's lines).
+- `--jobs` sets how many games run at the same time; take the best from `speed`.
+- The result is `learned.json` and `learned.gnn` in `--out`. The training keeps
+  all recordings in main memory (`du -sh runs/round-1`); WSL gets half of the
+  PC's memory unless `.wslconfig` says otherwise.
+- With `--device cuda` and no usable card it stops; it never goes on with the
+  processor. Without `--device`, the processor does both steps, the playouts one
+  after the other.
 
 ## Tests
 
