@@ -131,7 +131,7 @@ final class FastNet {
           Pointer<Float> Function(Native),
           Pointer<Float> Function(Native)
         >('net_bias');
-    for (final (:w, :b) in net.layers) {
+    for (final (:w, :b) in net.toLayers()) {
       final outs = b.length, ins = w.length ~/ outs;
       final columns = layer(_net, ins, outs), biases = bias(_net);
       columns.asTypedList(w.length).setAll(0, w);
