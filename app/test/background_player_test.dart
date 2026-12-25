@@ -9,6 +9,7 @@ import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/net_asset.dart';
 import 'package:gin_app/src/models/search_isolate.dart';
 import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_llm/gin_llm.dart' show DecisionOutcome;
 
 /// The weights of an asset, read from its file, without the app's asset list.
 class _FileNet implements NetSource {
@@ -170,8 +171,27 @@ void main() {
       final (d, ticks) = await _countingTicks(_search().decide(view, legal));
       final expected = await engine.decide(view, legal);
       expect(d.action, expected.action);
-      expect(d.meta, expected.meta);
+      expect(d.meta, {
+        ...expected.meta,
+        'latency_ms': {'total': isA<int>()},
+      });
       expect(ticks, greaterThan(3));
+    });
+
+    test('timed from the call, the loading of the weights included', () async {
+      final (view, legal) = _position(await _engineSearch());
+      final d = await _search(
+        nets: [
+          _FileNet(
+            NetAsset.neuralBot,
+            before: () =>
+                Future<void>.delayed(const Duration(milliseconds: 200)),
+          ),
+          _nets[1],
+        ],
+      ).decide(view, legal);
+      // A little less, as a timer and a stopwatch may round differently.
+      expect(DecisionOutcome.of(d).seconds, greaterThan(0.19));
     });
   });
 
@@ -433,7 +453,10 @@ void main() {
       ],
       newPlayer: (_, _) => throw StateError('made'),
     );
-    expect((await search.decide(startView, [only])).action, only);
+    final d = await search.decide(startView, [only]);
+    expect(d.action, only);
+    // Not timed either.
+    expect(d.meta, isEmpty);
     final look = await search.lookAhead(startView, [only], stop: never);
     expect(look!.move, only);
     expect(look.winChances, isEmpty);

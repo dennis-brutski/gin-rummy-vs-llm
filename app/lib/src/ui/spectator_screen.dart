@@ -14,11 +14,11 @@ import 'replay_panel.dart';
 import 'replay_table.dart';
 import 'theme.dart';
 
-/// Watching two players (LLMs, or an LLM and a bot) play, laid out as Replay:
-/// both hands face up and between them the piles and the latest move (with
-/// the turn's draw, its time and reason); `Pause`/`Play`, `Step`, speed, and
-/// the match's speed and illegal / fallback counts. On a phone held sideways,
-/// the controls are in the top bar and the counts in the panel.
+/// Watching two players (LLMs or bots) play, laid out as Replay: both hands
+/// face up and between them the piles and the latest move (with the turn's
+/// draw, its time and reason); `Pause`/`Play`, `Step`, speed, and the match's
+/// speed (once a move is timed) and illegal / fallback counts. On a phone held
+/// sideways, the controls are in the top bar and the counts in the panel.
 ///
 /// The game runs only while it is watched: leaving the screen or sending the
 /// app to the background pauses it. The caller owns [controller], handles the
@@ -76,9 +76,10 @@ class _SpectatorScreenState extends State<SpectatorScreen>
       _c.decisions.map((d) => DecisionOutcome.of(d.decision)),
     );
     final live = _LiveChip(paused: _c.paused);
+    final perMove = '${stats.meanSeconds.toStringAsFixed(1)}s/move';
     final counts =
         'Move ${stats.moves} · '
-        '${stats.meanSeconds.toStringAsFixed(1)}s/move · '
+        '${stats.timed == 0 ? '' : '$perMove · '}'
         'illegal ${stats.illegal} / ${stats.fallbacks} fallback';
     return ReplayFrame(
       title: 'Match · Hand ${s.handNo}',

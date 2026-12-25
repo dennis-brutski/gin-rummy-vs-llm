@@ -9,6 +9,10 @@ import 'search_isolate.dart';
 /// screen does not freeze while it thinks. Decides and looks ahead exactly as
 /// that player does with the same [seed].
 ///
+/// A decision's `meta` has the time from the call to the answer, as
+/// `latency_ms: {'total': <milliseconds>}`. A single legal move is answered at
+/// once and not timed.
+///
 /// Every move is made by a new player; the isolate and the weights stay.
 final class BackgroundPlayer implements Player {
   /// Runs what [newPlayer] makes from the seed and the weights of [nets], in
@@ -33,8 +37,17 @@ final class BackgroundPlayer implements Player {
   final SearchIsolate _isolate;
 
   @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) async =>
-      Decision((await _look(view, legal))!.move);
+  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+    final total = Stopwatch()..start();
+    final move = (await _look(view, legal))!.move;
+    if (legal.length == 1) return Decision(move);
+    return Decision(
+      move,
+      meta: {
+        'latency_ms': {'total': total.elapsedMilliseconds},
+      },
+    );
+  }
 
   /// What [NetSearchPlayer.lookAhead] finds. Once [stop] completes, the work
   /// ends and the answer is null.

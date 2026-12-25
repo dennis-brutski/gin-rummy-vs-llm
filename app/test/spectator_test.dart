@@ -79,6 +79,33 @@ class _Unreasoned implements Player {
       );
 }
 
+/// Decides as [player] does; its moves take the [times] in ms, one after the
+/// other and then from the first again. A null leaves the move untimed.
+class _Timed implements Player {
+  _Timed(this.player, this.times);
+
+  final Player player;
+  final List<int?> times;
+  int _moves = 0;
+
+  @override
+  String get name => 'timed';
+
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+    final d = await player.decide(view, legal);
+    final ms = times[_moves++ % times.length];
+    return Decision(
+      d.action,
+      reason: d.reason,
+      meta: {
+        ...d.meta,
+        if (ms != null) 'latency_ms': {'total': ms},
+      },
+    );
+  }
+}
+
 /// A JSON reply naming the first choice, with [reason].
 String _valid(LlmRequest r, String reason) =>
     jsonEncode({'reason': reason, 'action': r.choices.first});
@@ -422,10 +449,7 @@ void main() {
     final c = await _match(store);
     c.pause();
     await _show(tester, c);
-    expect(
-      find.text('Move 0 · 0.0s/move · illegal 0 / 0 fallback'),
-      findsOneWidget,
-    );
+    expect(find.text('Move 0 · illegal 0 / 0 fallback'), findsOneWidget);
     for (var i = 0; i < 20 && chatty.requests < 4; i++) {
       await _tapStep(tester);
     }
@@ -433,6 +457,54 @@ void main() {
     final moves = c.decisions.length;
     expect(find.textContaining('Move $moves · '), findsOneWidget);
     expect(find.textContaining('illegal 2 / 1 fallback'), findsOneWidget);
+  });
+
+  testWidgets("timed bots show the latest move's time and one average over "
+      'the timed moves of both seats', (tester) async {
+    final c = _owned(
+      _game([
+        // Its second move is untimed, as a forced one is.
+        seatOf('mega', _Timed(ScriptedPlayer(), [5800, null])),
+        seatOf('neural-search', _Timed(ScriptedPlayer(), [1000])),
+      ]),
+    )..pause();
+    await _show(tester, c);
+    final times = <double>[];
+    final seen = <double?>{};
+    for (var i = 0; i < 6; i++) {
+      await _tapStep(tester);
+      final d = c.steps.last.decision!;
+      final seconds = DecisionOutcome.of(d).seconds;
+      seen.add(seconds);
+      if (seconds != null) times.add(seconds);
+      final move = describeAction(d.action);
+      expect(
+        find.textContaining(
+          RegExp(
+            '${RegExp.escape(move)}'
+            '${seconds == null ? '' : ' · $seconds s'}\$',
+          ),
+        ),
+        findsOneWidget,
+      );
+      final mean = times.reduce((a, b) => a + b) / times.length;
+      expect(
+        find.text(
+          'Move ${i + 1} · ${mean.toStringAsFixed(1)}s/move · '
+          'illegal 0 / 0 fallback',
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(seen, {5.8, null, 1.0});
+  });
+
+  testWidgets('without a timed move there is no time per move', (tester) async {
+    final c = _owned(_game([neuralSeat(), neuralSeat()]))..pause();
+    await _show(tester, c);
+    await _tapStep(tester);
+    expect(find.text('Move 1 · illegal 0 / 0 fallback'), findsOneWidget);
+    expect(find.textContaining('s/move'), findsNothing);
   });
 
   testWidgets('leaving the screen pauses', (tester) async {
@@ -1161,14 +1233,17 @@ void main() {
   });
 
   group('in landscape', () {
-    /// Terse draws from the stock and Chatty too, both with a reason.
+    /// Terse draws from the stock and Chatty too, both with a reason and timed.
     GameController game({Pacing pacing = const InstantPacing()}) => _owned(
       _game([
         for (final m in [_terse, _chatty])
           seatOf(
             m.id,
-            ScriptedPlayer(
-              reason: 'That discard does not fit my hand, so I draw.',
+            _Timed(
+              ScriptedPlayer(
+                reason: 'That discard does not fit my hand, so I draw.',
+              ),
+              [600],
             ),
           ),
       ], pacing: pacing),
@@ -1208,7 +1283,9 @@ void main() {
           }
           expectOnScreen(tester, find.text(c.paused ? 'PAUSED' : 'LIVE'));
           expectOnScreen(tester, find.textContaining('Match'));
-          final counts = find.textContaining('s/move · illegal ');
+          final counts = find.textContaining(
+            c.decisions.isEmpty ? 'Move 0 · illegal ' : 's/move · illegal ',
+          );
           expectOnScreen(tester, counts, within: panel);
           expect(
             tester.getRect(counts).bottom,
