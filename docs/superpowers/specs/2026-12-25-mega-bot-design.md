@@ -20,8 +20,7 @@ small gains, and must beat it.
 ## Limits
 
 - It must run in the app on the owner's phone (S24 Ultra). Speed is no problem for the owner; today's
-  bot takes about 1 s per move. Limit until the owner has tried it: about 5 s for a normal move
-  **(my call)**.
+  bot takes about 1 s per move. About 6 s for a normal move is fine (owner, 2026-12-25).
 - The app's search is pure Dart. The PC tools use Rust. Heavy new parts are written in Rust for the PC;
   what goes into the app has to work there too, with the same moves.
 - Owner: think about performance when editing, write Rust where possible. Long runs print their
@@ -58,11 +57,12 @@ Networks of width 1,024 and 2,048 learn from the 18,000 games that made `big001`
 They start as exact copies of the network `big001` started from, with extra neurons. A third one of
 width 512 is the control: training now uses half precision, and it must come out level with `big001`.
 
-Each plays 20,000 games against `big001` without search (± 0.7). A width counts as better from 51.5%
-**(my call)**, because luck in training adds to the luck in the games. `train/runs/size-test/`.
+Each plays 20,000 games against `big001` without search (± 0.7). `train/runs/size-test/`.
 
-- A wider network wins: the second round uses the smallest width that is not clearly worse than the best.
-- None wins: stay at 512.
+The owner's rule (2026-12-25, in place of a mark of 51.5%): if wider is better, use it, also without proof.
+
+- 1,024 replaces 512: 50.7% against 49.8% for the control, held-back gain 0.172 against 0.159.
+- 2,048 replaces 1,024 only if it wins a direct match of 20,000 games: it takes about 2.5 times as long again.
 
 ### 2. A score table from our own bot
 
@@ -87,9 +87,13 @@ If it fails, keep the network of step 1.
 One change at a time, against the bot without it, on the same deals:
 
 - up to 8 moves instead of 4;
-- up to 1,920 deals instead of 960, for the phone's time limit;
+- up to 1,920 deals instead of 960;
 - the style fit, as a new weight for the guessed hands. It is judged against several outside bots,
   because the House plays much like our own bot and hides the effect.
+
+Result, 2026-12-25, 1,432 decisions, gain over today's search per decision: 8 moves +0.049 ± 0.026, up to 1,920
+deals +0.023 ± 0.018, both and starting at 120 deals with moves out at 2 errors **+0.090 ± 0.024** (chosen).
+Games still have to prove it.
 
 First by the values of a 2,000-deal search on the same decisions (minutes), then by games only for those
 that gain there. A change stays if it gains and costs nothing elsewhere; an unclear one stays out,

@@ -8,7 +8,9 @@ typedef _P = Pointer<Void>;
 
 /// The arithmetic of [NetWeights.forward] in native code (env FASTNET: the library). One per isolate; never freed.
 final class FastNet {
-  FastNet(NetWeights net, {this.inputs = netInputs, int outputs = netOutputs}) {
+  /// [shared]: the [address] of the same network in another isolate, for the playouts. They only read it, and one
+  /// copy for all isolates fits into the processor's cache.
+  FastNet(NetWeights net, {this.inputs = netInputs, int outputs = netOutputs, int? shared}) {
     final lib = DynamicLibrary.open(Platform.environment['FASTNET']!);
     final layer = lib.lookupFunction<Pointer<Float> Function(_P, Size, Size), Pointer<Float> Function(_P, int, int)>('net_layer');
     final bias = lib.lookupFunction<Pointer<Float> Function(_P), Pointer<Float> Function(_P)>('net_bias');
@@ -23,13 +25,15 @@ final class FastNet {
       }
       bias(_net).asTypedList(outs).setAll(0, b);
     }
+    _played = shared == null ? _net : _P.fromAddress(shared);
     _input = lib.lookupFunction<Pointer<Double> Function(_P), Pointer<Double> Function(_P)>('net_input')(_net).asTypedList(inputs);
     _output = lib.lookupFunction<Pointer<Float> Function(_P), Pointer<Float> Function(_P)>('net_output')(_net).asTypedList(outputs);
     _forward = lib.lookupFunction<Void Function(_P), void Function(_P)>('net_forward', isLeaf: true);
   }
 
   final int inputs;
-  late final _P _net;
+  late final _P _net, _played;
+  int get address => _net.address;
   late final Float64List _input;
   late final Float32List _output;
   late final void Function(_P) _forward;
@@ -62,7 +66,7 @@ final class FastNet {
     final all = block.asTypedList(size);
     final h = state.length, s = h + hands.length, m = s + stocks.length, w = m + moves.length, o = w + knockAt.length;
     all..setAll(0, state)..setAll(h, hands)..setAll(s, stocks)..setAll(m, moves)..setAll(w, knockAt);
-    _playOut(_net, block, hands.length, block + h, block + s, block + m, moves.length, block + w, block + o);
+    _playOut(_played, block, hands.length, block + h, block + s, block + m, moves.length, block + w, block + o);
     final result = all.sublist(o);
     _free(block.cast());
     return result;

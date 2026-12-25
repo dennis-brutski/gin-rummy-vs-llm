@@ -15,10 +15,10 @@ import 'src/net_search.dart';
 
 const _row = netInputs + netOutputs + 2;
 
-typedef _Job = ({String net, String guesser, int games, int first, int job, int jobs, int most, String out, SendPort done});
+typedef _Job = ({int shared, String net, String guesser, int games, int first, int job, int jobs, int most, String out, SendPort done});
 
 Future<void> _work(_Job o) async {
-  final net = FastNet(NetWeights.load(o.net));
+  final net = FastNet(NetWeights.load(o.net), shared: o.shared);
   final guesser = FastNet(NetWeights.load(o.guesser, inputs: guessInputs + 53, outputs: guessOutputs), inputs: guessInputs + 53, outputs: guessOutputs);
   final file = File('${o.out}-${o.job}.bin').openSync(mode: FileMode.write);
   for (var g = o.job; g < o.games; g += o.jobs) {
@@ -71,6 +71,7 @@ Future<void> main(List<String> args) async {
   final games = int.parse(gamesText), jobs = int.parse(jobsText);
   // The seed is stored as float32, exact up to 2^24.
   if (int.parse(first) + games > 1 << 24) throw ArgumentError('seeds must stay below ${1 << 24}');
+  final shared = FastNet(NetWeights.load(net)).address;
   final port = ReceivePort();
   final watch = Stopwatch()..start();
   var done = 0, rows = 0, searched = 0;
@@ -85,7 +86,7 @@ Future<void> main(List<String> args) async {
     }
   });
   await Future.wait([
-    for (var j = 0; j < jobs; j++) _isolated((net: net, guesser: guesser, games: games, first: int.parse(first), job: j, jobs: jobs, most: more.isEmpty ? 0 : int.parse(more.single), out: out, done: port.sendPort)),
+    for (var j = 0; j < jobs; j++) _isolated((shared: shared, net: net, guesser: guesser, games: games, first: int.parse(first), job: j, jobs: jobs, most: more.isEmpty ? 0 : int.parse(more.single), out: out, done: port.sendPort)),
   ]);
   port.close();
 }
