@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../game/action_text.dart';
 import '../game/game_controller.dart';
 import '../game/game_steps.dart';
+import 'hand_parts.dart';
 import 'phone_layout.dart';
 import 'playing_card.dart';
 import 'theme.dart';
@@ -483,7 +484,7 @@ class _Group extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final height = _w * 74 / 52;
+    final height = cardHeight(_w);
     final row = SizedBox(
       width: _w + _step * (cards.length - 1),
       height: height,

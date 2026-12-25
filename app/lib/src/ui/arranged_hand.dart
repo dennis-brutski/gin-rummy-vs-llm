@@ -96,7 +96,7 @@ class _ArrangedHandState extends State<ArrangedHand> {
   /// Where newly drawn cards are shown for their first frame, local.
   final Map<engine.Card, Offset> _enterFrom = {};
 
-  double get _cardHeight => widget.cardWidth * 74 / 52;
+  double get _cardHeight => cardHeight(widget.cardWidth);
 
   @override
   void didUpdateWidget(ArrangedHand old) {
@@ -306,7 +306,7 @@ class _HandCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final height = width * 74 / 52;
+    final height = cardHeight(width);
     final top = selected ? 0.0 : cardLift;
     final chance = guess;
     final percent = chance == null ? null : '${(chance * 100).round()}%';

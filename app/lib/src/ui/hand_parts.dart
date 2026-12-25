@@ -9,6 +9,9 @@ import 'theme.dart';
 /// The space above a card that `PlayingCard` keeps for lifting it.
 const double cardLift = 10;
 
+/// The height of a card [width] wide, without the [cardLift] above it.
+double cardHeight(double width) => width * 74 / 52;
+
 /// The height of one row of a hand: the cards [cardWidth] wide with the space
 /// to lift them, the group labels and the gap below, which a [single] row does
 /// without.
@@ -18,7 +21,7 @@ double handRowHeight(
   bool single = false,
 }) {
   final label = 4 + MediaQuery.textScalerOf(context).scale(11) * 1.3;
-  return cardWidth * 74 / 52 + cardLift + label + (single ? 0 : 6);
+  return cardHeight(cardWidth) + cardLift + label + (single ? 0 : 6);
 }
 
 /// How far above a new card's upper edge its `New` tag starts.
@@ -40,7 +43,7 @@ class NewCardMark extends StatelessWidget {
           Container(
             key: const ValueKey('arranged-hand-new-ring'),
             width: width,
-            height: width * 74 / 52,
+            height: cardHeight(width),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(width * 0.15),
               border: Border.all(color: AppColors.amber, width: 3),

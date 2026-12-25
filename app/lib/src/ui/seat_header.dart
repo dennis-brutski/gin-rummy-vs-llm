@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'hand_parts.dart';
 import 'playing_card.dart';
 import 'thinking_chip.dart';
 import 'theme.dart';
@@ -198,18 +199,18 @@ class _FaceDownCards extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // PlayingCard leaves room above for lifting; the card shows below it.
-    const height = _w * 74 / 52 + 10;
     return SizedBox(
       width: _w + _step * (count - 1),
-      height: height - 10,
+      height: cardHeight(_w),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           for (var i = 0; i < count; i++)
             Positioned(
               left: i * _step,
-              top: -10,
+              // PlayingCard leaves room above for lifting; the card shows
+              // below it.
+              top: -cardLift,
               child: const PlayingCard(card: null, faceUp: false, width: _w),
             ),
         ],

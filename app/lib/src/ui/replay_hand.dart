@@ -88,7 +88,7 @@ class ReplayHandView extends StatelessWidget {
                       left: l.x,
                       top:
                           l.row * rowHeight +
-                          cardWidth * 74 / 52 +
+                          cardHeight(cardWidth) +
                           cardLift +
                           3,
                       width: l.width,
