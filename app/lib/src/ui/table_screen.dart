@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
@@ -280,7 +281,12 @@ class _TableScreenState extends State<TableScreen> {
       hint: session.hint,
       thinking: thinking,
       moveChances: moveChances,
-      stacked: landscape,
+      sort: landscape
+          ? _SortButton(
+              ways: session.arrangement.ways.length,
+              onPressed: session.sort,
+            )
+          : null,
     );
     if (landscape) {
       const padding = EdgeInsets.fromLTRB(16, 10, 16, 8);
@@ -320,10 +326,6 @@ class _TableScreenState extends State<TableScreen> {
                           reason: reason,
                           note: note,
                           deadwood: _Deadwood(session.arrangement),
-                          sort: _SortButton(
-                            ways: session.arrangement.ways.length,
-                            onPressed: session.sort,
-                          ),
                         ),
                       ),
                       const SizedBox(width: 16),
@@ -828,7 +830,8 @@ class _Deadwood extends StatelessWidget {
   }
 }
 
-/// Goes to the next of the [ways] to group your hand.
+/// Goes to the next of the [ways] to group your hand. Its text gets smaller
+/// where the width is short.
 class _SortButton extends StatelessWidget {
   const _SortButton({required this.ways, required this.onPressed});
 
@@ -845,10 +848,13 @@ class _SortButton extends StatelessWidget {
         backgroundColor: AppColors.surface,
       ),
       onPressed: onPressed,
-      child: Text(
-        ways > 1 ? 'Sort · $ways ways' : 'Sort',
-        maxLines: 1,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          ways > 1 ? 'Sort · $ways ways' : 'Sort',
+          maxLines: 1,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
       ),
     );
   }
@@ -857,15 +863,17 @@ class _SortButton extends StatelessWidget {
 /// The buttons for what you may do now, or a hint. While the opponent thinks,
 /// that is said here: it is where you look for your next move.
 ///
-/// With [stacked] the buttons stand one below the other at the bottom of the
-/// height there is, the primary one last, and the hint may wrap.
+/// With a [sort] button the bar is a column: that button at the top right, and
+/// the others one below the other at the bottom, the primary one last. Where
+/// the height is too short for that, the first one stands beside [sort]. The
+/// hint may wrap.
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.actions,
     required this.hint,
     required this.thinking,
     required this.moveChances,
-    this.stacked = false,
+    this.sort,
   });
 
   /// Each one a button: filled when primary, the pinned one on the right
@@ -878,34 +886,25 @@ class _ActionBar extends StatelessWidget {
 
   /// Puts the move's chance after the label of a knock or a gin.
   final MoveChances? moveChances;
-  final bool stacked;
+  final Widget? sort;
 
   static const double _gap = 8;
+  static const double _sortHeight = 44;
+
+  /// The least width of a button beside [sort].
+  static const double _besideSort = 64;
 
   /// The least height [n] stacked buttons need.
   static double stackHeight(int n) => n * 44 + (n - 1) * _gap;
 
   @override
   Widget build(BuildContext context) {
+    final sort = this.sort;
+    if (sort != null) return _column(sort);
     if (actions.isEmpty) {
-      // A bot that answers at once would only make it flash.
-      if (thinking case final t? when t >= const Duration(milliseconds: 300)) {
-        return stacked
-            ? Align(alignment: Alignment.bottomCenter, child: _ThinkingBar(t))
-            : _ThinkingBar(t);
-      }
-      final text = Text(
-        hint ?? '',
-        textAlign: TextAlign.center,
-        maxLines: stacked ? 3 : 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 14, color: AppColors.muted),
-      );
-      return stacked
-          ? Align(alignment: Alignment.bottomCenter, child: text)
-          : SizedBox(height: 52, child: Center(child: text));
+      return _thinkingBar() ??
+          SizedBox(height: 52, child: Center(child: _hint(maxLines: 1)));
     }
-    if (stacked) return _stack();
     final pinned = actions.last.pinned ? actions.last : null;
     final rest = pinned == null
         ? actions
@@ -932,7 +931,22 @@ class _ActionBar extends StatelessWidget {
     );
   }
 
-  Widget _stack() {
+  /// Null while the opponent is not thinking, or not for long: a bot that
+  /// answers at once would only make it flash.
+  Widget? _thinkingBar() => switch (thinking) {
+    final t? when t >= const Duration(milliseconds: 300) => _ThinkingBar(t),
+    _ => null,
+  };
+
+  Widget _hint({required int maxLines}) => Text(
+    hint ?? '',
+    textAlign: TextAlign.center,
+    maxLines: maxLines,
+    overflow: TextOverflow.ellipsis,
+    style: const TextStyle(fontSize: 14, color: AppColors.muted),
+  );
+
+  Widget _column(Widget sort) {
     final ordered = [
       ...actions.where((a) => !a.primary),
       ...actions.where((a) => a.primary),
@@ -940,16 +954,58 @@ class _ActionBar extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final n = ordered.length;
-        final height = math.min(
-          52.0,
-          (constraints.maxHeight - (n - 1) * _gap) / n,
-        );
+        // A rounding error must not move a button.
+        final beside =
+            n > 0 &&
+            constraints.maxHeight <
+                _sortHeight + _gap + stackHeight(n) - precisionErrorTolerance;
+        final each = n == 0
+            ? 0.0
+            : (constraints.maxHeight -
+                      (beside ? 0 : _sortHeight + _gap) -
+                      (n - 1) * _gap) /
+                  n;
+        // Beside [sort] the buttons fill the height, so the first one is in
+        // line with it.
+        final height = beside ? each : math.min(52.0, each);
+        final below = beside ? ordered.skip(1) : ordered;
         return Column(
-          mainAxisAlignment: MainAxisAlignment.end,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (i, a) in ordered.indexed) ...[
-              if (i > 0) const SizedBox(height: _gap),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: beside
+                      ? SizedBox(height: height, child: _button(ordered.first))
+                      : const SizedBox(),
+                ),
+                const SizedBox(width: _gap),
+                ConstrainedBox(
+                  constraints:
+                      const BoxConstraints.tightFor(height: _sortHeight)
+                          .copyWith(
+                            maxWidth: math.max(
+                              44,
+                              constraints.maxWidth - _gap - _besideSort,
+                            ),
+                          ),
+                  child: sort,
+                ),
+              ],
+            ),
+            if (n == 0) ...[
+              const SizedBox(height: _gap),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: _thinkingBar() ?? _hint(maxLines: 3),
+                ),
+              ),
+            ] else if (!beside)
+              const Spacer(),
+            for (final (i, a) in below.indexed) ...[
+              if (beside || i > 0) const SizedBox(height: _gap),
               SizedBox(height: height, child: _button(a)),
             ],
           ],

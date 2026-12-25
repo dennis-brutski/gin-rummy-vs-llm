@@ -7,8 +7,7 @@ import 'theme.dart';
 
 /// The left column of the play table in landscape: the status at the top,
 /// below it the opponent's reason or the note, and at the bottom the
-/// [deadwood] beside the [sort] button, or above it when the column is too
-/// narrow. The button keeps its place at the right either way.
+/// [deadwood].
 ///
 /// The texts are shortened to the height there is.
 class TableSideColumn extends StatelessWidget {
@@ -18,63 +17,26 @@ class TableSideColumn extends StatelessWidget {
     this.reason,
     this.note,
     required this.deadwood,
-    required this.sort,
   });
 
   final String status;
   final String? reason;
   final String? note;
   final Widget deadwood;
-  final Widget sort;
 
   @override
   Widget build(BuildContext context) {
-    return CustomMultiChildLayout(
-      delegate: _SideDelegate(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        LayoutId(
-          id: _Part.story,
+        Expanded(
           child: _Story(status: status, reason: reason, note: note),
         ),
-        LayoutId(id: _Part.deadwood, child: deadwood),
-        LayoutId(id: _Part.sort, child: sort),
+        const SizedBox(height: 4),
+        deadwood,
       ],
     );
   }
-}
-
-enum _Part { story, deadwood, sort }
-
-class _SideDelegate extends MultiChildLayoutDelegate {
-  static const double _gap = 8;
-
-  @override
-  void performLayout(Size size) {
-    final loose = BoxConstraints(maxWidth: size.width);
-    final sort = layoutChild(
-      _Part.sort,
-      loose.copyWith(minHeight: 44, maxHeight: 44),
-    );
-    final deadwood = layoutChild(_Part.deadwood, loose);
-    final sortTop = size.height - sort.height;
-    final beside = deadwood.width + _gap + sort.width <= size.width;
-    final deadwoodTop = beside
-        ? sortTop + (sort.height - deadwood.height) / 2
-        : sortTop - 2 - deadwood.height;
-    positionChild(_Part.sort, Offset(size.width - sort.width, sortTop));
-    positionChild(_Part.deadwood, Offset(0, deadwoodTop));
-    layoutChild(
-      _Part.story,
-      BoxConstraints.tightFor(
-        width: size.width,
-        height: math.max(0, math.min(sortTop, deadwoodTop) - 4),
-      ),
-    );
-    positionChild(_Part.story, Offset.zero);
-  }
-
-  @override
-  bool shouldRelayout(_SideDelegate old) => false;
 }
 
 /// The status, and the reason or the note in the height it leaves.
