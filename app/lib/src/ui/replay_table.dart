@@ -103,29 +103,3 @@ class ReplayTable extends StatelessWidget {
     );
   }
 }
-
-/// The screen around a [ReplayTable] on a phone held sideways: the [header]
-/// with the controls, and the [body] in the rest of the height.
-class ReplayLandscape extends StatelessWidget {
-  const ReplayLandscape({super.key, required this.header, required this.body});
-
-  final Widget header;
-  final Widget body;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            const SizedBox(height: 8),
-            Expanded(child: body),
-          ],
-        ),
-      ),
-    ),
-  );
-}
