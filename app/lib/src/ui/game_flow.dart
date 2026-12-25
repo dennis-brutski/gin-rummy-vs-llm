@@ -7,7 +7,8 @@ import '../game/game_controller.dart';
 
 /// A game that is played or watched: [screen], the hand result pushed over it
 /// when a hand ends, and back. Owns [controller] and disposes it when the game
-/// is left.
+/// is left. [controller] stays the same while this widget lives: another game
+/// is another flow.
 class GameFlow extends StatefulWidget {
   const GameFlow({
     super.key,
@@ -55,22 +56,6 @@ class _GameFlowState extends State<GameFlow> {
   }
 
   @override
-  void didUpdateWidget(GameFlow old) {
-    super.didUpdateWidget(old);
-    if (old.controller == _c) return;
-    _autoTimer?.cancel();
-    old.controller.removeListener(_checkHandOver);
-    old.controller.dispose();
-    _handOverSeenFor = null;
-    _c.addListener(_checkHandOver);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_resultOpen) _closeResult(Navigator.of(context));
-      _checkHandOver();
-    });
-  }
-
-  @override
   void dispose() {
     _autoTimer?.cancel();
     _c.removeListener(_checkHandOver);
@@ -83,8 +68,8 @@ class _GameFlowState extends State<GameFlow> {
     final over = s.phase == Phase.handOver || s.phase == Phase.gameOver;
     if (!over || _handOverSeenFor == s.handNo) return;
     _handOverSeenFor = s.handNo;
-    // Play goes on while the screen slides out; a result must not come up
-    // over the page it leaves for.
+    // A hand may still end as the screen slides out; a result must not come
+    // up over the page it leaves for.
     if (ModalRoute.of(context)?.isActive ?? true) _showResult();
   }
 
@@ -118,14 +103,10 @@ class _GameFlowState extends State<GameFlow> {
   /// Leaves the hand result for the next hand, once.
   void _next(NavigatorState nav) {
     if (!_resultOpen) return;
-    _closeResult(nav);
-    unawaited(_c.nextHand());
-  }
-
-  void _closeResult(NavigatorState nav) {
     _resultOpen = false;
     _autoTimer?.cancel();
     nav.pop();
+    unawaited(_c.nextHand());
   }
 
   @override

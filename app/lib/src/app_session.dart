@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'device/device_services.dart';
 import 'device/shared_wakelock.dart';
 import 'game/decision_log_store.dart';
+import 'game/game_controller.dart';
 import 'game/game_starter.dart';
 import 'game/game_store.dart';
 import 'game/pacing.dart';
@@ -102,6 +103,10 @@ class AppSession extends ChangeNotifier {
   /// meanwhile are ignored, so a model is never loaded twice.
   bool _starting = false;
 
+  /// The open game, from its start until it is left. Whoever shows it disposes
+  /// it.
+  GameController? _controller;
+
   /// Whether the open game is only watched, so the saved game stays.
   bool _watching = false;
   bool _pickNext = false;
@@ -166,6 +171,7 @@ class AppSession extends ChangeNotifier {
       return null;
     }
     if (result is GameReady) {
+      _controller = result.controller;
       _watching = watching;
       unawaited(_wakelock.keepAwake(true));
     }
@@ -175,12 +181,16 @@ class AppSession extends ChangeNotifier {
   /// Asks for the next opponent once the open game is left.
   void pickNextOpponent() => _pickNext = true;
 
-  /// The open game was left: the screen may sleep, the saved game is read
-  /// again, and a new game can start.
+  /// The open game was left: the screen may sleep and the game is stopped.
+  /// Once its last save is done, the saved game is read again and a new game
+  /// can start.
   Future<AfterGame> leave() async {
     unawaited(_wakelock.keepAwake(false));
+    final controller = _controller;
+    _controller = null;
     var dropped = false;
     try {
+      await controller?.stop();
       if (!_watching) dropped = await _loadSaved() is BrokenSavedGame;
     } finally {
       _starting = false;
