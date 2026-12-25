@@ -14,21 +14,30 @@ import time
 
 import torch
 
+from columns import read_columns
 from layout import CAREFUL_MOVE, INPUTS, KNOCK_OR_GIN, OUTPUTS, suit_swaps
 
 
+def tensor(column):
+    """`column` of columns.py as a tensor on the same memory."""
+    dtype = {'q': torch.int64, 'd': torch.float64}[column.typecode]
+    # frombuffer refuses an empty buffer.
+    return torch.frombuffer(column, dtype=dtype) if column else torch.empty(0, dtype=dtype)
+
+
 def load(path):
-    lines = [json.loads(l) for l in open(path, encoding='utf-8') if l.strip()]
-    x = torch.zeros(len(lines), INPUTS)
-    legal = torch.zeros(len(lines), OUTPUTS, dtype=torch.bool)
-    raw = torch.full((len(lines), OUTPUTS), float('-inf'))
-    cautious = torch.full((len(lines), OUTPUTS), float('-inf'))
-    for n, p in enumerate(lines):
-        x[n, p['i']] = torch.tensor(p['f'])
-        a = torch.tensor(p['a'])
-        legal[n, a] = True
-        raw[n, a] = torch.tensor(p['v'], dtype=torch.float)
-        cautious[n, a] = torch.tensor(p['v'], dtype=torch.float) - 2 * torch.tensor(p['se'], dtype=torch.float)
+    c = read_columns(path)
+    x = torch.zeros(c.rows, INPUTS)
+    x[tensor(c.input_row), tensor(c.input)] = tensor(c.input_value).float()
+    moves = tensor(c.move_row), tensor(c.move)
+    legal = torch.zeros(c.rows, OUTPUTS, dtype=torch.bool)
+    legal[moves] = True
+    # Each a 32-bit float before the subtraction: the trained weights were made with these roundings.
+    value, std_error = tensor(c.value).float(), tensor(c.std_error).float()
+    raw = torch.full((c.rows, OUTPUTS), float('-inf'))
+    raw[moves] = value
+    cautious = torch.full((c.rows, OUTPUTS), float('-inf'))
+    cautious[moves] = value - 2 * std_error
     return x, legal, raw, cautious
 
 
