@@ -3,6 +3,7 @@
 @Timeout(Duration(minutes: 3))
 library;
 
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
@@ -248,6 +249,26 @@ void main() {
       }
     });
   }, skip: noRust);
+
+  test('calls that wait at the same time are answered as one batch', () async {
+    final native = FastNet(NativeLibrary(_library), _quick());
+    // Takes 20 ms for each batch: the other isolates' calls wait meanwhile.
+    final address = Batcher.card(native, _card, 'slow').address;
+    final positions = _positions.take(6).toList();
+    final expected = [for (final p in positions) _play(native.playOut, p)];
+    final library = _library;
+    final got = await Future.wait([
+      for (var i = 0; i < 6; i++)
+        Isolate.run(() {
+          final batcher = Batcher.at(NativeLibrary(library), address);
+          return [for (final p in positions) _play(batcher.playOut, p)];
+        }),
+    ]);
+    expect(got, everyElement(expected));
+    final mostPieces = DynamicLibrary.open(_card)
+        .lookupFunction<Size Function(), int Function()>('card_most_pieces');
+    expect(mostPieces(), greaterThan(1));
+  }, skip: noCard);
 
   group('search_games', () {
     test('records every decision, the seed last', () async {
