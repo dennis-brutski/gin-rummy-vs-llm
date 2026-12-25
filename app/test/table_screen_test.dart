@@ -496,19 +496,6 @@ void main() {
     expect(note, findsNothing);
   });
 
-  testWidgets('other settings take the place of the old ones', (tester) async {
-    final c = _controller(ScriptedPlayer(reason: 'Keeping my spades'));
-    final old = Settings();
-    await _show(tester, c, settings: old);
-    await tester.tap(find.text('Pass'));
-    await tester.pump();
-    final settings = Settings();
-    await _show(tester, c, settings: settings);
-    settings.showReasoningLive = true;
-    await tester.pump();
-    expect(find.textContaining('Keeping my spades'), findsOneWidget);
-  });
-
   testWidgets('fits 360x640 at text scale 1.3', (tester) async {
     final c = _controller(ScriptedPlayer());
     await _show(tester, c, size: const Size(360, 640), textScale: 1.3);
@@ -524,20 +511,6 @@ void main() {
     }
     expect(find.bySemanticsLabel('Face-down card'), findsNWidgets(10));
     expect(find.text('Discard ${hand.first}'), findsOneWidget);
-  });
-
-  testWidgets('a new controller is started', (tester) async {
-    final c1 = _controller(ScriptedPlayer());
-    await _show(tester, c1);
-    final c2 = _controller(ScriptedPlayer());
-    await _show(tester, c2);
-    await tester.pump();
-    expect(c2.humanLegal, isNotEmpty);
-    expect(find.text('Pass'), findsOneWidget);
-    await tester.tap(find.text('Pass'));
-    await tester.pump();
-    expect(c2.state.history.first.seat, 0);
-    expect(c2.state.history.first.action, const PassUpcard());
   });
 
   testWidgets('top bar has menu and hand history and does not leave', (
@@ -880,34 +853,6 @@ void main() {
     expect(_shown(tester).cards.toSet(), c.state.hands[0].toSet());
   });
 
-  testWidgets('a new controller while a card is selected starts sorted', (
-    tester,
-  ) async {
-    final c1 = _controller(ScriptedPlayer());
-    await _show(tester, c1);
-    final cards = _shown(tester).cards;
-    await _tapCard(tester, cards.first);
-    await tester.tap(find.text('Move'));
-    await tester.pump();
-    await _tapCard(tester, cards.last);
-    await _tapCard(tester, cards[3]);
-    expect(find.text('Move'), findsOneWidget);
-
-    final c2 = _controller(ScriptedPlayer(), seed: 2);
-    await _show(tester, c2);
-    await tester.pump();
-    expect(_shown(tester), HandArrangement.sorted(c2.state.hands[0]));
-    expect(find.text('Move'), findsNothing);
-    expect(
-      tester.widget<ArrangedHand>(find.byType(ArrangedHand)).selected,
-      isNull,
-    );
-    for (final card in c1.state.hands[0]) {
-      if (c2.state.hands[0].contains(card)) continue;
-      expect(find.bySemanticsLabel('$card'), findsNothing);
-    }
-  });
-
   testWidgets('11 cards and one selected fit 360x640 at text scale 1.3', (
     tester,
   ) async {
@@ -1161,39 +1106,20 @@ void main() {
     ) async {
       final net = await weights(tester);
       final settings = Settings();
-      final c1 = _controller(ScriptedPlayer());
-      await _show(tester, c1, settings: settings);
-      await load(tester);
-      expect(chips, findsNothing);
-      settings.showGuess = true;
-      await load(tester);
-      expectGuesses(tester, c1, net);
-
-      final c2 = _controller(ScriptedPlayer(), seed: 2);
-      await _show(tester, c2, settings: settings);
-      await load(tester);
-      expectGuesses(tester, c2, net);
-      settings.showGuess = false;
-      await tester.pump();
-      expect(chips, findsNothing);
-    });
-
-    testWidgets("the table's own insights follow other settings", (
-      tester,
-    ) async {
-      final net = await weights(tester);
       final c = _controller(ScriptedPlayer());
-      final old = Settings();
-      await _show(tester, c, settings: old);
-      final settings = Settings();
       await _show(tester, c, settings: settings);
+      await load(tester);
+      expect(chips, findsNothing);
       settings.showGuess = true;
       await load(tester);
       expectGuesses(tester, c, net);
 
+      await tester.tap(find.text('Pass'));
+      await tester.pump();
+      expect(c.state.history, isNotEmpty);
+      expectGuesses(tester, c, net);
       settings.showGuess = false;
-      old.showGuess = true;
-      await load(tester);
+      await tester.pump();
       expect(chips, findsNothing);
     });
   });
@@ -1822,6 +1748,8 @@ void main() {
       bot.gate!.complete();
       await tester.pump();
 
+      // Another game is another table.
+      await tester.pumpWidget(const SizedBox());
       final k = _at(knockPosition);
       await _show(tester, k, size: phone, insets: phoneInsets);
       final knock = legalActions(k.state).whereType<Knock>().first;

@@ -7,7 +7,8 @@ import '../game/game_controller.dart';
 
 /// A game that is played or watched: [screen], the hand result pushed over it
 /// when a hand ends, and back. Owns [controller] and disposes it when the game
-/// is left.
+/// is left. [controller] stays the same while this widget lives: another game
+/// is another flow.
 class GameFlow extends StatefulWidget {
   const GameFlow({
     super.key,
@@ -51,22 +52,6 @@ class _GameFlowState extends State<GameFlow> {
     // pushed during the build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _checkHandOver();
-    });
-  }
-
-  @override
-  void didUpdateWidget(GameFlow old) {
-    super.didUpdateWidget(old);
-    if (old.controller == _c) return;
-    _autoTimer?.cancel();
-    old.controller.removeListener(_checkHandOver);
-    old.controller.dispose();
-    _handOverSeenFor = null;
-    _c.addListener(_checkHandOver);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_resultOpen) _closeResult(Navigator.of(context));
-      _checkHandOver();
     });
   }
 
@@ -118,14 +103,10 @@ class _GameFlowState extends State<GameFlow> {
   /// Leaves the hand result for the next hand, once.
   void _next(NavigatorState nav) {
     if (!_resultOpen) return;
-    _closeResult(nav);
-    unawaited(_c.nextHand());
-  }
-
-  void _closeResult(NavigatorState nav) {
     _resultOpen = false;
     _autoTimer?.cancel();
     nav.pop();
+    unawaited(_c.nextHand());
   }
 
   @override

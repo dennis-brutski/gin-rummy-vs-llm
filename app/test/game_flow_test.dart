@@ -180,26 +180,6 @@ void main() {
     expect(find.text('Home page'), findsOneWidget);
   });
 
-  testWidgets('another controller replaces the first and its result', (
-    tester,
-  ) async {
-    final c1 = _ended();
-    await _show(tester, c1);
-    final c2 = _ended();
-    expect(c2.state.handNo, c1.state.handNo);
-    await _show(tester, c2);
-    await _settle(tester);
-    expect(c1.disposed, isTrue);
-    expect(c2.disposed, isFalse);
-    expect(_results, findsOneWidget);
-    expect(tester.widget<HandResultScreen>(_results).controller, same(c2));
-    await tester.tap(find.text('Next hand'));
-    await _settle(tester);
-    expect(c2.state.handNo, 2);
-    await tester.pumpWidget(const SizedBox());
-    expect(c2.disposed, isTrue);
-  });
-
   group('auto-continue', () {
     testWidgets('deals the next hand after its delay', (tester) async {
       final c = _ended();

@@ -35,6 +35,10 @@ import 'thinking_chip.dart';
 /// at any time, also while the opponent decides. Only
 /// [GameController.humanLegal] actions are offered. The end of a hand is the
 /// caller's to handle.
+///
+/// [controller], [settings] and [insights] stay the same objects while this
+/// widget lives: another game is another table. Changes inside [settings] show
+/// at once.
 class TableScreen extends StatefulWidget {
   const TableScreen({
     super.key,
@@ -46,7 +50,7 @@ class TableScreen extends StatefulWidget {
 
   final GameController controller;
 
-  /// What the table shows besides the game. A change applies at once.
+  /// What the table shows besides the game.
   final Settings settings;
 
   /// The guess and the Neural bot's chances on the chips, for [controller] and
@@ -61,10 +65,10 @@ class TableScreen extends StatefulWidget {
 }
 
 class _TableScreenState extends State<TableScreen> {
-  late TableSession _session;
+  late final TableSession _session;
 
   /// [TableScreen.insights], or the table's own.
-  late TableInsights _insights;
+  late final TableInsights _insights;
 
   final _stockKey = GlobalKey();
   final _discardKey = GlobalKey();
@@ -78,9 +82,22 @@ class _TableScreenState extends State<TableScreen> {
   @override
   void initState() {
     super.initState();
-    _openInsights();
+    _insights =
+        widget.insights ??
+        TableInsights(controller: _c, settings: widget.settings);
+    _insights.addListener(_changed);
     widget.settings.addListener(_changed);
-    _open();
+    _session = TableSession(
+      controller: _c,
+      askKnock: (q) => showKnockSheet(
+        context,
+        choices: q.choices,
+        onTable: q.onTable,
+        seen: q.seen,
+      ),
+      askPassGin: () => confirmPassGin(context),
+    )..addListener(_changed);
+    unawaited(_c.start());
   }
 
   @override
@@ -93,62 +110,12 @@ class _TableScreenState extends State<TableScreen> {
   }
 
   @override
-  void didUpdateWidget(TableScreen old) {
-    super.didUpdateWidget(old);
-    final newGame = old.controller != widget.controller;
-    if (newGame ||
-        old.settings != widget.settings ||
-        old.insights != widget.insights) {
-      _closeInsights(old);
-      _openInsights();
-    }
-    if (old.settings != widget.settings) {
-      old.settings.removeListener(_changed);
-      widget.settings.addListener(_changed);
-    }
-    if (newGame) {
-      _session.dispose();
-      _open();
-    }
-  }
-
-  @override
   void dispose() {
-    _closeInsights(widget);
+    _insights.removeListener(_changed);
+    if (widget.insights == null) _insights.dispose();
     widget.settings.removeListener(_changed);
     _session.dispose();
     super.dispose();
-  }
-
-  void _openInsights() {
-    _insights =
-        widget.insights ??
-        TableInsights(controller: widget.controller, settings: widget.settings);
-    _insights.addListener(_changed);
-  }
-
-  /// Leaves the insights opened for [of]; disposes them when they are the
-  /// table's own.
-  void _closeInsights(TableScreen of) {
-    _insights.removeListener(_changed);
-    if (of.insights == null) _insights.dispose();
-  }
-
-  /// A session for the controller, rebuilt whenever it changes, and the
-  /// controller started.
-  void _open() {
-    final c = widget.controller;
-    _session = TableSession(
-      controller: c,
-      askKnock: (q) => showKnockSheet(
-        context,
-        choices: q.choices,
-        onTable: q.onTable,
-        seen: q.seen,
-      ),
-      askPassGin: () => confirmPassGin(context),
-    )..addListener(_changed);
-    unawaited(c.start());
   }
 
   void _changed() {
