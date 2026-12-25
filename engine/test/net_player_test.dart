@@ -148,15 +148,15 @@ List<({Float64List w, Float64List b})> randomLayers(
   ];
 }
 
-/// What a network of [layers] gives for [input], one number at a time: weights
-/// in single precision, inputs added in their order.
+/// What a network of [layers] gives for [input], one number at a time and in
+/// double precision.
 List<double> plainForward(
   List<({Float64List w, Float64List b})> layers,
   List<double> input,
 ) {
   var x = input;
   for (final (i, layer) in layers.indexed) {
-    final w = Float32List.fromList(layer.w);
+    final w = layer.w;
     x = [
       for (var o = 0; o < layer.b.length; o++)
         [
@@ -168,9 +168,10 @@ List<double> plainForward(
   return x;
 }
 
-/// The bits of [numbers], to compare them exactly.
-List<int> bitsOf(List<double> numbers) =>
-    Float64List.fromList(numbers).buffer.asInt64List();
+/// [numbers], each up to the rounding of a small network in single precision.
+List<Matcher> near(List<double> numbers) => [
+  for (final n in numbers) closeTo(n, 1e-4),
+];
 
 void main() {
   late Directory dir;
@@ -390,15 +391,19 @@ void main() {
       expect(net.forward(Float64List.fromList([0, 1, 0])), [0, -1]);
     });
 
-    test('forward gives exactly what a plain loop gives', () {
+    test('forward gives what a plain loop in double precision gives', () {
       final random = Random(21);
       for (final sizes in [
         [12, 1],
         [12, 6],
         [12, 7],
+        [12, 8],
+        [12, 8, 4],
         [12, 8, 5],
         [12, 7, 6],
         [12, 9, 11, 3],
+        [13, 16, 12, 8],
+        [13, 10, 16, 5],
       ]) {
         final layers = randomLayers(random, sizes);
         final net = NetWeights(layers);
@@ -410,22 +415,23 @@ void main() {
             input[k] = random.nextDouble() * 4 - 2;
           }
           expect(
-            bitsOf(net.forward(input)),
-            bitsOf(plainForward(layers, input)),
+            net.forward(input),
+            near(plainForward(layers, input)),
             reason: '$sizes, $used inputs that are not 0',
           );
         }
       }
     });
 
-    test('gives its weights as the numbers it was made of', () {
+    test('gives its weights and biases as the numbers it was made of, in single '
+        'precision', () {
       final layers = randomLayers(Random(22), [3, 5, 2]);
       final net = NetWeights(layers);
       final read = net.toLayers();
       expect(read, hasLength(2));
       for (final (i, (:w, :b)) in read.indexed) {
         expect(w, Float32List.fromList(layers[i].w));
-        expect(b, layers[i].b);
+        expect(b, Float32List.fromList(layers[i].b));
       }
       // A copy: writing to it changes nothing.
       read.first.w[0] = 100;
@@ -653,8 +659,8 @@ void main() {
       final player = NetPlayer(biasOnly({0: 1, 1: 9, 2: 1 + ln2, 159: 9}));
       final chances = player.chances(drawView(), drawLegal);
       expect(chances.keys, ['draw stock', 'take discard J♣']);
-      expect(chances['draw stock'], closeTo(1 / 3, 1e-12));
-      expect(chances['take discard J♣'], closeTo(2 / 3, 1e-12));
+      expect(chances['draw stock'], closeTo(1 / 3, 1e-6));
+      expect(chances['take discard J♣'], closeTo(2 / 3, 1e-6));
     });
 
     test('chances cover the legal moves, add up to 1 and are highest for the '
