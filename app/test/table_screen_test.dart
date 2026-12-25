@@ -1800,19 +1800,25 @@ void main() {
       final c = _controller(bot);
       await _show(tester, c, size: phone, insets: phoneInsets);
       final pass = find.text('Pass');
-      Offset place() => tester.getRect(sort).topRight;
-      final before = place();
+      // The top right of the right column, right of the piles.
+      void expectPlace() {
+        final place = tester.getRect(sort);
+        expect(place.topRight, const Offset(892, 60));
+        expect(place.left, greaterThan(tester.getRect(_discardPile).right));
+      }
+
+      expectPlace();
 
       // The opponent's turn: no action and no hint, then `Move` alone.
       await tester.tap(pass);
       await tester.pump();
       expect(pass, findsNothing);
       expect(button('Move'), findsNothing);
-      expect(place(), before);
+      expectPlace();
       await _tapCard(tester, _shown(tester).cards.first);
       expect(button('Move'), findsOneWidget);
       expect(tester.getRect(button('Move')).height, 52);
-      expect(place(), before);
+      expectPlace();
       bot.gate!.complete();
       await tester.pump();
 
@@ -1821,7 +1827,7 @@ void main() {
       final knock = legalActions(k.state).whereType<Knock>().first;
       await _tapCard(tester, knock.discard);
       expect(button('Knock'), findsOneWidget);
-      expect(place(), before);
+      expectPlace();
     });
 
     testWidgets('the deadwood stays at the bottom left when Sort is tapped', (
