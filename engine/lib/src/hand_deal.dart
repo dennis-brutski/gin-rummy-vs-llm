@@ -31,11 +31,12 @@ final class ViewDealer {
   /// Each deal's random numbers come from this and its number.
   final int seed;
 
-  /// The inputs before a card is dealt.
-  late final Float64List _start = _startInputs();
+  /// The sums of the first layer before a card is dealt. All deals start from
+  /// them, so they are never changed.
+  late final Float32x4List _startSums = net.firstSums(_startInputs());
 
   /// The scores for the first card.
-  late final Float64List _firstScores = net.forward(_start);
+  late final Float64List _firstScores = net.forwardFrom(_startSums);
 
   Float64List _startInputs() {
     final x = Float64List(dealInputs)
@@ -56,14 +57,15 @@ final class ViewDealer {
   }
 
   int _dealHand(Random random) {
-    final x = Float64List.fromList(_start);
+    final sums = Float32x4List.fromList(_startSums);
     var dealt = 0;
     for (var left = seen.missing; left > 0; left--) {
-      x[DealInput.left.start] = left / 10;
-      final scores = dealt == 0 ? _firstScores : net.forward(x);
+      final scores = dealt == 0 ? _firstScores : net.forwardFrom(sums);
       final card = _draw(seen.unseen & ~dealt, scores, random);
       dealt |= card;
-      DealInput.dealt.setCards(x, card);
+      // Only these two inputs change from card to card.
+      net.addInput(sums, DealInput.dealt.start + card.bitLength - 1, 1);
+      net.addInput(sums, DealInput.left.start, -1 / 10);
     }
     return seen.opponentHolds | dealt;
   }

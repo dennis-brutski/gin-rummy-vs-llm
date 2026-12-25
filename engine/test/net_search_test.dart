@@ -33,15 +33,65 @@ NetWeights nearCareful() {
 base class _CountingNet extends NetWeights {
   _CountingNet(super.layers);
 
+  int starts = 0;
   int firstCards = 0;
   int laterCards = 0;
+  final _withCards = Set<Float32x4List>.identity();
 
   @override
-  Float64List forward(Float64List input) {
-    final dealt = input.skip(DealInput.dealt.start).take(52);
-    dealt.every((x) => x == 0) ? firstCards++ : laterCards++;
-    return super.forward(input);
+  Float32x4List firstSums(Float64List input) {
+    starts++;
+    return super.firstSums(input);
   }
+
+  @override
+  void addInput(Float32x4List sums, int input, double value) {
+    if (input != DealInput.left.start) _withCards.add(sums);
+    super.addInput(sums, input, value);
+  }
+
+  @override
+  Float64List forwardFrom(Float32x4List sums) {
+    _withCards.contains(sums) ? laterCards++ : firstCards++;
+    return super.forwardFrom(sums);
+  }
+}
+
+/// A dealing network that keeps, each time it is asked for scores, the cards
+/// dealt until then (bits) and the scores it gave.
+base class _RecordingNet extends NetWeights {
+  _RecordingNet(super.layers);
+
+  final asked = <({int dealt, Float64List scores})>[];
+  final _dealt = Map<Float32x4List, int>.identity();
+
+  @override
+  void addInput(Float32x4List sums, int input, double value) {
+    final card = input - DealInput.dealt.start;
+    if (card >= 0 && card < 52) {
+      _dealt[sums] = (_dealt[sums] ?? 0) | 1 << card;
+    }
+    super.addInput(sums, input, value);
+  }
+
+  @override
+  Float64List forwardFrom(Float32x4List sums) {
+    final scores = super.forwardFrom(sums);
+    asked.add((dealt: _dealt[sums] ?? 0, scores: scores));
+    return scores;
+  }
+}
+
+/// Two layers of random weights for the dealing network.
+NetWeights _deepDealing() {
+  final random = Random(31);
+  Float64List values(int n) => Float64List.fromList([
+    for (var i = 0; i < n; i++) random.nextDouble() - .5,
+  ]);
+  return NetWeights([
+    (w: values(dealInputs * 30), b: values(30)),
+    (w: values(30 * dealOutputs), b: values(dealOutputs)),
+  ]);
 }
 
 /// Legal moves that tell [port] of each isolate that plays from them, when it
@@ -214,8 +264,31 @@ void main() {
       final dealer = ViewDealer(seen, net, seed: 7);
       for (var n = 1; n <= 5; n++) {
         dealer.deal(n);
+        expect(net.starts, 1, reason: 'deal $n');
         expect(net.firstCards, 1, reason: 'deal $n');
         expect(net.laterCards, n * (seen.missing - 1), reason: 'deal $n');
+      }
+    });
+
+    test('the scores after each card are those of the whole network', () {
+      final s = newGame(3);
+      final seen = SeatKnowledge.of(viewFor(s, s.turn));
+      final plain = _deepDealing();
+      final net = _RecordingNet(plain.toLayers());
+      final dealer = ViewDealer(seen, net, seed: 9);
+      final hands = [for (var n = 0; n < 5; n++) dealer.deal(n).hand];
+      // Once for the first card of all deals, then for each later card.
+      expect(net.asked, hasLength(1 + 5 * (seen.missing - 1)));
+      for (final (i, (:dealt, :scores)) in net.asked.indexed) {
+        final cards = bitsToCards(dealt).length;
+        expect(cards, i == 0 ? 0 : (i - 1) % (seen.missing - 1) + 1);
+        if (i > 0) expect(hands[(i - 1) ~/ (seen.missing - 1)] & dealt, dealt);
+        final x = Float64List(dealInputs)..setAll(0, guessFeatures(seen));
+        DealInput.dealt.setCards(x, dealt);
+        x[DealInput.left.start] = (seen.missing - cards) / 10;
+        expect(scores, [
+          for (final score in plain.forward(x)) closeTo(score, 1e-4),
+        ], reason: 'request $i, $cards cards dealt');
       }
     });
 

@@ -423,6 +423,44 @@ void main() {
       }
     });
 
+    test('an input added to the sums of the first layer counts as if it had '
+        'been there', () {
+      final random = Random(23);
+      for (final sizes in [
+        [12, 6],
+        [12, 8],
+        [12, 8, 5],
+        [12, 7, 8],
+      ]) {
+        final layers = randomLayers(random, sizes);
+        final net = NetWeights(layers);
+        final input = Float64List(12)
+          ..[2] = 0.5
+          ..[7] = -1;
+        final sums = net.firstSums(input);
+        final before = net.forward(input);
+        expect(net.forwardFrom(sums), before);
+
+        final added = Float32x4List.fromList(sums);
+        net.addInput(added, 4, 1);
+        net.addInput(added, 7, 0.25);
+        expect(
+          net.forwardFrom(added),
+          near(
+            plainForward(
+              layers,
+              Float64List.fromList(input)
+                ..[4] = 1
+                ..[7] = -0.75,
+            ),
+          ),
+          reason: '$sizes',
+        );
+        // Neither calculating nor adding to the copy changed the sums.
+        expect(net.forwardFrom(sums), before);
+      }
+    });
+
     test('gives its weights and biases as the numbers it was made of, in single '
         'precision', () {
       final layers = randomLayers(Random(22), [3, 5, 2]);

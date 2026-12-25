@@ -201,27 +201,46 @@ base class NetWeights {
 
   /// The outputs for [input]: each layer's weights times its input plus its
   /// biases, through a ReLU except after the last layer.
-  Float64List forward(Float64List input) {
-    var x = Float32List.fromList(input);
-    var ins = input.length;
-    // A plain loop: unpacking `_layers.indexed` in a pattern made the compiled
-    // code five times slower.
-    for (var i = 0; ; i++) {
-      final layer = _layers[i];
-      final sums = Float32x4List.fromList(layer.b);
-      _addInputs(sums, layer.w, x, ins);
-      ins = layer.outs;
-      if (i == _layers.length - 1) return _numbers(sums, ins);
-      _relu(sums);
-      x = sums.buffer.asFloat32List();
-    }
+  Float64List forward(Float64List input) => forwardFrom(firstSums(input));
+
+  /// What the first layer makes of [input], before its ReLU: where
+  /// [forwardFrom] goes on. For inputs that differ in little, change a copy
+  /// with [addInput] instead of working it out again.
+  Float32x4List firstSums(Float64List input) {
+    final (:w, :b, outs: _) = _layers.first;
+    final sums = Float32x4List.fromList(b);
+    _addInputs(sums, w, Float32List.fromList(input), input.length);
+    return sums;
   }
 
-  static void _relu(Float32x4List sums) {
-    final zero = Float32x4.zero();
-    for (var o = 0; o < sums.length; o++) {
-      sums[o] = sums[o].max(zero);
+  /// Changes [sums], made by [firstSums], to those with [value] added to the
+  /// number at [input].
+  void addInput(Float32x4List sums, int input, double value) =>
+      _addInput(sums, _layers.first.w, input, value);
+
+  /// The outputs for the input that gives these [sums] ([firstSums]), which it
+  /// does not change.
+  Float64List forwardFrom(Float32x4List sums) {
+    var x = sums;
+    // A plain loop: unpacking `_layers.indexed` in a pattern made the compiled
+    // code five times slower.
+    for (var i = 1; i < _layers.length; i++) {
+      final layer = _layers[i];
+      final y = Float32x4List.fromList(layer.b);
+      final from = _relu(x).buffer.asFloat32List();
+      _addInputs(y, layer.w, from, _layers[i - 1].outs);
+      x = y;
     }
+    return _numbers(x, _layers.last.outs);
+  }
+
+  static Float32x4List _relu(Float32x4List sums) {
+    final zero = Float32x4.zero();
+    final y = Float32x4List(sums.length);
+    for (var o = 0; o < sums.length; o++) {
+      y[o] = sums[o].max(zero);
+    }
+    return y;
   }
 
   /// Adds to [sums], a layer's outputs, its weights [w] times the first [ins]
