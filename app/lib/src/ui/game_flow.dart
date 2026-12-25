@@ -83,8 +83,8 @@ class _GameFlowState extends State<GameFlow> {
     final over = s.phase == Phase.handOver || s.phase == Phase.gameOver;
     if (!over || _handOverSeenFor == s.handNo) return;
     _handOverSeenFor = s.handNo;
-    // Play goes on while the screen slides out; a result must not come up
-    // over the page it leaves for.
+    // A hand may still end as the screen slides out; a result must not come
+    // up over the page it leaves for.
     if (ModalRoute.of(context)?.isActive ?? true) _showResult();
   }
 

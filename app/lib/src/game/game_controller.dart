@@ -83,6 +83,12 @@ class GameController extends ChangeNotifier {
   double _speed = 1;
   bool _running = false;
   bool _lastWasBot = false;
+
+  /// The latest save, under way or done.
+  Future<void>? _saving;
+
+  /// Set by [stop] and [dispose]: the game goes no further.
+  bool _stopped = false;
   bool _disposed = false;
 
   /// Every deal and move of the game, in order, also those of a restored game;
@@ -130,17 +136,17 @@ class GameController extends ChangeNotifier {
 
   /// Plays until the hand is over, the game is paused or the human is asked.
   Future<void> start() async {
-    if (_running || _disposed) return;
+    if (_running || _stopped) return;
     _running = true;
     try {
-      while (!_disposed && !_paused && !_handOver) {
+      while (!_stopped && !_paused && !_handOver) {
         if (_isHuman(_state.turn)) {
           _askHuman();
           return;
         }
         if (_lastWasBot) {
           await _wait(Duration(milliseconds: (600 / _speed).round()));
-          if (_disposed || _paused) return;
+          if (_stopped || _paused) return;
         }
         await _botTurn();
       }
@@ -153,14 +159,14 @@ class GameController extends ChangeNotifier {
   /// not empty) and [a] is legal ([isLegal]), as a [Knock] with chosen melds
   /// may be.
   void act(Action a) {
-    if (_humanLegal.isEmpty || !isLegal(_state, a)) return;
+    if (_stopped || _humanLegal.isEmpty || !isLegal(_state, a)) return;
     _humanLegal = const [];
     (seats[_state.turn].player as HumanPlayer).submit(a);
   }
 
   /// Deals the next hand after a hand over and plays on.
   Future<void> nextHand() async {
-    if (_state.phase != Phase.handOver || _disposed) return;
+    if (_state.phase != Phase.handOver || _stopped) return;
     _steps.add(ReplayStep(state: engine.nextHand(_state)));
     _lastWasBot = false;
     _notify();
@@ -182,7 +188,7 @@ class GameController extends ChangeNotifier {
   /// One bot decision while paused; play goes on after it when [resume] was
   /// called meanwhile.
   Future<void> step() async {
-    if (!_paused || _running || _disposed || _handOver) return;
+    if (!_paused || _running || _stopped || _handOver) return;
     if (_isHuman(_state.turn)) return;
     _running = true;
     try {
@@ -214,7 +220,7 @@ class GameController extends ChangeNotifier {
     _humanAsk = ask;
     ask.then((d) async {
       _humanAsk = null;
-      if (_disposed) return;
+      if (_stopped) return;
       await _record(before, seat, legal, d);
       _lastWasBot = false;
       if (!_paused) await start();
@@ -240,7 +246,7 @@ class GameController extends ChangeNotifier {
       _stopThinking = null;
       _thinkingSeat = null;
     }
-    if (_disposed) return;
+    if (_stopped) return;
     await _record(before, seat, legal, d);
     _lastWasBot = true;
   }
@@ -267,7 +273,15 @@ class GameController extends ChangeNotifier {
     );
     _onDecision?.call(before, seat, legal, d);
     if (_state.phase == Phase.gameOver) _onGameEnd?.call(_gameRecord());
+    // Before listeners hear of the move, so [stop] always knows its save.
+    final saving = _saving = _save();
     _notify();
+    await saving;
+  }
+
+  /// Saves the game as it is now; a finished one is kept for Results and no
+  /// longer offered to continue.
+  Future<void> _save() async {
     final saved = SavedGame(
       seed: _seed,
       players: [for (final s in seats) s.participant.id],
@@ -293,7 +307,7 @@ class GameController extends ChangeNotifier {
     ],
   );
 
-  /// A wait that [dispose] cuts short, so no timer outlives the controller.
+  /// A wait that [stop] and [dispose] cut short, so no timer outlives the controller.
   Future<void> _wait(Duration d) {
     final done = Completer<void>();
     _waitDone = done;
@@ -308,15 +322,35 @@ class GameController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  @override
-  void dispose() {
-    _disposed = true;
+  /// Ends play for good: no move is made or recorded any more, a bot's late
+  /// answer is dropped and no hand is dealt. Completes when a save already
+  /// under way is done, also when it failed; whoever plays the game on
+  /// ([start], [step]) gets that error. Listeners stay usable until [dispose],
+  /// which may come before or after.
+  Future<void> stop() async {
+    _halt();
+    try {
+      await _saving;
+    } on Object {
+      // Not this caller's: see above.
+    }
+  }
+
+  /// Lets nothing go on, and ends the timers.
+  void _halt() {
+    _stopped = true;
     _stopThinking?.call();
     _stopThinking = null;
     _cancelWait?.call();
     _cancelWait = null;
     final waiting = _waitDone;
     if (waiting != null && !waiting.isCompleted) waiting.complete();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _halt();
     final ask = _humanAsk;
     if (ask != null) {
       _humanAsk = null;

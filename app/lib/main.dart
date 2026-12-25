@@ -139,7 +139,11 @@ class _GinAppState extends State<GinApp> {
         return _showMessage('Could not load ${model.label}: $error');
     }
     final nav = _nav.currentState;
-    if (nav == null) return controller.dispose();
+    if (nav == null) {
+      controller.dispose();
+      await _session.leave();
+      return;
+    }
     final route = MaterialPageRoute<void>(
       builder: (_) => GameFlow(
         controller: controller,

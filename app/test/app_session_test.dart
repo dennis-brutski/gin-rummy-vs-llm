@@ -8,12 +8,15 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/net_asset.dart';
+import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 
 import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
+import 'support/gated_game_store.dart';
 import 'support/memory_added_models_file.dart';
+import 'support/positions.dart';
 
 final _model = testModels[1];
 
@@ -30,6 +33,19 @@ class _SlowModelStore extends FakeModelStore {
   }) async {
     await gate.future;
     return super.open(m, alongside: alongside);
+  }
+}
+
+/// A client of [_model] that answers once [gate] completes.
+class _SlowClient extends FakeAppLlmClient {
+  _SlowClient() : super(_model.id);
+
+  final gate = Completer<void>();
+
+  @override
+  Future<LlmReply> complete(LlmRequest request) async {
+    await gate.future;
+    return super.complete(request);
   }
 }
 
@@ -179,6 +195,97 @@ void main() {
       _ready(await s.watch(neuralBot, builtInBots[1]));
       expect((await s.leave()).savedGameDropped, isFalse);
       expect(s.saved, same(before));
+    });
+  });
+
+  group('leaving while the game goes on', () {
+    test('drops the move of a bot that is still thinking', () async {
+      final client = _SlowClient();
+      final s = session(
+        models: ScriptedModelStore(
+          installed: {_model.id},
+          clients: {_model.id: client},
+        ),
+      );
+      await save(_model.id);
+      await s.load();
+      final c = _ready(await s.continueGame());
+      final run = c.start();
+      await pumpEventQueue();
+      expect(c.thinkingSeat, 1);
+
+      await s.leave();
+      client.gate.complete();
+      await run;
+      await pumpEventQueue();
+      expect(s.saved?.game.actions, ['pass']);
+      expect((await games.load())?.actions, ['pass']);
+    });
+
+    test('waits for a move that is still being saved', () async {
+      final store = games = GatedGameStore();
+      final s = session();
+      final c = _ready(await s.playNew(neuralBot));
+      await c.start();
+      store.gate = Completer();
+      c.act(const PassUpcard());
+      await pumpEventQueue();
+
+      final left = s.leave();
+      await pumpEventQueue();
+      expect(await s.playNew(neuralBot), isNull, reason: 'not left yet');
+      store.gate!.complete();
+      await left;
+      await pumpEventQueue();
+      expect(s.saved?.game.actions, ['pass']);
+      expect((await games.load())?.actions, ['pass']);
+      _ready(await s.playNew(neuralBot));
+    });
+
+    test('records a game that just ended once and does not offer it', () async {
+      final store = games = GatedGameStore();
+      final last = greedyGame.back(1);
+      // You make the last move, whichever seat that is.
+      final players = ['neural', 'neural']..[last.state.turn] = 'human';
+      await games.save(
+        SavedGame(seed: last.seed, players: players, actions: last.actions),
+      );
+      final s = session();
+      await s.load();
+      final c = _ready(await s.continueGame());
+      await c.start();
+      store.gate = Completer();
+      c.act(actionFromId(greedyGame.actions.last));
+      await pumpEventQueue();
+      expect(c.state.phase, Phase.gameOver);
+
+      final left = s.leave();
+      await pumpEventQueue();
+      store.gate!.complete();
+      await left;
+      expect(s.saved, isNull);
+      expect(await games.load(), isNull);
+      expect(await games.finished(), hasLength(1));
+    });
+
+    test('lets the next game start when the last save failed', () async {
+      final store = games = GatedGameStore();
+      await save('neural');
+      final s = session();
+      await s.load();
+      final c = _ready(await s.continueGame());
+      store.gate = Completer();
+      final run = expectLater(c.start(), throwsStateError);
+      await pumpEventQueue();
+      expect(c.state.history, hasLength(2));
+
+      final left = s.leave();
+      store.gate!.completeError(StateError('disk full'));
+      await left;
+      await run;
+      expect(s.saved?.game.actions, ['pass']);
+      expect(device.isAwake, isFalse);
+      _ready(await s.playNew(neuralBot));
     });
   });
 

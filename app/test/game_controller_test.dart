@@ -6,9 +6,11 @@ import 'package:gin_app/src/game/decision_log_file.dart';
 import 'package:gin_app/src/game/decision_log_store.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 import 'support/fake_pacing.dart';
+import 'support/gated_game_store.dart';
 import 'support/positions.dart';
 import 'support/scripted_players.dart';
 import 'support/seats.dart';
@@ -664,6 +666,149 @@ void main() {
       await pumpEventQueue();
       expect(done, isTrue);
       expect(c.state.history, hasLength(1));
+    });
+  });
+
+  group('stop', () {
+    GameController make(
+      List<SeatInfo> seats, {
+      GameStore? store,
+      Position? at,
+      Pacing pacing = const InstantPacing(),
+    }) {
+      final c = GameController(
+        seats: seats,
+        seed: at?.seed ?? 1,
+        store: store ?? MemoryGameStore(),
+        replay: at?.actions ?? const [],
+        pacing: pacing,
+      );
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('drops the late answer of a bot, and listeners stay usable', () async {
+      final store = MemoryGameStore();
+      final pacing = SteppedPacing();
+      final gated = GatedPlayer(GreedyPlayer(), gate: Completer());
+      final c = make(
+        [neuralSeat(gated), humanSeat()],
+        store: store,
+        pacing: pacing,
+      );
+      final run = c.start();
+      await pumpEventQueue();
+      expect(c.thinkingSeat, 0);
+
+      await c.stop();
+      expect(pacing.periods, isEmpty);
+      gated.gate!.complete();
+      await run;
+      expect(c.state.history, isEmpty);
+      expect(await store.load(), isNull);
+
+      var told = 0;
+      void listen() => told++;
+      c.addListener(listen);
+      c.setSpeed(2);
+      expect(told, 1);
+      c.removeListener(listen);
+    });
+
+    test('ends a wait between moves without another move', () async {
+      final pacing = SteppedPacing();
+      final c = make([neuralSeat(), neuralSeat()], pacing: pacing);
+      final run = c.start();
+      await pumpEventQueue();
+      expect(pacing.waits, hasLength(1));
+      await c.stop();
+      await run;
+      expect(pacing.waits, isEmpty);
+      expect(c.state.history, hasLength(1));
+    });
+
+    test('ignores the human', () async {
+      final store = MemoryGameStore();
+      final c = make([humanSeat(), neuralSeat()], store: store);
+      await c.start();
+      await c.stop();
+      c.act(const PassUpcard());
+      await pumpEventQueue();
+      expect(c.state.history, isEmpty);
+      expect(await store.load(), isNull);
+    });
+
+    test('nothing starts play again', () async {
+      final bot = GatedPlayer(GreedyPlayer());
+      final c = make([neuralSeat(bot), neuralSeat(bot)]);
+      await c.stop();
+      await c.start();
+      c.pause();
+      await c.step();
+      c.resume();
+      await pumpEventQueue();
+      expect(bot.calls, 0);
+    });
+
+    test('deals no other hand', () async {
+      final c = make([neuralSeat(), neuralSeat()], at: greedyFirstHand);
+      expect(c.state.phase, Phase.handOver);
+      await c.stop();
+      await c.nextHand();
+      expect(c.state.handNo, 1);
+    });
+
+    for (final (name, at) in [
+      ('a move', greedyGame.take(1)),
+      ('a finished game', greedyGame.back(1)),
+    ]) {
+      test('completes when $name is saved', () async {
+        final store = GatedGameStore()..gate = Completer();
+        final c = make([neuralSeat(), neuralSeat()], store: store, at: at);
+        final run = c.start();
+        await pumpEventQueue();
+        final moves = c.steps.length;
+        var stopped = false;
+        final stop = c.stop().then((_) => stopped = true);
+        await pumpEventQueue();
+        expect(stopped, isFalse);
+
+        store.gate!.complete();
+        await stop;
+        final over = c.state.phase == Phase.gameOver;
+        expect(await store.finished(), hasLength(over ? 1 : 0));
+        expect(await store.load(), over ? isNull : isNotNull);
+        await run;
+        expect(c.steps, hasLength(moves));
+      });
+    }
+
+    test('completes when the save under way fails', () async {
+      final store = GatedGameStore()..gate = Completer();
+      final c = make([neuralSeat(), neuralSeat()], store: store);
+      final run = expectLater(c.start(), throwsStateError);
+      await pumpEventQueue();
+      final stop = c.stop();
+      store.gate!.completeError(StateError('disk full'));
+      await stop;
+      await run;
+    });
+
+    test('may come after dispose', () async {
+      final store = GatedGameStore()..gate = Completer();
+      final c = GameController(
+        seats: [neuralSeat(), neuralSeat()],
+        seed: 1,
+        store: store,
+        pacing: const InstantPacing(),
+      );
+      unawaited(c.start());
+      await pumpEventQueue();
+      c.dispose();
+      final stop = c.stop();
+      store.gate!.complete();
+      await stop;
+      expect((await store.load())?.actions, hasLength(1));
     });
   });
 
