@@ -9,6 +9,45 @@ import 'fast_net.dart';
 
 const memoryInputs = 12;
 
+/// Our own turn now, as the discards of both players tell it.
+int ownTurn(PlayerView view) => (view.history.where((m) => m.action is Discard).length / 2).round();
+
+/// How much an opponent holds back its knocks: [number] is the log odds that a guessed hand of 10 points or fewer gets on top.
+/// It is known only as a curve of chances over a grid, 0 at first, and learns from the hands that we ended, for only then the
+/// opponent's cards are shown whatever they are. Checked by train/net/style_fit.py: worth most when kept over several games.
+final class HoldsBack {
+  HoldsBack([List<double>? known]) : curve = known == null ? List.filled(_grid, 0) : List.of(known);
+
+  /// From this own turn on the guesses are corrected and learned from.
+  static const firstTurn = 5;
+
+  static const _grid = 41;
+  static double _at(int i) => (i - 20) / 5;
+
+  /// The log of how well each number of the grid explains the hands seen, without what was assumed before them.
+  final List<double> curve;
+
+  double get number {
+    final log = [for (var i = 0; i < _grid; i++) curve[i] - _at(i) * _at(i) / 2];
+    final top = log.reduce(max);
+    var all = 0.0, sum = 0.0;
+    for (var i = 0; i < _grid; i++) {
+      final p = exp(log[i] - top);
+      all += p;
+      sum += p * _at(i);
+    }
+    return sum / all;
+  }
+
+  /// The opponent [could] knock or not, where the guesses without correction said so in a [share] of the hands.
+  void learn({required double share, required bool could}) {
+    for (var i = 0; i < _grid; i++) {
+      final odds = share * exp(_at(i)), p = odds / (odds + 1 - share);
+      curve[i] += log((could ? p : 1 - p) * .98 + .01);
+    }
+  }
+}
+
 /// Both hands are on the table after a knock or gin; after a hand without a winner only that is known.
 final class OpponentMemory {
   int _drawn = 0, _theirs = 0, _gins = 0, _highKnocks = 0, _ours = 0, _couldKnock = 0;
