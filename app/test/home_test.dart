@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
 import 'package:gin_app/src/app_session.dart';
+import 'package:gin_app/src/game/game_steps.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_app/src/models/background_player.dart';

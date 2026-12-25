@@ -46,7 +46,7 @@ Future<GameRecord> playGame(
   var s = newGame(seed);
   final results = <HandResult>[];
   while (true) {
-    if (s.phase == Phase.handOver || s.phase == Phase.gameOver) {
+    if (s.isHandOver) {
       results.add(s.lastHand!);
       if (s.phase == Phase.gameOver || s.handNo >= maxHands) break;
       s = nextHand(s);

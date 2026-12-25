@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:gin_engine/gin_engine.dart';
 
+import 'action_text.dart';
 import 'game_controller.dart';
-import 'game_store.dart';
 import 'hand_arrangement.dart';
 
 /// What the knock question shows: the ways to lay down the rest (10 points
@@ -345,17 +345,8 @@ class TableSession extends ChangeNotifier {
     final sel = _selected;
     if (_moving && sel != null) return 'Tap the card that $sel should follow.';
     final s = _c.state;
-    if (s.phase == Phase.handOver || s.phase == Phase.gameOver) {
-      return 'Hand over.';
-    }
-    var last = '';
-    if (s.history.isNotEmpty && s.history.last.seat == opponentSeat) {
-      last = switch (s.history.last.action) {
-        Discard(:final card) => '$opponent ${_drew()}discarded $card. ',
-        PassUpcard() => '$opponent passed. ',
-        _ => '',
-      };
-    }
+    if (s.isHandOver) return 'Hand over.';
+    final last = describeLastTurn(_c.steps, opponentSeat, opponent);
     if (s.turn != you) return '$last$opponent to play.';
     final prompt = switch (s.phase) {
       Phase.upcard => 'Your turn: take the upcard or pass.',
@@ -364,15 +355,6 @@ class TableSession extends ChangeNotifier {
     };
     return '$last$prompt';
   }
-
-  /// Where the opponent's last turn got its card, up to `and `. Only a card
-  /// from the discard is named: the stock's is secret.
-  String _drew() => switch (drawBeforeLastMove(_c.steps, opponentSeat)) {
-    TakeDiscard(:final card) ||
-    TakeUpcard(:final card) => 'took $card from the discard and ',
-    DrawStock() => 'drew from the stock and ',
-    _ => '',
-  };
 
   @override
   void dispose() {

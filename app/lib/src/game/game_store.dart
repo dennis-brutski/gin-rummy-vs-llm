@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:gin_engine/gin_engine.dart';
-
 /// A game as seed, players and the ids of every action taken, in order.
 class SavedGame {
   SavedGame({
@@ -147,84 +145,3 @@ class FileGameStore implements GameStore {
     );
   }
 }
-
-/// One step of a game: the deal of a hand ([action] null) or a move.
-class ReplayStep {
-  const ReplayStep({
-    required this.state,
-    this.before,
-    this.action,
-    this.decision,
-  });
-
-  /// The position after this step.
-  final GameState state;
-
-  /// The position the move was made in; null for a deal.
-  final GameState? before;
-  final Action? action;
-
-  /// How [action] was chosen; null for a deal, or when it is not known.
-  final Decision? decision;
-
-  /// Who moved; null for a deal.
-  int? get seat => before?.turn;
-}
-
-/// Every step of playing [ids] from [newGame]`(seed)`, dealing the next hand
-/// whenever a hand is over and ids remain. Null if an id is not an action id
-/// or not legal at its step ([isLegal]; the engine changed since the game was
-/// saved).
-///
-/// [reasons] are the known reasons by hand number and turn (the moves made in
-/// the hand before); a move listed there gets a [ReplayStep.decision], also
-/// when its reason is null.
-List<ReplayStep>? replaySteps(
-  int seed,
-  List<String> ids, {
-  Map<(int, int), String?> reasons = const {},
-}) {
-  final steps = [ReplayStep(state: newGame(seed))];
-  for (final id in ids) {
-    if (steps.last.state.phase == Phase.handOver) {
-      steps.add(ReplayStep(state: nextHand(steps.last.state)));
-    }
-    final before = steps.last.state;
-    final Action action;
-    try {
-      action = actionFromId(id);
-    } on FormatException {
-      return null;
-    }
-    if (!isLegal(before, action)) return null;
-    final move = (before.handNo, before.history.length);
-    steps.add(
-      ReplayStep(
-        state: apply(before, action),
-        before: before,
-        action: action,
-        decision: reasons.containsKey(move)
-            ? Decision(action, reason: reasons[move])
-            : null,
-      ),
-    );
-  }
-  return steps;
-}
-
-/// The draw that began [seat]'s latest turn in [steps]; null while that turn
-/// is only a draw or a pass, or before the seat has moved. A deal has no seat,
-/// so this never reaches back into an earlier hand.
-Action? drawBeforeLastMove(List<ReplayStep> steps, int seat) {
-  final last = steps.lastIndexWhere((s) => s.seat == seat);
-  if (last < 1 || steps[last - 1].seat != seat) return null;
-  final before = steps[last - 1].action;
-  return switch (before) {
-    DrawStock() || TakeDiscard() || TakeUpcard() => before,
-    _ => null,
-  };
-}
-
-/// The position after [replaySteps]; null if an id is not legal at its step.
-GameState? replayActions(int seed, List<String> ids) =>
-    replaySteps(seed, ids)?.last.state;

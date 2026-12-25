@@ -1,16 +1,16 @@
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../game/action_text.dart';
 import '../game/decision_log_store.dart';
+import '../game/game_steps.dart';
 import '../game/game_store.dart';
 import '../models/model_catalog.dart';
 import '../models/participant.dart';
-import 'action_text.dart';
 import 'icon_control.dart';
 import 'phone_layout.dart';
 import 'replay_hand.dart';
 import 'replay_hand_list.dart';
-import 'replay_hands.dart';
 import 'replay_panel.dart';
 import 'replay_table.dart';
 import 'screen_header.dart';
@@ -156,7 +156,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
       score: s.scores[seat],
       cards: s.hands[seat],
       cardWidth: cardWidth,
-      fresh: step.seat == seat ? drawnCard(step) : null,
+      fresh: drawnCard(step, seat),
     );
   }
 

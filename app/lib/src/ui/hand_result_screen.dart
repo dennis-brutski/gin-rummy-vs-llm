@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
+import '../game/action_text.dart';
 import '../game/game_controller.dart';
-import '../game/game_store.dart';
-import 'action_text.dart';
+import '../game/game_steps.dart';
 import 'phone_layout.dart';
 import 'playing_card.dart';
 import 'theme.dart';
@@ -156,12 +156,8 @@ class HandResultScreen extends StatelessWidget {
 
   /// [ai]'s known decisions this hand, with their move numbers.
   static List<(int, engine.Decision)> _aiMoves(GameController c, int ai) => [
-    for (final ReplayStep(:before, :seat, :decision) in c.steps)
-      if (before != null &&
-          decision != null &&
-          seat == ai &&
-          before.handNo == c.state.handNo)
-        (before.history.length + 1, decision),
+    for (final s in currentHand(c.steps).movesOf(ai))
+      if (s.decision case final d?) (s.before!.history.length + 1, d),
   ];
 
   static String _gameOverText(

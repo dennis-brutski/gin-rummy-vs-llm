@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'replay_hands.dart';
+import '../game/game_steps.dart';
 import 'theme.dart';
 
 /// Asks which of the [hands] of a game to show; the one at index [shown] is

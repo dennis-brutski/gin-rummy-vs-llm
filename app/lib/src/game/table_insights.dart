@@ -86,12 +86,7 @@ class TableInsights extends ChangeNotifier {
   Map<Card, double>? get guesses {
     final s = controller.state;
     final net = _guessNet;
-    if (!settings.showGuess ||
-        net == null ||
-        s.phase == Phase.handOver ||
-        s.phase == Phase.gameOver) {
-      return null;
-    }
+    if (!settings.showGuess || net == null || s.isHandOver) return null;
     if (!identical(s, _guessedFor)) {
       final hand = s.hands[_you];
       // 11 cards while you discard: the chances add up to your hand's size.
