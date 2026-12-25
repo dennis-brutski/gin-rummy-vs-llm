@@ -38,6 +38,8 @@ class ThinkingChip extends StatelessWidget {
               fontSize: 13,
               fontWeight: compact ? FontWeight.w500 : FontWeight.w600,
               color: compact ? AppColors.teal : AppColors.ground,
+              // Digits of equal width, so the chip stays still as they change.
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
