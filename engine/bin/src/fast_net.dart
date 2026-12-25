@@ -134,7 +134,13 @@ final class FastNet {
     for (final (:w, :b) in net.toLayers()) {
       final outs = b.length, ins = w.length ~/ outs;
       final columns = layer(_net, ins, outs), biases = bias(_net);
-      columns.asTypedList(w.length).setAll(0, w);
+      // `w` has all of an output's weights together.
+      final to = columns.asTypedList(w.length);
+      for (var o = 0; o < outs; o++) {
+        for (var k = 0; k < ins; k++) {
+          to[k * outs + o] = w[o * ins + k];
+        }
+      }
       biases.asTypedList(outs).setAll(0, b);
       layers.add((ins: ins, outs: outs, columns: columns, biases: biases));
     }
