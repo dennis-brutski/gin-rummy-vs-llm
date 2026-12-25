@@ -133,6 +133,45 @@ List<double> values(Random random, int n) => [
   b: values(random, outs),
 );
 
+/// Random layers of these [sizes], from the inputs to the outputs, with weights
+/// as the constructor of [NetWeights] takes them.
+List<({Float64List w, Float64List b})> randomLayers(
+  Random random,
+  List<int> sizes,
+) {
+  Float64List values(int n) => Float64List.fromList([
+    for (var i = 0; i < n; i++) random.nextDouble() * 2 - 1,
+  ]);
+  return [
+    for (var i = 1; i < sizes.length; i++)
+      (w: values(sizes[i - 1] * sizes[i]), b: values(sizes[i])),
+  ];
+}
+
+/// What a network of [layers] gives for [input], one number at a time: weights
+/// in single precision, inputs added in their order.
+List<double> plainForward(
+  List<({Float64List w, Float64List b})> layers,
+  List<double> input,
+) {
+  var x = input;
+  for (final (i, layer) in layers.indexed) {
+    final w = Float32List.fromList(layer.w);
+    x = [
+      for (var o = 0; o < layer.b.length; o++)
+        [
+          for (var k = 0; k < x.length; k++) w[o * x.length + k] * x[k],
+        ].fold(layer.b[o], (sum, part) => sum + part),
+    ];
+    if (i < layers.length - 1) x = [for (final v in x) v < 0 ? 0 : v];
+  }
+  return x;
+}
+
+/// The bits of [numbers], to compare them exactly.
+List<int> bitsOf(List<double> numbers) =>
+    Float64List.fromList(numbers).buffer.asInt64List();
+
 void main() {
   late Directory dir;
   setUpAll(() => dir = Directory.systemTemp.createTempSync('net_player'));
@@ -349,6 +388,48 @@ void main() {
       expect(net.forward(Float64List.fromList([3, 0, 0])), [3.5, 6]);
       // h = [0, 0]: the outputs are the last biases, −1 stays negative.
       expect(net.forward(Float64List.fromList([0, 1, 0])), [0, -1]);
+    });
+
+    test('forward gives exactly what a plain loop gives', () {
+      final random = Random(21);
+      for (final sizes in [
+        [12, 1],
+        [12, 6],
+        [12, 7],
+        [12, 8, 5],
+        [12, 7, 6],
+        [12, 9, 11, 3],
+      ]) {
+        final layers = randomLayers(random, sizes);
+        final net = NetWeights(layers);
+        for (var used = 0; used <= 9; used++) {
+          final input = Float64List(sizes.first);
+          final places = [for (var k = 0; k < input.length; k++) k]
+            ..shuffle(random);
+          for (final k in places.take(used)) {
+            input[k] = random.nextDouble() * 4 - 2;
+          }
+          expect(
+            bitsOf(net.forward(input)),
+            bitsOf(plainForward(layers, input)),
+            reason: '$sizes, $used inputs that are not 0',
+          );
+        }
+      }
+    });
+
+    test('gives its weights as the numbers it was made of', () {
+      final layers = randomLayers(Random(22), [3, 5, 2]);
+      final net = NetWeights(layers);
+      final read = net.toLayers();
+      expect(read, hasLength(2));
+      for (final (i, (:w, :b)) in read.indexed) {
+        expect(w, Float32List.fromList(layers[i].w));
+        expect(b, layers[i].b);
+      }
+      // A copy: writing to it changes nothing.
+      read.first.w[0] = 100;
+      expect(net.toLayers().first.w[0], isNot(100));
     });
 
     test('refuses layers that do not fit, naming the file', () {
@@ -815,7 +896,7 @@ void main() {
         inputs: guessInputs,
         outputs: guessOutputs,
       );
-      expect(read.layers, hasLength(3));
+      expect(read.toLayers(), hasLength(3));
       expect(read.forward(Float64List(guessInputs)), hasLength(guessOutputs));
       // The default sizes refuse it.
       expect(() => NetWeights.fromBytes(bytes), throwsFormatException);

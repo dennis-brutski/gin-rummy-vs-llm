@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -23,6 +26,69 @@ NetWeights nearCareful() {
     w[o * netInputs + NetInput.carefulMove.start + o] += 3;
   }
   return NetWeights([(w: w, b: Float64List(netOutputs))]);
+}
+
+/// A dealing network that counts how often it is asked for the first card of a
+/// deal, when none is dealt yet, and for a later one.
+base class _CountingNet extends NetWeights {
+  _CountingNet(super.layers);
+
+  int firstCards = 0;
+  int laterCards = 0;
+
+  @override
+  Float64List forward(Float64List input) {
+    final dealt = input.skip(DealInput.dealt.start).take(52);
+    dealt.every((x) => x == 0) ? firstCards++ : laterCards++;
+    return super.forward(input);
+  }
+}
+
+/// Legal moves that tell [port] of each isolate that plays from them, when it
+/// first does and when it ends.
+class _Watched extends UnmodifiableListView<Action> {
+  _Watched(super.moves, this.port);
+
+  final SendPort port;
+
+  /// Whether this isolate need not be told of (any more).
+  static bool told = false;
+
+  @override
+  Action operator [](int index) {
+    if (!told) {
+      told = true;
+      Isolate.current.addOnExitListener(port, response: 'gone');
+      port.send('works');
+    }
+    return super[index];
+  }
+}
+
+/// The first position of a game with a choice between the stock and the pile:
+/// only there do playouts read the legal moves.
+(PlayerView, List<Action>) _drawPosition() {
+  var s = newGame(3);
+  while (true) {
+    final view = viewFor(s, s.turn);
+    final legal = legalActions(s);
+    if (s.phase == Phase.draw && legal.length > 1) return (view, legal);
+    s = apply(s, CarefulPlayer().actionFor(SeatKnowledge.of(view), legal));
+  }
+}
+
+/// Decides on 3 cores between moves of [legal] in the [_drawPosition], over
+/// more rounds than will ever end.
+Future<void> _decideForEver(_Watched legal) async {
+  _Watched.told = true;
+  await NetSearchPlayer(
+    net: randomNet(netInputs, netOutputs, 2),
+    dealing: randomNet(dealInputs, dealOutputs, 6),
+    seed: 8,
+    mostDeals: 1 << 40,
+    margin: 1e9,
+    cores: 3,
+  ).lookAhead(_drawPosition().$1, legal);
 }
 
 /// Seat 0 may knock with 3 points, at 95 to 0.
@@ -142,18 +208,14 @@ void main() {
     test('runs the network once for the first card of all its deals', () {
       final s = newGame(3);
       final seen = SeatKnowledge.of(viewFor(s, s.turn));
-      final x = bitsToCards(seen.unseen).first;
-      final index = bit(x).bitLength - 1;
-      // x is never dealt.
-      final net = fixedNet(dealInputs, dealOutputs, {index: -5000});
+      final net = _CountingNet(
+        randomNet(dealInputs, dealOutputs, 5).toLayers(),
+      );
       final dealer = ViewDealer(seen, net, seed: 7);
-      final fresh = ViewDealer(seen, net, seed: 7);
-      expect(dealer.deal(0).hand & bit(x), 0);
-      // From now on the network would deal x first, but never later.
-      net.layers.single.w[DealInput.left.start * dealOutputs + index] = 5050;
-      for (var n = 0; n < 5; n++) {
-        expect(dealer.deal(n).hand & bit(x), 0, reason: 'deal $n');
-        expect(fresh.deal(n).hand & bit(x), isNot(0), reason: 'deal $n');
+      for (var n = 1; n <= 5; n++) {
+        dealer.deal(n);
+        expect(net.firstCards, 1, reason: 'deal $n');
+        expect(net.laterCards, n * (seen.missing - 1), reason: 'deal $n');
       }
     });
 
@@ -279,7 +341,7 @@ void main() {
     test('takes a move that clearly wins more over the favourite', () async {
       // After a discard its playouts are draws; the knock wins the game.
       final net = fixedNet(netInputs, netOutputs, {
-        ...neverEnds.layers.single.b.asMap(),
+        ...neverEnds.toLayers().single.b.asMap(),
         discardK: 50,
         NetOutput.knock.start + idx('K♣'): -49,
       });
@@ -292,7 +354,7 @@ void main() {
     test('keeps the favourite when nothing leads', () async {
       final discards = knockLegal.whereType<Discard>().toList();
       final net = fixedNet(netInputs, netOutputs, {
-        ...neverEnds.layers.single.b.asMap(),
+        ...neverEnds.toLayers().single.b.asMap(),
         for (final d in discards) netActionIndex(d): 49,
         discardK: 50,
       });
@@ -346,7 +408,7 @@ void main() {
       // After a discard its playouts are draws; the knock wins the game.
       final sure = player(
         fixedNet(netInputs, netOutputs, {
-          ...neverEnds.layers.single.b.asMap(),
+          ...neverEnds.toLayers().single.b.asMap(),
           discardK: 50,
           NetOutput.knock.start + idx('K♣'): -49,
         }),
@@ -381,6 +443,84 @@ void main() {
         expect(chances[look.move], chances.values.reduce(max));
       }
       expect(seen, greaterThan(2));
+    });
+
+    test('1 and 3 cores give the same move and the same chances', () async {
+      final net = randomNet(netInputs, netOutputs, 2);
+      // A huge margin plays every round: 4, 4, 8 and 16 deals.
+      for (final margin in [0.3, 1e9]) {
+        final [one, three] = [
+          for (final cores in [1, 3])
+            await player(
+              net,
+              deals: 4,
+              mostDeals: 32,
+              margin: margin,
+              cores: cores,
+            ).lookAhead(knockView, knockLegal),
+        ];
+        expect(three.move, one.move);
+        expect(three.winChances, one.winChances);
+        expect(one.winChances, hasLength(greaterThan(1)));
+      }
+    });
+
+    test('an error in a worker reaches the caller', () async {
+      // Without a score for most cards, it can't deal.
+      final broken = NetSearchPlayer(
+        net: randomNet(netInputs, netOutputs, 2),
+        dealing: randomNet(dealInputs, 2, 6),
+        seed: 8,
+        cores: 3,
+      );
+      await expectLater(
+        broken
+            .lookAhead(knockView, knockLegal)
+            .timeout(const Duration(seconds: 20)),
+        throwsRangeError,
+      );
+    });
+
+    group('no worker goes on', () {
+      late ReceivePort port;
+      late StreamIterator<Object?> told;
+      setUp(() {
+        _Watched.told = true;
+        port = ReceivePort();
+        told = StreamIterator(port.timeout(const Duration(seconds: 20)));
+      });
+      tearDown(() => port.close());
+
+      Future<List<Object?>> next(int count) async => [
+        for (var i = 0; i < count; i++)
+          if (await told.moveNext()) told.current,
+      ];
+
+      test('after a decision of several rounds', () async {
+        final (view, legal) = _drawPosition();
+        final look = await player(
+          randomNet(netInputs, netOutputs, 2),
+          deals: 60,
+          mostDeals: 240,
+          margin: 1e9,
+          cores: 3,
+        ).lookAhead(view, _Watched(legal, port.sendPort));
+        expect(look.winChances, hasLength(2));
+        // Three workers for all the rounds, and each of them ends.
+        final all = await next(6);
+        expect(all.where((what) => what == 'works'), hasLength(3));
+        expect(all.where((what) => what == 'gone'), hasLength(3));
+      });
+
+      test('after the isolate that started it was killed', () async {
+        final deciding = await Isolate.spawn(
+          _decideForEver,
+          _Watched(_drawPosition().$2, port.sendPort),
+        );
+        expect(await next(3), everyElement('works'));
+        deciding.kill(priority: Isolate.immediate);
+        expect(await next(3), everyElement('gone'));
+      });
     });
 
     test('looking ahead gives no chances when there is nothing to compare',

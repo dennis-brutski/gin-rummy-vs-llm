@@ -7,12 +7,11 @@ import 'bots/net_layout.dart';
 
 /// The layers of a network written by train/net/train_net.py, with ReLU
 /// between layers.
-final class NetWeights {
-  /// Takes each layer's weights out × in by rows, as the files have them.
+base class NetWeights {
+  /// Takes each layer's weights out × in by rows, as the files have them. They
+  /// are kept in single precision, as trained.
   NetWeights(List<({Float64List w, Float64List b})> layers)
-    : layers = [
-        for (final (:w, :b) in layers) (w: _byInput(w, b.length), b: b),
-      ];
+    : _layers = [for (final (:w, :b) in layers) _stored(w, b)];
 
   /// The weights at [path] as [NetWeights.load] reads them, loaded once per
   /// isolate and kept for its lifetime, as a run of games needs.
@@ -145,49 +144,115 @@ final class NetWeights {
   static bool _isBinary(Uint8List bytes) =>
       bytes.length >= 4 && String.fromCharCodes(bytes, 0, 4) == 'GNN1';
 
-  /// Each layer's weights in × out: all of an input's weights together, so
-  /// that [forward] never reads those of an input that is 0. Single precision,
-  /// as trained: half the memory, which is what holds several cores back.
-  final List<({Float32List w, Float64List b})> layers;
+  /// The layers as [forward] calculates with them, two outputs at a time. `w`
+  /// has the weights in × out: all of an input's weights together, so that
+  /// those of an input that is 0 are never read. Each input's weights and the
+  /// biases `b` are padded with a 0 to an even number of outputs; `outs` is the
+  /// number without it.
+  final List<({Float64x2List w, Float64List b, int outs})> _layers;
 
-  static Float32List _byInput(Float64List w, int outs) {
+  static ({Float64x2List w, Float64List b, int outs}) _stored(
+    Float64List w,
+    Float64List b,
+  ) {
+    final outs = b.length;
     final ins = w.length ~/ outs;
-    final turned = Float32List(w.length);
+    final padded = outs + outs % 2;
+    final stored = Float64x2List(ins * padded ~/ 2);
+    final numbers = stored.buffer.asFloat64List();
+    final single = Float32List(1);
     for (var o = 0; o < outs; o++) {
       for (var k = 0; k < ins; k++) {
-        turned[k * outs + o] = w[o * ins + k];
+        single[0] = w[o * ins + k];
+        numbers[k * padded + o] = single[0];
       }
     }
-    return turned;
+    return (w: stored, b: Float64List(padded)..setAll(0, b), outs: outs);
+  }
+
+  /// The layers as the constructor takes them, copied.
+  List<({Float64List w, Float64List b})> toLayers() => [
+    for (final (:w, :b, :outs) in _layers)
+      (
+        w: _byOutput(w.buffer.asFloat64List(), b.length, outs),
+        b: b.sublist(0, outs),
+      ),
+  ];
+
+  static Float64List _byOutput(Float64List numbers, int padded, int outs) {
+    final ins = numbers.length ~/ padded;
+    final w = Float64List(ins * outs);
+    for (var o = 0; o < outs; o++) {
+      for (var k = 0; k < ins; k++) {
+        w[o * ins + k] = numbers[k * padded + o];
+      }
+    }
+    return w;
   }
 
   /// The outputs for [input]: each layer's weights times its input plus its
   /// biases, through a ReLU except after the last layer.
   Float64List forward(Float64List input) {
     var x = input;
-    // A plain loop: unpacking `layers.indexed` in a pattern made the compiled
+    var ins = input.length;
+    // A plain loop: unpacking `_layers.indexed` in a pattern made the compiled
     // code five times slower.
-    for (var i = 0; i < layers.length; i++) {
-      final w = layers[i].w;
-      final y = Float64List.fromList(layers[i].b);
-      final outs = y.length;
-      for (var k = 0; k < x.length; k++) {
-        final value = x[k];
-        // Most inputs are 0 and add nothing.
-        if (value == 0) continue;
-        final from = k * outs;
-        for (var o = 0; o < outs; o++) {
-          y[o] += w[from + o] * value;
-        }
-      }
-      if (i < layers.length - 1) {
-        for (var o = 0; o < outs; o++) {
+    for (var i = 0; i < _layers.length; i++) {
+      final layer = _layers[i];
+      final y = Float64List.fromList(layer.b);
+      _addInputs(y, layer.w, x, ins);
+      ins = layer.outs;
+      if (i < _layers.length - 1) {
+        for (var o = 0; o < ins; o++) {
           y[o] = max(y[o], 0);
         }
       }
       x = y;
     }
-    return x;
+    return x.length == ins ? x : x.sublist(0, ins);
+  }
+
+  /// Adds to the outputs [y] the weights [w] times the first [ins] numbers of
+  /// [x]. The products are added one after the other in the order of the
+  /// inputs: any other order rounds differently.
+  static void _addInputs(
+    Float64List y,
+    Float64x2List w,
+    Float64List x,
+    int ins,
+  ) {
+    final pairs = y.length ~/ 2;
+    final sums = y.buffer.asFloat64x2List();
+    // Most inputs are 0 and add nothing.
+    final used = Int32List(ins);
+    var count = 0;
+    for (var k = 0; k < ins; k++) {
+      if (x[k] != 0) used[count++] = k;
+    }
+    var n = 0;
+    // Four inputs per pass over the outputs read and write these less often.
+    for (; n + 4 <= count; n += 4) {
+      final a = used[n], b = used[n + 1], c = used[n + 2], d = used[n + 3];
+      final xa = Float64x2.splat(x[a]), xb = Float64x2.splat(x[b]);
+      final xc = Float64x2.splat(x[c]), xd = Float64x2.splat(x[d]);
+      final fromA = a * pairs, fromB = b * pairs;
+      final fromC = c * pairs, fromD = d * pairs;
+      for (var o = 0; o < pairs; o++) {
+        sums[o] =
+            sums[o] +
+            w[fromA + o] * xa +
+            w[fromB + o] * xb +
+            w[fromC + o] * xc +
+            w[fromD + o] * xd;
+      }
+    }
+    for (; n < count; n++) {
+      final xa = Float64x2.splat(x[used[n]]);
+      final from = used[n] * pairs;
+      for (var o = 0; o < pairs; o++) {
+        sums[o] = sums[o] + w[from + o] * xa;
+      }
+    }
   }
 }
 

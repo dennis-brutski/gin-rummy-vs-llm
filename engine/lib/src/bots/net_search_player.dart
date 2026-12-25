@@ -1,4 +1,3 @@
-import 'dart:isolate';
 import 'dart:math';
 
 import '../actions.dart';
@@ -12,12 +11,22 @@ import '../rollout_moves.dart';
 import '../seat_knowledge.dart';
 import '../view.dart';
 import '../win_chances.dart';
+import '../workers.dart';
 import 'net_player.dart';
 
 /// What [NetSearchPlayer.lookAhead] found: the move it plays, and the chance to
 /// win the game (0 to 1) after each move it compared, in the network's order.
 /// There are none when it had nothing to compare.
 typedef LookAhead = ({Action move, Map<Action, double> winChances});
+
+/// Deals to play [moves] out on: [count] of them, from number [from] on.
+typedef _Part = ({
+  SeatKnowledge seen,
+  List<Action> legal,
+  List<Action> moves,
+  int from,
+  int count,
+});
 
 /// Looks ahead with the network of [NetPlayer]: plays the network's best moves
 /// out on [deals] imagined deals, the network choosing for both seats, and
@@ -58,7 +67,8 @@ final class NetSearchPlayer implements Player {
   final double margin;
 
   /// How many isolates play the deals out at the same time; with 1 it all
-  /// happens in the caller's isolate.
+  /// happens in the caller's isolate. They are started for one decision, get the
+  /// networks once and end with it.
   final int cores;
   final NetPlayer _bot;
 
@@ -85,19 +95,38 @@ final class NetSearchPlayer implements Player {
     if (moves.length == 1) return (move: moves.single, winChances: const <Action, double>{});
 
     final seen = SeatKnowledge.of(view);
+    if (cores == 1) return _compare(seen, legal, moves, null);
+    final workers = Workers(cores, _resultsPerDeal);
+    try {
+      return await _compare(seen, legal, moves, workers);
+    } finally {
+      await workers.stop();
+    }
+  }
+
+  /// Plays [moves] out until one is best, by [workers] if there are any.
+  Future<LookAhead> _compare(
+    SeatKnowledge seen,
+    List<Action> legal,
+    List<Action> moves,
+    Workers<_Part, List<List<int>>>? workers,
+  ) async {
     // The moves still in the race, with their results on the same deals.
     final all = [for (final move in moves) (move: move, results: <int>[])];
     var left = all;
     var played = 0;
     while (true) {
       final count = played == 0 ? deals : min(played, mostDeals - played);
-      final round = await _round(
-        seen,
-        legal,
-        [for (final m in left) m.move],
-        played,
-        count,
+      final part = (
+        seen: seen,
+        legal: legal,
+        moves: [for (final m in left) m.move],
+        from: played,
+        count: count,
       );
+      final round = workers == null
+          ? _resultsPerDeal(part)
+          : await _share(part, workers);
       for (final (i, m) in left.indexed) {
         m.results.addAll(round[i]);
       }
@@ -152,51 +181,34 @@ final class NetSearchPlayer implements Player {
     return moves;
   }
 
-  /// [_resultsPerDeal], shared out over the [cores].
-  Future<List<List<int>>> _round(
-    SeatKnowledge seen,
-    List<Action> legal,
-    List<Action> moves,
-    int from,
-    int count,
+  /// [_resultsPerDeal] of a [round], shared out over the [workers].
+  Future<List<List<int>>> _share(
+    _Part round,
+    Workers<_Part, List<List<int>>> workers,
   ) async {
-    if (cores == 1) return _resultsPerDeal(seen, legal, moves, from, count);
+    final (:seen, :legal, :moves, :from, :count) = round;
     // Small parts, taken by whichever core is free: a phone's cores are not
     // equally fast.
     final size = (count / (cores * 2)).ceil();
-    final parts = List.filled((count / size).ceil(), const <List<int>>[]);
-    var next = 0;
-    Future<void> work() async {
-      while (next < parts.length) {
-        final part = next++;
-        final start = part * size;
-        parts[part] = await Isolate.run(
-          () => _resultsPerDeal(
-            seen,
-            legal,
-            moves,
-            from + start,
-            min(size, count - start),
-          ),
-        );
-      }
-    }
-
-    await Future.wait([for (var i = 0; i < cores; i++) work()]);
+    final parts = await workers.answers([
+      for (var start = 0; start < count; start += size)
+        (
+          seen: seen,
+          legal: legal,
+          moves: moves,
+          from: from + start,
+          count: min(size, count - start),
+        ),
+    ]);
     return [
       for (var i = 0; i < moves.length; i++) [for (final p in parts) ...p[i]],
     ];
   }
 
-  /// For each of [moves], the chance to win the game ([winStepsAfter]) once it
-  /// is played out, on each of the same [count] deals from number [from] on.
-  List<List<int>> _resultsPerDeal(
-    SeatKnowledge seen,
-    List<Action> legal,
-    List<Action> moves,
-    int from,
-    int count,
-  ) {
+  /// For each move of [part], the chance to win the game ([winStepsAfter]) once
+  /// it is played out, on each of the same deals.
+  List<List<int>> _resultsPerDeal(_Part part) {
+    final (:seen, :legal, :moves, :from, :count) = part;
     final view = seen.view;
     // Each deal has its own random numbers, so any core can play it.
     final dealer = ViewDealer(
