@@ -1,5 +1,5 @@
 // The playouts in native code (bin/native/) and the recorder that uses them.
-// Needs rustc, and g++ for the parts with a pretended graphics card.
+// Needs rustc, and g++ for the parts with a pretended graphics card or network.
 @Timeout(Duration(minutes: 3))
 library;
 
@@ -154,6 +154,45 @@ void main() {
       );
     }
   });
+
+  test("native code gets each input's weights together", () {
+    final library = '${_temp.path}/libfakenet.so';
+    _build('g++', [
+      ...['-std=c++17', '-shared', '-fPIC'],
+      ...['test/native/fake_net.cpp', '-o', library],
+    ]);
+    final native = FastNet(
+      NativeLibrary(library),
+      NetWeights([
+        // Two inputs to three outputs, then three to one.
+        (
+          w: Float64List.fromList([1, 2, 3, 4, 5, 6]),
+          b: Float64List.fromList([7, 8, 9]),
+        ),
+        (
+          w: Float64List.fromList([10, 11, 12]),
+          b: Float64List.fromList([13]),
+        ),
+      ]),
+      inputs: 2,
+      outputs: 1,
+    );
+    expect(
+      [
+        for (final (:ins, :outs, :columns, :biases) in native.layers)
+          (
+            ins,
+            outs,
+            columns.asTypedList(ins * outs).join(' '),
+            biases.asTypedList(outs).join(' '),
+          ),
+      ],
+      [
+        (2, 3, '1.0 3.0 5.0 2.0 4.0 6.0', '7.0 8.0 9.0'),
+        (3, 1, '10.0 11.0 12.0', '13.0'),
+      ],
+    );
+  }, skip: hasCpp ? null : 'g++ is missing: native layers NOT tested');
 
   group('play_out', () {
     test('plays as the Dart engine', () {

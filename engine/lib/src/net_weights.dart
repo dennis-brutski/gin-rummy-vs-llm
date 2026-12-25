@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'bots/net_layout.dart';
@@ -8,8 +7,8 @@ import 'bots/net_layout.dart';
 /// The layers of a network written by train/net/train_net.py, with ReLU
 /// between layers.
 base class NetWeights {
-  /// Takes each layer's weights out × in by rows, as the files have them. They
-  /// are kept in single precision, as trained.
+  /// Takes each layer's weights out × in by rows, as the files have them. All
+  /// numbers are kept in single precision, as trained.
   NetWeights(List<({Float64List w, Float64List b})> layers)
     : _layers = [for (final (:w, :b) in layers) _stored(w, b)];
 
@@ -144,42 +143,42 @@ base class NetWeights {
   static bool _isBinary(Uint8List bytes) =>
       bytes.length >= 4 && String.fromCharCodes(bytes, 0, 4) == 'GNN1';
 
-  /// The layers as [forward] calculates with them, two outputs at a time. `w`
+  /// The layers as [forward] calculates with them, four outputs at a time. `w`
   /// has the weights in × out: all of an input's weights together, so that
   /// those of an input that is 0 are never read. Each input's weights and the
-  /// biases `b` are padded with a 0 to an even number of outputs; `outs` is the
-  /// number without it.
-  final List<({Float64x2List w, Float64List b, int outs})> _layers;
+  /// biases `b` are padded with 0 to a multiple of four outputs; `outs` is the
+  /// number without them.
+  final List<({Float32x4List w, Float32x4List b, int outs})> _layers;
 
-  static ({Float64x2List w, Float64List b, int outs}) _stored(
+  static ({Float32x4List w, Float32x4List b, int outs}) _stored(
     Float64List w,
     Float64List b,
   ) {
     final outs = b.length;
     final ins = w.length ~/ outs;
-    final padded = outs + outs % 2;
-    final stored = Float64x2List(ins * padded ~/ 2);
-    final numbers = stored.buffer.asFloat64List();
-    final single = Float32List(1);
+    final fours = (outs + 3) ~/ 4;
+    final weights = Float32x4List(ins * fours);
+    final numbers = weights.buffer.asFloat32List();
     for (var o = 0; o < outs; o++) {
       for (var k = 0; k < ins; k++) {
-        single[0] = w[o * ins + k];
-        numbers[k * padded + o] = single[0];
+        numbers[k * fours * 4 + o] = w[o * ins + k];
       }
     }
-    return (w: stored, b: Float64List(padded)..setAll(0, b), outs: outs);
+    final biases = Float32x4List(fours);
+    biases.buffer.asFloat32List().setAll(0, b);
+    return (w: weights, b: biases, outs: outs);
   }
 
   /// The layers as the constructor takes them, copied.
   List<({Float64List w, Float64List b})> toLayers() => [
     for (final (:w, :b, :outs) in _layers)
       (
-        w: _byOutput(w.buffer.asFloat64List(), b.length, outs),
-        b: b.sublist(0, outs),
+        w: _byOutput(w.buffer.asFloat32List(), b.length * 4, outs),
+        b: _numbers(b, outs),
       ),
   ];
 
-  static Float64List _byOutput(Float64List numbers, int padded, int outs) {
+  static Float64List _byOutput(Float32List numbers, int padded, int outs) {
     final ins = numbers.length ~/ padded;
     final w = Float64List(ins * outs);
     for (var o = 0; o < outs; o++) {
@@ -190,39 +189,69 @@ base class NetWeights {
     return w;
   }
 
-  /// The outputs for [input]: each layer's weights times its input plus its
-  /// biases, through a ReLU except after the last layer.
-  Float64List forward(Float64List input) {
-    var x = input;
-    var ins = input.length;
-    // A plain loop: unpacking `_layers.indexed` in a pattern made the compiled
-    // code five times slower.
-    for (var i = 0; i < _layers.length; i++) {
-      final layer = _layers[i];
-      final y = Float64List.fromList(layer.b);
-      _addInputs(y, layer.w, x, ins);
-      ins = layer.outs;
-      if (i < _layers.length - 1) {
-        for (var o = 0; o < ins; o++) {
-          y[o] = max(y[o], 0);
-        }
-      }
-      x = y;
+  /// The first [count] numbers of [fours], copied.
+  static Float64List _numbers(Float32x4List fours, int count) {
+    final from = fours.buffer.asFloat32List();
+    final numbers = Float64List(count);
+    for (var i = 0; i < count; i++) {
+      numbers[i] = from[i];
     }
-    return x.length == ins ? x : x.sublist(0, ins);
+    return numbers;
   }
 
-  /// Adds to the outputs [y] the weights [w] times the first [ins] numbers of
-  /// [x]. The products are added one after the other in the order of the
-  /// inputs: any other order rounds differently.
+  /// The outputs for [input]: each layer's weights times its input plus its
+  /// biases, through a ReLU except after the last layer.
+  Float64List forward(Float64List input) => forwardFrom(firstSums(input));
+
+  /// What the first layer makes of [input], before its ReLU: where
+  /// [forwardFrom] goes on. For inputs that differ in little, change a copy
+  /// with [addInput] instead of working it out again.
+  Float32x4List firstSums(Float64List input) {
+    final (:w, :b, outs: _) = _layers.first;
+    final sums = Float32x4List.fromList(b);
+    _addInputs(sums, w, Float32List.fromList(input), input.length);
+    return sums;
+  }
+
+  /// Changes [sums], made by [firstSums], to those with [value] added to the
+  /// number at [input].
+  void addInput(Float32x4List sums, int input, double value) =>
+      _addInput(sums, _layers.first.w, input, value);
+
+  /// The outputs for the input that gives these [sums] ([firstSums]), which it
+  /// does not change.
+  Float64List forwardFrom(Float32x4List sums) {
+    var x = sums;
+    // A plain loop: unpacking `_layers.indexed` in a pattern made the compiled
+    // code five times slower.
+    for (var i = 1; i < _layers.length; i++) {
+      final layer = _layers[i];
+      final y = Float32x4List.fromList(layer.b);
+      final from = _relu(x).buffer.asFloat32List();
+      _addInputs(y, layer.w, from, _layers[i - 1].outs);
+      x = y;
+    }
+    return _numbers(x, _layers.last.outs);
+  }
+
+  static Float32x4List _relu(Float32x4List sums) {
+    final zero = Float32x4.zero();
+    final y = Float32x4List(sums.length);
+    for (var o = 0; o < sums.length; o++) {
+      y[o] = sums[o].max(zero);
+    }
+    return y;
+  }
+
+  /// Adds to [sums], a layer's outputs, its weights [w] times the first [ins]
+  /// numbers of [x].
   static void _addInputs(
-    Float64List y,
-    Float64x2List w,
-    Float64List x,
+    Float32x4List sums,
+    Float32x4List w,
+    Float32List x,
     int ins,
   ) {
-    final pairs = y.length ~/ 2;
-    final sums = y.buffer.asFloat64x2List();
+    final fours = sums.length;
     // Most inputs are 0 and add nothing.
     final used = Int32List(ins);
     var count = 0;
@@ -233,11 +262,11 @@ base class NetWeights {
     // Four inputs per pass over the outputs read and write these less often.
     for (; n + 4 <= count; n += 4) {
       final a = used[n], b = used[n + 1], c = used[n + 2], d = used[n + 3];
-      final xa = Float64x2.splat(x[a]), xb = Float64x2.splat(x[b]);
-      final xc = Float64x2.splat(x[c]), xd = Float64x2.splat(x[d]);
-      final fromA = a * pairs, fromB = b * pairs;
-      final fromC = c * pairs, fromD = d * pairs;
-      for (var o = 0; o < pairs; o++) {
+      final xa = Float32x4.splat(x[a]), xb = Float32x4.splat(x[b]);
+      final xc = Float32x4.splat(x[c]), xd = Float32x4.splat(x[d]);
+      final fromA = a * fours, fromB = b * fours;
+      final fromC = c * fours, fromD = d * fours;
+      for (var o = 0; o < fours; o++) {
         sums[o] =
             sums[o] +
             w[fromA + o] * xa +
@@ -247,11 +276,23 @@ base class NetWeights {
       }
     }
     for (; n < count; n++) {
-      final xa = Float64x2.splat(x[used[n]]);
-      final from = used[n] * pairs;
-      for (var o = 0; o < pairs; o++) {
-        sums[o] = sums[o] + w[from + o] * xa;
-      }
+      _addInput(sums, w, used[n], x[used[n]]);
+    }
+  }
+
+  /// Adds to [sums], a layer's outputs, its weights [w] of [input] times
+  /// [value].
+  static void _addInput(
+    Float32x4List sums,
+    Float32x4List w,
+    int input,
+    double value,
+  ) {
+    final fours = sums.length;
+    final x = Float32x4.splat(value);
+    final from = input * fours;
+    for (var o = 0; o < fours; o++) {
+      sums[o] = sums[o] + w[from + o] * x;
     }
   }
 }
