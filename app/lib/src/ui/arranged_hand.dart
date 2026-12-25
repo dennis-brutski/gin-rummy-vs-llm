@@ -338,8 +338,16 @@ class _HandCard extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               PlayingCard(card: card, width: width, selected: selected),
+              if (fresh)
+                Positioned(
+                  left: 0,
+                  top: top,
+                  child: NewCardMark(width: width),
+                ),
+              // Above the ring, which would cross the number.
               if (percent != null)
                 AnimatedPositioned(
+                  key: const ValueKey('guess'),
                   // As the card lifts in PlayingCard.
                   duration: const Duration(milliseconds: 150),
                   curve: Curves.easeOut,
@@ -352,14 +360,9 @@ class _HandCard extends StatelessWidget {
                     child: _GuessChip(percent),
                   ),
                 ),
-              if (fresh)
-                Positioned(
-                  left: 0,
-                  top: top,
-                  child: NewCardMark(width: width),
-                ),
               if (moveChance != null)
                 AnimatedPositioned(
+                  key: const ValueKey('move-chance'),
                   duration: const Duration(milliseconds: 150),
                   curve: Curves.easeOut,
                   left: 0,
