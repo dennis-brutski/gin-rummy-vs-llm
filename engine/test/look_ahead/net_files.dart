@@ -9,7 +9,7 @@ String writeJsonNet(String path, NetWeights net) {
   File(path).writeAsStringSync(
     jsonEncode({
       'layers': [
-        for (final layer in net.layers) {'w': _rows(layer), 'b': layer.b},
+        for (final layer in net.toLayers()) {'w': _rows(layer), 'b': layer.b},
       ],
     }),
   );
@@ -25,8 +25,9 @@ String writeBinaryNet(String path, NetWeights net) {
   void f32(double v) => out.add(
     (ByteData(4)..setFloat32(0, v, Endian.little)).buffer.asUint8List(),
   );
-  u32(net.layers.length);
-  for (final layer in net.layers) {
+  final layers = net.toLayers();
+  u32(layers.length);
+  for (final layer in layers) {
     final rows = _rows(layer);
     u32(rows.length);
     u32(rows.first.length);
@@ -38,10 +39,10 @@ String writeBinaryNet(String path, NetWeights net) {
 }
 
 /// The weights of [layer] as the files have them: a row per output.
-List<List<double>> _rows(({Float32List w, Float64List b}) layer) {
-  final outs = layer.b.length;
+List<List<double>> _rows(({Float64List w, Float64List b}) layer) {
+  final ins = layer.w.length ~/ layer.b.length;
   return [
-    for (var o = 0; o < outs; o++)
-      [for (var at = o; at < layer.w.length; at += outs) layer.w[at]],
+    for (var at = 0; at < layer.w.length; at += ins)
+      layer.w.sublist(at, at + ins),
   ];
 }

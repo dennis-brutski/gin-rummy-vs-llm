@@ -20,9 +20,10 @@ void main() {
     group(what, () {
       test('loads from the app, once, with the sizes of the engine', () async {
         final weights = await asset.load();
-        final (:w, :b) = weights.layers.first;
+        final layers = weights.toLayers();
+        final (:w, :b) = layers.first;
         expect(w.length ~/ b.length, inputs);
-        expect(weights.layers.last.b, hasLength(outputs));
+        expect(layers.last.b, hasLength(outputs));
         expect(weights.forward(Float64List(inputs)), hasLength(outputs));
         expect(await asset.load(), same(weights));
         expect(asset.loaded, same(weights));

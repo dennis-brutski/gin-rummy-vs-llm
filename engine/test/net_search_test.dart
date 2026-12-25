@@ -25,6 +25,22 @@ NetWeights nearCareful() {
   return NetWeights([(w: w, b: Float64List(netOutputs))]);
 }
 
+/// A dealing network that counts how often it is asked for the first card of a
+/// deal, when none is dealt yet, and for a later one.
+base class _CountingNet extends NetWeights {
+  _CountingNet(super.layers);
+
+  int firstCards = 0;
+  int laterCards = 0;
+
+  @override
+  Float64List forward(Float64List input) {
+    final dealt = input.skip(DealInput.dealt.start).take(52);
+    dealt.every((x) => x == 0) ? firstCards++ : laterCards++;
+    return super.forward(input);
+  }
+}
+
 /// Seat 0 may knock with 3 points, at 95 to 0.
 final knockView = PlayerView(
   seat: 0,
@@ -142,18 +158,14 @@ void main() {
     test('runs the network once for the first card of all its deals', () {
       final s = newGame(3);
       final seen = SeatKnowledge.of(viewFor(s, s.turn));
-      final x = bitsToCards(seen.unseen).first;
-      final index = bit(x).bitLength - 1;
-      // x is never dealt.
-      final net = fixedNet(dealInputs, dealOutputs, {index: -5000});
+      final net = _CountingNet(
+        randomNet(dealInputs, dealOutputs, 5).toLayers(),
+      );
       final dealer = ViewDealer(seen, net, seed: 7);
-      final fresh = ViewDealer(seen, net, seed: 7);
-      expect(dealer.deal(0).hand & bit(x), 0);
-      // From now on the network would deal x first, but never later.
-      net.layers.single.w[DealInput.left.start * dealOutputs + index] = 5050;
-      for (var n = 0; n < 5; n++) {
-        expect(dealer.deal(n).hand & bit(x), 0, reason: 'deal $n');
-        expect(fresh.deal(n).hand & bit(x), isNot(0), reason: 'deal $n');
+      for (var n = 1; n <= 5; n++) {
+        dealer.deal(n);
+        expect(net.firstCards, 1, reason: 'deal $n');
+        expect(net.laterCards, n * (seen.missing - 1), reason: 'deal $n');
       }
     });
 
@@ -279,7 +291,7 @@ void main() {
     test('takes a move that clearly wins more over the favourite', () async {
       // After a discard its playouts are draws; the knock wins the game.
       final net = fixedNet(netInputs, netOutputs, {
-        ...neverEnds.layers.single.b.asMap(),
+        ...neverEnds.toLayers().single.b.asMap(),
         discardK: 50,
         NetOutput.knock.start + idx('K♣'): -49,
       });
@@ -292,7 +304,7 @@ void main() {
     test('keeps the favourite when nothing leads', () async {
       final discards = knockLegal.whereType<Discard>().toList();
       final net = fixedNet(netInputs, netOutputs, {
-        ...neverEnds.layers.single.b.asMap(),
+        ...neverEnds.toLayers().single.b.asMap(),
         for (final d in discards) netActionIndex(d): 49,
         discardK: 50,
       });
@@ -346,7 +358,7 @@ void main() {
       // After a discard its playouts are draws; the knock wins the game.
       final sure = player(
         fixedNet(netInputs, netOutputs, {
-          ...neverEnds.layers.single.b.asMap(),
+          ...neverEnds.toLayers().single.b.asMap(),
           discardK: 50,
           NetOutput.knock.start + idx('K♣'): -49,
         }),
