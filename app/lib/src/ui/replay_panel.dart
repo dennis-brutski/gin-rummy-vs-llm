@@ -1,6 +1,7 @@
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
+import 'hand_parts.dart';
 import 'phone_layout.dart';
 import 'playing_card.dart';
 import 'theme.dart';
@@ -30,7 +31,7 @@ class ReplayPanel extends StatelessWidget {
   final String? footer;
 
   static const double _cardWidth = 52;
-  static const double _cardHeight = _cardWidth * 74 / 52;
+  static final double _cardHeight = cardHeight(_cardWidth);
   static const double _padding = 10;
   static const double _captionSize = 12;
   static const double _captionGap = 4;

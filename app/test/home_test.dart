@@ -1119,65 +1119,6 @@ void main() {
       );
     });
 
-    testWidgets('Bots start open and Models closed, with the names of the '
-        'closed one', (tester) async {
-      await openSheet(tester);
-      expect(
-        tester.getSemantics(header('Bots')),
-        isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
-      );
-      expect(
-        tester.getSemantics(header('Models')),
-        isSemantics(
-          isButton: true,
-          hasTapAction: true,
-          hasExpandedState: true,
-          isExpanded: false,
-        ),
-      );
-      expect(_opponentTile(botById('neural')!), findsOneWidget);
-      expect(_opponentTile(testModels.first), findsNothing);
-      expect(find.text('Chatty 2B, Terse 0.8B'), findsOneWidget);
-    });
-
-    testWidgets('tapping a header shows or hides its tiles', (tester) async {
-      await openSheet(tester);
-      await toggle(tester, 'Models');
-      expect(
-        tester.getSemantics(header('Models')),
-        isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
-      );
-      expect(_opponentTile(testModels.first), findsOneWidget);
-      expect(find.text('Chatty 2B, Terse 0.8B'), findsNothing);
-
-      await toggle(tester, 'Bots');
-      expect(_opponentTile(neuralBot), findsNothing);
-      expect(
-        find.text([for (final bot in builtInBots) bot.label].join(', ')),
-        findsOneWidget,
-      );
-
-      await toggle(tester, 'Models');
-      expect(_opponentTile(testModels.first), findsNothing);
-      expect(find.text('Chatty 2B, Terse 0.8B'), findsOneWidget);
-    });
-
-    testWidgets('has no Models section without a model', (tester) async {
-      setPhoneView(tester);
-      await tester.pumpWidget(
-        GinApp(
-          session: fakeSession(device: device, builtInModels: modelCatalog),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('New game'));
-      await tester.pumpAndSettle();
-
-      expect(header('Bots'), findsOneWidget);
-      expect(header('Models'), findsNothing);
-      expect(find.text('MODELS'), findsNothing);
-    });
-
     testWidgets('has a Models section with only a local model', (tester) async {
       const local = ModelInfo(
         id: 'local:mine.gguf',

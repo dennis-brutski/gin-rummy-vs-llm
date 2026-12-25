@@ -8,12 +8,11 @@ import '../game/game_store.dart';
 import '../models/model_catalog.dart';
 import '../models/participant.dart';
 import 'icon_control.dart';
-import 'phone_layout.dart';
+import 'replay_frame.dart';
 import 'replay_hand.dart';
 import 'replay_hand_list.dart';
 import 'replay_panel.dart';
 import 'replay_table.dart';
-import 'screen_header.dart';
 import 'theme.dart';
 
 /// A finished game, move by move: both hands face up, and between them the
@@ -69,56 +68,25 @@ class _ReplayScreenState extends State<ReplayScreen> {
   @override
   Widget build(BuildContext context) {
     final steps = _steps;
-    final hands = steps == null
-        ? null
-        : _HandButton(
-            'Hand ${_hands[_hand].number} of ${_hands.length}',
-            onPressed: _chooseHand,
-          );
-    final body = steps == null
-        ? const Center(
-            child: Text(
-              'This game no longer replays',
-              style: TextStyle(color: AppColors.muted),
-            ),
-          )
-        : _table(steps[_at]);
-    if (isLandscapePhone(context)) {
-      return ReplayLandscape(
-        header: steps == null
-            ? const ScreenHeader('Replay')
-            : ScreenHeader.bar(
-                'Replay',
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(child: hands!),
-                    const SizedBox(width: 8),
-                    _controls(steps, inBar: true),
-                  ],
-                ),
-              ),
-        body: body,
-      );
-    }
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ScreenHeader('Replay', trailing: hands),
-              const SizedBox(height: 8),
-              Expanded(child: body),
-              if (steps != null) ...[
-                const SizedBox(height: 8),
-                _controls(steps),
-              ],
-            ],
+    if (steps == null) {
+      return const ReplayFrame(
+        title: 'Replay',
+        table: Center(
+          child: Text(
+            'This game no longer replays',
+            style: TextStyle(color: AppColors.muted),
           ),
         ),
+      );
+    }
+    return ReplayFrame(
+      title: 'Replay',
+      beside: ({required inBar}) => _HandButton(
+        'Hand ${_hands[_hand].number} of ${_hands.length}',
+        onPressed: _chooseHand,
       ),
+      table: _table(steps[_at]),
+      controls: ({required inBar}) => _controls(steps, inBar: inBar),
     );
   }
 
@@ -173,7 +141,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
 
   /// The step buttons and the move shown, over the whole width or, [inBar],
   /// as small as the top bar needs them.
-  Widget _controls(List<ReplayStep> steps, {bool inBar = false}) {
+  Widget _controls(List<ReplayStep> steps, {required bool inBar}) {
     final hand = _hand;
     final ReplayHand(:start, :end) = _hands[hand];
     final last = steps.length - 1;

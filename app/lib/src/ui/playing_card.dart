@@ -1,13 +1,14 @@
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
+import 'hand_parts.dart';
 import 'suit_mark.dart';
 import 'theme.dart';
 
 /// A playing card, face up or face down, 52×74 at the default width.
 ///
 /// [card] null or [faceUp] false draws the back. [selected] lifts the card
-/// 10 px with an amber outline; [loose] gives a dashed amber outline
+/// [cardLift] with an amber outline; [loose] gives a dashed amber outline
 /// (deadwood).
 class PlayingCard extends StatelessWidget {
   const PlayingCard({
@@ -27,13 +28,11 @@ class PlayingCard extends StatelessWidget {
   final double width;
   final VoidCallback? onTap;
 
-  static const double _lift = 10;
-
   bool get _showsFace => faceUp && card != null;
 
   @override
   Widget build(BuildContext context) {
-    final height = width * 74 / 52;
+    final height = cardHeight(width);
     final radius = BorderRadius.circular(width * 0.15);
     final face = _showsFace;
     Widget body = Container(
@@ -72,14 +71,14 @@ class PlayingCard extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         child: SizedBox(
           width: width,
-          height: height + _lift,
+          height: height + cardLift,
           child: Stack(
             children: [
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 150),
                 curve: Curves.easeOut,
                 left: 0,
-                top: selected ? 0 : _lift,
+                top: selected ? 0 : cardLift,
                 child: body,
               ),
             ],

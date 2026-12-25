@@ -575,8 +575,8 @@ class _Centre extends StatelessWidget {
                       child: top == null
                           ? Container(
                               width: _w,
-                              height: _w * 74 / 52 + 10,
-                              padding: const EdgeInsets.only(top: 10),
+                              height: cardHeight(_w) + cardLift,
+                              padding: const EdgeInsets.only(top: cardLift),
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(10),

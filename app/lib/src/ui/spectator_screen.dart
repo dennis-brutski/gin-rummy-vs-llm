@@ -8,11 +8,10 @@ import '../game/game_controller.dart';
 import '../game/game_steps.dart';
 import '../models/participant.dart';
 import 'icon_control.dart';
-import 'phone_layout.dart';
+import 'replay_frame.dart';
 import 'replay_hand.dart';
 import 'replay_panel.dart';
 import 'replay_table.dart';
-import 'screen_header.dart';
 import 'theme.dart';
 
 /// Watching two players (LLMs, or an LLM and a bot) play, laid out as Replay:
@@ -76,60 +75,25 @@ class _SpectatorScreenState extends State<SpectatorScreen>
     final stats = MoveStats(
       _c.decisions.map((d) => DecisionOutcome.of(d.decision)),
     );
-    final title = 'Match · Hand ${s.handNo}';
     final live = _LiveChip(paused: _c.paused);
     final counts =
         'Move ${stats.moves} · '
         '${stats.meanSeconds.toStringAsFixed(1)}s/move · '
         'illegal ${stats.illegal} / ${stats.fallbacks} fallback';
-    if (isLandscapePhone(context)) {
-      return ReplayLandscape(
-        header: ScreenHeader.bar(
-          title,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: FittedBox(fit: BoxFit.scaleDown, child: live),
-              ),
-              const SizedBox(width: 12),
-              _Controls(controller: _c, inBar: true),
-            ],
-          ),
-        ),
-        body: _table(footer: counts),
-      );
-    }
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ScreenHeader(title, trailing: live),
-              const SizedBox(height: 8),
-              Expanded(child: _table()),
-              const SizedBox(height: 8),
-              _Controls(controller: _c),
-              const SizedBox(height: 10),
-              Text(
-                counts,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: AppColors.muted),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return ReplayFrame(
+      title: 'Match · Hand ${s.handNo}',
+      beside: ({required inBar}) =>
+          inBar ? FittedBox(fit: BoxFit.scaleDown, child: live) : live,
+      barGap: 12,
+      table: _table(counts),
+      controls: ({required inBar}) => _Controls(controller: _c, inBar: inBar),
+      counts: counts,
     );
   }
 
-  Widget _table({String? footer}) => ReplayTable(
+  Widget _table(String counts) => ReplayTable(
     top: (w) => _handOf(0, w),
-    panel: _panel(footer),
+    panel: _panel(counts),
     bottom: (w) => _handOf(1, w),
   );
 
@@ -148,8 +112,8 @@ class _SpectatorScreenState extends State<SpectatorScreen>
   }
 
   /// The piles and the latest move, with the draw that began its turn, its
-  /// time and its reason; [footer] as [ReplayPanel.footer].
-  ReplayPanel _panel(String? footer) {
+  /// time and its reason; [counts] as [ReplayPanel.footer].
+  ReplayPanel _panel(String counts) {
     final steps = _c.steps;
     final last = steps.last;
     final seat = last.seat;
@@ -171,7 +135,7 @@ class _SpectatorScreenState extends State<SpectatorScreen>
         if (outcome?.fallback ?? false) 'fallback',
       ].join(' · '),
       reason: reason,
-      footer: footer,
+      footer: counts,
     );
   }
 }

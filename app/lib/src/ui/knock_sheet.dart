@@ -1,6 +1,7 @@
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
+import 'hand_parts.dart';
 import 'playing_card.dart';
 import 'theme.dart';
 
@@ -264,7 +265,7 @@ class _Choice extends StatelessWidget {
 
   Widget _meld(List<engine.Card> meld) {
     final cards = engine.sortCards(meld);
-    final height = _cardWidth * 74 / 52 + 10;
+    final height = cardHeight(_cardWidth) + cardLift;
     return SizedBox(
       width: _cardWidth + (cards.length - 1) * _step,
       height: height,

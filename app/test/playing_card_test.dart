@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gin_app/src/ui/hand_parts.dart';
 import 'package:gin_app/src/ui/playing_card.dart';
 import 'package:gin_app/src/ui/suit_mark.dart';
 import 'package:gin_app/src/ui/theme.dart';
@@ -202,6 +203,25 @@ void main() {
       find.byKey(const ValueKey('playing-card-body')),
     );
     expect(size, const Size(104, 148));
+  });
+
+  testWidgets('a card is as high as cardHeight says, with cardLift above it', (
+    tester,
+  ) async {
+    expect(cardHeight(52), 74);
+    for (final width in [28.0, 52.0, 68.0]) {
+      await tester.pumpWidget(
+        _wrap(PlayingCard(card: engine.Card.parse('9♣'), width: width)),
+      );
+      final body = tester.getSize(
+        find.byKey(const ValueKey('playing-card-body')),
+      );
+      expect(body.height, closeTo(cardHeight(width), 0.001));
+      expect(
+        tester.getSize(find.byType(PlayingCard)).height,
+        closeTo(cardHeight(width) + cardLift, 0.001),
+      );
+    }
   });
 
   testWidgets('tap calls onTap', (tester) async {

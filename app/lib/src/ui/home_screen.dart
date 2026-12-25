@@ -215,9 +215,6 @@ Future<void> pickOpponent(
   required ValueChanged<Opponent> onPlay,
   required VoidCallback onModels,
 }) async {
-  // Remembered while the sheet is open.
-  var botsOpen = true;
-  var modelsOpen = false;
   final picked = await showModalBottomSheet<Opponent>(
     context: context,
     backgroundColor: AppColors.surface,
@@ -226,68 +223,33 @@ Future<void> pickOpponent(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (sheet) => SafeArea(
-      child: StatefulBuilder(
-        builder: (context, setState) {
-          final bots = <_PickerEntry>[
-            for (final b in roster.bots) (opponent: b, badge: null),
-          ];
-          final models = <_PickerEntry>[
-            for (final (:model, :installed) in roster.models)
-              (
-                opponent: model,
-                badge: installed ? 'Installed' : 'Not downloaded',
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Choose opponent',
+              style: TextStyle(
+                fontFamily: 'Space Grotesk',
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
               ),
-          ];
-          List<Widget> section(
-            String title,
-            List<_PickerEntry> section,
-            bool open,
-            VoidCallback toggle,
-          ) => [
+            ),
             const SizedBox(height: 10),
-            SectionHeader(
-              title: title,
-              names: [for (final e in section) e.opponent.label],
-              expanded: open,
-              onTap: () => setState(toggle),
+            OpponentSections(
+              roster: roster,
+              gap: 10,
+              tile: (o, {installed}) => _OpponentTile(
+                opponent: o,
+                detail: roster.detail(o),
+                installed: installed,
+                onTap: () => Navigator.of(sheet).pop(o),
+              ),
             ),
-            if (open)
-              for (final (opponent: o, :badge) in section) ...[
-                const SizedBox(height: 10),
-                _OpponentTile(
-                  opponent: o,
-                  detail: roster.detail(o),
-                  badge: badge,
-                  onTap: () => Navigator.of(sheet).pop(o),
-                ),
-              ],
-          ];
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Choose opponent',
-                  style: TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                ...section('Bots', bots, botsOpen, () => botsOpen = !botsOpen),
-                if (models.isNotEmpty)
-                  ...section(
-                    'Models',
-                    models,
-                    modelsOpen,
-                    () => modelsOpen = !modelsOpen,
-                  ),
-              ],
-            ),
-          );
-        },
+          ],
+        ),
       ),
     ),
   );
@@ -299,9 +261,6 @@ Future<void> pickOpponent(
     onModels();
   }
 }
-
-/// A tile of the picker; [badge] as [_OpponentTile.badge].
-typedef _PickerEntry = ({Opponent opponent, String? badge});
 
 /// How many [models] are on the phone and their size.
 String _onDevice(List<ModelInfo> models) {
@@ -795,20 +754,25 @@ class _OpponentTile extends StatelessWidget {
     required this.opponent,
     required this.detail,
     required this.onTap,
-    this.badge,
+    required this.installed,
   });
 
   final Opponent opponent;
   final String detail;
   final VoidCallback onTap;
 
-  /// `Installed` / `Not downloaded` for a model; null for a bot.
-  final String? badge;
+  /// Whether the model is on the phone; null for a bot.
+  final bool? installed;
 
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(18);
-    final installed = badge == 'Installed';
+    final onPhone = installed == true;
+    final badge = switch (installed) {
+      null => null,
+      true => 'Installed',
+      false => 'Not downloaded',
+    };
     return Semantics(
       label: opponentLabel(opponent, badge: badge),
       button: true,
@@ -835,7 +799,7 @@ class _OpponentTile extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Icon(
-                    badge == null
+                    installed == null
                         ? Icons.smart_toy_outlined
                         : Icons.memory_outlined,
                     size: 22,
@@ -856,20 +820,20 @@ class _OpponentTile extends StatelessWidget {
                             ),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(14),
-                              color: installed
+                              color: onPhone
                                   ? AppColors.teal.withValues(alpha: 0.15)
                                   : Colors.transparent,
                               border: Border.all(
-                                color: installed
+                                color: onPhone
                                     ? AppColors.teal
                                     : AppColors.border,
                               ),
                             ),
                             child: Text(
-                              badge!,
+                              badge,
                               style: TextStyle(
                                 fontSize: 12,
-                                color: installed
+                                color: onPhone
                                     ? AppColors.teal
                                     : AppColors.muted,
                               ),
