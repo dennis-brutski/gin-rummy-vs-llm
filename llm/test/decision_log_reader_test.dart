@@ -267,6 +267,7 @@ void main() {
     test('is all 0 without moves', () {
       final s = MoveStats(const []);
       expect((s.moves, s.illegal, s.fallbacks), (0, 0, 0));
+      expect(s.timed, 0);
       expect((s.illegalRate, s.fallbackRate), (0.0, 0.0));
       expect((s.meanSeconds, s.p95Seconds), (0.0, 0.0));
     });
@@ -279,6 +280,7 @@ void main() {
         DecisionOutcome(),
       ]);
       expect((s.moves, s.illegal, s.fallbacks), (4, 2, 1));
+      expect(s.timed, 2);
       expect((s.illegalRate, s.fallbackRate), (0.5, 0.25));
       expect((s.meanSeconds, s.p95Seconds), (2.0, 3.0));
     });

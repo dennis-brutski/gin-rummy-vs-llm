@@ -9,8 +9,8 @@ final class DecisionOutcome {
     this.seconds,
   });
 
-  /// The outcome of a live decision. A Bot's or a human's has no meta: it is
-  /// not illegal, not a fallback and untimed.
+  /// The outcome of a live decision. A bot's or a human's is not illegal and
+  /// not a fallback, and untimed unless its meta has a time.
   factory DecisionOutcome.of(Decision d) => DecisionOutcome.fromFields(d.meta);
 
   /// The outcome in a decision's meta or in its line of the decision log,
@@ -47,6 +47,9 @@ final class MoveStats {
     ..sort();
 
   int get moves => _outcomes.length;
+
+  /// How many of the moves were timed.
+  int get timed => _seconds.length;
   late final int illegal = _outcomes.where((o) => o.illegal).length;
   late final int fallbacks = _outcomes.where((o) => o.fallback).length;
 
