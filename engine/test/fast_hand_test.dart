@@ -37,6 +37,27 @@ void main() {
     });
   }
 
+  for (final size in [10, 11]) {
+    test('deadwoodOf equals bestMelds for 2,000 hands of $size cards from six '
+        'neighbouring ranks', () {
+      // So few ranks that runs and sets overlap.
+      final random = Random(size);
+      for (var i = 0; i < 2000; i++) {
+        final low = 1 + random.nextInt(8);
+        final near = [
+          for (final c in fullDeck())
+            if (c.rank >= low && c.rank < low + 6) c,
+        ]..shuffle(random);
+        final hand = near.sublist(0, size);
+        expect(
+          deadwoodOf(cardsToBits(hand)),
+          bestMelds(hand).deadwoodPoints,
+          reason: '$hand',
+        );
+      }
+    });
+  }
+
   test('deadwoodOf of melded hands', () {
     // Random hands rarely hold long runs or cards that fit two melds.
     expect(deadwoodOf(bits('A♥ 2♥ 3♥ 4♥ 5♥ 6♥ 7♥ 8♥ 9♥ 10♥ J♥')), 0);

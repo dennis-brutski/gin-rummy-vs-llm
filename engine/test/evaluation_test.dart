@@ -344,6 +344,32 @@ opponents beaten
       );
     });
 
+    test('evaluate plays a network from its weights', () async {
+      const net = 'net:test/net/tiny.json';
+      final r = await run('evaluate', [
+        '--players', '$net,random', '--games', '4', '--seed', '5', //
+        '--jobs', '2',
+      ]);
+      expect(r.exitCode, 0, reason: r.stderr);
+      expect(r.stdout, '''
+$net – random, 4 games
+  $net  wins 25.0% [4.6–69.9]  avg points 92  gin 0.0%  undercut 0.0%
+  random                  wins 75.0% [30.1–95.4]  avg points 234  gin 0.0%  undercut 0.0%
+opponents beaten
+  $net  0 of 1
+  random                  0 of 1
+''');
+      expect(
+        [for (final line in r.stderr.trim().split('\n')) line.split(' · ')[1]],
+        unorderedEquals([
+          'random beat $net 295–69',
+          'random beat $net 252–0',
+          '$net beat random 299–71',
+          'random beat $net 316–0',
+        ]),
+      );
+    });
+
     test('simulate prints and logs the numbers of a fixed run', () async {
       final dir = await Directory.systemTemp.createTemp('simulate');
       addTearDown(() => dir.delete(recursive: true));

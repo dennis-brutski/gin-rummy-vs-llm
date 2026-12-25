@@ -1,6 +1,6 @@
 import '../actions.dart';
 import '../card.dart';
-import '../melds.dart';
+import '../fast_hand.dart';
 import '../player.dart';
 import '../view.dart';
 
@@ -32,11 +32,12 @@ final class GreedyPlayer implements Player {
     final decline = legal.firstWhere((a) => a is DrawStock || a is PassUpcard);
     for (final a in legal) {
       if (a case TakeUpcard(:final card) || TakeDiscard(:final card)) {
-        final current = bestMelds(view.hand).deadwoodPoints;
-        final after = [...view.hand, card];
+        final hand = cardsToBits(view.hand);
+        final current = deadwoodOf(hand);
+        final after = hand | cardToBit(card);
         // The taken card may not be discarded this turn.
         final best = view.hand
-            .map((c) => _deadwoodWithout(after, c))
+            .map((c) => deadwoodOf(after & ~cardToBit(c)))
             .reduce((x, y) => x < y ? x : y);
         return best < current ? a : decline;
       }
@@ -49,10 +50,11 @@ final class GreedyPlayer implements Player {
     List<Card> discards,
     List<Action> legal,
   ) {
+    final hand = cardsToBits(view.hand);
     Card? bestCard;
     var bestDeadwood = 0;
     for (final c in discards) {
-      final d = _deadwoodWithout(view.hand, c);
+      final d = deadwoodOf(hand & ~cardToBit(c));
       if (bestCard == null ||
           d < bestDeadwood ||
           (d == bestDeadwood && _higher(c, bestCard))) {
@@ -68,9 +70,4 @@ final class GreedyPlayer implements Player {
 
   static bool _higher(Card a, Card b) =>
       a.points > b.points || (a.points == b.points && a.rank > b.rank);
-
-  static int _deadwoodWithout(List<Card> hand, Card card) => bestMelds([
-    for (final c in hand)
-      if (c != card) c,
-  ]).deadwoodPoints;
 }
