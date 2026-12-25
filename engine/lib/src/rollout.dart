@@ -85,7 +85,7 @@ final class FastHand {
               ? _TurnPoint.draw
               : _TurnPoint.stockDraw,
         Phase.discard => _TurnPoint.discard,
-        Phase.handOver || Phase.gameOver => throw ArgumentError.value(
+        _ => throw ArgumentError.value(
           view.phase.name,
           'view',
           'the hand is over',

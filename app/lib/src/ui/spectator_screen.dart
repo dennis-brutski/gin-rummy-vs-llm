@@ -4,13 +4,12 @@ import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
-import '../game/game_store.dart';
+import '../game/game_steps.dart';
 import '../models/participant.dart';
 import 'action_text.dart';
 import 'icon_control.dart';
 import 'phone_layout.dart';
 import 'replay_hand.dart';
-import 'replay_hands.dart';
 import 'replay_panel.dart';
 import 'replay_table.dart';
 import 'screen_header.dart';
@@ -143,7 +142,7 @@ class _SpectatorScreenState extends State<SpectatorScreen>
       score: _c.state.scores[seat],
       cards: _c.state.hands[seat],
       cardWidth: cardWidth,
-      fresh: last.seat == seat ? drawnCard(last) : null,
+      fresh: drawnCard(last, seat),
       thinking: _c.thinkingSeat == seat ? _c.thinkingFor : null,
     );
   }

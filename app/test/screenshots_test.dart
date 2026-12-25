@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
+import 'package:gin_app/src/game/game_steps.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/hugging_face.dart';
 import 'package:gin_app/src/models/model_catalog.dart';

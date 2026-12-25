@@ -6,6 +6,7 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_engine/gin_engine.dart' as engine show nextHand;
 
 import '../models/participant.dart';
+import 'game_steps.dart';
 import 'game_store.dart';
 import 'human_player.dart';
 import 'pacing.dart';
@@ -115,14 +116,9 @@ class GameController extends ChangeNotifier {
   ]);
 
   /// The result of the hand just finished; null while a hand is in play.
-  HandResult? get lastHandResult => _handOver ? _state.lastHand : null;
+  HandResult? get lastHandResult => _state.isHandOver ? _state.lastHand : null;
   bool get paused => _paused;
   double get speed => _speed;
-
-  bool get _handOver => _isOver(_state);
-
-  static bool _isOver(GameState s) =>
-      s.phase == Phase.handOver || s.phase == Phase.gameOver;
 
   /// Whether [seat]'s moves come from [act].
   bool _isHuman(int seat) => seats[seat].player is HumanPlayer;
@@ -139,7 +135,7 @@ class GameController extends ChangeNotifier {
     if (_running || _stopped) return;
     _running = true;
     try {
-      while (!_stopped && !_paused && !_handOver) {
+      while (!_stopped && !_paused && !_state.isHandOver) {
         if (_isHuman(_state.turn)) {
           _askHuman();
           return;
@@ -188,7 +184,7 @@ class GameController extends ChangeNotifier {
   /// One bot decision while paused; play goes on after it when [resume] was
   /// called meanwhile.
   Future<void> step() async {
-    if (!_paused || _running || _stopped || _handOver) return;
+    if (!_paused || _running || _stopped || _state.isHandOver) return;
     if (_isHuman(_state.turn)) return;
     _running = true;
     try {
@@ -301,10 +297,7 @@ class GameController extends ChangeNotifier {
     winner: _state.lastHand!.winner,
     finalScores: _state.finalScores ?? _state.scores,
     hands: _state.handNo,
-    handResults: [
-      for (final ReplayStep(:state) in _steps)
-        if (_isOver(state)) state.lastHand!,
-    ],
+    handResults: [for (final hand in replayHands(_steps)) ?hand.result],
   );
 
   /// A wait that [stop] and [dispose] cut short, so no timer outlives the controller.

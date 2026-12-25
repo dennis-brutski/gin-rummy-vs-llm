@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 import 'game_controller.dart';
-import 'game_store.dart';
+import 'game_steps.dart';
 import 'hand_arrangement.dart';
 
 /// What the knock question shows: the ways to lay down the rest (10 points
@@ -345,9 +345,7 @@ class TableSession extends ChangeNotifier {
     final sel = _selected;
     if (_moving && sel != null) return 'Tap the card that $sel should follow.';
     final s = _c.state;
-    if (s.phase == Phase.handOver || s.phase == Phase.gameOver) {
-      return 'Hand over.';
-    }
+    if (s.isHandOver) return 'Hand over.';
     var last = '';
     if (s.history.isNotEmpty && s.history.last.seat == opponentSeat) {
       last = switch (s.history.last.action) {

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/decision_log_file.dart';
 import 'package:gin_app/src/game/decision_log_store.dart';
 import 'package:gin_app/src/game/game_controller.dart';
+import 'package:gin_app/src/game/game_steps.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/game/pacing.dart';
 import 'package:gin_engine/gin_engine.dart';

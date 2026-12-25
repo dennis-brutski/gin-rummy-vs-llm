@@ -1,9 +1,11 @@
+import 'package:gin_app/src/game/game_steps.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 /// A game position as a seed and the ids of the actions played from its deal,
 /// as a saved game keeps it. `positions_test.dart` checks that each position
 /// below is still what it says.
+/// The actions are as [SavedGame.actions].
 class Position {
   /// [actions] are action ids separated by `; `.
   Position(this.seed, String actions) : actions = actions.split('; ');

@@ -116,6 +116,9 @@ final class GameState {
   /// Set at game over: scores plus game bonus (100) and 25 per hand won.
   final List<int>? finalScores;
 
+  /// Whether the current hand has ended, also when that ended the game.
+  bool get isHandOver => phase == Phase.handOver || phase == Phase.gameOver;
+
   GameState _copy({
     int? turn,
     Phase? phase,

@@ -65,8 +65,7 @@ class _GameFlowState extends State<GameFlow> {
 
   void _checkHandOver() {
     final s = _c.state;
-    final over = s.phase == Phase.handOver || s.phase == Phase.gameOver;
-    if (!over || _handOverSeenFor == s.handNo) return;
+    if (!s.isHandOver || _handOverSeenFor == s.handNo) return;
     _handOverSeenFor = s.handNo;
     // A hand may still end as the screen slides out; a result must not come
     // up over the page it leaves for.

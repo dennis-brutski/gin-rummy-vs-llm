@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/game/game_steps.dart';
 import 'package:gin_app/src/models/participant.dart';
 import 'package:gin_app/src/ui/action_text.dart';
 import 'package:gin_engine/gin_engine.dart';

@@ -1,6 +1,6 @@
 import 'package:gin_engine/gin_engine.dart' as engine;
 
-import '../game/game_store.dart';
+import '../game/game_steps.dart';
 import '../models/participant.dart';
 
 /// A move in words: `Drew from the stock.`, `Discarded J♥.`
@@ -45,9 +45,7 @@ String describeAction(engine.Action a) => switch (a) {
 
 /// ` Hand to You, 25 points.` after the last move of a hand, otherwise nothing.
 String _ending(engine.GameState s, List<Participant> players) {
-  if (s.phase != engine.Phase.handOver && s.phase != engine.Phase.gameOver) {
-    return '';
-  }
+  if (!s.isHandOver) return '';
   final result = s.lastHand!;
   final winner = result.winner;
   if (winner == null) return ' The hand is a draw.';

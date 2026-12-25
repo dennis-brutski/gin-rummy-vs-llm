@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
+import 'package:gin_app/src/game/game_steps.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/net_asset.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';

@@ -358,6 +358,17 @@ void main() {
     expect(legalActions(t), isEmpty);
   });
 
+  test('the hand is over at the end of a hand or the game, not before', () {
+    for (final phase in Phase.values) {
+      final s = position(hand0: const [], hand1: const [], phase: phase);
+      expect(
+        s.isHandOver,
+        phase == Phase.handOver || phase == Phase.gameOver,
+        reason: phase.name,
+      );
+    }
+  });
+
   test('next hand: dealer switches, scores carry, fresh deal', () {
     final s = apply(
       position(
