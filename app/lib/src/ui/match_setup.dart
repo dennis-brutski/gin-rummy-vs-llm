@@ -33,11 +33,6 @@ class MatchSetup extends StatefulWidget {
 class _MatchSetupState extends State<MatchSetup> {
   final _picks = <Opponent?>[null, null];
 
-  /// Per seat, whether its Bots and its Models sections are open; kept while
-  /// the screen is open.
-  final _botsOpen = [true, true];
-  final _modelsOpen = [false, false];
-
   @override
   Widget build(BuildContext context) {
     final roster = widget.roster;
@@ -65,18 +60,10 @@ class _MatchSetupState extends State<MatchSetup> {
                             _SeatPicker(
                               seat: seat,
                               roster: roster,
-                              botsOpen: _botsOpen[seat],
-                              modelsOpen: _modelsOpen[seat],
-                              onBots: () => setState(
-                                () => _botsOpen[seat] = !_botsOpen[seat],
-                              ),
-                              onModels: () => setState(
-                                () => _modelsOpen[seat] = !_modelsOpen[seat],
-                              ),
                               selected: seat == 0 ? first : second,
                               onPick: (o) => setState(() => _picks[seat] = o),
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 24),
                           ],
                         ],
                       ),
@@ -151,10 +138,6 @@ class _SeatPicker extends StatelessWidget {
   const _SeatPicker({
     required this.seat,
     required this.roster,
-    required this.botsOpen,
-    required this.modelsOpen,
-    required this.onBots,
-    required this.onModels,
     required this.selected,
     required this.onPick,
   });
@@ -164,12 +147,6 @@ class _SeatPicker extends StatelessWidget {
   /// Its bots and its installed models can be picked.
   final OpponentRoster roster;
 
-  /// Whether each section is open, and what opens or closes it.
-  final bool botsOpen;
-  final bool modelsOpen;
-  final VoidCallback onBots;
-  final VoidCallback onModels;
-
   final Opponent selected;
   final ValueChanged<Opponent> onPick;
 
@@ -177,35 +154,6 @@ class _SeatPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = seat == 0 ? AppColors.amber : AppColors.teal;
     final name = 'Seat ${seat + 1}';
-    List<Widget> section(
-      String title,
-      List<Opponent> opponents,
-      bool open,
-      VoidCallback toggle,
-    ) => [
-      SectionHeader(
-        title: title,
-        label: '$name: $title',
-        names: [for (final o in opponents) o.label],
-        selected: opponents.contains(selected) ? selected.label : null,
-        accent: accent,
-        expanded: open,
-        onTap: toggle,
-      ),
-      const SizedBox(height: 8),
-      if (open)
-        for (final o in opponents) ...[
-          _Choice(
-            label: '$name: ${opponentLabel(o)}',
-            opponent: o,
-            detail: roster.detail(o),
-            accent: accent,
-            selected: o == selected,
-            onTap: () => onPick(o),
-          ),
-          const SizedBox(height: 8),
-        ],
-    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -229,9 +177,22 @@ class _SeatPicker extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        ...section('Bots', roster.bots, botsOpen, onBots),
-        if (roster.installedModels case final models when models.isNotEmpty)
-          ...section('Models', models, modelsOpen, onModels),
+        OpponentSections(
+          roster: roster,
+          onlyInstalled: true,
+          gap: 8,
+          seat: name,
+          accent: accent,
+          selected: selected,
+          tile: (o, {installed}) => _Choice(
+            label: '$name: ${opponentLabel(o)}',
+            opponent: o,
+            detail: roster.detail(o),
+            accent: accent,
+            selected: o == selected,
+            onTap: () => onPick(o),
+          ),
+        ),
       ],
     );
   }

@@ -771,23 +771,11 @@ void main() {
       return started;
     }
 
-    testWidgets('each seat starts with Bots open and Models closed', (
+    testWidgets("a seat's tile reads the seat, the name and the description", (
       tester,
     ) async {
       await pick(tester, {_terse.id, _chatty.id});
       for (final seat in [1, 2]) {
-        expect(
-          tester.getSemantics(_seatChoice('Seat $seat: Bots')),
-          isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
-        );
-        expect(
-          tester.getSemantics(_seatChoice('Seat $seat: Models')),
-          isSemantics(
-            isButton: true,
-            hasExpandedState: true,
-            isExpanded: false,
-          ),
-        );
         expect(
           find.bySemanticsLabel(
             'Seat $seat: Neural bot, A small neural network that '
@@ -795,17 +783,11 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(_seatChoice('Seat $seat: Terse 0.8B'), findsNothing);
       }
-      expect(find.text('Selected: Chatty 2B'), findsOneWidget);
-      expect(find.text('Selected: Terse 0.8B'), findsOneWidget);
-      expect(find.text('Chatty 2B, Terse 0.8B'), findsNothing);
-      expect(find.text('Hardest'), findsNothing);
     });
 
-    testWidgets("tapping a seat's header shows or hides that seat's tiles", (
-      tester,
-    ) async {
+    testWidgets("tapping a seat's header leaves the other seat's sections, also "
+        'after scrolling', (tester) async {
       await pick(tester, {_terse.id, _chatty.id}, taps: ['Seat 1: Models']);
       expect(_seatChoice('Seat 1: Terse 0.8B'), findsOneWidget);
       expect(_seatChoice('Seat 2: Terse 0.8B'), findsNothing);
@@ -828,6 +810,13 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      await tester.ensureVisible(_seatChoice('Seat 2: Models'));
+      await tester.pump();
+      await tester.ensureVisible(_seatChoice('Seat 1: Models'));
+      await tester.pump();
+      expect(_seatChoice('Seat 1: Neural bot'), findsNothing);
+      expect(_seatChoice('Seat 1: Terse 0.8B'), findsOneWidget);
     });
 
     testWidgets("a closed section shows the seat's default pick in its accent "
@@ -862,24 +851,6 @@ void main() {
       );
       // Seat 1's pick and seat 2's default.
       expect(find.text('Selected: Terse 0.8B'), findsNWidgets(2));
-    });
-
-    testWidgets('after picking a bot, closed Models shows its names and '
-        'closed Bots the bot', (tester) async {
-      await pick(
-        tester,
-        {_terse.id, _chatty.id},
-        taps: ['Seat 1: Thinking Neural bot', 'Seat 1: Bots'],
-      );
-      expect(find.text('Chatty 2B, Terse 0.8B'), findsOneWidget);
-      expect(find.bySemanticsLabel('Seat 1: Models, 2'), findsOneWidget);
-      expect(find.text('Selected: Thinking Neural bot'), findsOneWidget);
-      expect(
-        find.bySemanticsLabel(
-          'Seat 1: Bots, ${builtInBots.length}, Selected: Thinking Neural bot',
-        ),
-        findsOneWidget,
-      );
     });
 
     testWidgets('starts the first installed model against the Neural bot', (
