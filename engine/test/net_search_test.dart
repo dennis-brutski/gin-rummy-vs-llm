@@ -586,6 +586,18 @@ void main() {
       }
     });
 
+    test('a search that could be stopped, but is not, finds the same', () async {
+      final p = player(randomNet(netInputs, netOutputs, 2), margin: 1e9);
+      final plain = await p.lookAhead(knockView, knockLegal);
+      final look = await p.lookAhead(
+        knockView,
+        knockLegal,
+        stop: Completer<void>().future,
+      );
+      expect(look.move, plain.move);
+      expect(look.winChances, plain.winChances);
+    });
+
     test('an error in a worker reaches the caller', () async {
       // Without a score for most cards, it can't deal.
       final broken = NetSearchPlayer(
@@ -632,6 +644,28 @@ void main() {
         expect(all.where((what) => what == 'works'), hasLength(3));
         expect(all.where((what) => what == 'gone'), hasLength(3));
       });
+
+      for (final cores in [1, 3]) {
+        test('after the search was stopped, on $cores cores', () async {
+          final stop = Completer<void>();
+          final (view, legal) = _drawPosition();
+          final look = player(
+            randomNet(netInputs, netOutputs, 2),
+            deals: 60,
+            mostDeals: 1 << 40,
+            margin: 1e9,
+            cores: cores,
+          ).lookAhead(view, _Watched(legal, port.sendPort), stop: stop.future);
+          final stopped = expectLater(
+            look.timeout(const Duration(seconds: 20)),
+            throwsA(isA<SearchStopped>()),
+          );
+          expect(await next(cores), everyElement('works'));
+          stop.complete();
+          await stopped;
+          expect(await next(cores), everyElement('gone'));
+        });
+      }
 
       test('after the isolate that started it was killed', () async {
         final deciding = await Isolate.spawn(

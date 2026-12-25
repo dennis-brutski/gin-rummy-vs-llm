@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -63,6 +65,15 @@ void main() {
     expect(bundle.reads, 1);
   });
 
+  test('reads the numbers in another isolate', () async {
+    final asset = _fresh(NetAsset.neuralBot);
+    // A timer set when the bytes are there fires before the load ends only if
+    // the reading leaves this isolate free.
+    final bundle = _TimedBundle();
+    await asset.load(bundle);
+    expect(bundle.fired, isTrue);
+  });
+
   test('the Neural bot plays a whole game against Greedy, all legal', () async {
     await NetAsset.neuralBot.load();
     final neural = botById('neural')!.newPlayer();
@@ -102,5 +113,17 @@ class _CountingBundle extends CachingAssetBundle {
   Future<ByteData> load(String key) {
     reads++;
     return rootBundle.load(key);
+  }
+}
+
+/// The app's own bundle, which sets a timer when it has read.
+class _TimedBundle extends CachingAssetBundle {
+  bool fired = false;
+
+  @override
+  Future<ByteData> load(String key) async {
+    final data = await rootBundle.load(key);
+    Timer.run(() => fired = true);
+    return data;
   }
 }

@@ -64,8 +64,13 @@ const List<BotInfo> builtInBots = [
   ),
 ];
 
-/// All processor cores but one, which is left to the screen.
-final int _cores = max(1, Platform.numberOfProcessors - 1);
+/// How many of [processors] cores a thinking bot searches on: all but two.
+/// Flutter draws each frame on two threads, the UI and the raster thread, and
+/// both need a core at the same time for smooth animations. The moves are the
+/// same on any number.
+int searchCores(int processors) => max(1, processors - 2);
+
+final int _cores = searchCores(Platform.numberOfProcessors);
 
 /// The Neural bot, deciding on the main isolate: a move takes about a
 /// millisecond. Throws a [StateError] before [NetAsset.neuralBot] is loaded.
@@ -76,30 +81,19 @@ NetPlayer newNeuralPlayer() => NetPlayer.withWeights(NetAsset.neuralBot.loaded);
 BackgroundPlayer newThinkingNeuralPlayer({int? seed}) => BackgroundPlayer(
   name: 'neural-search',
   seed: seed,
-  nets: [NetAsset.neuralBot.load, NetAsset.handDeal.load],
+  nets: [NetAsset.neuralBot, NetAsset.handDeal],
   newPlayer: _thinkingNeural,
 );
 
-/// It still runs in an isolate of its own: choosing the moves and copying the
-/// weights for the others would hold the screen up.
 NetSearchPlayer _thinkingNeural(int seed, List<NetWeights> nets) =>
-    NetSearchPlayer(
-      net: nets[0],
-      dealing: nets[1],
-      seed: seed,
-      cores: _cores,
-    );
+    NetSearchPlayer(net: nets[0], dealing: nets[1], seed: seed, cores: _cores);
 
 /// The Mega bot: [NetSearchPlayer.mega], whose large network picks the moves
 /// and whose smaller one plays them out, in the background.
 BackgroundPlayer newMegaPlayer({int? seed}) => BackgroundPlayer(
   name: 'mega',
   seed: seed,
-  nets: [
-    NetAsset.megaMoves.load,
-    NetAsset.megaPlayouts.load,
-    NetAsset.handDeal.load,
-  ],
+  nets: [NetAsset.megaMoves, NetAsset.megaPlayouts, NetAsset.handDeal],
   newPlayer: _mega,
 );
 

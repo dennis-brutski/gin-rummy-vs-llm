@@ -422,6 +422,49 @@ void main() {
       expect(up.top, lessThan(down.top));
     });
 
+    for (final lifted in [false, true]) {
+      testWidgets('on a new card the chip is painted above the ring'
+          '${lifted ? ', also when the card is selected' : ''}', (
+        tester,
+      ) async {
+        final before = HandArrangement.sorted(_handA.take(10));
+        final k = _c('K♦');
+        final set = await _show(
+          tester,
+          before,
+          _Log(),
+          guesses: guesses,
+          selected: lifted ? k : null,
+        );
+        set(before.withHand([...before.cards, k]));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+
+        final ring = find.byKey(const ValueKey('arranged-hand-new-ring'));
+        // They do share a place, so the order of painting counts.
+        expect(
+          tester.getRect(chipOf(k)).overlaps(tester.getRect(ring)),
+          isTrue,
+        );
+        // Neither is an ancestor of the other: the later one is painted above.
+        final painted = find
+            .descendant(
+              of: find.bySemanticsLabel(k.toString()),
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w.key == const ValueKey('arranged-hand-new-ring') ||
+                    w.key == const ValueKey('arranged-hand-guess'),
+              ),
+            )
+            .evaluate()
+            .map((e) => e.widget.key);
+        expect(painted, const [
+          ValueKey('arranged-hand-new-ring'),
+          ValueKey('arranged-hand-guess'),
+        ]);
+      });
+    }
+
     testWidgets('a chip moves with the dragged card', (tester) async {
       await _show(
         tester,

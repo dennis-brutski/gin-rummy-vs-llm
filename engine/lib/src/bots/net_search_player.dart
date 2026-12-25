@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import '../actions.dart';
@@ -18,6 +19,14 @@ import 'net_player.dart';
 /// win the game (0 to 1) after each move it compared, in the network's order.
 /// There are none when it had nothing to compare.
 typedef LookAhead = ({Action move, Map<Action, double> winChances});
+
+/// Thrown by [NetSearchPlayer.lookAhead] when it was stopped.
+final class SearchStopped implements Exception {
+  const SearchStopped();
+
+  @override
+  String toString() => 'The search was stopped';
+}
 
 /// Deals to play [moves] out on: [count] of them, from number [from] on.
 typedef _Part = ({
@@ -108,7 +117,7 @@ final class NetSearchPlayer implements Player {
   final WinChances table;
 
   /// How many isolates play the deals out at the same time; with 1 it all
-  /// happens in the caller's isolate. They are started for one decision, get the
+  /// happens in the caller's isolate, unless the search can be stopped. They are started for one decision, get the
   /// networks once and end with it.
   final int cores;
   final NetPlayer _bot;
@@ -121,7 +130,15 @@ final class NetSearchPlayer implements Player {
       Decision((await lookAhead(view, legal)).move);
 
   /// The move [decide] plays, with what it knows about the moves it compared.
-  Future<LookAhead> lookAhead(PlayerView view, List<Action> legal) async {
+  ///
+  /// Once [stop] completes, the search ends at once and this throws
+  /// [SearchStopped]. With a [stop] the deals are always played out in other
+  /// isolates, so that the caller's is free to complete it.
+  Future<LookAhead> lookAhead(
+    PlayerView view,
+    List<Action> legal, {
+    Future<void>? stop,
+  }) async {
     final gin =
         legal.whereType<BigGin>().firstOrNull ??
         legal.whereType<Gin>().firstOrNull;
@@ -131,8 +148,15 @@ final class NetSearchPlayer implements Player {
 
     final seen = SeatKnowledge.of(view);
     final work = _resultsPerDeal(playouts, dealing, table, seed);
-    if (cores == 1) return _compare(seen, legal, moves, (part) async => work(part));
+    if (cores == 1 && stop == null) return _compare(seen, legal, moves, (part) async => work(part));
     final workers = Workers(cores, work);
+    var stopped = false;
+    unawaited(
+      stop?.then((_) {
+        stopped = true;
+        return workers.stop();
+      }),
+    );
     try {
       return await _compare(
         seen,
@@ -140,6 +164,10 @@ final class NetSearchPlayer implements Player {
         moves,
         (part) => _share(part, workers),
       );
+    } catch (_) {
+      // Stopped workers fail whoever waits for them.
+      if (stopped) throw const SearchStopped();
+      rethrow;
     } finally {
       await workers.stop();
     }

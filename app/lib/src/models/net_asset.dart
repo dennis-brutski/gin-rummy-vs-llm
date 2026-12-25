@@ -1,9 +1,14 @@
+import 'dart:isolate';
+
 import 'package:flutter/services.dart';
 import 'package:gin_engine/gin_engine.dart';
 
+import 'search_isolate.dart';
+
 /// Weights in the app's assets, in the engine's `GNN1` format
-/// ([NetWeights.fromBytes]): read when first asked for, and then kept.
-final class NetAsset {
+/// ([NetWeights.fromBytes]). [load] keeps them for this isolate; the thinking
+/// bots' [SearchIsolate] takes the [bytes] and keeps its own.
+final class NetAsset implements NetSource {
   NetAsset(this.path, {required this.inputs, required this.outputs});
 
   /// The network that plays the Neural bots' moves. The app loads it before it
@@ -46,7 +51,9 @@ final class NetAsset {
   );
 
   final String path;
+  @override
   final int inputs;
+  @override
   final int outputs;
 
   Future<NetWeights>? _loading;
@@ -69,12 +76,24 @@ final class NetAsset {
     }
   }
 
-  Future<NetWeights> _read(AssetBundle bundle) async {
-    final data = await bundle.load(path);
-    return NetWeights.fromBytes(
-      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      inputs: inputs,
-      outputs: outputs,
+  /// The file, from [bundle] (the app's own by default), read anew each time.
+  @override
+  Future<ByteData> bytes([AssetBundle? bundle]) async =>
+      (bundle ?? rootBundle).load(path);
+
+  Future<NetWeights> _read(AssetBundle bundle) async =>
+      _parse(await bytes(bundle), inputs, outputs);
+
+  /// Reads the numbers in an isolate of its own, which hands them over without
+  /// a copy. Static, so that it gets these arguments and no more.
+  static Future<NetWeights> _parse(ByteData data, int inputs, int outputs) {
+    final bytes = TransferableTypedData.fromList([data]);
+    return Isolate.run(
+      () => NetWeights.fromBytes(
+        bytes.materialize().asUint8List(),
+        inputs: inputs,
+        outputs: outputs,
+      ),
     );
   }
 }
