@@ -30,6 +30,21 @@ final class NetAsset {
     outputs: dealOutputs,
   );
 
+  /// The Mega bot's network that picks the moves it compares. Only that bot
+  /// needs it and [megaPlayouts], so nothing loads them at start.
+  static final megaMoves = NetAsset(
+    'assets/net/mega-moves.bin',
+    inputs: netInputs,
+    outputs: netOutputs,
+  );
+
+  /// The Mega bot's smaller, faster network that plays those moves out.
+  static final megaPlayouts = NetAsset(
+    'assets/net/mega-playouts.bin',
+    inputs: netInputs,
+    outputs: netOutputs,
+  );
+
   final String path;
   final int inputs;
   final int outputs;

@@ -806,7 +806,7 @@ void main() {
       expect(_seatChoice('Seat 2: Neural bot'), findsOneWidget);
       expect(
         find.text(
-          'Neural bot, Thinking Neural bot',
+          'Neural bot, Thinking Neural bot, Mega bot',
         ),
         findsOneWidget,
       );
@@ -940,7 +940,7 @@ void main() {
       expect(await pick(tester, {}), (neuralBot, neuralBot));
       for (final seat in [1, 2]) {
         expect(
-          find.bySemanticsLabel('Seat $seat: Bots, 2'),
+          find.bySemanticsLabel('Seat $seat: Bots, 3'),
           findsOneWidget,
         );
         expect(_seatChoice('Seat $seat: Models'), findsNothing);

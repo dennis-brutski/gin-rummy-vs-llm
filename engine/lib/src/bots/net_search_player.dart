@@ -37,8 +37,10 @@ typedef _Part = ({
 /// The same seed and position always give the same move, on any number of
 /// [cores].
 final class NetSearchPlayer implements Player {
-  /// Plays with the weights [net] and imagines the opponent's hands with
-  /// [dealing], from [dealInputs] to [dealOutputs] numbers.
+  /// Picks the moves to compare with the weights [net], plays them out with
+  /// [playouts] (the same ones by default; smaller ones are faster) and imagines
+  /// the opponent's hands with [dealing], from [dealInputs] to [dealOutputs]
+  /// numbers.
   NetSearchPlayer({
     required this.net,
     required this.dealing,
@@ -46,8 +48,14 @@ final class NetSearchPlayer implements Player {
     this.deals = defaultDeals,
     this.mostDeals = defaultMostDeals,
     this.margin = 1.5,
+    this.mostMoves = 4,
+    this.leastChance = 0.01,
     this.cores = 1,
-  }) : _bot = NetPlayer.withWeights(net) {
+    NetWeights? playouts,
+    WinChances? table,
+  }) : playouts = playouts ?? net,
+       table = table ?? WinChances.careful,
+       _bot = NetPlayer.withWeights(net) {
     if (deals < 2) {
       throw ArgumentError.value(deals, 'deals', 'a standard error needs 2');
     }
@@ -56,27 +64,54 @@ final class NetSearchPlayer implements Player {
     }
   }
 
+  /// The strongest settings: more deals and more moves than the defaults, and
+  /// the chances to win between two strong players. Slow, so [playouts] should
+  /// be small and fast; [net] picks once per decision and may be large.
+  NetSearchPlayer.mega({
+    required NetWeights net,
+    required NetWeights playouts,
+    required NetWeights dealing,
+    required int seed,
+    int cores = 1,
+  }) : this(
+         net: net,
+         playouts: playouts,
+         dealing: dealing,
+         seed: seed,
+         deals: 120,
+         mostDeals: 1920,
+         margin: 2,
+         mostMoves: 8,
+         leastChance: 0.001,
+         table: WinChances.neural,
+         cores: cores,
+       );
+
   static const defaultDeals = 60;
   static const defaultMostDeals = 960;
 
   final NetWeights net;
+  final NetWeights playouts;
   final NetWeights dealing;
   final int seed;
   final int deals;
   final int mostDeals;
   final double margin;
 
+  /// How many of the network's best moves are compared.
+  final int mostMoves;
+
+  /// Moves the network gives less chance than this are not compared.
+  final double leastChance;
+
+  /// The chance to win the game from each score.
+  final WinChances table;
+
   /// How many isolates play the deals out at the same time; with 1 it all
   /// happens in the caller's isolate. They are started for one decision, get the
   /// networks once and end with it.
   final int cores;
   final NetPlayer _bot;
-
-  /// How many of the network's best moves are compared.
-  static const _most = 4;
-
-  /// Moves the network gives less chance than this are not compared.
-  static const _leastChance = 0.01;
 
   @override
   String get name => 'neural-search';
@@ -95,21 +130,27 @@ final class NetSearchPlayer implements Player {
     if (moves.length == 1) return (move: moves.single, winChances: const <Action, double>{});
 
     final seen = SeatKnowledge.of(view);
-    if (cores == 1) return _compare(seen, legal, moves, null);
-    final workers = Workers(cores, _resultsPerDeal);
+    final work = _resultsPerDeal(playouts, dealing, table, seed);
+    if (cores == 1) return _compare(seen, legal, moves, (part) async => work(part));
+    final workers = Workers(cores, work);
     try {
-      return await _compare(seen, legal, moves, workers);
+      return await _compare(
+        seen,
+        legal,
+        moves,
+        (part) => _share(part, workers),
+      );
     } finally {
       await workers.stop();
     }
   }
 
-  /// Plays [moves] out until one is best, by [workers] if there are any.
+  /// Plays [moves] out with [play] until one is best.
   Future<LookAhead> _compare(
     SeatKnowledge seen,
     List<Action> legal,
     List<Action> moves,
-    Workers<_Part, List<List<int>>>? workers,
+    Future<List<List<int>>> Function(_Part part) play,
   ) async {
     // The moves still in the race, with their results on the same deals.
     final all = [for (final move in moves) (move: move, results: <int>[])];
@@ -124,9 +165,7 @@ final class NetSearchPlayer implements Player {
         from: played,
         count: count,
       );
-      final round = workers == null
-          ? _resultsPerDeal(part)
-          : await _share(part, workers);
+      final round = await play(part);
       for (final (i, m) in left.indexed) {
         m.results.addAll(round[i]);
       }
@@ -169,8 +208,8 @@ final class NetSearchPlayer implements Player {
     double chance(Action move) => chances[move.id]!;
     final order = [...legal]..sort((a, b) => chance(b).compareTo(chance(a)));
     final moves = [
-      for (final move in order.take(_most))
-        if (chance(move) >= _leastChance) move,
+      for (final move in order.take(mostMoves))
+        if (chance(move) >= leastChance) move,
     ];
     if (order.whereType<Knock>().firstOrNull case final knock?) {
       final discard = order.whereType<Discard>().first;
@@ -205,9 +244,16 @@ final class NetSearchPlayer implements Player {
     ];
   }
 
-  /// For each move of [part], the chance to win the game ([winStepsAfter]) once
+  /// For each move of a part, the chance to win the game ([winStepsAfter]) once
   /// it is played out, on each of the same deals.
-  List<List<int>> _resultsPerDeal(_Part part) {
+  ///
+  /// Static, so that a worker gets a copy of these arguments and not of [net].
+  static List<List<int>> Function(_Part part) _resultsPerDeal(
+    NetWeights playouts,
+    NetWeights dealing,
+    WinChances table,
+    int seed,
+  ) => (part) {
     final (:seen, :legal, :moves, :from, :count) = part;
     final view = seen.view;
     // Each deal has its own random numbers, so any core can play it.
@@ -217,7 +263,7 @@ final class NetSearchPlayer implements Player {
       seed: seed * 100003 + view.handNo * 1009 + view.history.length,
     );
     final results = [for (final _ in moves) <int>[]];
-    final choose = netMoves(net);
+    final choose = netMoves(playouts);
     for (var deal = from; deal < from + count; deal++) {
       final (:hand, :stock) = dealer.deal(deal);
       final start = FastHand.of(
@@ -232,11 +278,11 @@ final class NetSearchPlayer implements Player {
           choose,
           view.seat,
         );
-        results[i].add(winStepsAfter(points, view));
+        results[i].add(winStepsAfter(points, view, table));
       }
     }
     return results;
-  }
+  };
 }
 
 extension on Iterable<int> {

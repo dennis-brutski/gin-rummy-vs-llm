@@ -119,7 +119,7 @@ void main() {
       final v = chances(Knock(_c('K♦')));
       expect(
         v.card(_c('K♦'))!.semantics,
-        "70% to win, Thinking Neural bot's move",
+        "70% to win, best move",
       );
       expect(v.card(_c('4♥'))!.semantics, '55% to win');
     });

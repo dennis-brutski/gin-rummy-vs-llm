@@ -185,19 +185,21 @@ void main() {
           'Thinking Neural bot',
           'Built in · thinks a few seconds',
         ),
+        ('mega', 'Mega bot', 'Built in · thinks longest'),
       ],
     );
     expect(botById('neural'), same(neuralBot));
     expect(botById('neural-search'), same(builtInBots[1]));
+    expect(botById('mega'), same(builtInBots[2]));
     for (final gone in ['greedy', 'careful', 'teacher', 'gone']) {
       expect(botById(gone), isNull, reason: gone);
     }
   });
 
-  test('only the Thinking Neural bot is called the strongest', () {
+  test('only the Mega bot is called the strongest', () {
     expect([
       for (final b in builtInBots)
         if (b.description.toLowerCase().contains('strongest')) b.id,
-    ], ['neural-search']);
+    ], ['mega']);
   });
 }

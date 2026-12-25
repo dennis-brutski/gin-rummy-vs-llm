@@ -5,11 +5,11 @@ import 'win_chances.dart';
 
 /// The chance of the player of [view] to win the game, in the steps of
 /// [WinChances], after a hand that brings it these [points]: negative if the
-/// opponent wins the hand, 0 for a draw.
-int winStepsAfter(int points, PlayerView view) {
+/// opponent wins the hand, 0 for a draw. By [table], or else Careful's.
+int winStepsAfter(int points, PlayerView view, [WinChances? table]) {
   // Seat 1 deals hand 1, and the deal alternates.
   final nextDealer = view.handNo.isOdd ? 0 : 1;
-  return WinChances.careful.steps(
+  return (table ?? WinChances.careful).steps(
     mine: view.scores[view.seat] + max(points, 0),
     theirs: view.scores[1 - view.seat] + max(-points, 0),
     dealing: view.seat == nextDealer,

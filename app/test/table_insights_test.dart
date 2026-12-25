@@ -72,6 +72,7 @@ TableInsights _insights(
   _FakeWeights? weights,
   NetPlayer Function()? neuralBot,
   FakeLookAhead? lookAhead,
+  FakeLookAhead? megaLookAhead,
 }) {
   final i = TableInsights(
     controller: c,
@@ -79,6 +80,7 @@ TableInsights _insights(
     guessWeights: (weights ?? _FakeWeights()).call,
     neuralBot: neuralBot ?? FixedNet({}).call,
     lookAhead: (lookAhead ?? FakeLookAhead()).call,
+    megaLookAhead: (megaLookAhead ?? FakeLookAhead()).call,
   );
   addTearDown(i.dispose);
   return i;
@@ -342,6 +344,34 @@ void main() {
       c.setSpeed(2);
       expect(look.asked, hasLength(1));
       expect(i.moveChances, same(shown));
+    });
+
+    test('is the Mega bot\'s when the settings say so, also on the same '
+        'turn', () async {
+      final c = await _controller();
+      final settings = Settings(showNeuralMoves: true);
+      final look = FakeLookAhead();
+      final mega = FakeLookAhead();
+      final i = _insights(c, settings, lookAhead: look, megaLookAhead: mega);
+      const pass = PassUpcard();
+      look.answer(pass, {pass: 0.4});
+      await pumpEventQueue();
+      expect(mega.asked, isEmpty);
+
+      settings.megaMoves = true;
+      expect(i.lookingAhead, isTrue);
+      expect(i.moveChances!.toWin, isFalse);
+      mega.answer(pass, {pass: 0.6});
+      await pumpEventQueue();
+      expect(i.moveChances!.chances, {pass: 0.6});
+      expect(look.asked, hasLength(1));
+
+      settings.megaMoves = false;
+      expect(look.asked, hasLength(2));
+      settings.megaMoves = true;
+      await pumpEventQueue();
+      expect(look.stopped, 1);
+      expect(mega.asked, hasLength(2));
     });
 
     test('with nothing compared, moves only the mark', () async {
