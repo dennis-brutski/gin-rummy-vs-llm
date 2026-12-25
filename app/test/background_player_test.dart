@@ -108,6 +108,21 @@ NetSearchPlayer _tellsIfKept(int seed, List<NetWeights> nets) {
 /// Ends the isolate it is called in.
 NetSearchPlayer _ends(int seed, List<NetWeights> nets) => Isolate.exit();
 
+/// Decides once in the background and then lives on. Tells [port] when the
+/// search isolate works, when the decision is made, and when the search
+/// isolate is gone.
+Future<void> _decidesAndStays(SendPort port) async {
+  final start = newGame(4);
+  await _search(
+    newPlayer: (seed, nets) {
+      Isolate.current.addOnExitListener(port, response: 'gone');
+      port.send('works');
+      return _searching(20, 40)(seed, nets);
+    },
+  ).decide(viewFor(start, start.turn), legalActions(start));
+  port.send('decided');
+}
+
 Matcher _remoteError(String text) =>
     throwsA(isA<RemoteError>().having((e) => '$e', 'text', contains(text)));
 
@@ -379,6 +394,23 @@ void main() {
       expect(look!.move, expected.move);
       expect(look.winChances, expected.winChances);
       expect([for (final net in nets) net.reads], [1, 1]);
+    });
+
+    test('ends with the isolate that started it', () async {
+      final port = ReceivePort();
+      addTearDown(port.close);
+      final told = StreamIterator(port.timeout(const Duration(seconds: 20)));
+      Future<Object?> next() async {
+        expect(await told.moveNext(), isTrue);
+        return told.current;
+      }
+
+      final screen = await Isolate.spawn(_decidesAndStays, port.sendPort);
+      expect(await next(), 'works');
+      // It has answered and waits for the next question.
+      expect(await next(), 'decided');
+      screen.kill(priority: Isolate.immediate);
+      expect(await next(), 'gone');
     });
   });
 
