@@ -233,7 +233,9 @@ typedef ImaginedDeal = ({int hand, double weight, List<int> stock});
 }
 
 final class NetSearchPlayer implements Player {
-  NetSearchPlayer(this.name, this.net, {required this.deals, required this.margin, required this.seed, this.keep = 4, this.floor = 0.01, this.worlds, this.guesser, this.waits = false, this.opponentWaits = 0, this.second, this.secondDeals = 0, this.weight = 0, this.record, this.most = 0, this.surely = 2, this.tilt = 0});
+  NetSearchPlayer(this.name, this.net, {required this.deals, required this.margin, required this.seed, this.keep = 4, this.floor = 0.01, this.worlds, this.guesser, this.waits = false, this.opponentWaits = 0, this.second, this.secondDeals = 0, this.weight = 0, this.record, this.most = 0, this.surely = 2, this.tilt = 0, WinChances? table}) : _table = table ?? winTable;
+
+  final WinChances _table;
 
   /// Above [deals]: up to this many deals for moves that are close, see [_untilClear].
   final int most;
@@ -361,7 +363,7 @@ final class NetSearchPlayer implements Player {
     for (var n = 0; n < deals; n++) {
       for (var i = 0; i < moves.length; i++) {
         final points = out[2 * (n * moves.length + i)];
-        results[i].add(winTable.steps(
+        results[i].add(_table.steps(
           mine: view.scores[view.seat] + max(points, 0), theirs: view.scores[1 - view.seat] + max(-points, 0),
           dealing: view.seat == nextDealer,
         ));
@@ -404,7 +406,7 @@ final class NetSearchPlayer implements Player {
       for (var i = 0; i < which.length; i++)
         [
           for (var n = 0; n < hands.length; n++)
-            winTable.steps(
+            _table.steps(
                   mine: view.scores[view.seat] + max(out[2 * (n * which.length + i)], 0),
                   theirs: view.scores[1 - view.seat] + max(-out[2 * (n * which.length + i)], 0),
                   dealing: view.seat == nextDealer,

@@ -1,5 +1,5 @@
 // Spike: every decision of games the search plays against itself, for train/net/learn_from_search.py.
-// search_games NET GUESSER GAMES FIRST_SEED JOBS OUT_PREFIX [MOST] (env FASTNET: the library)
+// search_games NET GUESSER GAMES FIRST_SEED JOBS OUT_PREFIX [MOST] (env FASTNET: the library; DEALS: other than 60)
 // With MOST it plays like `more:60:0:MOST:15` in search_vs.dart, else like `fast:60:1`.
 // A record is float32: 640 inputs; per output the chance to win after that move (0 to 1), -1 if legal
 // but not played out, -2 if not legal; the output the search chose; the game's seed.
@@ -13,18 +13,19 @@ import 'package:gin_engine/gin_engine.dart';
 import 'src/fast_net.dart';
 import 'src/net_search.dart';
 
+final _deals = int.parse(Platform.environment['DEALS'] ?? '60');
 const _row = netInputs + netOutputs + 2;
 
-typedef _Job = ({int shared, String net, String guesser, int games, int first, int job, int jobs, int most, String out, SendPort done});
+typedef _Job = ({int net, int guesser, int games, int first, int job, int jobs, int most, String out, SendPort done});
 
 Future<void> _work(_Job o) async {
-  final net = FastNet(NetWeights.load(o.net), shared: o.shared);
-  final guesser = FastNet(NetWeights.load(o.guesser, inputs: guessInputs + 53, outputs: guessOutputs), inputs: guessInputs + 53, outputs: guessOutputs);
+  final net = FastNet.at(o.net);
+  final guesser = FastNet.at(o.guesser, inputs: guessInputs + 53, outputs: guessOutputs);
   final file = File('${o.out}-${o.job}.bin').openSync(mode: FileMode.write);
   for (var g = o.job; g < o.games; g += o.jobs) {
     final seed = o.first + g;
     final players = [
-      for (var seat = 0; seat < 2; seat++) NetSearchPlayer('search', net, deals: 60, margin: o.most > 0 ? 0 : 1, most: o.most, surely: 1.5, seed: seed * 2 + seat, guesser: guesser),
+      for (var seat = 0; seat < 2; seat++) NetSearchPlayer('search', net, deals: _deals, margin: o.most > 0 ? 0 : 1, most: o.most, surely: 1.5, seed: seed * 2 + seat, guesser: guesser),
     ];
     final block = BytesBuilder(copy: false);
     var rows = 0, searched = 0;
@@ -71,7 +72,8 @@ Future<void> main(List<String> args) async {
   final games = int.parse(gamesText), jobs = int.parse(jobsText);
   // The seed is stored as float32, exact up to 2^24.
   if (int.parse(first) + games > 1 << 24) throw ArgumentError('seeds must stay below ${1 << 24}');
-  final shared = FastNet(NetWeights.load(net)).address;
+  final playing = FastNet(NetWeights.load(net)).address;
+  final guessing = FastNet(NetWeights.load(guesser, inputs: guessInputs + 53, outputs: guessOutputs), inputs: guessInputs + 53, outputs: guessOutputs).address;
   final port = ReceivePort();
   final watch = Stopwatch()..start();
   var done = 0, rows = 0, searched = 0;
@@ -86,7 +88,7 @@ Future<void> main(List<String> args) async {
     }
   });
   await Future.wait([
-    for (var j = 0; j < jobs; j++) _isolated((shared: shared, net: net, guesser: guesser, games: games, first: int.parse(first), job: j, jobs: jobs, most: more.isEmpty ? 0 : int.parse(more.single), out: out, done: port.sendPort)),
+    for (var j = 0; j < jobs; j++) _isolated((net: playing, guesser: guessing, games: games, first: int.parse(first), job: j, jobs: jobs, most: more.isEmpty ? 0 : int.parse(more.single), out: out, done: port.sendPort)),
   ]);
   port.close();
 }

@@ -6,33 +6,40 @@ import 'package:gin_engine/gin_engine.dart';
 
 typedef _P = Pointer<Void>;
 
-/// The arithmetic of [NetWeights.forward] in native code (env FASTNET: the library). One per isolate; never freed.
+/// The arithmetic of [NetWeights.forward] in native code (env FASTNET: the library). Never freed: the isolates of a
+/// program share one with [FastNet.at], which also keeps it in the processor's cache.
 final class FastNet {
-  /// [shared]: the [address] of the same network in another isolate, for the playouts. They only read it, and one
-  /// copy for all isolates fits into the processor's cache.
-  FastNet(NetWeights net, {this.inputs = netInputs, int outputs = netOutputs, int? shared}) {
-    final lib = DynamicLibrary.open(Platform.environment['FASTNET']!);
+  factory FastNet(NetWeights net, {int inputs = netInputs, int outputs = netOutputs}) {
+    final lib = _lib;
     final layer = lib.lookupFunction<Pointer<Float> Function(_P, Size, Size), Pointer<Float> Function(_P, int, int)>('net_layer');
     final bias = lib.lookupFunction<Pointer<Float> Function(_P), Pointer<Float> Function(_P)>('net_bias');
-    _net = lib.lookupFunction<_P Function(Size, Size), _P Function(int, int)>('net_new')(inputs, outputs);
+    final made = lib.lookupFunction<_P Function(Size, Size), _P Function(int, int)>('net_new')(inputs, outputs);
     for (final (:w, :b) in net.layers) {
       final outs = b.length, ins = w.length ~/ outs;
-      final columns = layer(_net, ins, outs).asTypedList(ins * outs);
+      final columns = layer(made, ins, outs).asTypedList(ins * outs);
       for (var o = 0; o < outs; o++) {
         for (var k = 0; k < ins; k++) {
           columns[k * outs + o] = w[o * ins + k];
         }
       }
-      bias(_net).asTypedList(outs).setAll(0, b);
+      bias(made).asTypedList(outs).setAll(0, b);
     }
-    _played = shared == null ? _net : _P.fromAddress(shared);
+    return FastNet._(made, inputs, outputs);
+  }
+
+  /// The network at [address] of another isolate, with an input and an output of its own.
+  FastNet.at(int address, {int inputs = netInputs, int outputs = netOutputs})
+    : this._(_lib.lookupFunction<_P Function(_P), _P Function(_P)>('net_share')(_P.fromAddress(address)), inputs, outputs);
+
+  FastNet._(this._net, this.inputs, int outputs) {
+    final lib = _lib;
     _input = lib.lookupFunction<Pointer<Double> Function(_P), Pointer<Double> Function(_P)>('net_input')(_net).asTypedList(inputs);
     _output = lib.lookupFunction<Pointer<Float> Function(_P), Pointer<Float> Function(_P)>('net_output')(_net).asTypedList(outputs);
     _forward = lib.lookupFunction<Void Function(_P), void Function(_P)>('net_forward', isLeaf: true);
   }
 
   final int inputs;
-  late final _P _net, _played;
+  final _P _net;
   int get address => _net.address;
   late final Float64List _input;
   late final Float32List _output;
@@ -66,7 +73,7 @@ final class FastNet {
     final all = block.asTypedList(size);
     final h = state.length, s = h + hands.length, m = s + stocks.length, w = m + moves.length, o = w + knockAt.length;
     all..setAll(0, state)..setAll(h, hands)..setAll(s, stocks)..setAll(m, moves)..setAll(w, knockAt);
-    _playOut(_played, block, hands.length, block + h, block + s, block + m, moves.length, block + w, block + o);
+    _playOut(_net, block, hands.length, block + h, block + s, block + m, moves.length, block + w, block + o);
     final result = all.sublist(o);
     _free(block.cast());
     return result;

@@ -1,6 +1,8 @@
 // Scratch tool: matches of `net`, `search:DEALS:MARGIN`, `house` or `house:STRENGTH` (Rust bridge) and `contest:CLASS` (BRIDGE is then the folder of
 // tool/contest/build.sh), contest scoring, each deal twice.
 // search_vs BRIDGE NET A B GAMES SEED JOBS
+// A player with a network and a score table of its own, instead of NET and env WIN_TABLE: `more:60:0:960:15@NET@TABLE`; TABLE may be
+// missing, `careful` is Careful's.
 // Env RECORD: a file for every move of every game and what the players thought of it, a line per game (see game_replay_check.dart).
 // Games already in it are not played again, so the same command goes on after a stop.
 import 'dart:async';
@@ -9,6 +11,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_engine/src/win_chances.dart';
 
 import 'gath_vs.dart' show House;
 import 'src/contest_player.dart';
@@ -18,7 +21,17 @@ import 'src/net_search.dart';
 import 'src/opponent_memory.dart';
 import 'src/own_guess.dart';
 
-typedef _Setup = ({String bridge, String net, String a, String b, int seed});
+/// [nets]: per file the address and the inputs of the network, loaded once for all games.
+typedef _Setup = ({String bridge, String net, String a, String b, int seed, Map<String, (int, int)> nets});
+
+String get _guesses => '${Platform.environment['GUESS']}/mixed.json';
+bool _dealsNatively(String name) => const {'fast', 'wait', 'second', 'more'}.contains(name.split(':').first);
+
+({String setting, String net, WinChances? table}) _parse(String name, String net) {
+  final parts = name.split('@');
+  final table = parts.elementAtOrNull(2);
+  return (setting: parts.first, net: parts.elementAtOrNull(1) ?? net, table: table == null ? null : table == 'careful' ? WinChances.careful : readWinTable(table));
+}
 typedef _Played = (GameRecord, int ms, int asked, int searched, int changed, int waited, String line);
 
 Future<_Played> _game(_Setup o, int g) async {
@@ -33,8 +46,9 @@ Future<_Played> _game(_Setup o, int g) async {
     return House(p, StreamIterator(p.stdout.transform(utf8.decoder).transform(const LineSplitter())));
   }
 
-  Future<Player> player(String name) async {
-    if (name == 'net') return ContestRules(name, NetPlayer(o.net));
+  Future<Player> player(String full) async {
+    final (setting: name, net: netPath, :table) = _parse(full, o.net);
+    if (name == 'net') return ContestRules(full, NetPlayer(netPath));
     if (name.startsWith('contest:')) {
       contest.add(await ContestBot.start(o.bridge, name.substring(8)));
       return ContestPlayer(name, contest.last.ask);
@@ -54,8 +68,8 @@ Future<_Played> _game(_Setup o, int g) async {
     final own = kind == 'once' || kind == 'steps' || kind == 'mixed' ? OwnGuess('${Platform.environment['GUESS']}/$kind.json', steps: kind != 'once', seed: o.seed * 1000 + g) : null;
     final guesser = kind == 'guess' ? await start(['${o.bridge}/worlds', '${o.seed * 1000 + g}']) : null;
     // `fast:` is `mixed:` with the deals made in native code too.
-    final dealer = kind == 'fast' || kind == 'wait' || kind == 'second' || kind == 'more' ? loadGuesser('${Platform.environment['GUESS']}/mixed.json') : null;
-    searches.add(NetSearchPlayer(name, FastNet(NetWeights.cached(o.net)), deals: int.parse(deals), margin: double.parse(margin), seed: gameSeed * 2 + g % 2, worlds: guesser?.worlds ?? own?.worlds, guesser: dealer, waits: kind == 'wait', opponentWaits: kind == 'wait' ? int.parse(share.single) : 0,
+    final dealer = _dealsNatively(name) ? FastNet.at(o.nets[_guesses]!.$1, inputs: o.nets[_guesses]!.$2, outputs: guessOutputs) : null;
+    searches.add(NetSearchPlayer(full, FastNet.at(o.nets[netPath]!.$1), table: table, deals: int.parse(deals), margin: double.parse(margin), seed: gameSeed * 2 + g % 2, worlds: guesser?.worlds ?? own?.worlds, guesser: dealer, waits: kind == 'wait', opponentWaits: kind == 'wait' ? int.parse(share.single) : 0,
         second: kind == 'second' ? FastNet(NetWeights.load(Platform.environment['SECOND']!, inputs: secondInputs), inputs: secondInputs) : null,
         secondDeals: kind == 'second' ? int.parse(share[0]) : 0, weight: kind == 'second' ? int.parse(share[1]) / 100 : 0,
         most: kind == 'more' ? int.parse(share[0]) : 0, surely: kind == 'more' ? int.parse(share[1]) / 10 : 2,
@@ -110,7 +124,17 @@ Future<_Played> _isolated(_Setup o, int g) => Isolate.run(() => _game(o, g));
 Future<void> main(List<String> args) async {
   final [bridge, net, a, b, gamesText, seedText, jobsText] = args;
   final games = int.parse(gamesText);
-  final o = (bridge: bridge, net: net, a: a, b: b, seed: int.parse(seedText));
+  final nets = <String, (int, int)>{};
+  for (final name in [a, b]) {
+    final (:setting, net: path, table: _) = _parse(name, net);
+    if (setting == 'net' || setting.startsWith('house') || setting.startsWith('contest:')) continue;
+    if (!nets.containsKey(path)) nets[path] = (FastNet(NetWeights.load(path)).address, netInputs);
+    if (_dealsNatively(setting) && !nets.containsKey(_guesses)) {
+      final guesser = loadGuesser(_guesses);
+      nets[_guesses] = (guesser.address, guesser.inputs);
+    }
+  }
+  final o = (bridge: bridge, net: net, a: a, b: b, seed: int.parse(seedText), nets: nets);
   final records = <GameRecord>[];
   final record = Platform.environment['RECORD'];
   final done = <int>{};
