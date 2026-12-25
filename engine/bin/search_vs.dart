@@ -47,7 +47,8 @@ Future<_Played> _game(_Setup o, int g) async {
     // `wait:DEALS:MARGIN:SHARE` is `fast:` that also tries to wait for gin, against a SHARE in percent of opponents that do.
     // `second:DEALS:MARGIN:HANDS:WEIGHT` is `fast:` with the second opinion network (env SECOND), WEIGHT in percent.
     // `more:DEALS:MARGIN:MOST:ERRORS` is `fast:` with up to MOST deals while moves are within ERRORS (in tenths) of the best;
-    // a fifth number makes the guessed hands stronger late in a hand, in thousandths (see dealFor).
+    // a fifth number makes the guessed hands stronger late in a hand, in thousandths (see dealFor); a sixth is the most
+    // moves it compares, 4 without it, and then moves of 0.1% by the network count too, not only of 1%.
     final [kind, deals, margin, ...share] = name.split(':');
     // `once:` and `steps:` take them from our own guessing networks (env GUESS: their folder).
     final own = kind == 'once' || kind == 'steps' || kind == 'mixed' ? OwnGuess('${Platform.environment['GUESS']}/$kind.json', steps: kind != 'once', seed: o.seed * 1000 + g) : null;
@@ -58,7 +59,8 @@ Future<_Played> _game(_Setup o, int g) async {
         second: kind == 'second' ? FastNet(NetWeights.load(Platform.environment['SECOND']!, inputs: secondInputs), inputs: secondInputs) : null,
         secondDeals: kind == 'second' ? int.parse(share[0]) : 0, weight: kind == 'second' ? int.parse(share[1]) / 100 : 0,
         most: kind == 'more' ? int.parse(share[0]) : 0, surely: kind == 'more' ? int.parse(share[1]) / 10 : 2,
-        tilt: kind == 'more' && share.length > 2 ? int.parse(share[2]) / 1000 : 0));
+        tilt: kind == 'more' && share.length > 2 ? int.parse(share[2]) / 1000 : 0,
+        keep: kind == 'more' && share.length > 3 ? int.parse(share[3]) : 4, floor: kind == 'more' && share.length > 3 ? 0.001 : 0.01));
     if (guesser != null) houses[guesser] = searches.last;
     return searches.last;
   }

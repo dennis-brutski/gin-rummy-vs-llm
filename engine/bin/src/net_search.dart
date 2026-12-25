@@ -1,5 +1,7 @@
 // Spike: the network with search. It deals likely opponent hands, plays its best moves out with
 // the network in both seats and takes the best by chance to win the game.
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -11,6 +13,16 @@ import 'package:gin_engine/src/win_chances.dart';
 
 import 'fast_net.dart';
 import 'opponent_memory.dart';
+
+/// Turns points into the chance to win the game: Careful's table, or the one in env WIN_TABLE (from win_table.dart).
+final WinChances winTable = switch (Platform.environment['WIN_TABLE']) {
+  final path? => readWinTable(path),
+  _ => WinChances.careful,
+};
+
+WinChances readWinTable(String path) => WinChances({
+  for (final MapEntry(:key, :value) in (jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>).entries) int.parse(key): value as int,
+});
 
 const _moveOfCareful = {CarefulMove.discard: 3, CarefulMove.knock: 55, CarefulMove.gin: 107};
 
@@ -349,7 +361,7 @@ final class NetSearchPlayer implements Player {
     for (var n = 0; n < deals; n++) {
       for (var i = 0; i < moves.length; i++) {
         final points = out[2 * (n * moves.length + i)];
-        results[i].add(WinChances.careful.steps(
+        results[i].add(winTable.steps(
           mine: view.scores[view.seat] + max(points, 0), theirs: view.scores[1 - view.seat] + max(-points, 0),
           dealing: view.seat == nextDealer,
         ));
@@ -392,7 +404,7 @@ final class NetSearchPlayer implements Player {
       for (var i = 0; i < which.length; i++)
         [
           for (var n = 0; n < hands.length; n++)
-            WinChances.careful.steps(
+            winTable.steps(
                   mine: view.scores[view.seat] + max(out[2 * (n * which.length + i)], 0),
                   theirs: view.scores[1 - view.seat] + max(-out[2 * (n * which.length + i)], 0),
                   dealing: view.seat == nextDealer,

@@ -21,14 +21,14 @@ const _seconds = [
   ('only takes out luck, margin 1', 60, 1.0, 500, 0.0),
 ];
 
-// Without SECOND: deals, margin, the most deals for close moves, and when a move counts as clearly worse.
+// Without SECOND: deals, margin, the most deals for close moves, and when a move counts as clearly worse. The names
+// with "8 moves" compare up to 8 moves instead of 4.
 const _more = [
-  ('60 deals, margin 1 (today)', 60, 1.0, 0, 0.0),
-  ('960 deals, margin 0', 960, 0.0, 0, 0.0),
-  ('60 to 960, out at 2 errors', 60, 0.0, 960, 2.0),
-  ('60 to 960, out at 1.5 errors', 60, 0.0, 960, 1.5),
-  ('60 to 960, out at 1 error', 60, 0.0, 960, 1.0),
-  ('60 to 1920, out at 2 errors', 60, 0.0, 1920, 2.0),
+  ('60 to 960 (today)', 60, 0.0, 960, 1.5),
+  ('60 to 960, 8 moves', 60, 0.0, 960, 1.5),
+  ('60 to 1920', 60, 0.0, 1920, 1.5),
+  ('60 to 1920, 8 moves', 60, 0.0, 1920, 1.5),
+  ('120 to 1920, out at 2 errors, 8 moves', 120, 0.0, 1920, 2.0),
 ];
 final _second = Platform.environment['SECOND'];
 final _tried = _second == null ? _more : _seconds;
@@ -66,7 +66,7 @@ Future<List<List<double>>> _work(List<String> a, int job) async {
           final row = <double>[];
           for (final (i, t) in _tried.indexed) {
             spent[i].start();
-            final pick = await search(t.$2, t.$3, seed + (i + 1) * 1000000, false, t.$4, t.$5).decide(v, legal);
+            final pick = await search(t.$2, t.$3, seed + (i + 1) * 1000000, t.$1.contains('8 moves'), t.$4, t.$5).decide(v, legal);
             spent[i].stop();
             row.add(100 * (value[netActionIndex(pick.action)]! - own));
           }

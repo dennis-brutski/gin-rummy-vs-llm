@@ -15,7 +15,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
-from self_play import load_actor, save_gnn, save_json
+from self_play import linears, load_actor, network, save_gnn, save_json
 from train_net import INPUTS, OUTPUTS, suit_swaps
 
 ROW = INPUTS + OUTPUTS + 2
@@ -47,6 +47,24 @@ objective(_n + torch.tensor([[0, 0, -1e9]]), torch.tensor([[0, 0, -1e9]]), torch
 assert _n.grad[0, 1] > 0 > _n.grad[0, 0]
 
 
+def widen(net, width):
+    """The same network with more neurons per hidden layer. It plays the same: the old neurons ignore the new ones."""
+    layers = linears(net)
+    wide = network([layers[0].in_features] + [width] * (len(layers) - 1) + [layers[-1].out_features])
+    with torch.no_grad():
+        for i, (m, l) in enumerate(zip(linears(wide), layers)):
+            rows, columns = l.weight.shape
+            if i:
+                m.weight[:rows, columns:] = 0
+            m.weight[:rows, :columns] = l.weight
+            m.bias[:rows] = l.bias
+    return wide
+
+
+_a, _x = network([5, 4, 4, 3]), torch.randn(9, 5)
+assert torch.allclose(_a(_x), widen(_a, 7)(_x), atol=1e-5)
+
+
 def measure(new, old, values, seeds):
     """Gain in points of win chance per decision played out, its error by game, and how often the move changes."""
     a, b = new.argmax(1, keepdim=True), old.argmax(1, keepdim=True)
@@ -72,12 +90,16 @@ def main():
     ap.add_argument('--share', type=float, default=1, help='of the training games to use')
     ap.add_argument('--epochs', type=int, default=8)
     ap.add_argument('--batch', type=int, default=2048)
+    ap.add_argument('--width', type=int, help='neurons per hidden layer, if more than in --start')
+    ap.add_argument('--half', action='store_true', help='bfloat16, for processors with avx512_bf16')
     ap.add_argument('--threads', type=int, default=6)
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
     torch.manual_seed(1)
     x, values, picked, seeds = (torch.cat(t) for t in zip(*map(load, a.data)))
     old, net = load_actor(a.start), load_actor(a.start)
+    if a.width:
+        net = widen(net, a.width)
     kept = seeds >= a.choose_from
     cx, cv, cs = x[kept], values[kept], seeds[kept]
     first = seeds.min()
@@ -102,9 +124,12 @@ def main():
         for idx in train[torch.randperm(len(train))].split(a.batch):
             swap = torch.randint(len(swap_in), (len(idx),))
             bx, bv = x[idx].gather(1, swap_in[swap]), values[idx].gather(1, swap_out[swap])
-            with torch.no_grad():
-                bold = scores(old, bx, bv)
-            loss = -objective(scores(net, bx, bv), bold, bv, a.stay).mean()
+            # Half precision for the matrix products is about twice as fast; the loss needs the full one.
+            with torch.autocast('cpu', torch.bfloat16, enabled=a.half):
+                with torch.no_grad():
+                    bold = scores(old, bx, bv)
+                new = scores(net, bx, bv)
+            loss = -objective(new.float(), bold.float(), bv, a.stay).mean()
             opt.zero_grad()
             loss.backward()
             opt.step()

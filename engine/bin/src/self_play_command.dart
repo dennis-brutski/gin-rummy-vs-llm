@@ -9,6 +9,7 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_engine/src/fast_hand.dart';
 import 'package:gin_engine/src/win_chances.dart';
 
+import 'fast_net.dart';
 import 'options.dart';
 
 /// What only the critic sees, after the inputs of the network: the opponent's
@@ -108,11 +109,15 @@ Future<_Tally> _job(_Job job) => Isolate.run(() => _play(job));
 
 _Tally _play(_Job job) {
   final training = job.out != null;
-  final nets = <String, NetWeights>{};
-  NetWeights load(String path) => nets.putIfAbsent(
-    path,
-    () => NetWeights.fromBytes(File(path).readAsBytesSync()),
-  );
+  final nets = <String, List<double> Function(Float64List)>{};
+  List<double> Function(Float64List) load(String path) =>
+      nets.putIfAbsent(path, () {
+        final net = NetWeights.fromBytes(File(path).readAsBytesSync());
+        // In native code if env FASTNET names the library, several times as fast.
+        return Platform.environment.containsKey('FASTNET')
+            ? FastNet(net).forward
+            : net.forward;
+      });
   final me = load(job.net);
   final careful = CarefulPlayer();
   final record = _Record();
@@ -152,7 +157,7 @@ _Tally _play(_Job job) {
         action = legal.single;
       } else {
         final x = netFeatures(view, legal);
-        final scores = weights.forward(x);
+        final scores = weights(x);
         final moves = [for (final a in legal) netActionIndex(a)];
         final (pick, logChance) = _choose([
           for (final m in moves) scores[m],
