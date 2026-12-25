@@ -13,7 +13,11 @@ typedef NewSearchPlayer = NetSearchPlayer Function(
 
 /// Runs the engine's [NetSearchPlayer] in a background isolate, so that the
 /// screen does not freeze while it thinks. Decides and looks ahead exactly as
-/// that player does with the same [seed], `meta` included.
+/// that player does with the same [seed].
+///
+/// The `meta` of a decision is that player's too, and has the time from the
+/// call to the answer besides, as `latency_ms: {'total': <milliseconds>}`. A
+/// single legal move is answered at once and not timed.
 ///
 /// Every move is made by a new player in a new isolate.
 final class BackgroundPlayer implements Player {
@@ -35,8 +39,19 @@ final class BackgroundPlayer implements Player {
   final List<Future<NetWeights> Function()> _nets;
 
   @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) async =>
-      (await _ask(view, legal, single: Decision.new, ask: _decide))!;
+  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+    final total = Stopwatch()..start();
+    final d = (await _ask(view, legal, single: Decision.new, ask: _decide))!;
+    if (legal.length == 1) return d;
+    return Decision(
+      d.action,
+      reason: d.reason,
+      meta: {
+        ...d.meta,
+        'latency_ms': {'total': total.elapsedMilliseconds},
+      },
+    );
+  }
 
   /// What [NetSearchPlayer.lookAhead] finds. Once [stop] completes, the work
   /// ends within a part of a round and the answer is null.
