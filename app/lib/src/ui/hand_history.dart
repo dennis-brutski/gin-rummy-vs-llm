@@ -1,5 +1,6 @@
 import 'package:gin_engine/gin_engine.dart' as engine;
 
+import '../game/action_text.dart';
 import '../game/game_steps.dart';
 
 /// One turn of the hand in [handHistory]: a pass, or a draw and what
@@ -43,29 +44,4 @@ List<HistoryRow> handHistory(List<ReplayStep> steps) {
             .firstOrNull,
       ),
   ];
-}
-
-/// The moves of one turn in words, as [HistoryRow.parts]. A card drawn from
-/// the stock is never named. [upcard] names the card a pass leaves.
-List<Object> describeTurn(List<engine.Action> moves, {engine.Card? upcard}) {
-  final parts = <Object>[];
-  for (final a in moves) {
-    if (parts.isNotEmpty) parts.add(', ');
-    final words = switch (a) {
-      engine.DrawStock() => ['Drew from the stock'],
-      engine.TakeDiscard(:final card) ||
-      engine.TakeUpcard(:final card) => ['Took ', card, ' from the discard'],
-      engine.PassUpcard() =>
-        upcard == null ? ['Passed'] : ['Passed on the upcard ', upcard],
-      engine.Discard(:final card) => ['discarded ', card],
-      engine.Knock(:final discard) => ['knocked with ', discard],
-      engine.Gin(:final discard) => ['went gin with ', discard],
-      engine.BigGin() => ['big gin'],
-    };
-    parts.addAll(words);
-  }
-  if (parts.first case final String s) {
-    parts.first = s[0].toUpperCase() + s.substring(1);
-  }
-  return parts;
 }

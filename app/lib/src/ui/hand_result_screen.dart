@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
+import '../game/action_text.dart';
 import '../game/game_controller.dart';
 import '../game/game_steps.dart';
-import 'action_text.dart';
 import 'phone_layout.dart';
 import 'playing_card.dart';
 import 'theme.dart';

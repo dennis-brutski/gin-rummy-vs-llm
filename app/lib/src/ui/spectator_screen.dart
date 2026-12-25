@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../game/action_text.dart';
 import '../game/game_controller.dart';
 import '../game/game_steps.dart';
 import '../models/participant.dart';
-import 'action_text.dart';
 import 'icon_control.dart';
 import 'phone_layout.dart';
 import 'replay_hand.dart';

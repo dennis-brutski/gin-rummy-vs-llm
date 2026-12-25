@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gin_app/src/game/action_text.dart';
 import 'package:gin_app/src/game/game_steps.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
-import 'package:gin_app/src/ui/action_text.dart';
 import 'package:gin_app/src/models/participant.dart';
 import 'package:gin_app/src/ui/replay_panel.dart';
 import 'package:gin_app/src/ui/replay_screen.dart';
