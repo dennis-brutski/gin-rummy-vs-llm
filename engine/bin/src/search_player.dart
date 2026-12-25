@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:gin_engine/gin_engine.dart';
+import 'package:gin_engine/src/deal_results.dart';
 import 'package:gin_engine/src/win_chances.dart';
 
 import 'fast_net.dart';
@@ -79,8 +80,10 @@ final class SearchPlayer {
     var best = 0;
     var bestLead = 0.0;
     for (var i = 1; i < moves.length; i++) {
-      final (lead, error) = _lead(results[i], results[0]);
-      if (lead > error && lead > bestLead) (best, bestLead) = (i, lead);
+      final lead = _lead(results[i], results[0]);
+      if (lead > errorOfDifference(results[i], results[0]) && lead > bestLead) {
+        (best, bestLead) = (i, lead);
+      }
     }
     return (
       move: moves[best],
@@ -114,12 +117,12 @@ final class SearchPlayer {
   }
 
   /// How far [results] are ahead of [base] on average, two moves' results on
-  /// the same deals, and the standard error of that.
-  static (double, double) _lead(List<int> results, List<int> base) {
-    final n = results.length;
-    final ahead = [for (var i = 0; i < n; i++) results[i] - base[i]];
-    final mean = ahead.reduce((a, b) => a + b) / n;
-    final squares = ahead.fold(0.0, (sum, x) => sum + pow(x - mean, 2));
-    return (mean, sqrt(squares / (n - 1) / n));
+  /// the same deals.
+  static double _lead(List<int> results, List<int> base) {
+    var sum = 0;
+    for (var i = 0; i < results.length; i++) {
+      sum += results[i] - base[i];
+    }
+    return sum / results.length;
   }
 }

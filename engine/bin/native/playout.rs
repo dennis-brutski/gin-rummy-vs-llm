@@ -347,7 +347,8 @@ pub unsafe extern "C" fn play_out(net: *const Net, state: *const i64, deals: usi
             h.knock_at[1 - me] = *knock_at.add(move_count + d) as i32;
             let mut trace = 0i64;
             let mut m = *moves.add(k) as usize;
-            // shortcut: 300 moves end a hand nobody ends, as a draw; the engine has no such rule yet (#258).
+            // shortcut: 300 moves end a hand nobody ends, as a draw. The engine's own rule, a draw after 20 turns
+            // without a stock draw, is not here.
             for n in 0.. {
                 h.play(m, stock);
                 trace = (trace * 163 + m as i64 + 1) % 1_000_000_007;
