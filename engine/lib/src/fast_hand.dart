@@ -2,9 +2,12 @@ import 'card.dart';
 
 // A set of cards as the 52 low bits of an int: bit `suit.index * 13 + rank - 1`.
 
+/// [card] as its bit.
+int cardToBit(Card card) => 1 << (card.suit.index * 13 + card.rank - 1);
+
 /// [cards] as bits.
 int cardsToBits(Iterable<Card> cards) =>
-    cards.fold(0, (bits, c) => bits | 1 << (c.suit.index * 13 + c.rank - 1));
+    cards.fold(0, (bits, c) => bits | cardToBit(c));
 
 /// The cards in [bits], in deck order.
 List<Card> bitsToCards(int bits) => [

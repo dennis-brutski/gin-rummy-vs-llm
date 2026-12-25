@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'actions.dart';
 import 'card.dart';
+import 'fast_hand.dart';
 import 'melds.dart';
 import 'scoring.dart';
 
@@ -229,10 +230,11 @@ List<Action> legalActions(GameState s) {
       ];
     case Phase.discard:
       final hand = s.hands[s.turn];
+      final bits = cardsToBits(hand);
       return [
-        if (bestMelds(hand).deadwoodPoints == 0) const BigGin(),
+        if (deadwoodOf(bits) == 0) const BigGin(),
         for (final c in hand)
-          if (c != s.takenThisTurn) ...[Discard(c), ..._knockOrGin(hand, c)],
+          if (c != s.takenThisTurn) ...[Discard(c), ..._knockOrGin(bits, c)],
       ];
     case Phase.handOver:
     case Phase.gameOver:
@@ -240,11 +242,9 @@ List<Action> legalActions(GameState s) {
   }
 }
 
-List<Action> _knockOrGin(List<Card> hand, Card discard) {
-  final deadwood = bestMelds([
-    for (final c in hand)
-      if (c != discard) c,
-  ]).deadwoodPoints;
+/// The knock or gin that throwing [discard] from [hand], as bits, allows.
+List<Action> _knockOrGin(int hand, Card discard) {
+  final deadwood = deadwoodOf(hand & ~cardToBit(discard));
   if (deadwood == 0) return [Gin(discard)];
   if (deadwood <= mostKnockDeadwood) return [Knock(discard)];
   return const [];

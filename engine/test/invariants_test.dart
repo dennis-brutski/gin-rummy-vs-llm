@@ -13,6 +13,36 @@ final class _AlwaysDrawStock implements Player {
       const Decision(DrawStock());
 }
 
+/// What [legalActions] must give for a player who may discard, counted with
+/// [bestMelds].
+List<Action> _discardActions(GameState s) {
+  final hand = s.hands[s.turn];
+  final actions = <Action>[
+    if (bestMelds(hand).deadwoodPoints == 0) const BigGin(),
+  ];
+  for (final card in hand) {
+    if (card == s.takenThisTurn) continue;
+    actions.add(Discard(card));
+    final rest = hand.where((c) => c != card);
+    final deadwood = bestMelds(rest).deadwoodPoints;
+    if (deadwood == 0) {
+      actions.add(Gin(card));
+    } else if (deadwood <= mostKnockDeadwood) {
+      actions.add(Knock(card));
+    }
+  }
+  return actions;
+}
+
+/// What [legalActions] must give for a player who may draw or take a card.
+List<Action> _drawActions(GameState s) {
+  final top = s.discardPile.last;
+  if (s.phase == Phase.upcard) return [TakeUpcard(top), const PassUpcard()];
+  final passes = s.history.where((m) => m.action is PassUpcard).length;
+  final justPassed = passes == 2 && s.history.length == 2;
+  return [const DrawStock(), if (!justPassed) TakeDiscard(top)];
+}
+
 void main() {
   test('random vs random: invariants hold for 10 games', () async {
     for (var seed = 0; seed < 10; seed++) {
@@ -173,6 +203,32 @@ void main() {
       }
     }
   });
+
+  test(
+    'legalActions equals a list built with bestMelds for 20 games',
+    () async {
+      const bots = ['random', 'greedy', 'patient', 'careful'];
+      final seen = <Type>{};
+      for (var game = 0; game < 20; game++) {
+        final players = [
+          botByName(bots[game % 4], game * 2),
+          botByName(bots[(game + 1) % 4], game * 2 + 1),
+        ];
+        await playGame(
+          players,
+          game,
+          onDecision: (s, seat, legal, _) {
+            final expected = s.phase == Phase.discard
+                ? _discardActions(s)
+                : _drawActions(s);
+            expect(legal, expected, reason: 'game $game: ${s.hands[seat]}');
+            seen.addAll(legal.map((a) => a.runtimeType));
+          },
+        );
+      }
+      expect(seen, containsAll([Discard, Knock, Gin, BigGin]));
+    },
+  );
 }
 
 final _k = Card(13, Suit.diamonds);
