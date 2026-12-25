@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -39,6 +42,53 @@ base class _CountingNet extends NetWeights {
     dealt.every((x) => x == 0) ? firstCards++ : laterCards++;
     return super.forward(input);
   }
+}
+
+/// Legal moves that tell [port] of each isolate that plays from them, when it
+/// first does and when it ends.
+class _Watched extends UnmodifiableListView<Action> {
+  _Watched(super.moves, this.port);
+
+  final SendPort port;
+
+  /// Whether this isolate need not be told of (any more).
+  static bool told = false;
+
+  @override
+  Action operator [](int index) {
+    if (!told) {
+      told = true;
+      Isolate.current.addOnExitListener(port, response: 'gone');
+      port.send('works');
+    }
+    return super[index];
+  }
+}
+
+/// The first position of a game with a choice between the stock and the pile:
+/// only there do playouts read the legal moves.
+(PlayerView, List<Action>) _drawPosition() {
+  var s = newGame(3);
+  while (true) {
+    final view = viewFor(s, s.turn);
+    final legal = legalActions(s);
+    if (s.phase == Phase.draw && legal.length > 1) return (view, legal);
+    s = apply(s, CarefulPlayer().actionFor(SeatKnowledge.of(view), legal));
+  }
+}
+
+/// Decides on 3 cores between moves of [legal] in the [_drawPosition], over
+/// more rounds than will ever end.
+Future<void> _decideForEver(_Watched legal) async {
+  _Watched.told = true;
+  await NetSearchPlayer(
+    net: randomNet(netInputs, netOutputs, 2),
+    dealing: randomNet(dealInputs, dealOutputs, 6),
+    seed: 8,
+    mostDeals: 1 << 40,
+    margin: 1e9,
+    cores: 3,
+  ).lookAhead(_drawPosition().$1, legal);
 }
 
 /// Seat 0 may knock with 3 points, at 95 to 0.
@@ -393,6 +443,84 @@ void main() {
         expect(chances[look.move], chances.values.reduce(max));
       }
       expect(seen, greaterThan(2));
+    });
+
+    test('1 and 3 cores give the same move and the same chances', () async {
+      final net = randomNet(netInputs, netOutputs, 2);
+      // A huge margin plays every round: 4, 4, 8 and 16 deals.
+      for (final margin in [0.3, 1e9]) {
+        final [one, three] = [
+          for (final cores in [1, 3])
+            await player(
+              net,
+              deals: 4,
+              mostDeals: 32,
+              margin: margin,
+              cores: cores,
+            ).lookAhead(knockView, knockLegal),
+        ];
+        expect(three.move, one.move);
+        expect(three.winChances, one.winChances);
+        expect(one.winChances, hasLength(greaterThan(1)));
+      }
+    });
+
+    test('an error in a worker reaches the caller', () async {
+      // Without a score for most cards, it can't deal.
+      final broken = NetSearchPlayer(
+        net: randomNet(netInputs, netOutputs, 2),
+        dealing: randomNet(dealInputs, 2, 6),
+        seed: 8,
+        cores: 3,
+      );
+      await expectLater(
+        broken
+            .lookAhead(knockView, knockLegal)
+            .timeout(const Duration(seconds: 20)),
+        throwsRangeError,
+      );
+    });
+
+    group('no worker goes on', () {
+      late ReceivePort port;
+      late StreamIterator<Object?> told;
+      setUp(() {
+        _Watched.told = true;
+        port = ReceivePort();
+        told = StreamIterator(port.timeout(const Duration(seconds: 20)));
+      });
+      tearDown(() => port.close());
+
+      Future<List<Object?>> next(int count) async => [
+        for (var i = 0; i < count; i++)
+          if (await told.moveNext()) told.current,
+      ];
+
+      test('after a decision of several rounds', () async {
+        final (view, legal) = _drawPosition();
+        final look = await player(
+          randomNet(netInputs, netOutputs, 2),
+          deals: 60,
+          mostDeals: 240,
+          margin: 1e9,
+          cores: 3,
+        ).lookAhead(view, _Watched(legal, port.sendPort));
+        expect(look.winChances, hasLength(2));
+        // Three workers for all the rounds, and each of them ends.
+        final all = await next(6);
+        expect(all.where((what) => what == 'works'), hasLength(3));
+        expect(all.where((what) => what == 'gone'), hasLength(3));
+      });
+
+      test('after the isolate that started it was killed', () async {
+        final deciding = await Isolate.spawn(
+          _decideForEver,
+          _Watched(_drawPosition().$2, port.sendPort),
+        );
+        expect(await next(3), everyElement('works'));
+        deciding.kill(priority: Isolate.immediate);
+        expect(await next(3), everyElement('gone'));
+      });
     });
 
     test('looking ahead gives no chances when there is nothing to compare',
