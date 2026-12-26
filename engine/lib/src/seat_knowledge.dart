@@ -9,6 +9,20 @@ import 'view.dart';
 Set<Card> knownOpponentCards(PlayerView view) =>
     bitsToCards(SeatKnowledge.of(view).opponentHolds).toSet();
 
+/// A card the opponent took from the discard pile (or as the upcard), and
+/// whether it still holds it: false once it has discarded it again.
+typedef TakenCard = ({Card card, bool held});
+
+/// The cards the opponent took in this hand, each once, in the order it first
+/// took them.
+List<TakenCard> cardsOpponentTook(PlayerView view) {
+  final seen = SeatKnowledge.of(view);
+  return [
+    for (final bit in seen.opponentTook)
+      (card: bitsToCards(bit).single, held: seen.opponentHolds & bit != 0),
+  ];
+}
+
 /// What the moves of a hand have shown, by seat, as bits (see
 /// `fast_hand.dart`): the cards it must hold, all it has thrown, and those it
 /// refused by drawing from the stock.
@@ -30,6 +44,7 @@ final class SeatKnowledge {
     required this.top,
     required this.taken,
     required this.shown,
+    required this.opponentTook,
     required this.opponentTurns,
     required this.opponentPassed,
     required this.thrown,
@@ -40,6 +55,7 @@ final class SeatKnowledge {
     final known = [0, 0];
     final threw = [0, 0];
     final refused = [0, 0];
+    final took = <int>[];
     final turns = <OpponentTurn>[];
     // What the opponent did before it throws.
     var turnTaken = 0;
@@ -57,7 +73,10 @@ final class SeatKnowledge {
           final bit = cardsToBits([card]);
           known[seat] |= bit;
           if (action is TakeUpcard) upcardTaken = bit;
-          if (isOpponent) (turnTaken, turnRefused) = (bit, 0);
+          if (isOpponent) {
+            (turnTaken, turnRefused) = (bit, 0);
+            if (!took.contains(bit)) took.add(bit);
+          }
         case DrawStock():
           // After two passes nothing is on offer.
           refused[seat] |= offered;
@@ -105,6 +124,7 @@ final class SeatKnowledge {
         threw: List.unmodifiable(threw),
         refused: List.unmodifiable(refused),
       ),
+      opponentTook: List.unmodifiable(took),
       opponentTurns: List.unmodifiable(turns),
       opponentPassed: passed ? upcard() : 0,
       thrown: thrown,
@@ -129,6 +149,10 @@ final class SeatKnowledge {
 
   /// What the moves have shown of both seats.
   final ShownCards shown;
+
+  /// The cards the opponent took from the discard pile or as the upcard, each
+  /// once, in the order it first took them; also those it has thrown since.
+  final List<int> opponentTook;
 
   /// The turns the opponent has finished in this hand, oldest first.
   final List<OpponentTurn> opponentTurns;

@@ -518,6 +518,41 @@ void main() {
     expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
   });
 
+  testWidgets('the switch for the cards the opponent took is right below '
+      'Show reasoning live, off', (tester) async {
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(),
+      games: MemoryGameStore(),
+      device: device,
+    );
+    await tester.tap(find.bySemanticsLabel('Settings'));
+    await tester.pumpAndSettle();
+    const title = 'Show cards the opponent took';
+    expect(
+      find.text('What it picked up from the discard pile in this hand'),
+      findsOneWidget,
+    );
+    final top = tester.getTopLeft(find.text(title)).dy;
+    expect(
+      top,
+      greaterThan(tester.getTopLeft(find.text('Show reasoning live')).dy),
+    );
+    expect(top, lessThan(tester.getTopLeft(find.text('Model answers')).dy));
+    final takenSwitch = find.descendant(
+      of: find.bySemanticsLabel(title),
+      matching: find.byType(Switch),
+    );
+    expect(tester.widget<Switch>(takenSwitch).value, isFalse);
+
+    await tester.tap(find.bySemanticsLabel(title));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(takenSwitch).value, isTrue);
+    final saved = Settings.load(File('${device.dir.path}/settings.json'));
+    expect(saved.showTakenCards, isTrue);
+    expect(saved.showReasoningLive, isFalse);
+  });
+
   testWidgets('the settings sheet ends with a Debug section, its switch off', (
     tester,
   ) async {
@@ -1393,6 +1428,20 @@ void main() {
     final s = Settings.load(File('${device.dir.path}/settings.json'));
     expect(s.showReasoningLive, isFalse);
     expect(s.mode, AnswerMode.jsonReason);
+  });
+
+  test('showTakenCards defaults to false and survives a save and reload', () {
+    final file = File('${device.dir.path}/settings.json');
+    // Saved before there was such a setting.
+    file.writeAsStringSync('{"show_reasoning_live":true}');
+    final s = Settings.load(file);
+    expect(s.showTakenCards, isFalse);
+    s.showTakenCards = true;
+    expect(file.readAsStringSync(), contains('"show_taken_cards":true'));
+    final again = Settings.load(file);
+    expect(again.showTakenCards, isTrue);
+    expect(again.showReasoningLive, isTrue);
+    expect(again.showGuess, isFalse);
   });
 
   test('showGuess defaults to false and survives a save and reload', () {
