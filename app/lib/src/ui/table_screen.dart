@@ -23,6 +23,7 @@ import 'rules_screen.dart';
 import 'seat_header.dart';
 import 'table_menu.dart';
 import 'table_side_column.dart';
+import 'taken_cards.dart';
 import 'theme.dart';
 import 'thinking_chip.dart';
 
@@ -210,6 +211,9 @@ class _TableScreenState extends State<TableScreen> {
       ),
     );
     final note = noReasons ? noReasonsNote : null;
+    final taken = settings.showTakenCards
+        ? TakenCards(engine.cardsOpponentTook(engine.viewFor(s, _you)))
+        : null;
     final centre = _Centre(
       stockKey: _stockKey,
       discardKey: _discardKey,
@@ -289,6 +293,7 @@ class _TableScreenState extends State<TableScreen> {
                     children: [
                       Expanded(
                         child: TableSideColumn(
+                          taken: taken,
                           status: session.status,
                           reason: reason,
                           note: note,
@@ -314,6 +319,16 @@ class _TableScreenState extends State<TableScreen> {
         ),
       );
     }
+    final header = SeatHeader(
+      name: ai.label,
+      score: s.scores[_ai],
+      isAi: true,
+      thinking: thinking,
+      reason: reason,
+      note: note,
+      cards: s.hands[_ai].length,
+      taken: taken,
+    );
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -323,17 +338,30 @@ class _TableScreenState extends State<TableScreen> {
             children: [
               topBar,
               const SizedBox(height: 10),
-              SeatHeader(
-                name: ai.label,
-                score: s.scores[_ai],
-                isAi: true,
-                thinking: thinking,
-                reason: reason,
-                note: note,
-                cards: s.hands[_ai].length,
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: taken == null
+                              ? double.infinity
+                              : math.max(
+                                  constraints.maxHeight -
+                                      8 -
+                                      _Centre.leastHeight(context),
+                                  SeatHeader.heightWithTaken(context),
+                                ),
+                        ),
+                        child: header,
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(child: centre),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              Expanded(child: centre),
               const SizedBox(height: 6),
               _HandBar(arrangement: session.arrangement, onSort: session.sort),
               const SizedBox(height: 4),
@@ -526,6 +554,13 @@ class _Centre extends StatelessWidget {
   final MoveChance? pileChance;
 
   static const double _w = 72;
+
+  /// The height that leaves the piles 44 below a status of two lines.
+  static double leastHeight(BuildContext context) =>
+      2 * (12 + 1) +
+      44 +
+      6 +
+      2 * MediaQuery.textScalerOf(context).scale(13) * 1.45;
 
   @override
   Widget build(BuildContext context) {

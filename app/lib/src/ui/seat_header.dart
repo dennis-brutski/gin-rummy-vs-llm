@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'hand_parts.dart';
@@ -6,8 +8,9 @@ import 'thinking_chip.dart';
 import 'theme.dart';
 
 /// A seat's name and score, its face-down cards (when given), a teal
-/// `Thinking 1.2s` chip in their place while it decides and (when given) its
-/// last reason, or else a muted [note] in its place.
+/// `Thinking 1.2s` chip in their place while it decides, (when given) the
+/// cards it has [taken] and its last reason, or else a muted [note] in its
+/// place.
 class SeatHeader extends StatelessWidget {
   const SeatHeader({
     super.key,
@@ -18,6 +21,7 @@ class SeatHeader extends StatelessWidget {
     this.reason,
     this.note,
     this.cards,
+    this.taken,
   });
 
   final String name;
@@ -33,6 +37,19 @@ class SeatHeader extends StatelessWidget {
 
   /// How many face-down cards to show at the right; null shows none.
   final int? cards;
+
+  /// The cards it took from the discard pile; null shows no line for them.
+  /// Where the height is short, they and the reason scroll.
+  final Widget? taken;
+
+  static const double _takenGap = 8;
+
+  /// The least height that shows one line of the [taken] cards: the box's
+  /// padding and border, its title and the line.
+  static double heightWithTaken(BuildContext context) {
+    final title = MediaQuery.textScalerOf(context).scale(16 + 12) * 1.45;
+    return 2 * (8 + 1) + math.max(title, cardHeight(28)) + _takenGap + 26;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +73,21 @@ class SeatHeader extends StatelessWidget {
             thinking: thinking,
             cards: cards,
           ),
-          SeatReason(reason: reason, note: note),
+          if (taken case final taken?) ...[
+            const SizedBox(height: _takenGap),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    taken,
+                    SeatReason(reason: reason, note: note),
+                  ],
+                ),
+              ),
+            ),
+          ] else
+            SeatReason(reason: reason, note: note),
         ],
       ),
     );

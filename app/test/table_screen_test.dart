@@ -15,6 +15,8 @@ import 'package:gin_app/src/ui/arranged_hand.dart';
 import 'package:gin_app/src/ui/rules_screen.dart';
 import 'package:gin_app/src/ui/seat_header.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
+import 'package:gin_app/src/ui/table_side_column.dart';
+import 'package:gin_app/src/ui/taken_cards.dart';
 import 'package:gin_app/src/ui/theme.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart' show AnswerMode;
@@ -1296,6 +1298,289 @@ void main() {
           .action;
       expect(filled(tester, chipIn(_stock)), move is PassUpcard);
       expect(filled(tester, chipIn(_discardPile)), move is TakeUpcard);
+    });
+  });
+
+  group('the cards the opponent took', () {
+    /// The opponent took the 9♦, the J♣ and the 8♣ and threw the J♣ again.
+    final threeTaken = Position(
+      5,
+      'pass; take upcard 9♦; discard 2♥; draw stock; discard J♣; '
+      'take discard J♣; discard Q♥; draw stock; discard 8♣; '
+      'take discard 8♣; discard J♣; draw stock',
+    );
+
+    /// The opponent took eight cards, two of them tens.
+    final eightTaken = Position(
+      2,
+      'pass; take upcard K♠; discard 8♣; draw stock; discard 10♠; '
+      'take discard 10♠; discard 2♠; draw stock; discard 5♣; '
+      'take discard 5♣; discard 9♦; draw stock; discard 8♦; '
+      'take discard 8♦; discard K♠; draw stock; discard 10♥; '
+      'take discard 10♥; discard 7♦; draw stock; discard 9♠; '
+      'take discard 9♠; discard J♠; draw stock; discard 3♠; '
+      'take discard 3♠; discard 8♦; draw stock; discard 2♥; '
+      'take discard 2♥; discard A♥; draw stock',
+    );
+    const eight = ['K♠', '10♠', '5♣', '8♦', '10♥', '9♠', '3♠', '2♥'];
+
+    Finder small(String card) => find.byKey(ValueKey('taken-$card'));
+    final line = find.byType(TakenCards);
+    final deadwood = find.textContaining('Deadwood', findRichText: true);
+
+    double opacityOf(WidgetTester tester, String card) => tester
+        .widget<Opacity>(
+          find.ancestor(of: small(card), matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+
+    for (final (name, size, insets) in [
+      ('portrait', const Size(390, 844), EdgeInsets.zero),
+      ('landscape', landscapePhone, landscapeInsets),
+    ]) {
+      testWidgets('are not shown while the setting is off, $name', (
+        tester,
+      ) async {
+        await _show(tester, _at(threeTaken), size: size, insets: insets);
+        expect(line, findsNothing);
+        expect(find.text('Took'), findsNothing);
+      });
+
+      testWidgets('start with "nothing yet", and the first one moves nothing, '
+          '$name', (tester) async {
+        await loadAppFonts(tester);
+        // Nothing taken yet, and as long a status before the take as after.
+        final position = ginPosition.back(1);
+        final c = _controller(
+          ScriptedPlayer.takingDiscards(),
+          seed: position.seed,
+          replay: position.actions,
+        );
+        await _show(
+          tester,
+          c,
+          settings: Settings(showTakenCards: true),
+          size: size,
+          insets: insets,
+        );
+        expect(find.text('Took'), findsOneWidget);
+        expect(find.text('nothing yet'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Opponent took: nothing yet'),
+          findsOneWidget,
+        );
+        List<Rect> places() => [
+          for (final f in [line, _stock, _discardPile])
+            tester.getRect(f),
+          tester.getRect(find.byType(ArrangedHand)),
+          // Its number changes, and with it its width.
+          tester.getTopLeft(deadwood) & Size.zero,
+        ];
+        final before = places();
+
+        await tester.tap(_stock);
+        await tester.pump();
+        final card = c.state.hands[0].first;
+        await _tapCard(tester, card);
+        await tester.tap(find.text('Discard $card'));
+        await tester.pumpAndSettle();
+        expect(small('$card'), findsOneWidget);
+        expect(find.text('nothing yet'), findsNothing);
+        expect(places(), before);
+      });
+
+      testWidgets('are in the order taken, one thrown again is faded, $name', (
+        tester,
+      ) async {
+        await loadAppFonts(tester);
+        final settings = Settings();
+        await _show(
+          tester,
+          _at(threeTaken),
+          settings: settings,
+          size: size,
+          insets: insets,
+        );
+        settings.showTakenCards = true;
+        await tester.pump();
+        final took = tester.getRect(find.text('Took'));
+        final cards = [
+          for (final card in ['9♦', 'J♣', '8♣']) tester.getRect(small(card)),
+        ];
+        expect(cards[0].left, closeTo(took.right + 8, 0.01));
+        expect(cards[1].left, closeTo(cards[0].right + 4, 0.01));
+        expect(cards[2].left, closeTo(cards[1].right + 4, 0.01));
+        for (final r in cards) {
+          expect(r.width, greaterThanOrEqualTo(34));
+          expect(r.height, greaterThanOrEqualTo(26));
+          expect(r.top, cards[0].top);
+        }
+        expect(
+          [
+            for (final card in ['9♦', 'J♣', '8♣']) opacityOf(tester, card),
+          ],
+          [1, 0.4, 1],
+        );
+        final label = find.bySemanticsLabel(
+          'Opponent took: 9 of diamonds; jack of clubs, discarded again; '
+          '8 of clubs',
+        );
+        expect(label, findsOneWidget);
+        expect(tester.getSemantics(label), isNot(isSemantics(isButton: true)));
+      });
+    }
+
+    testWidgets('are 8 below the title and above the note in portrait', (
+      tester,
+    ) async {
+      final c = _controller(ScriptedPlayer(), id: 'terse-0.8b');
+      await _show(
+        tester,
+        c,
+        settings: Settings(showReasoningLive: true, showTakenCards: true),
+      );
+      final r = tester.getRect(line);
+      final title = tester.getRect(find.byType(SeatTitle));
+      expect(r.top, closeTo(title.bottom + 8, 0.01));
+      final note = find.text('This model plays without reasons.');
+      expect(tester.getRect(note).top, greaterThanOrEqualTo(r.bottom));
+      expect(
+        find.descendant(of: find.byType(SeatHeader), matching: line),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('are at the top of the left column in landscape', (
+      tester,
+    ) async {
+      final c = _controller(ScriptedPlayer(), id: 'terse-0.8b');
+      await _show(
+        tester,
+        c,
+        settings: Settings(showReasoningLive: true, showTakenCards: true),
+        size: landscapePhone,
+        insets: landscapeInsets,
+      );
+      final r = tester.getRect(line);
+      final column = tester.getRect(find.byType(TableSideColumn));
+      expect(r.topLeft, column.topLeft);
+      final status = tester.getRect(
+        find.text('Your turn: take the upcard or pass.'),
+      );
+      final note = find.text('This model plays without reasons.');
+      expect(status.top, greaterThan(r.bottom));
+      expect(tester.getRect(note).top, greaterThan(status.bottom));
+      expect(
+        tester.getRect(deadwood).top,
+        greaterThan(tester.getRect(note).bottom),
+      );
+    });
+
+    for (final (size, insets) in [
+      (const Size(640, 360), const EdgeInsets.only(bottom: 20)),
+      (const Size(390, 844), EdgeInsets.zero),
+    ]) {
+      testWidgets('eight go on in a second line on '
+          '${size.width.round()}x${size.height.round()}, text scale 1.3', (
+        tester,
+      ) async {
+        await loadAppFonts(tester);
+        final position = eightTaken;
+        final c = _controller(
+          ScriptedPlayer(),
+          seed: position.seed,
+          replay: position.actions,
+          id: 'terse-0.8b',
+        );
+        await _show(
+          tester,
+          c,
+          settings: Settings(showReasoningLive: true, showTakenCards: true),
+          size: size,
+          insets: insets,
+          textScale: 1.3,
+        );
+        expect(tester.takeException(), isNull);
+        for (final card in eight) {
+          expectOnScreen(tester, small(card), within: line);
+          expect(tester.getSize(small(card)).width, greaterThanOrEqualTo(34));
+          expect(tester.getSize(small(card)).height, greaterThanOrEqualTo(26));
+        }
+        expect({
+          for (final card in eight) tester.getRect(small(card)).top,
+        }, hasLength(2));
+        expectOnScreen(tester, deadwood);
+        expect(
+          tester.getRect(deadwood).top,
+          greaterThan(tester.getRect(line).bottom),
+        );
+        expectOnScreen(tester, find.textContaining('Your turn'));
+        expect(tester.getSize(_stock).height, greaterThan(44));
+      });
+    }
+
+    testWidgets('eight leave the piles room on 360x640, text scale 1.3; the '
+        'second line can be scrolled to', (tester) async {
+      await loadAppFonts(tester);
+      final c = _controller(
+        ScriptedPlayer(),
+        seed: eightTaken.seed,
+        replay: eightTaken.actions,
+        id: 'terse-0.8b',
+      );
+      await _show(
+        tester,
+        c,
+        settings: Settings(showReasoningLive: true, showTakenCards: true),
+        size: const Size(360, 640),
+        textScale: 1.3,
+      );
+      expect(tester.takeException(), isNull);
+      final header = find.byType(SeatHeader);
+      expectOnScreen(tester, small('K♠'), within: header);
+      final stock = tester.getRect(_stock);
+      expect(stock.height, greaterThan(35));
+
+      await tester.ensureVisible(small('2♥'));
+      await tester.pump();
+      expectOnScreen(tester, small('2♥'), within: header);
+      expect(tester.getRect(_stock), stock);
+    });
+
+    testWidgets('more than the left column is high can be scrolled to', (
+      tester,
+    ) async {
+      await loadAppFonts(tester);
+      final deck = fullDeck().take(30).toList();
+      await pumpThemed(
+        tester,
+        Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 188,
+              height: 148,
+              child: TableSideColumn(
+                taken: TakenCards([
+                  for (final card in deck) (card: card, held: true),
+                ]),
+                status: 'Your turn',
+                note: 'A note',
+                deadwood: const Text('Deadwood'),
+              ),
+            ),
+          ),
+        ),
+        textScale: 1.3,
+      );
+      expect(tester.takeException(), isNull);
+      expectOnScreen(tester, find.text('Deadwood'));
+      await tester.ensureVisible(small('${deck.last}'));
+      await tester.pump();
+      expectOnScreen(
+        tester,
+        small('${deck.last}'),
+        within: find.byType(TableSideColumn),
+      );
     });
   });
 
