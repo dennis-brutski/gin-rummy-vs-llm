@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/main.dart';
@@ -592,31 +593,212 @@ void main() {
     expect(saved.showGuess, isFalse);
   });
 
-  testWidgets('with its switch on, the bot that thinks can be chosen', (
-    tester,
-  ) async {
-    await loadAppFonts(tester);
-    setPhoneView(tester, size: const Size(360, 780));
-    await _pumpApp(
-      tester,
-      models: FakeModelStore(),
-      games: MemoryGameStore(),
-      device: device,
+  group("the rows of the bot that thinks about the player's moves", () {
+    late final mega = find.bySemanticsLabel('Mega bot, Strongest, thinks longer');
+    late final thinking = find.bySemanticsLabel(
+      'Thinking Neural bot, Answers faster',
     );
-    await tester.tap(find.bySemanticsLabel('Settings'));
-    await tester.pumpAndSettle();
-    expect(find.text('Mega bot'), findsNothing);
-    final toggle = find.bySemanticsLabel("Show Neural bot's moves");
-    await tester.ensureVisible(toggle);
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-    expect(find.text('Thinking Neural bot'), findsOneWidget);
-    await tester.ensureVisible(find.text('Mega bot'));
-    await tester.tap(find.text('Mega bot'));
-    await tester.pumpAndSettle();
-    final saved = Settings.load(File('${device.dir.path}/settings.json'));
-    expect(saved.megaMoves, isTrue);
-    expect(saved.showNeuralMoves, isTrue);
+    late final toggle = find.bySemanticsLabel("Show Neural bot's moves");
+
+    Settings saved() => Settings.load(File('${device.dir.path}/settings.json'));
+
+    Future<void> openSettings(
+      WidgetTester tester, {
+      Size size = const Size(360, 780),
+      EdgeInsets insets = EdgeInsets.zero,
+      double textScale = 1,
+      Settings? settings,
+    }) async {
+      await loadAppFonts(tester);
+      setPhoneView(tester, size: size, insets: insets);
+      final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+      final downloads = ModelDownloads(
+        store: FakeModelStore(),
+        catalog: catalog,
+        device: device,
+      );
+      addTearDown(downloads.dispose);
+      await pumpThemed(
+        tester,
+        HomeScreen(
+          roster: OpponentRoster(
+            downloads: downloads,
+            catalog: catalog,
+            mode: () => AnswerMode.jsonReason,
+          ),
+          settings: settings ?? saved(),
+          onPlay: (_) {},
+          onModels: () {},
+          onResults: () {},
+          onWatch: () {},
+        ),
+        textScale: textScale,
+      );
+      await tester.tap(find.bySemanticsLabel('Settings'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tap(WidgetTester tester, Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    void expectRow(
+      WidgetTester tester,
+      Finder row, {
+      required bool picked,
+      required bool enabled,
+    }) => expect(
+      tester.getSemantics(row),
+      isSemantics(
+        hasCheckedState: true,
+        isChecked: picked,
+        isInMutuallyExclusiveGroup: true,
+        hasEnabledState: true,
+        isEnabled: enabled,
+        hasTapAction: enabled,
+      ),
+    );
+
+    /// The colours of the ring and, when it is there, the dot in [row].
+    List<Color> dotColours(WidgetTester tester, Finder row) => [
+      for (final box in tester.widgetList<DecoratedBox>(
+        find.descendant(of: row, matching: find.byType(DecoratedBox)),
+      ))
+        if (box.decoration case BoxDecoration(
+          shape: BoxShape.circle,
+          :final color,
+          :final border,
+        ))
+          color ?? (border! as Border).top.color,
+    ];
+
+    testWidgets('are shown and disabled while the switch is off', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      expectRow(tester, mega, picked: false, enabled: false);
+      expectRow(tester, thinking, picked: true, enabled: false);
+      expect(
+        tester.getTopLeft(mega).dy,
+        lessThan(tester.getTopLeft(thinking).dy),
+      );
+      final opacity = find.ancestor(
+        of: find.text('Mega bot'),
+        matching: find.byWidgetPredicate(
+          (w) => w is Opacity && w.opacity == 0.4,
+        ),
+      );
+      expect(opacity, findsOneWidget);
+
+      await tap(tester, mega);
+      expectRow(tester, mega, picked: false, enabled: false);
+      expectRow(tester, thinking, picked: true, enabled: false);
+      expect(saved().megaMoves, isFalse);
+
+      await tap(tester, toggle);
+      expect(opacity, findsNothing);
+    });
+
+    testWidgets('pick the bot while the switch is on, also for later', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      await tap(tester, toggle);
+      expectRow(tester, mega, picked: false, enabled: true);
+      expectRow(tester, thinking, picked: true, enabled: true);
+
+      await tap(tester, mega);
+      expectRow(tester, mega, picked: true, enabled: true);
+      expectRow(tester, thinking, picked: false, enabled: true);
+      expect(saved().megaMoves, isTrue);
+      expect(saved().showNeuralMoves, isTrue);
+
+      await tap(tester, toggle);
+      expectRow(tester, mega, picked: true, enabled: false);
+      expect(saved().megaMoves, isTrue);
+      expect(saved().showNeuralMoves, isFalse);
+
+      await tap(tester, toggle);
+      expectRow(tester, mega, picked: true, enabled: true);
+
+      await tap(tester, thinking);
+      expectRow(tester, thinking, picked: true, enabled: true);
+      expect(saved().megaMoves, isFalse);
+    });
+
+    testWidgets('have an amber dot when picked and a muted ring when not', (
+      tester,
+    ) async {
+      await openSettings(tester, settings: Settings(showNeuralMoves: true));
+      expect(dotColours(tester, thinking), [AppColors.amber, AppColors.amber]);
+      expect(dotColours(tester, mega), [AppColors.muted]);
+    });
+
+    testWidgets('are as wide as the switch above and can be tapped at the '
+        'edge', (tester) async {
+      await openSettings(tester, settings: Settings(showNeuralMoves: true));
+      await tester.ensureVisible(thinking);
+      await tester.pumpAndSettle();
+      final row = tester.getRect(mega);
+      final above = tester.getRect(toggle);
+      expect(row.left, above.left);
+      expect(row.right, above.right);
+      expect(row.height, greaterThanOrEqualTo(52));
+      // The indent, the ring and the gap.
+      expect(tester.getTopLeft(find.text('Mega bot')).dx, row.left + 44);
+
+      await tester.tapAt(row.centerRight - const Offset(2, 0));
+      await tester.pumpAndSettle();
+      expectRow(tester, mega, picked: true, enabled: true);
+    });
+
+    testWidgets('are read as one group of radio buttons', (tester) async {
+      await openSettings(tester);
+      final group = tester.getSemantics(mega).parent!;
+      expect(group.role, SemanticsRole.radioGroup);
+      expect(tester.getSemantics(thinking).parent, group);
+      expect(group.childrenCount, 2);
+    });
+
+    for (final (:size, :insets, :textScale) in [
+      for (final textScale in [1.0, 1.3, 2.0])
+        (
+          size: const Size(360, 640),
+          insets: EdgeInsets.zero,
+          textScale: textScale,
+        ),
+      ...landscapeCases,
+      (size: const Size(640, 360), insets: EdgeInsets.zero, textScale: 2.0),
+    ]) {
+      testWidgets('keep the height of the sheet and fit on '
+          '${size.width.round()}x${size.height.round()} at text scale '
+          '$textScale', (tester) async {
+        await openSettings(
+          tester,
+          size: size,
+          insets: insets,
+          textScale: textScale,
+        );
+        double height() => tester
+            .getSize(
+              find.ancestor(of: toggle, matching: find.byType(Column)).first,
+            )
+            .height;
+        final off = height();
+        for (final row in [mega, thinking]) {
+          await tester.ensureVisible(row);
+          await tester.pumpAndSettle();
+          expectOnScreen(tester, row, tappable: true);
+        }
+        await tap(tester, toggle);
+        expect(saved().showNeuralMoves, isTrue);
+        expect(height(), off);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   testWidgets('screen stays awake while a download outlives a game', (

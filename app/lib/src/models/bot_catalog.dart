@@ -41,27 +41,33 @@ const neuralBot = BotInfo(
   newPlayer: newNeuralPlayer,
 );
 
+/// The faster of the two bots that search before they move.
+const thinkingNeuralBot = BotInfo(
+  id: 'neural-search',
+  label: 'Thinking Neural bot',
+  description:
+      'The Neural bot, but it plays its best moves out against hands you '
+      'might hold before it picks one.',
+  detail: 'Built in · thinks a few seconds',
+  newPlayer: newThinkingNeuralPlayer,
+);
+
+/// The strongest bot, and the slowest.
+const megaBot = BotInfo(
+  id: 'mega',
+  label: 'Mega bot',
+  description:
+      'Thinks like the Thinking Neural bot, but longer and with larger '
+      'networks. The strongest bot.',
+  detail: 'Built in · thinks longest',
+  newPlayer: newMegaPlayer,
+);
+
 /// The bots offered wherever an opponent is picked, in this order.
 const List<BotInfo> builtInBots = [
   neuralBot,
-  BotInfo(
-    id: 'neural-search',
-    label: 'Thinking Neural bot',
-    description:
-        'The Neural bot, but it plays its best moves out against hands you '
-        'might hold before it picks one.',
-    detail: 'Built in · thinks a few seconds',
-    newPlayer: newThinkingNeuralPlayer,
-  ),
-  BotInfo(
-    id: 'mega',
-    label: 'Mega bot',
-    description:
-        'Thinks like the Thinking Neural bot, but longer and with larger '
-        'networks. The strongest bot.',
-    detail: 'Built in · thinks longest',
-    newPlayer: newMegaPlayer,
-  ),
+  thinkingNeuralBot,
+  megaBot,
 ];
 
 /// How many of [processors] cores a thinking bot searches on: all but two.
