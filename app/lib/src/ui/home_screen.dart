@@ -303,6 +303,13 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
                 value: settings.showReasoningLive,
                 onChanged: (v) => settings.showReasoningLive = v,
               ),
+              _SettingSwitch(
+                title: 'Show cards the opponent took',
+                subtitle:
+                    'What it picked up from the discard pile in this hand',
+                value: settings.showTakenCards,
+                onChanged: (v) => settings.showTakenCards = v,
+              ),
               const SizedBox(height: 16),
               const Text(
                 'Model answers',
