@@ -22,6 +22,7 @@ class SeatHeader extends StatelessWidget {
     this.note,
     this.cards,
     this.taken,
+    this.spare = 0,
   });
 
   final String name;
@@ -39,17 +40,35 @@ class SeatHeader extends StatelessWidget {
   final int? cards;
 
   /// The cards it took from the discard pile; null shows no line for them.
-  /// Where the height is short, they and the reason scroll.
+  /// Where the height is short, the reason gets shorter first, down to a line;
+  /// then they scroll. Their first line comes before the reason.
   final Widget? taken;
+
+  /// How much of the height it may have with [taken] is better left free: only
+  /// the cards and the first line of the reason take it.
+  final double spare;
 
   static const double _takenGap = 8;
 
+  /// The height of a line of the [taken] cards.
+  static const double _takenLine = 26;
+
   /// The least height that shows one line of the [taken] cards: the box's
   /// padding and border, its title and the line.
-  static double heightWithTaken(BuildContext context) {
+  static double leastHeightWithTaken(BuildContext context) {
     final title = MediaQuery.textScalerOf(context).scale(16 + 12) * 1.45;
-    return 2 * (8 + 1) + math.max(title, cardHeight(28)) + _takenGap + 26;
+    return 2 * (8 + 1) +
+        math.max(title, cardHeight(28)) +
+        _takenGap +
+        _takenLine;
   }
+
+  /// The height of a line of the reason or the note, rounded up; none without
+  /// either.
+  double _reasonLine(BuildContext context) =>
+      (reason ?? '').isEmpty && note == null
+      ? 0
+      : MediaQuery.textScalerOf(context).scale(12) * 1.45;
 
   @override
   Widget build(BuildContext context) {
@@ -76,14 +95,9 @@ class SeatHeader extends StatelessWidget {
           if (taken case final taken?) ...[
             const SizedBox(height: _takenGap),
             Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    taken,
-                    SeatReason(reason: reason, note: note),
-                  ],
-                ),
+              child: LayoutBuilder(
+                builder: (context, constraints) =>
+                    _takenAndReason(context, taken, constraints.maxHeight),
               ),
             ),
           ] else
@@ -92,6 +106,68 @@ class SeatHeader extends StatelessWidget {
       ),
     );
   }
+
+  /// [taken] and below it the reason or the note, at most [height] high.
+  Widget _takenAndReason(BuildContext context, Widget taken, double height) {
+    final line = _reasonLine(context);
+    final forReason = line == 0 ? 0.0 : SeatReason.gap + line;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: math.max(_takenLine, height - forReason),
+          ),
+          child: _Scrolling(taken),
+        ),
+        if (line > 0)
+          Flexible(
+            child: LayoutBuilder(
+              builder: (context, left) {
+                if (left.maxHeight < forReason) return const SizedBox();
+                final lines = (left.maxHeight - spare - SeatReason.gap) / line;
+                return SeatReason(
+                  reason: reason,
+                  note: note,
+                  maxLines: lines < 2 ? 1 : null,
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// [child], with a scrollbar that shows as long as it is higher than its place.
+class _Scrolling extends StatefulWidget {
+  const _Scrolling(this.child);
+
+  final Widget child;
+
+  @override
+  State<_Scrolling> createState() => _ScrollingState();
+}
+
+class _ScrollingState extends State<_Scrolling> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RawScrollbar(
+    controller: _controller,
+    thumbVisibility: true,
+    thumbColor: AppColors.teal,
+    thickness: 3,
+    radius: const Radius.circular(2),
+    child: SingleChildScrollView(controller: _controller, child: widget.child),
+  );
 }
 
 /// The line of a [SeatHeader]: the seat's icon, name, [score], and its

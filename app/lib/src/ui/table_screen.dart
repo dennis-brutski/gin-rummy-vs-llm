@@ -224,6 +224,7 @@ class _TableScreenState extends State<TableScreen> {
       stockChance: moveChances?.stock,
       pileChance: moveChances?.pile,
       status: landscape ? null : session.status,
+      mayBeLow: taken != null,
       overlay: settings.showNeuralMoves
           ? _OverlayLine(
               looking: _insights.lookingAhead,
@@ -319,7 +320,7 @@ class _TableScreenState extends State<TableScreen> {
         ),
       );
     }
-    final header = SeatHeader(
+    SeatHeader header({double spare = 0}) => SeatHeader(
       name: ai.label,
       score: s.scores[_ai],
       isAi: true,
@@ -328,6 +329,7 @@ class _TableScreenState extends State<TableScreen> {
       note: note,
       cards: s.hands[_ai].length,
       taken: taken,
+      spare: spare,
     );
     return Scaffold(
       body: SafeArea(
@@ -343,19 +345,10 @@ class _TableScreenState extends State<TableScreen> {
                   builder: (context, constraints) => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight: taken == null
-                              ? double.infinity
-                              : math.max(
-                                  constraints.maxHeight -
-                                      8 -
-                                      _Centre.leastHeight(context),
-                                  SeatHeader.heightWithTaken(context),
-                                ),
-                        ),
-                        child: header,
-                      ),
+                      if (taken == null)
+                        header()
+                      else
+                        _aboveCentre(context, constraints, centre, header),
                       const SizedBox(height: 8),
                       Expanded(child: centre),
                     ],
@@ -372,6 +365,26 @@ class _TableScreenState extends State<TableScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// The [header] with the taken cards, which may take the height from the
+  /// piles in [centre] down to their least.
+  static Widget _aboveCentre(
+    BuildContext context,
+    BoxConstraints constraints,
+    _Centre centre,
+    SeatHeader Function({double spare}) header,
+  ) {
+    final least = centre.leastHeight(context, constraints.maxWidth);
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: math.max(
+          constraints.maxHeight - 8 - least,
+          SeatHeader.leastHeightWithTaken(context),
+        ),
+      ),
+      child: header(spare: math.max(0, centre.stackedHeight(context) - least)),
     );
   }
 }
@@ -520,7 +533,8 @@ class _BarButton extends StatelessWidget {
   }
 }
 
-/// The felt: stock and discard pile, and with a [status] what happens.
+/// The felt: stock and discard pile, and with a [status] what happens, below
+/// the piles or, where it [mayBeLow] and is, beside them.
 class _Centre extends StatelessWidget {
   const _Centre({
     required this.stockKey,
@@ -530,6 +544,7 @@ class _Centre extends StatelessWidget {
     required this.onStock,
     required this.onDiscardPile,
     required this.status,
+    this.mayBeLow = false,
     this.overlay,
     this.stockChance,
     this.pileChance,
@@ -546,6 +561,9 @@ class _Centre extends StatelessWidget {
   /// piles more of the height.
   final String? status;
 
+  /// Whether the status goes beside the piles where the height is short.
+  final bool mayBeLow;
+
   /// Says what the numbers on your moves are, while they are switched on.
   final Widget? overlay;
 
@@ -555,94 +573,209 @@ class _Centre extends StatelessWidget {
 
   static const double _w = 72;
 
-  /// The height that leaves the piles 44 below a status of two lines.
-  static double leastHeight(BuildContext context) =>
+  static const TextStyle _statusStyle = TextStyle(
+    fontSize: 13,
+    color: AppColors.text,
+  );
+
+  /// The padding and border above and below, with the status beside the piles.
+  static const double _lowEdges = 2 * (1 + 1);
+
+  /// The gap between the piles and the status beside them.
+  static const double _besideGap = 16;
+
+  /// The least height of the piles.
+  static const double _leastPiles = 24;
+
+  /// The height that leaves the piles 44 above a status of two lines. With
+  /// less, the status goes beside them. The same for a shorter status, so that
+  /// it does not change sides with every move.
+  double stackedHeight(BuildContext context) =>
       2 * (12 + 1) +
       44 +
       6 +
-      2 * MediaQuery.textScalerOf(context).scale(13) * 1.45;
+      2 * MediaQuery.textScalerOf(context).scale(13) * 1.45 +
+      (overlay == null ? 0 : 6 + _OverlayLine.height);
+
+  /// The least height at [width]: the piles small, and beside them the whole
+  /// status, its text no larger than normal.
+  double leastHeight(BuildContext context, double width) {
+    // The piles are about 1.3 times as wide as they are high, and at this
+    // height at most as high as three lines.
+    final beside = width - 2 * (12 + 1) - _besideGap - 1.3 * 57;
+    final text = _statusHeight(
+      context,
+      beside,
+      _normalAtMost(context),
+      maxLines: 3,
+    );
+    return _lowEdges +
+        math.max(
+          _leastPiles,
+          text + (overlay == null ? 0 : _OverlayLine.height),
+        );
+  }
+
+  static TextScaler _normalAtMost(BuildContext context) =>
+      MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1);
+
+  double _statusHeight(
+    BuildContext context,
+    double width,
+    TextScaler scaler, {
+    int? maxLines,
+  }) {
+    var style = DefaultTextStyle.of(context).style.merge(_statusStyle);
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.copyWith(fontWeight: FontWeight.bold);
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: status, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+      maxLines: maxLines,
+    )..layout(maxWidth: math.max(0, width));
+    final height = painter.height;
+    painter.dispose();
+    return height;
+  }
 
   @override
-  Widget build(BuildContext context) {
-    const label = TextStyle(fontSize: 12, color: AppColors.muted);
-    final top = this.top;
+  Widget build(BuildContext context) => mayBeLow && status != null
+      ? LayoutBuilder(
+          builder: (context, constraints) => _felt(
+            context,
+            low: constraints.maxHeight < stackedHeight(context),
+          ),
+        )
+      : _felt(context, low: false);
+
+  Widget _felt(BuildContext context, {required bool low}) {
     final status = this.status;
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: 12,
-        vertical: status == null ? 8 : 12,
+        vertical: low
+            ? 1
+            : status == null
+            ? 8
+            : 12,
       ),
       decoration: BoxDecoration(
         color: AppColors.surfaceAlt,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(low ? 16 : 28),
         border: Border.all(color: AppColors.border),
       ),
-      child: Column(
-        children: [
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  _Pile(
-                    label: 'Stock, $stockCount cards',
-                    onTap: onStock,
-                    chance: stockChance,
-                    caption: Text('Stock · $stockCount', style: label),
-                    child: PlayingCard(
-                      key: stockKey,
-                      card: null,
-                      faceUp: false,
-                      width: _w,
-                    ),
-                  ),
-                  const SizedBox(width: 28),
-                  _Pile(
-                    label: top == null
-                        ? 'Discard pile, empty'
-                        : 'Discard pile, top $top',
-                    onTap: onDiscardPile,
-                    chance: pileChance,
-                    caption: const Text('Discard', style: label),
-                    child: KeyedSubtree(
-                      key: discardKey,
-                      child: top == null
-                          ? Container(
-                              width: _w,
-                              height: cardHeight(_w) + cardLift,
-                              padding: const EdgeInsets.only(top: cardLift),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: AppColors.border),
-                                ),
-                              ),
-                            )
-                          : Transform.rotate(
-                              angle: 0.07,
-                              child: PlayingCard(card: top, width: _w),
-                            ),
-                    ),
+      child: low
+          ? Row(
+              children: [
+                _piles(),
+                const SizedBox(width: _besideGap),
+                Expanded(child: _statusBeside(status!)),
+              ],
+            )
+          : Column(
+              children: [
+                Expanded(child: _piles()),
+                if (status != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    status,
+                    textAlign: TextAlign.center,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: _statusStyle,
                   ),
                 ],
-              ),
+                if (overlay case final overlay?) ...[
+                  const SizedBox(height: 6),
+                  overlay,
+                ],
+              ],
             ),
-          ),
-          if (status != null) ...[
-            const SizedBox(height: 6),
-            Text(
+    );
+  }
+
+  /// [status] and the overlay beside the piles; the text no larger than normal
+  /// where the height is too short for its own size.
+  Widget _statusBeside(String status) => LayoutBuilder(
+    builder: (context, constraints) {
+      final height =
+          constraints.maxHeight - (overlay == null ? 0 : _OverlayLine.height);
+      final scaler = MediaQuery.textScalerOf(context);
+      final fits =
+          _statusHeight(context, constraints.maxWidth, scaler) <= height;
+      final small = _normalAtMost(context);
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Flexible(
+            child: Text(
               status,
               textAlign: TextAlign.center,
-              maxLines: 3,
+              // With an ellipsis, no number would mean one line.
+              maxLines: fits
+                  ? 99
+                  : (height / (small.scale(13) * 1.45)).floor().clamp(1, 5),
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, color: AppColors.text),
+              textScaler: fits ? scaler : small,
+              style: _statusStyle,
             ),
-          ],
-          if (overlay case final overlay?) ...[
-            const SizedBox(height: 6),
-            overlay,
-          ],
+          ),
+          ?overlay,
+        ],
+      );
+    },
+  );
+
+  Widget _piles() {
+    const label = TextStyle(fontSize: 12, color: AppColors.muted);
+    final top = this.top;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          _Pile(
+            label: 'Stock, $stockCount cards',
+            onTap: onStock,
+            chance: stockChance,
+            caption: Text('Stock · $stockCount', style: label),
+            child: PlayingCard(
+              key: stockKey,
+              card: null,
+              faceUp: false,
+              width: _w,
+            ),
+          ),
+          const SizedBox(width: 28),
+          _Pile(
+            label: top == null
+                ? 'Discard pile, empty'
+                : 'Discard pile, top $top',
+            onTap: onDiscardPile,
+            chance: pileChance,
+            caption: const Text('Discard', style: label),
+            child: KeyedSubtree(
+              key: discardKey,
+              child: top == null
+                  ? Container(
+                      width: _w,
+                      height: cardHeight(_w) + cardLift,
+                      padding: const EdgeInsets.only(top: cardLift),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                      ),
+                    )
+                  : Transform.rotate(
+                      angle: 0.07,
+                      child: PlayingCard(card: top, width: _w),
+                    ),
+            ),
+          ),
         ],
       ),
     );
@@ -654,6 +787,8 @@ class _Centre extends StatelessWidget {
 /// turn.
 class _OverlayLine extends StatelessWidget {
   const _OverlayLine({required this.looking, required this.toWin});
+
+  static const double height = 18;
 
   /// Whether the thinking bot is still at work.
   final bool looking;
@@ -670,7 +805,7 @@ class _OverlayLine extends StatelessWidget {
       false => 'How often the Neural bot plays each move',
     };
     return SizedBox(
-      height: 18,
+      height: height,
       child: text == null
           ? null
           : FittedBox(

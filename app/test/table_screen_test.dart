@@ -1137,8 +1137,7 @@ void main() {
 
     final tableChips = find.byKey(const ValueKey('table-move-chance'));
     final handChips = find.byKey(const ValueKey('arranged-hand-move-chance'));
-    Finder chipIn(Finder of) =>
-        find.descendant(of: of, matching: tableChips);
+    Finder chipIn(Finder of) => find.descendant(of: of, matching: tableChips);
     Finder handChipOf(Card card) => find.descendant(
       of: find.descendant(
         of: find.byType(ArrangedHand),
@@ -1370,8 +1369,7 @@ void main() {
           findsOneWidget,
         );
         List<Rect> places() => [
-          for (final f in [line, _stock, _discardPile])
-            tester.getRect(f),
+          for (final f in [line, _stock, _discardPile]) tester.getRect(f),
           tester.getRect(find.byType(ArrangedHand)),
           // Its number changes, and with it its width.
           tester.getTopLeft(deadwood) & Size.zero,
@@ -1519,32 +1517,181 @@ void main() {
       });
     }
 
-    testWidgets('eight leave the piles room on 360x640, text scale 1.3; the '
-        'second line can be scrolled to', (tester) async {
+    for (final (size, textScale, pile) in [
+      (const Size(360, 640), 1.0, 44),
+      // Little is left there: the piles give way.
+      (const Size(360, 640), 1.3, 24),
+      (const Size(360, 740), 1.0, 44),
+      (const Size(360, 740), 1.3, 44),
+    ]) {
+      testWidgets('eight and the note are all visible on '
+          '${size.width.round()}x${size.height.round()}, '
+          'text scale $textScale', (tester) async {
+        await loadAppFonts(tester);
+        final c = _controller(
+          ScriptedPlayer(),
+          seed: eightTaken.seed,
+          replay: eightTaken.actions,
+          id: 'terse-0.8b',
+        );
+        await _show(
+          tester,
+          c,
+          settings: Settings(showReasoningLive: true, showTakenCards: true),
+          size: size,
+          textScale: textScale,
+        );
+        expect(tester.takeException(), isNull);
+        final scroll = find.ancestor(
+          of: line,
+          matching: find.byType(SingleChildScrollView),
+        );
+        for (final card in eight) {
+          expectOnScreen(tester, small(card), within: scroll);
+        }
+        final note = find.text('This model plays without reasons.');
+        expectOnScreen(tester, note, within: find.byType(SeatHeader));
+        expect(
+          tester.getRect(note).top,
+          greaterThanOrEqualTo(tester.getRect(scroll).bottom),
+        );
+        final status = find.textContaining('Your turn');
+        expectOnScreen(tester, status);
+        expect(
+          tester.renderObject<RenderParagraph>(status).didExceedMaxLines,
+          isFalse,
+        );
+        expect(tester.getSize(_stock).height, greaterThanOrEqualTo(pile));
+      });
+    }
+
+    for (final (size, textScale, allFit) in [
+      (const Size(360, 640), 1.0, true),
+      // Not even with the smallest piles: a scrollbar says there is more.
+      (const Size(360, 640), 1.3, false),
+      (const Size(360, 740), 1.0, true),
+      (const Size(360, 740), 1.3, true),
+    ]) {
+      testWidgets('eight leave a long status and the note whole on '
+          '${size.width.round()}x${size.height.round()}, '
+          'text scale $textScale', (tester) async {
+        await loadAppFonts(tester);
+        // The status says what the opponent did, and that it is your turn.
+        final position = eightTaken.back(1);
+        final c = _controller(
+          ScriptedPlayer(),
+          seed: position.seed,
+          replay: position.actions,
+          id: 'terse-0.8b',
+        );
+        await _show(
+          tester,
+          c,
+          settings: Settings(showReasoningLive: true, showTakenCards: true),
+          size: size,
+          textScale: textScale,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final status = find.textContaining('. Your turn: draw a card.');
+        expectOnScreen(tester, status);
+        expect(
+          tester.renderObject<RenderParagraph>(status).didExceedMaxLines,
+          isFalse,
+        );
+        final header = find.byType(SeatHeader);
+        expectOnScreen(
+          tester,
+          find.text('This model plays without reasons.'),
+          within: header,
+        );
+        expect(tester.getSize(_stock).height, greaterThanOrEqualTo(44));
+
+        final scroll = find.ancestor(
+          of: line,
+          matching: find.byType(SingleChildScrollView),
+        );
+        final bar = find.ancestor(
+          of: scroll,
+          matching: find.byType(RawScrollbar),
+        );
+        final paintsThumb = paints
+          ..something(
+            (method, arguments) =>
+                method == #drawRRect &&
+                (arguments[1] as Paint).color.toARGB32() ==
+                    AppColors.teal.toARGB32(),
+          );
+        if (allFit) {
+          for (final card in eight) {
+            expectOnScreen(tester, small(card), within: scroll);
+          }
+          expect(bar, isNot(paintsThumb));
+        } else {
+          expect(bar, paintsThumb);
+          await tester.ensureVisible(small('2♥'));
+          await tester.pump();
+          expectOnScreen(tester, small('2♥'), within: scroll);
+        }
+      });
+    }
+
+    testWidgets('one line of eight shows even on 320x568', (tester) async {
       await loadAppFonts(tester);
-      final c = _controller(
-        ScriptedPlayer(),
-        seed: eightTaken.seed,
-        replay: eightTaken.actions,
-        id: 'terse-0.8b',
-      );
+      final position = eightTaken.back(1);
       await _show(
         tester,
-        c,
+        _controller(
+          ScriptedPlayer(),
+          seed: position.seed,
+          replay: position.actions,
+          id: 'terse-0.8b',
+        ),
         settings: Settings(showReasoningLive: true, showTakenCards: true),
-        size: const Size(360, 640),
-        textScale: 1.3,
+        size: const Size(320, 568),
       );
       expect(tester.takeException(), isNull);
-      final header = find.byType(SeatHeader);
-      expectOnScreen(tester, small('K♠'), within: header);
-      final stock = tester.getRect(_stock);
-      expect(stock.height, greaterThan(35));
+      final scroll = find.ancestor(
+        of: line,
+        matching: find.byType(SingleChildScrollView),
+      );
+      expectOnScreen(tester, small('K♠'), within: scroll);
+      expect(tester.getSize(_stock).height, greaterThanOrEqualTo(24));
+    });
 
-      await tester.ensureVisible(small('2♥'));
-      await tester.pump();
-      expectOnScreen(tester, small('2♥'), within: header);
-      expect(tester.getRect(_stock), stock);
+    testWidgets('a long reason keeps one line below them where the height is '
+        'short, and has two where it is not', (tester) async {
+      await loadAppFonts(tester);
+      final reason = 'I keep the low cards. ' * 10;
+      Future<double> reasonHeight(double height) async {
+        await pumpThemed(
+          tester,
+          Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: 328, maxHeight: height),
+                child: SeatHeader(
+                  name: 'Terse',
+                  score: 0,
+                  reason: reason,
+                  taken: TakenCards([
+                    for (final card in fullDeck().take(30))
+                      (card: card, held: true),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        final text = find.textContaining('I keep the low cards.');
+        expectOnScreen(tester, text, within: find.byType(SeatHeader));
+        return tester.getSize(text).height;
+      }
+
+      final one = await reasonHeight(130);
+      expect(await reasonHeight(400), closeTo(2 * one, 1));
     });
 
     testWidgets('more than the left column is high can be scrolled to', (
@@ -1745,10 +1892,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(c.state.hands[0], hasLength(11));
           expect(find.text('New'), findsOneWidget);
-          expect(
-            find.text('Tap a card to discard or move it'),
-            findsOneWidget,
-          );
+          expect(find.text('Tap a card to discard or move it'), findsOneWidget);
           expectFits(tester, c, size, insets);
         });
 
@@ -1999,7 +2143,10 @@ void main() {
           tester.widget<ArrangedHand>(find.byType(ArrangedHand)).oneRow,
           applies,
         );
-        expect(find.byType(SeatHeader), applies ? findsNothing : findsOneWidget);
+        expect(
+          find.byType(SeatHeader),
+          applies ? findsNothing : findsOneWidget,
+        );
       });
     }
 
