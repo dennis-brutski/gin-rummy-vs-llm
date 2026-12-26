@@ -831,9 +831,9 @@ class _SortButton extends StatelessWidget {
 /// that is said here: it is where you look for your next move.
 ///
 /// With a [sort] button the bar is a column: that button at the top right, and
-/// the others one below the other at the bottom, the primary one last. Where
-/// the height is too short for that, the first one stands beside [sort]. The
-/// hint may wrap.
+/// the others one below the other at the bottom, the primary one last. They get
+/// lower to stay clear of [sort]; where the height is too short even for that,
+/// the first one stands beside it. The hint may wrap.
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.actions,
@@ -856,6 +856,10 @@ class _ActionBar extends StatelessWidget {
   final Widget? sort;
 
   static const double _gap = 8;
+
+  /// Between [sort] and the buttons: a tap meant for one must not hit the
+  /// other.
+  static const double _sortGap = 16;
   static const double _sortHeight = 44;
 
   /// The least width of a button beside [sort].
@@ -925,16 +929,35 @@ class _ActionBar extends StatelessWidget {
         final beside =
             n > 0 &&
             constraints.maxHeight <
-                _sortHeight + _gap + stackHeight(n) - precisionErrorTolerance;
+                _sortHeight +
+                    _sortGap +
+                    stackHeight(n) -
+                    precisionErrorTolerance;
         final each = n == 0
             ? 0.0
             : (constraints.maxHeight -
-                      (beside ? 0 : _sortHeight + _gap) -
+                      (beside ? 0 : _sortHeight + _sortGap) -
                       (n - 1) * _gap) /
                   n;
         // Beside [sort] the buttons fill the height, so the first one is in
-        // line with it.
-        final height = beside ? each : math.min(52.0, each);
+        // line with it. Where equal heights bring the second one too close to
+        // [sort], those below get lower and the first one higher.
+        final height = !beside
+            ? math.min(52.0, each)
+            : n == 1
+            ? each
+            : math.min(
+                each,
+                math.max(
+                  44.0,
+                  (constraints.maxHeight -
+                          _sortHeight -
+                          _sortGap -
+                          (n - 2) * _gap) /
+                      (n - 1),
+                ),
+              );
+        final firstHeight = constraints.maxHeight - (n - 1) * (height + _gap);
         final below = beside ? ordered.skip(1) : ordered;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -944,17 +967,20 @@ class _ActionBar extends StatelessWidget {
               children: [
                 Expanded(
                   child: beside
-                      ? SizedBox(height: height, child: _button(ordered.first))
+                      ? SizedBox(
+                          height: firstHeight,
+                          child: _button(ordered.first),
+                        )
                       : const SizedBox(),
                 ),
-                const SizedBox(width: _gap),
+                const SizedBox(width: _sortGap),
                 ConstrainedBox(
                   constraints:
                       const BoxConstraints.tightFor(height: _sortHeight)
                           .copyWith(
                             maxWidth: math.max(
                               44,
-                              constraints.maxWidth - _gap - _besideSort,
+                              constraints.maxWidth - _sortGap - _besideSort,
                             ),
                           ),
                   child: sort,

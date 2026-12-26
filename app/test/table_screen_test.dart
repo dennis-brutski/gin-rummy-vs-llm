@@ -1135,8 +1135,7 @@ void main() {
 
     final tableChips = find.byKey(const ValueKey('table-move-chance'));
     final handChips = find.byKey(const ValueKey('arranged-hand-move-chance'));
-    Finder chipIn(Finder of) =>
-        find.descendant(of: of, matching: tableChips);
+    Finder chipIn(Finder of) => find.descendant(of: of, matching: tableChips);
     Finder handChipOf(Card card) => find.descendant(
       of: find.descendant(
         of: find.byType(ArrangedHand),
@@ -1332,6 +1331,41 @@ void main() {
     /// You are to discard, may knock and have three ways to group your hand.
     final threeWays = Position(26542, 'pass; pass; draw stock');
 
+    /// The [actions] are 16 from `Sort`, or at least 8 for the one below it
+    /// when even buttons 44 high leave no more. The first one stands beside
+    /// `Sort` only when they do not all fit below it.
+    void expectClearOfSort(WidgetTester tester, List<String> actions) {
+      final s = tester.getRect(sort);
+      final rects = [for (final a in actions) tester.getRect(button(a))];
+      final n = rects.length;
+      final height = rects.last.bottom - s.top;
+      final beside = rects.first.top < s.bottom;
+      expect(
+        beside,
+        height < 44 + 16 + n * 44 + (n - 1) * 8 - 0.01,
+        reason: '$n actions in $height',
+      );
+      if (beside) {
+        expect(rects.first.top, closeTo(s.top, 0.01));
+        expect(rects.first.right, closeTo(s.left - 16, 0.01));
+        expect(rects.first.width, greaterThanOrEqualTo(64));
+      }
+      final below = beside ? rects.skip(1) : rects;
+      // Beside `Sort` the first one takes 52, so that the next is 16 below.
+      final roomy = !beside || height >= 52 + (n - 1) * (8 + 44) - 0.01;
+      for (final r in below) {
+        expect(r.right, closeTo(s.right, 0.01));
+        expect(
+          r.top - s.bottom,
+          greaterThanOrEqualTo((roomy ? 16 : 8) - 0.01),
+          reason: 'Sort at $s, an action at $r, $n actions in $height',
+        );
+      }
+      for (final r in rects) {
+        expect(r.height, greaterThanOrEqualTo(44 - 0.01));
+      }
+    }
+
     /// Nothing overflows; the piles, your hand in one row, `Sort`, the bar's
     /// buttons and the [actions] are inside the safe area, and what can be
     /// tapped is large enough.
@@ -1409,6 +1443,7 @@ void main() {
           expect(s.overlaps(r), isFalse, reason: 'Sort at $s, $what at $r');
         }
       });
+      if (actions.isNotEmpty) expectClearOfSort(tester, actions);
     }
 
     for (final (size, insets) in [
@@ -1460,10 +1495,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(c.state.hands[0], hasLength(11));
           expect(find.text('New'), findsOneWidget);
-          expect(
-            find.text('Tap a card to discard or move it'),
-            findsOneWidget,
-          );
+          expect(find.text('Tap a card to discard or move it'), findsOneWidget);
           expectFits(tester, c, size, insets);
         });
 
@@ -1532,10 +1564,10 @@ void main() {
             final actions = ['Move', 'Knock', 'Discard ${knock.discard}'];
             expectFits(tester, c, size, insets, actions: actions);
             expect(tester.getRect(sort), before);
-            // One line: the first action, 8 left of `Sort`.
+            // One line: the first action, 16 left of `Sort`.
             final move = tester.getRect(button('Move'));
             expect(move.top, closeTo(before.top, 0.01));
-            expect(move.right, closeTo(before.left - 8, 0.01));
+            expect(move.right, closeTo(before.left - 16, 0.01));
 
             await tester.tap(find.text('Move'));
             await tester.pump();
@@ -1547,10 +1579,6 @@ void main() {
               actions: ['Cancel', 'Start a new group'],
             );
             expect(tester.getRect(sort), before);
-            expect(
-              tester.getRect(button('Cancel')).right,
-              closeTo(before.right, 0.01),
-            );
           });
         }
 
@@ -1675,7 +1703,7 @@ void main() {
       expect(deadwood.top, greaterThan(status.bottom));
       expect(rect(sort).topRight, Offset(892, status.top));
       expect(rect(sort).left, greaterThan(rect(_discardPile).right));
-      expect(rect(sort).bottom, lessThanOrEqualTo(pass.top - 8));
+      expect(rect(sort).bottom, lessThanOrEqualTo(pass.top - 16));
       expect(rect(_discardPile).right, lessThan(pass.left));
       expect(take.top, pass.bottom + 8);
       expect((pass.height, take.height), (52, 52));
@@ -1714,7 +1742,10 @@ void main() {
           tester.widget<ArrangedHand>(find.byType(ArrangedHand)).oneRow,
           applies,
         );
-        expect(find.byType(SeatHeader), applies ? findsNothing : findsOneWidget);
+        expect(
+          find.byType(SeatHeader),
+          applies ? findsNothing : findsOneWidget,
+        );
       });
     }
 
@@ -1757,6 +1788,45 @@ void main() {
       expect(button('Knock'), findsOneWidget);
       expectPlace();
     });
+
+    for (final width in [640.0, 908.0]) {
+      testWidgets('one, two and three actions keep clear of Sort at every '
+          'height, $width wide', (tester) async {
+        await loadFonts(tester);
+        for (var height = 340.0; height <= 460; height += 4) {
+          final size = Size(width, height);
+          final bot = GatedPlayer(ScriptedPlayer(), gate: Completer());
+          final c = _controller(bot);
+          await _show(tester, c, size: size);
+          final place = tester.getRect(sort);
+          expectClearOfSort(tester, [
+            'Pass',
+            'Take ${c.state.discardPile.last}',
+          ]);
+
+          await tester.tap(find.text('Pass'));
+          await tester.pump();
+          await _tapCard(tester, _shown(tester).cards.first);
+          expectClearOfSort(tester, ['Move']);
+          expect(tester.getRect(sort), place);
+          bot.gate!.complete();
+          await tester.pump();
+          await tester.pumpWidget(const SizedBox());
+
+          final k = _at(knockPosition);
+          await _show(tester, k, size: size);
+          final knock = legalActions(k.state).whereType<Knock>().first;
+          await _tapCard(tester, knock.discard);
+          expectClearOfSort(tester, [
+            'Move',
+            'Knock',
+            'Discard ${knock.discard}',
+          ]);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+        }
+      });
+    }
 
     testWidgets('the deadwood stays at the bottom left when Sort is tapped', (
       tester,
