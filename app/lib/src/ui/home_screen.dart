@@ -1,9 +1,11 @@
 import 'dart:math' as math;
+import 'dart:ui' show SemanticsRole;
 
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/bot_catalog.dart';
 import '../models/model_catalog.dart';
 import '../models/opponent.dart';
 import '../models/opponent_roster.dart';
@@ -347,28 +349,7 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
                 value: settings.showNeuralMoves,
                 onChanged: (v) => settings.showNeuralMoves = v,
               ),
-              if (settings.showNeuralMoves) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _Choice(
-                        label: 'Thinking Neural bot',
-                        selected: !settings.megaMoves,
-                        onTap: () => settings.megaMoves = false,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _Choice(
-                        label: 'Mega bot',
-                        selected: settings.megaMoves,
-                        onTap: () => settings.megaMoves = true,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              _MovesBotRows(settings: settings),
             ],
           ),
         ),
@@ -430,6 +411,136 @@ class _SettingSwitch extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The bots that can think about the player's moves, one of them picked;
+/// greyed out while [Settings.showNeuralMoves] is off.
+class _MovesBotRows extends StatelessWidget {
+  const _MovesBotRows({required this.settings});
+
+  final Settings settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = settings.showNeuralMoves;
+    return Semantics(
+      role: SemanticsRole.radioGroup,
+      container: true,
+      explicitChildNodes: true,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.4,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (bot, detail, mega) in const [
+              (megaBot, 'Strongest, thinks longer', true),
+              (thinkingNeuralBot, 'Answers faster', false),
+            ])
+              _RadioRow(
+                title: bot.label,
+                subtitle: detail,
+                picked: settings.megaMoves == mega,
+                onTap: enabled ? () => settings.megaMoves = mega : null,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A row of the settings sheet that belongs to the switch above it: a radio
+/// dot, then [title] over a muted [subtitle]. Disabled when [onTap] is null.
+class _RadioRow extends StatelessWidget {
+  const _RadioRow({
+    required this.title,
+    required this.subtitle,
+    required this.picked,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool picked;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '$title, $subtitle',
+      inMutuallyExclusiveGroup: true,
+      checked: picked,
+      enabled: onTap != null,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 12, top: 6, bottom: 6),
+            child: Row(
+              children: [
+                _RadioDot(picked: picked),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontSize: 15)),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A ring, with a dot in it when [picked].
+class _RadioDot extends StatelessWidget {
+  const _RadioDot({required this.picked});
+
+  final bool picked;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 20,
+      height: 20,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: picked ? AppColors.amber : AppColors.muted,
+          width: 2,
+        ),
+      ),
+      child: picked
+          ? const SizedBox.square(
+              dimension: 10,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.amber,
+                ),
+              ),
+            )
+          : null,
     );
   }
 }
