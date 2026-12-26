@@ -354,7 +354,6 @@ void main() {
       });
       NetSearchPlayer mega(NetWeights net) => NetSearchPlayer.mega(
         net: net,
-        playouts: neverEnds,
         dealing: dealing,
         seed: 8,
       );

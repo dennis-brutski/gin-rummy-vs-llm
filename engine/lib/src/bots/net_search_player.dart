@@ -74,17 +74,14 @@ final class NetSearchPlayer implements Player {
   }
 
   /// The strongest settings: more deals and more moves than the defaults, and
-  /// the chances to win between two strong players. Slow, so [playouts] should
-  /// be small and fast; [net] picks once per decision and may be large.
+  /// the chances to win between two strong players. Slow.
   NetSearchPlayer.mega({
     required NetWeights net,
-    required NetWeights playouts,
     required NetWeights dealing,
     required int seed,
     int cores = 1,
   }) : this(
          net: net,
-         playouts: playouts,
          dealing: dealing,
          seed: seed,
          deals: 120,

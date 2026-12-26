@@ -77,8 +77,7 @@ flutter:
     - assets/net/neural-bot.bin
     - assets/net/hand-guess.bin
     - assets/net/hand-deal.bin
-    - assets/net/mega-moves.bin
-    - assets/net/mega-playouts.bin
+    - assets/net/big1024-r4.bin
 
   # To add assets to your application, add an assets section, like this:
   # assets:

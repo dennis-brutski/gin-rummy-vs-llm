@@ -185,7 +185,7 @@ void main() {
           'Thinking Neural bot',
           'Built in · thinks a few seconds',
         ),
-        ('mega', 'Mega bot', 'Built in · thinks longest'),
+        ('mega', 'big1024-r4', 'Built in · thinks longest'),
       ],
     );
     expect(botById('neural'), same(neuralBot));
