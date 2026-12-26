@@ -85,11 +85,10 @@ BackgroundPlayer _search({
   isolate: isolate,
 );
 
-/// The Mega bot's networks with few deals.
+/// The Mega bot's network with few deals.
 NetSearchPlayer _smallMega(int seed, List<NetWeights> nets) => NetSearchPlayer(
   net: nets[0],
-  playouts: nets[1],
-  dealing: nets[2],
+  dealing: nets[1],
   seed: seed,
   deals: 20,
   mostDeals: 40,
@@ -342,14 +341,9 @@ void main() {
     });
 
     test('gives the answers of the engine with the Mega bot\'s '
-        'networks', () async {
+        'network', () async {
       final nets = [
-        for (final asset in [
-          NetAsset.megaMoves,
-          NetAsset.megaPlayouts,
-          NetAsset.handDeal,
-        ])
-          _FileNet(asset),
+        for (final asset in [NetAsset.mega, NetAsset.handDeal]) _FileNet(asset),
       ];
       final engine = _smallMega(11, await _parsed(nets));
       final (view, legal) = _position(engine);

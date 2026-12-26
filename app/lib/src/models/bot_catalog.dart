@@ -52,13 +52,14 @@ const thinkingNeuralBot = BotInfo(
   newPlayer: newThinkingNeuralPlayer,
 );
 
-/// The strongest bot, and the slowest.
+/// The Mega bot, the strongest and the slowest. Shown by its network's name:
+/// layers 1,024 wide, from the fourth round of training.
 const megaBot = BotInfo(
   id: 'mega',
-  label: 'Mega bot',
+  label: 'big1024-r4',
   description:
-      'Thinks like the Thinking Neural bot, but longer and with larger '
-      'networks. The strongest bot.',
+      'Thinks like the Thinking Neural bot, but longer and with a larger '
+      'network. The strongest bot.',
   detail: 'Built in · thinks longest',
   newPlayer: newMegaPlayer,
 );
@@ -94,19 +95,18 @@ BackgroundPlayer newThinkingNeuralPlayer({int? seed}) => BackgroundPlayer(
 NetSearchPlayer _thinkingNeural(int seed, List<NetWeights> nets) =>
     NetSearchPlayer(net: nets[0], dealing: nets[1], seed: seed, cores: _cores);
 
-/// The Mega bot: [NetSearchPlayer.mega], whose large network picks the moves
-/// and whose smaller one plays them out, in the background.
+/// The Mega bot: [NetSearchPlayer.mega] with its own network, in the
+/// background.
 BackgroundPlayer newMegaPlayer({int? seed}) => BackgroundPlayer(
   name: 'mega',
   seed: seed,
-  nets: [NetAsset.megaMoves, NetAsset.megaPlayouts, NetAsset.handDeal],
+  nets: [NetAsset.mega, NetAsset.handDeal],
   newPlayer: _mega,
 );
 
 NetSearchPlayer _mega(int seed, List<NetWeights> nets) => NetSearchPlayer.mega(
   net: nets[0],
-  playouts: nets[1],
-  dealing: nets[2],
+  dealing: nets[1],
   seed: seed,
   cores: _cores,
 );

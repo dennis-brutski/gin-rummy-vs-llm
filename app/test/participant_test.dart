@@ -52,7 +52,7 @@ void main() {
     for (final (id, label) in [
       ('neural', 'Neural bot'),
       ('neural-search', 'Thinking Neural bot'),
-      ('mega', 'Mega bot'),
+      ('mega', 'big1024-r4'),
     ]) {
       for (final p in [
         Participant.of(botById(id)!),

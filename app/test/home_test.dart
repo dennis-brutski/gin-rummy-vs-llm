@@ -629,7 +629,7 @@ void main() {
   });
 
   group("the rows of the bot that thinks about the player's moves", () {
-    late final mega = find.bySemanticsLabel('Mega bot, Strongest, thinks longer');
+    late final mega = find.bySemanticsLabel('big1024-r4, Strongest, thinks longer');
     late final thinking = find.bySemanticsLabel(
       'Thinking Neural bot, Answers faster',
     );
@@ -721,7 +721,7 @@ void main() {
         lessThan(tester.getTopLeft(thinking).dy),
       );
       final opacity = find.ancestor(
-        of: find.text('Mega bot'),
+        of: find.text('big1024-r4'),
         matching: find.byWidgetPredicate(
           (w) => w is Opacity && w.opacity == 0.4,
         ),
@@ -783,7 +783,7 @@ void main() {
       expect(row.right, above.right);
       expect(row.height, greaterThanOrEqualTo(52));
       // The indent, the ring and the gap.
-      expect(tester.getTopLeft(find.text('Mega bot')).dx, row.left + 44);
+      expect(tester.getTopLeft(find.text('big1024-r4')).dx, row.left + 44);
 
       await tester.tapAt(row.centerRight - const Offset(2, 0));
       await tester.pumpAndSettle();
@@ -1327,7 +1327,7 @@ void main() {
       expect(find.bySemanticsLabel('Bots, 3'), findsOneWidget);
       expect(
         [for (final bot in builtInBots) bot.label],
-        ['Neural bot', 'Thinking Neural bot', 'Mega bot'],
+        ['Neural bot', 'Thinking Neural bot', 'big1024-r4'],
       );
       final tops = [
         for (final bot in builtInBots) tester.getTopLeft(_opponentTile(bot)).dy,

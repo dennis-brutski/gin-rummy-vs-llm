@@ -35,17 +35,10 @@ final class NetAsset implements NetSource {
     outputs: dealOutputs,
   );
 
-  /// The Mega bot's network that picks the moves it compares. Only that bot
-  /// needs it and [megaPlayouts], so nothing loads them at start.
-  static final megaMoves = NetAsset(
-    'assets/net/mega-moves.bin',
-    inputs: netInputs,
-    outputs: netOutputs,
-  );
-
-  /// The Mega bot's smaller, faster network that plays those moves out.
-  static final megaPlayouts = NetAsset(
-    'assets/net/mega-playouts.bin',
+  /// The Mega bot's network, which picks the moves it compares and plays them
+  /// out. Only that bot needs it, so nothing loads it at start.
+  static final mega = NetAsset(
+    'assets/net/big1024-r4.bin',
     inputs: netInputs,
     outputs: netOutputs,
   );

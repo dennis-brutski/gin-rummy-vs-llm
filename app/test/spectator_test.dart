@@ -878,7 +878,7 @@ void main() {
       expect(_seatChoice('Seat 2: Neural bot'), findsOneWidget);
       expect(
         find.text(
-          'Neural bot, Thinking Neural bot, Mega bot',
+          'Neural bot, Thinking Neural bot, big1024-r4',
         ),
         findsOneWidget,
       );

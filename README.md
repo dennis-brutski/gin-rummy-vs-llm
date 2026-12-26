@@ -5,8 +5,9 @@ the phone itself. No account, no server.
 
 Two opponents are built in and need no download. The Neural bot is a small network that got better
 by playing against itself, and answers at once. The Thinking Neural bot plays the
-Neural bot's best moves out against hands you might hold, and thinks a few seconds. The Mega bot, the
-strongest, does the same with larger networks and thinks longest.
+Neural bot's best moves out against hands you might hold, and thinks a few seconds. big1024-r4, the
+strongest, does the same with a larger network and thinks longest. Its name says what it is: a network
+with layers 1,024 wide, from the fourth round of training.
 
 You can also play against a language model (LLM): add one with its Hugging Face link, and it runs on
 the phone's CPU through llama.cpp. General models play gin rummy badly; models trained for it will
