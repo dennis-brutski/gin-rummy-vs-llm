@@ -251,4 +251,78 @@ void main() {
       );
     });
   });
+
+  group('cardsOpponentTook', () {
+    List<String> took(List<Move> history) => [
+      for (final (:card, :held) in cardsOpponentTook(viewWith(history)))
+        held ? '$card' : '$card discarded',
+    ];
+
+    test('is empty at the start of a hand', () {
+      expect(took(const []), isEmpty);
+      expect(took([opponent(const PassUpcard())]), isEmpty);
+    });
+
+    test('has the upcard and the discards taken, in order, no stock draws and '
+        "none of the player's", () {
+      expect(
+        took([
+          ...tookQueenAndThrew('J♥'),
+          me(Discard(c('2♣'))),
+          opponent(TakeDiscard(c('2♣'))),
+          opponent(Discard(c('K♠'))),
+          me(TakeDiscard(c('K♠'))),
+          me(Discard(c('9♦'))),
+          opponent(const DrawStock()),
+          opponent(Discard(c('8♣'))),
+          me(const DrawStock()),
+          me(Discard(c('A♦'))),
+          // Shown before its turn is over.
+          opponent(TakeDiscard(c('A♦'))),
+        ]),
+        ['Q♥', '2♣', 'A♦'],
+      );
+    });
+
+    test('keeps a card discarded again, and shows one taken back once', () {
+      final again = [
+        ...tookQueenAndThrew('J♥'),
+        me(Discard(c('2♣'))),
+        opponent(TakeDiscard(c('2♣'))),
+        opponent(Discard(c('Q♥'))),
+      ];
+      expect(took(again), ['Q♥ discarded', '2♣']);
+      expect(
+        took([
+          ...again,
+          me(TakeDiscard(c('Q♥'))),
+          me(Discard(c('9♦'))),
+          opponent(const DrawStock()),
+          opponent(Discard(c('8♣'))),
+          me(const DrawStock()),
+          me(Discard(c('Q♥'))),
+          opponent(TakeDiscard(c('Q♥'))),
+        ]),
+        ['Q♥', '2♣'],
+      );
+    });
+
+    test('a card thrown to end the hand is discarded', () {
+      for (final end in <Action>[Knock(c('6♥')), Gin(c('6♥'))]) {
+        expect(took([opponent(TakeDiscard(c('6♥'))), opponent(end)]), [
+          '6♥ discarded',
+        ]);
+      }
+    });
+
+    test('a new hand starts empty', () {
+      // The opponent, seat 1, took the J♣ and knocked.
+      var s = newGame(100);
+      for (final id in ['pass', 'take upcard J♣', 'knock, discarding 9♦']) {
+        s = apply(s, legalActions(s).firstWhere((a) => a.id == id));
+      }
+      expect(cardsOpponentTook(viewFor(s, 0)), [(card: c('J♣'), held: true)]);
+      expect(cardsOpponentTook(viewFor(nextHand(s), 0)), isEmpty);
+    });
+  });
 }
