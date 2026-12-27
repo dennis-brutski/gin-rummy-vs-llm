@@ -35,19 +35,22 @@ final class GameRecord {
 ///
 /// Throws a [StateError] if a player returns an action that is not legal.
 /// [onDecision], if given, sees each legal decision with the position it was
-/// made in, before it is applied.
+/// made in, before it is applied. [onHandOver], if given, sees the end of each
+/// hand, also the last.
 Future<GameRecord> playGame(
   List<Player> players,
   int seed, {
   int maxHands = 200,
   void Function(GameState before, int seat, List<Action> legal, Decision d)?
   onDecision,
+  void Function(GameState over)? onHandOver,
 }) async {
   var s = newGame(seed);
   final results = <HandResult>[];
   while (true) {
     if (s.isHandOver) {
       results.add(s.lastHand!);
+      onHandOver?.call(s);
       if (s.phase == Phase.gameOver || s.handNo >= maxHands) break;
       s = nextHand(s);
       continue;

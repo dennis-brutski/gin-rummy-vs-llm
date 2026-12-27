@@ -59,7 +59,8 @@ final class SeriesRecord {
 
 /// Plays [game] between the players that [a] and [b] make for its seed.
 ///
-/// [onDecision], if given, is `playGame`'s, told the side as well as the seat.
+/// [onDecision], if given, is `playGame`'s, told the side as well as the seat;
+/// [onHandOver] is `playGame`'s.
 Future<SeriesRecord> playSeriesGame(
   SeriesGame game, {
   required Player Function(int gameSeed) a,
@@ -72,6 +73,7 @@ Future<SeriesRecord> playSeriesGame(
     Decision d,
   )?
   onDecision,
+  void Function(GameState over)? onHandOver,
 }) async {
   final record = await playGame(
     [
@@ -83,6 +85,7 @@ Future<SeriesRecord> playSeriesGame(
         ? null
         : (before, seat, legal, d) =>
               onDecision(game.sideAt(seat), before, seat, legal, d),
+    onHandOver: onHandOver,
   );
   return SeriesRecord(game, record);
 }
