@@ -14,7 +14,7 @@ final class NetAsset implements NetSource {
   /// The network that plays the Neural bots' moves. The app loads it before it
   /// starts: the Neural bot and the table's overlay need it at once.
   static final neuralBot = NetAsset(
-    'assets/net/neural-bot.bin',
+    'assets/net/net512-r1.bin',
     inputs: netInputs,
     outputs: netOutputs,
   );
@@ -38,7 +38,7 @@ final class NetAsset implements NetSource {
   /// The Mega bot's network, which picks the moves it compares and plays them
   /// out. Only that bot needs it, so nothing loads it at start.
   static final mega = NetAsset(
-    'assets/net/big1024-r4.bin',
+    'assets/net/net1024-r4.bin',
     inputs: netInputs,
     outputs: netOutputs,
   );

@@ -74,10 +74,10 @@ flutter:
       fonts:
         - asset: assets/fonts/Inter.ttf
   assets:
-    - assets/net/neural-bot.bin
+    - assets/net/net512-r1.bin
     - assets/net/hand-guess.bin
     - assets/net/hand-deal.bin
-    - assets/net/big1024-r4.bin
+    - assets/net/net1024-r4.bin
 
   # To add assets to your application, add an assets section, like this:
   # assets:

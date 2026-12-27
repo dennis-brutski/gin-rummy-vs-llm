@@ -9,7 +9,7 @@
 //
 // The app's Thinking Neural bot against Careful:
 //
-//   dart run bin/evaluate.dart --players net-search:../app/assets/net/neural-bot.bin:../app/assets/net/hand-deal.bin,careful
+//   dart run bin/evaluate.dart --players net-search:../app/assets/net/net512-r1.bin:../app/assets/net/hand-deal.bin,careful
 //       --games 20 --seed 1
 import 'dart:io';
 
