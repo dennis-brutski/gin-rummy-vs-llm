@@ -29,13 +29,17 @@ final class SearchStopped implements Exception {
 }
 
 /// Deals to play [moves] out on: [count] of them, from number [from] on.
-typedef _Part = ({
+typedef DealsPart = ({
   SeatKnowledge seen,
   List<Action> legal,
   List<Action> moves,
   int from,
   int count,
 });
+
+/// Plays the deals of a part out: for each of its moves, the chance to win the
+/// game ([winStepsAfter]) after each deal, from number `from` on.
+typedef DealsWork = List<List<int>> Function(DealsPart part);
 
 /// Looks ahead with the network of [NetPlayer]: plays the network's best moves
 /// out on [deals] imagined deals, the network choosing for both seats, and
@@ -49,7 +53,9 @@ final class NetSearchPlayer implements Player {
   /// Picks the moves to compare with the weights [net], plays them out with
   /// [playouts] (the same ones by default; smaller ones are faster) and imagines
   /// the opponent's hands with [dealing], from [dealInputs] to [dealOutputs]
-  /// numbers.
+  /// numbers. [work] plays the deals out instead, with networks, a table and a
+  /// seed of its own; with more [cores] it must be one that an isolate can be
+  /// sent.
   NetSearchPlayer({
     required this.net,
     required this.dealing,
@@ -62,6 +68,7 @@ final class NetSearchPlayer implements Player {
     this.cores = 1,
     NetWeights? playouts,
     WinChances? table,
+    this.work,
   }) : playouts = playouts ?? net,
        table = table ?? WinChances.careful,
        _bot = NetPlayer.withWeights(net) {
@@ -80,6 +87,7 @@ final class NetSearchPlayer implements Player {
     required NetWeights dealing,
     required int seed,
     int cores = 1,
+    DealsWork? work,
   }) : this(
          net: net,
          dealing: dealing,
@@ -91,6 +99,7 @@ final class NetSearchPlayer implements Player {
          leastChance: 0.001,
          table: WinChances.neural,
          cores: cores,
+         work: work,
        );
 
   static const defaultDeals = 60;
@@ -117,6 +126,9 @@ final class NetSearchPlayer implements Player {
   /// happens in the caller's isolate, unless the search can be stopped. They are started for one decision, get the
   /// networks once and end with it.
   final int cores;
+
+  /// What plays the deals out; null for the playouts in Dart.
+  final DealsWork? work;
   final NetPlayer _bot;
 
   @override
@@ -144,7 +156,8 @@ final class NetSearchPlayer implements Player {
     if (moves.length == 1) return (move: moves.single, winChances: const <Action, double>{});
 
     final seen = SeatKnowledge.of(view);
-    final work = _resultsPerDeal(playouts, dealing, table, seed);
+    final work =
+        this.work ?? _resultsPerDeal(playouts, dealing, table, seed);
     if (cores == 1 && stop == null) return _compare(seen, legal, moves, (part) async => work(part));
     final workers = Workers(cores, work);
     var stopped = false;
@@ -175,7 +188,7 @@ final class NetSearchPlayer implements Player {
     SeatKnowledge seen,
     List<Action> legal,
     List<Action> moves,
-    Future<List<List<int>>> Function(_Part part) play,
+    Future<List<List<int>>> Function(DealsPart part) play,
   ) async {
     // The moves still in the race, with their results on the same deals.
     final all = [for (final move in moves) (move: move, results: <int>[])];
@@ -247,8 +260,8 @@ final class NetSearchPlayer implements Player {
 
   /// [_resultsPerDeal] of a [round], shared out over the [workers].
   Future<List<List<int>>> _share(
-    _Part round,
-    Workers<_Part, List<List<int>>> workers,
+    DealsPart round,
+    Workers<DealsPart, List<List<int>>> workers,
   ) async {
     final (:seen, :legal, :moves, :from, :count) = round;
     // Small parts, taken by whichever core is free: a phone's cores are not
@@ -269,11 +282,15 @@ final class NetSearchPlayer implements Player {
     ];
   }
 
-  /// For each move of a part, the chance to win the game ([winStepsAfter]) once
-  /// it is played out, on each of the same deals.
+  /// The seed of the [ViewDealer] that imagines the deals for [view], for a
+  /// player with this [seed].
+  static int dealSeed(int seed, PlayerView view) =>
+      seed * 100003 + view.handNo * 1009 + view.history.length;
+
+  /// The [DealsWork] in Dart.
   ///
   /// Static, so that a worker gets a copy of these arguments and not of [net].
-  static List<List<int>> Function(_Part part) _resultsPerDeal(
+  static DealsWork _resultsPerDeal(
     NetWeights playouts,
     NetWeights dealing,
     WinChances table,
@@ -285,7 +302,7 @@ final class NetSearchPlayer implements Player {
     final dealer = ViewDealer(
       seen,
       dealing,
-      seed: seed * 100003 + view.handNo * 1009 + view.history.length,
+      seed: dealSeed(seed, view),
     );
     final results = [for (final _ in moves) <int>[]];
     final choose = netMoves(playouts);

@@ -142,6 +142,12 @@ Future<void> _decideForEver(_Watched legal) async {
   ).lookAhead(_drawPosition().$1, legal);
 }
 
+/// Results of a part in which a knock always wins and any other move loses.
+List<List<int>> _knocksWin(DealsPart part) => [
+  for (final move in part.moves)
+    List.filled(part.count, move is Knock ? WinChances.certain : 0),
+];
+
 /// Seat 0 may knock with 3 points, at 95 to 0.
 final knockView = PlayerView(
   seat: 0,
@@ -387,6 +393,91 @@ void main() {
       final mixed = await look(net, other);
       expect(mixed.winChances.keys, own.winChances.keys);
       expect(mixed.winChances, isNot(own.winChances));
+    });
+
+    group('with a given work', () {
+      // [best] is worth most; the lead changes from deal to deal, so that a
+      // huge margin keeps every move in the race.
+      List<List<int>> results(DealsPart part, Action best) => [
+        for (final move in part.moves)
+          [
+            for (var n = part.from; n < part.from + part.count; n++)
+              move == best ? 60000 + (n.isEven ? 1000 : -1000) : 40000,
+          ],
+      ];
+
+      test('it is asked for every deal, in parts that follow each other, and '
+          'its results decide the move', () async {
+        final net = randomNet(netInputs, netOutputs, 2);
+        final moves = player(net).compared(knockView, knockLegal);
+        expect(moves, hasLength(greaterThan(2)));
+        // Whichever move is worth most is played, also the network's last one.
+        for (final best in moves) {
+          final parts = <DealsPart>[];
+          final look = await NetSearchPlayer(
+            net: net,
+            dealing: dealing,
+            seed: 8,
+            deals: 4,
+            mostDeals: 13,
+            margin: 1e9,
+            work: (part) {
+              parts.add(part);
+              return results(part, best);
+            },
+          ).lookAhead(knockView, knockLegal);
+          expect(
+            [for (final p in parts) (p.from, p.count)],
+            [(0, 4), (4, 4), (8, 5)],
+          );
+          for (final part in parts) {
+            expect(part.moves, moves);
+            expect(part.legal, knockLegal);
+            expect(part.seen.view, same(knockView));
+          }
+          expect(look.move, best);
+          expect(look.winChances.keys, moves);
+          for (final m in moves) {
+            // Of 13 deals one more is worth 1,000 steps more than less.
+            final chance = m == best ? .6 + .01 / 13 : .4;
+            expect(look.winChances[m], closeTo(chance, 1e-9));
+          }
+        }
+      });
+
+      test('it works in other isolates too', () async {
+        final look = await NetSearchPlayer(
+          net: randomNet(netInputs, netOutputs, 2),
+          dealing: dealing,
+          seed: 8,
+          cores: 3,
+          work: _knocksWin,
+        ).lookAhead(knockView, knockLegal);
+        expect(look.move, isA<Knock>());
+        expect(look.winChances.keys.whereType<Discard>(), isNotEmpty);
+        look.winChances.forEach((move, chance) {
+          expect(chance, move is Knock ? 1 : 0, reason: move.id);
+        });
+      });
+
+      test('mega takes it too', () async {
+        var deals = 0;
+        final p = NetSearchPlayer.mega(
+          net: randomNet(netInputs, netOutputs, 2),
+          dealing: dealing,
+          seed: 8,
+          work: (part) {
+            deals += part.count;
+            return _knocksWin(part);
+          },
+        );
+        await p.lookAhead(knockView, [Discard(c('K♣')), Knock(c('K♣'))]);
+        expect(deals, 120);
+      });
+    });
+
+    test('the seed of the deals comes from the hand and the move in it', () {
+      expect(NetSearchPlayer.dealSeed(8, knockView), 8 * 100003 + 1009 + 3);
     });
 
     test('goes gin when it can, whatever the network says', () async {
