@@ -28,11 +28,65 @@ final class BotError implements Exception {
   ].join('\n');
 }
 
-/// A bot in a process of its own, for one game. It gets the messages of
-/// `messages.dart`, one per line on its standard input, and answers a move
-/// message with `{"move":"…"}`.
-final class ProcessPlayer implements Player {
-  ProcessPlayer._(this._process, this.name, this.limit) {
+/// A bot that is another program, for one game.
+abstract interface class OtherBot implements Player {
+  /// Tells it how a hand ended.
+  void handOver(GameState over);
+
+  /// Ends the program and all it has started.
+  Future<void> close();
+}
+
+/// A bot in a process of its own. It gets the messages of `messages.dart`, one
+/// per line on its standard input, and answers a move message with
+/// `{"move":"…"}`.
+final class ProcessPlayer implements OtherBot {
+  ProcessPlayer._(this._program, this.name);
+
+  /// Runs [command] through `/bin/sh`. Without a [name] it is called by its
+  /// command. An answer that takes longer than [limit] is none.
+  static Future<ProcessPlayer> start(
+    String command, {
+    String? name,
+    Duration limit = const Duration(seconds: 120),
+  }) async => ProcessPlayer._(
+    await LineProcess.start('/bin/sh', ['-c', command], limit: limit),
+    name ?? command,
+  );
+
+  final LineProcess _program;
+
+  @override
+  final String name;
+
+  /// Throws a [BotError] unless the answer is one of [legal], in time.
+  @override
+  Future<Decision> decide(PlayerView view, List<Action> legal) async {
+    final question = jsonEncode(moveMessage(view, legal));
+    final (:line, :json) = await _program.askJson(question);
+    Never refuse(String problem) =>
+        throw BotError(problem, question: question, answer: line);
+
+    if (json case {'move': final String id}) {
+      for (final action in legal) {
+        if (action.id == id) return Decision(action);
+      }
+      refuse('The answer is not a legal move');
+    }
+    refuse('The answer has no "move"');
+  }
+
+  @override
+  void handOver(GameState over) =>
+      _program.tell(jsonEncode(handOverMessage(over)));
+
+  @override
+  Future<void> close() => _program.close();
+}
+
+/// A running program that answers questions, one line each.
+final class LineProcess {
+  LineProcess._(this._process, this.limit) {
     const lines = LineSplitter();
     // Bytes that are no UTF-8 are shown in the error, not one themselves.
     const text = Utf8Decoder(allowMalformed: true);
@@ -60,24 +114,19 @@ final class ProcessPlayer implements Player {
     _process.stdin.done.ignore();
   }
 
-  /// Runs [command] through `/bin/sh`. Without a [name] it is called by its
-  /// command. An answer that takes longer than [limit] is none.
-  static Future<ProcessPlayer> start(
-    String command, {
-    String? name,
-    Duration limit = const Duration(seconds: 120),
-  }) async => ProcessPlayer._(
+  /// Starts [program]. An answer that takes longer than [limit] is none.
+  static Future<LineProcess> start(
+    String program,
+    List<String> args, {
+    required Duration limit,
+  }) async => LineProcess._(
     // In a process group of its own, so that [close] can end all that the
-    // shell starts.
-    await Process.start('setsid', ['/bin/sh', '-c', command]),
-    name ?? command,
+    // program starts.
+    await Process.start('setsid', [program, ...args]),
     limit,
   );
 
   final Process _process;
-
-  @override
-  final String name;
 
   final Duration limit;
 
@@ -92,10 +141,10 @@ final class ProcessPlayer implements Player {
   final _outputEnded = Completer<void>();
   final _errorsEnded = Completer<void>();
 
-  /// Throws a [BotError] unless the answer is one of [legal], in time.
-  @override
-  Future<Decision> decide(PlayerView view, List<Action> legal) async {
-    final question = jsonEncode(moveMessage(view, legal));
+  /// The answer to [question], as it came and decoded.
+  ///
+  /// Throws a [BotError] if none comes in time or it is not JSON.
+  Future<({String line, Object? json})> askJson(String question) async {
     Never refuse(String problem, [String? answer]) =>
         throw BotError(problem, question: question, answer: answer);
 
@@ -121,25 +170,17 @@ final class ProcessPlayer implements Player {
         'no answer: its output ended${said.isEmpty ? '' : '. It wrote:\n$said'}',
       );
     }
-    final Object? decoded;
     try {
-      decoded = jsonDecode(answer);
+      return (line: answer, json: jsonDecode(answer) as Object?);
     } on FormatException {
       refuse('The answer is not JSON', answer);
     }
-    if (decoded case {'move': final String id}) {
-      for (final action in legal) {
-        if (action.id == id) return Decision(action);
-      }
-      refuse('The answer is not a legal move', answer);
-    }
-    refuse('The answer has no "move"', answer);
   }
 
-  /// Tells it how a hand ended.
-  void handOver(GameState over) {
+  /// Sends it [line], which needs no answer.
+  void tell(String line) {
     if (_outputEnded.isCompleted) return;
-    _process.stdin.writeln(jsonEncode(handOverMessage(over)));
+    _process.stdin.writeln(line);
   }
 
   static const _patience = Duration(seconds: 1);

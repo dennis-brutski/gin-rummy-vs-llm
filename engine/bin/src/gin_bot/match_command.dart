@@ -7,6 +7,7 @@ import 'package:gin_engine/cli.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 import '../duration_text.dart';
+import 'house_player.dart';
 import 'level_isolate.dart';
 import 'levels.dart';
 import 'match_record.dart';
@@ -14,12 +15,14 @@ import 'options.dart';
 import 'process_player.dart';
 
 /// `gin-bot match`: a level against another one or another program. An answer
-/// of that program may take as long as [limit].
+/// of that program may take as long as [limit]. Gin Against the House is built
+/// in [houseFolder], by default `house` next to this program.
 Future<int> matchCommand(
   List<String> args,
   StringSink out,
   StringSink err, {
   Duration limit = const Duration(seconds: 120),
+  String? houseFolder,
 }) async {
   int usage([String? why]) {
     if (why != null) err.writeln(why);
@@ -45,19 +48,32 @@ Future<int> matchCommand(
     return usage('--games must be even: each deal is played twice');
   }
   if (level == null || seed == null || jobs == null || jobs < 1) return usage();
-  if (vs == 'house' || vs == 'house:grandmaster') {
-    err.writeln('--vs $vs: Gin Against the House is not there yet');
+  final house = switch (vs) {
+    'house' || 'house:grandmaster' => (
+      folder: houseFolder ?? '$ownFolder/house',
+      grandmaster: vs != 'house',
+    ),
+    _ => null,
+  };
+  if (house != null && !isHouseBuilt(house.folder)) {
+    err.writeln(
+      '--vs $vs: Gin Against the House has to be built first, once. Run:\n'
+      '${houseBuildCommand(house.folder)}',
+    );
     return 1;
   }
   final opponent = Level.values.where((level) => level.id == vs).firstOrNull;
   // Meant as a level or a setting, not as a command.
-  if (opponent == null && RegExp(r'^(level\d*|house:.*)$').hasMatch(vs)) {
+  if (opponent == null &&
+      house == null &&
+      RegExp(r'^(level\d*|house:.*)$').hasMatch(vs)) {
     return usage('--vs $vs: there is no such opponent');
   }
 
   final match = _Match(
     level: level,
     opponent: opponent,
+    house: house,
     vs: vs,
     seed: seed,
     limit: limit,
@@ -130,11 +146,16 @@ typedef _OnGame = void Function(
   int left,
 );
 
-/// Side A is [level], side B its opponent: another level, or the command [vs].
+/// Where Gin Against the House was built, and which of its strengths plays.
+typedef _House = ({String folder, bool grandmaster});
+
+/// Side A is [level], side B its opponent: another level, Gin Against the House
+/// or the command [vs].
 final class _Match {
   _Match({
     required this.level,
     required this.opponent,
+    required this.house,
     required this.vs,
     required this.seed,
     required this.limit,
@@ -143,21 +164,37 @@ final class _Match {
 
   final Level level;
   final Level? opponent;
+  final _House? house;
   final String vs;
   final int seed;
   final Duration limit;
   final BotFiles files;
 
+  /// What side B is called.
+  String get opponentName => house == null ? vs : 'house';
+
+  /// What the summary says about side B; null for a command.
+  String? get opponentDetails => switch ((opponent, house)) {
+    (final level?, _) => _details(level),
+    (_, (folder: _, :final grandmaster)) =>
+      '${grandmaster ? 'grandmaster' : 'tournament'}, $houseCommit',
+    _ => null,
+  };
+
   /// All that decides how the games go, for the first line of the record.
   Map<String, Object?> get description => {
     'level': level.id,
     'opponent': vs,
-    'networks': [level.network, opponent?.network],
+    // The commit of the House has its networks.
+    'networks': [
+      level.network,
+      house == null ? opponent?.network : houseCommit,
+    ],
     'seed': seed,
   };
 
   final _isolates = <LevelIsolate>[];
-  final _programs = <ProcessPlayer>{};
+  final _programs = <OtherBot>{};
 
   /// Why the match stops; null while it goes on.
   _Stopped? _stopped;
@@ -244,17 +281,23 @@ final class _Match {
   /// seat 0 and then in seat 1.
   Future<PlayedGame> _game(int number, LevelIsolate isolate) async {
     final game = SeriesGame(seed + number ~/ 2, seatOfA: number % 2);
-    final program = opponent == null
-        ? await ProcessPlayer.start(vs, limit: limit)
-        : null;
+    final seedOfB = game.seed * 2 + 1;
+    final OtherBot? program = switch ((opponent, house)) {
+      (_?, _) => null,
+      (_, (:final folder, :final grandmaster)) => await HousePlayer.start(
+        folder,
+        grandmaster: grandmaster,
+        seed: seedOfB,
+        limit: limit,
+      ),
+      _ => await ProcessPlayer.start(vs, limit: limit),
+    };
     if (program != null) _programs.add(program);
     try {
       // It may have been stopped while the program started.
       if (_stopped case final stopped?) throw stopped;
       final a = _Timed(isolate.player(level, seed: game.seed * 2));
-      final b = _Timed(
-        program ?? isolate.player(opponent!, seed: game.seed * 2 + 1),
-      );
+      final b = _Timed(program ?? isolate.player(opponent!, seed: seedOfB));
       final played = await playSeriesGame(
         game,
         a: (_) => ContestRules(a),
@@ -316,7 +359,7 @@ String _progressLine(
   ({Duration elapsed, int done}) clock,
   int left,
 ) {
-  final a = match.level.id, b = match.vs;
+  final a = match.level.id, b = match.opponentName;
   final result = switch (game.winner) {
     Side.a => '$a won',
     Side.b => '$b won',
@@ -331,7 +374,7 @@ String _progressLine(
 
 /// The summary of [games], which are all of the match, in order.
 void _report(StringSink out, _Match match, List<PlayedGame> games) {
-  final a = match.level.id, b = match.vs;
+  final a = match.level.id, b = match.opponentName;
   // Side A's share of each deal. A game nobody won is half a win for both.
   double share(PlayedGame game) => switch (game.winner) {
     Side.a => .5,
@@ -346,8 +389,6 @@ void _report(StringSink out, _Match match, List<PlayedGame> games) {
   final (:lo, :hi) = dealInterval(shares);
   final nobody = games.where((game) => game.winner == null).length;
 
-  String player(String name, Level? level) =>
-      level == null ? name : '$name (${level.network}, ${level.search})';
   String time(Side side) {
     final moves = games.fold(0, (sum, g) => sum + g.moves[side.index]);
     final micros = games.fold(0, (sum, g) => sum + g.micros[side.index]);
@@ -357,8 +398,12 @@ void _report(StringSink out, _Match match, List<PlayedGame> games) {
   }
 
   final deals = shares.length;
+  final details = match.opponentDetails;
   out
-    ..writeln('${player(a, match.level)} vs ${player(b, match.opponent)}')
+    ..writeln(
+      '$a (${_details(match.level)}) vs '
+      '$b${details == null ? '' : ' ($details)'}',
+    )
     ..writeln(
       '${games.length} games: $deals ${deals == 1 ? 'deal' : 'deals'}, '
       'each played twice with seats swapped',
@@ -375,5 +420,7 @@ void _report(StringSink out, _Match match, List<PlayedGame> games) {
   }
   out.writeln('time per move: $a ${time(Side.a)}, $b ${time(Side.b)}');
 }
+
+String _details(Level level) => '${level.network}, ${level.search}';
 
 String _pct(double x) => (x * 100).toStringAsFixed(1);

@@ -281,13 +281,20 @@ void main() {
       expect(_withoutTimes(three.out), _withoutTimes(one.out));
     });
 
-    test('says that the House is not there yet', () async {
+    test('says how to build the House', () async {
+      final empty = _temp.createTempSync('house ');
       for (final house in ['house', 'house:grandmaster']) {
-        final (:code, :out, :err) = await _match(house);
+        final out = StringBuffer(), err = StringBuffer();
+        final code = await matchCommand(
+          ['--level', '1', '--vs', house, '--files', _temp.path],
+          out,
+          err,
+          houseFolder: empty.path,
+        );
         expect(code, 1);
-        expect(out, isEmpty);
-        expect(err, contains(house));
-        expect(err, contains('not there yet'));
+        expect('$out', isEmpty);
+        expect('$err', contains('--vs $house'));
+        expect('$err', contains("bash '${empty.path}/build.sh'"));
       }
     });
 
