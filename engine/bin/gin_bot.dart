@@ -7,6 +7,8 @@
 //
 // Levels 2 and 3 also need libfastnet.so in the folder of --files: see
 // bin/native/playout.rs.
+//
+// For `--vs house`, Gin Against the House, see bin/house/README.md.
 import 'dart:io';
 
 import 'src/gin_bot/match_command.dart';
