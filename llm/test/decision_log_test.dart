@@ -197,6 +197,13 @@ void main() {
     });
   });
 
+  test('the game line has the networks by seat when they are given', () async {
+    final out = _log();
+    final r = await playGame([GreedyPlayer(), GreedyPlayer()], 3);
+    out.log.onGameEnd(r, ['human', 'bot'], networks: [null, 'net1024-r4']);
+    expect(_decoded(out.lines).single['networks'], [null, 'net1024-r4']);
+  });
+
   test('the game line lists the winner of every hand, null if drawn', () {
     HandResult knock(int winner) => HandResult(
       kind: EndKind.knock,

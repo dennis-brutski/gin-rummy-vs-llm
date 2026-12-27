@@ -23,10 +23,10 @@ List<Card> _cards(String text) => Card.parseAll(text);
 /// Hand A of the plan: `2♥ 3♥ 4♥` or `4♣ 4♥ 4♠`, and `7♦ 8♦ 9♦ 10♦`.
 final _handA = _cards('A♠ 2♥ 3♥ 4♣ 4♥ 4♠ 7♦ 8♦ 9♦ 10♦');
 
-/// You, to move at [p], against the Neural bot; disposed after the test.
+/// You, to move at [p], against the Level 1 bot; disposed after the test.
 GameController _controller(Position p) {
   final c = GameController(
-    seats: [humanSeat(), neuralSeat()],
+    seats: [humanSeat(), level1Seat()],
     seed: p.seed,
     store: MemoryGameStore(),
     replay: p.actions,

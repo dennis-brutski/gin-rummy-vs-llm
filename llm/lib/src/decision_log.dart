@@ -68,8 +68,14 @@ final class DecisionLog {
     );
   }
 
-  /// [playerTypes] by seat, e.g. `local_llm`, `bot`, `human`.
-  void onGameEnd(GameRecord r, List<String> playerTypes) {
+  /// [playerTypes] by seat, e.g. `local_llm`, `bot`, `human`. [networks] by
+  /// seat: the name of a bot's network, null for a human or a model; left out
+  /// of the line when empty.
+  void onGameEnd(
+    GameRecord r,
+    List<String> playerTypes, {
+    List<String?> networks = const [],
+  }) {
     write(
       jsonEncode({
         'type': 'game',
@@ -82,6 +88,7 @@ final class DecisionLog {
         'hands': r.hands,
         // The winning seat of every hand in order; null for a drawn hand.
         'hand_winners': [for (final h in r.handResults) h.winner],
+        if (networks.isNotEmpty) 'networks': networks,
         'device': ?device,
       }),
     );

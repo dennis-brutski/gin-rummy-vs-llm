@@ -46,7 +46,7 @@ class _BrokenNet implements NetSource {
   Future<ByteData> bytes() async => ByteData(100);
 }
 
-final _nets = [_FileNet(NetAsset.neuralBot), _FileNet(NetAsset.handDeal)];
+final _nets = [_FileNet(NetAsset.net512), _FileNet(NetAsset.handDeal)];
 
 /// The weights of [nets], for a player in the isolate of the test.
 Future<List<NetWeights>> _parsed(List<NetSource> nets) async => [
@@ -85,15 +85,16 @@ BackgroundPlayer _search({
   isolate: isolate,
 );
 
-/// The Mega bot's network with few deals.
-NetSearchPlayer _smallMega(int seed, List<NetWeights> nets) => NetSearchPlayer(
-  net: nets[0],
-  dealing: nets[1],
-  seed: seed,
-  deals: 20,
-  mostDeals: 40,
-  cores: 2,
-);
+/// The Level 3 bot's network with few deals.
+NetSearchPlayer _smallLevel3(int seed, List<NetWeights> nets) =>
+    NetSearchPlayer(
+      net: nets[0],
+      dealing: nets[1],
+      seed: seed,
+      deals: 20,
+      mostDeals: 40,
+      cores: 2,
+    );
 
 /// The weights [_tellsIfKept] got last, in the isolate it ran in.
 NetWeights? _last;
@@ -182,7 +183,7 @@ void main() {
       final d = await _search(
         nets: [
           _FileNet(
-            NetAsset.neuralBot,
+            NetAsset.net512,
             before: () =>
                 Future<void>.delayed(const Duration(milliseconds: 200)),
           ),
@@ -210,7 +211,7 @@ void main() {
       final [net, dealing] = await _parsed(_nets);
       final engine = NetSearchPlayer(net: net, dealing: dealing, seed: 11);
       final (view, legal) = _position(engine);
-      final look = await newThinkingNeuralPlayer(seed: 11)
+      final look = await newLevel2Player(seed: 11)
           .lookAhead(view, legal, stop: never);
       final expected = await engine.lookAhead(view, legal);
       expect(look!.move, expected.move);
@@ -247,7 +248,7 @@ void main() {
         deals: 1000000,
         mostDeals: 1000000,
         nets: [
-          _FileNet(NetAsset.neuralBot, before: () => loading.future),
+          _FileNet(NetAsset.net512, before: () => loading.future),
           _nets[1],
         ],
       ).lookAhead(view, legal, stop: stop.future);
@@ -277,7 +278,7 @@ void main() {
 
   test('weights that do not load are told to whoever asked', () async {
     final net = _FileNet(
-      NetAsset.neuralBot,
+      NetAsset.net512,
       before: () async => throw StateError('no weights'),
     );
     final engine = await _engineSearch();
@@ -296,7 +297,7 @@ void main() {
     test('gets the weights once, for every player, and the isolate of the '
         'screen never reads them', () async {
       final asset = NetAsset(
-        NetAsset.neuralBot.path,
+        NetAsset.net512.path,
         inputs: netInputs,
         outputs: netOutputs,
       );
@@ -340,16 +341,17 @@ void main() {
       );
     });
 
-    test('gives the answers of the engine with the Mega bot\'s '
+    test('gives the answers of the engine with the Level 3 bot\'s '
         'network', () async {
       final nets = [
-        for (final asset in [NetAsset.mega, NetAsset.handDeal]) _FileNet(asset),
+        for (final asset in [NetAsset.net1024, NetAsset.handDeal])
+          _FileNet(asset),
       ];
-      final engine = _smallMega(11, await _parsed(nets));
+      final engine = _smallLevel3(11, await _parsed(nets));
       final (view, legal) = _position(engine);
       final look = await _search(
         nets: nets,
-        newPlayer: _smallMega,
+        newPlayer: _smallLevel3,
       ).lookAhead(view, legal, stop: never);
       final expected = await engine.lookAhead(view, legal);
       expect(look!.move, expected.move);
@@ -385,7 +387,7 @@ void main() {
 
     test('answers again after a search was stopped, with the same '
         'weights', () async {
-      final nets = [_FileNet(NetAsset.neuralBot), _FileNet(NetAsset.handDeal)];
+      final nets = [_FileNet(NetAsset.net512), _FileNet(NetAsset.handDeal)];
       final isolate = SearchIsolate();
       final engine = await _engineSearch();
       final (view, legal) = _position(engine);
@@ -443,7 +445,7 @@ void main() {
     final search = BackgroundPlayer(
       name: 'search',
       nets: [
-        _FileNet(NetAsset.neuralBot, before: () => throw StateError('loaded')),
+        _FileNet(NetAsset.net512, before: () => throw StateError('loaded')),
       ],
       newPlayer: (_, _) => throw StateError('made'),
     );
@@ -457,10 +459,7 @@ void main() {
   });
 
   test('without a seed, each takes a random one', () {
-    expect(
-      {for (var i = 0; i < 5; i++) newThinkingNeuralPlayer().seed}.length,
-      5,
-    );
+    expect({for (var i = 0; i < 5; i++) newLevel2Player().seed}.length, 5);
   });
 
   test('sends nothing of the app to the isolate', () async {
@@ -472,7 +471,7 @@ void main() {
     final d = await _search(
       nets: [
         _FileNet(
-          NetAsset.neuralBot,
+          NetAsset.net512,
           before: () async => expect(port.sendPort, isNotNull),
         ),
         _nets[1],
@@ -482,7 +481,7 @@ void main() {
   });
 
   test('the thinking bots are named by their ids', () {
-    for (final id in ['neural-search', 'mega']) {
+    for (final id in ['level2', 'level3']) {
       expect(
         botById(id)!.newPlayer(),
         isA<BackgroundPlayer>().having((p) => p.name, 'name', id),

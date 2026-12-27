@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/opponent.dart';
 import '../models/opponent_roster.dart';
+import 'bots_screen.dart';
+import 'icon_control.dart';
 import 'theme.dart';
 
 /// What a screen reader says for [o]'s tile: name, [badge] (models), then the
@@ -11,7 +13,8 @@ String opponentLabel(Opponent o, {String? badge}) =>
 
 /// The Bots and Models sections where an opponent is picked. Each has a header
 /// that opens and closes it, and a tile for each opponent. Bots start open and
-/// Models closed, and without a model there is no Models section.
+/// Models closed, and without a model there is no Models section. A `?` button
+/// beside the Bots header opens [BotsScreen].
 class OpponentSections extends StatefulWidget {
   const OpponentSections({
     super.key,
@@ -74,6 +77,7 @@ class _OpponentSectionsState extends State<OpponentSections> {
           [for (final b in roster.bots) (opponent: b, installed: null)],
           open: _botsOpen,
           onTap: () => setState(() => _botsOpen = !_botsOpen),
+          action: const _BotsHelpButton(),
         ),
         if (models.isNotEmpty)
           ..._section(
@@ -91,6 +95,7 @@ class _OpponentSectionsState extends State<OpponentSections> {
     List<_Entry> entries, {
     required bool open,
     required VoidCallback onTap,
+    Widget? action,
   }) {
     final OpponentSections(:seat, :selected) = widget;
     return [
@@ -104,12 +109,28 @@ class _OpponentSectionsState extends State<OpponentSections> {
         accent: widget.accent,
         expanded: open,
         onTap: onTap,
+        action: action,
       ),
       if (open)
         for (final (:opponent, :installed) in entries)
           widget.tile(opponent, installed: installed),
     ];
   }
+}
+
+/// The `?` that opens [BotsScreen].
+class _BotsHelpButton extends StatelessWidget {
+  const _BotsHelpButton();
+
+  @override
+  Widget build(BuildContext context) => IconControl(
+    label: botsScreenTitle,
+    icon: Icons.question_mark_rounded,
+    inBar: true,
+    onPressed: () =>
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => const BotsScreen())),
+  );
 }
 
 /// The header button of the Bots or Models section where an opponent is
@@ -126,6 +147,7 @@ class _SectionHeader extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.accent,
+    this.action,
   });
 
   final String title;
@@ -138,54 +160,67 @@ class _SectionHeader extends StatelessWidget {
   final String? selected;
   final Color? accent;
 
+  /// A button at the right of the header, apart from it.
+  final Widget? action;
+
   @override
   Widget build(BuildContext context) {
     final pick = expanded || selected == null ? null : 'Selected: $selected';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          label: ['$label, ${names.length}', ?pick].join(', '),
-          button: true,
-          expanded: expanded,
-          onTap: onTap,
-          excludeSemantics: true,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Row(
-                children: [
-                  Text(
-                    title.toUpperCase(),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      letterSpacing: 1,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.muted,
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: ['$label, ${names.length}', ?pick].join(', '),
+                button: true,
+                expanded: expanded,
+                onTap: onTap,
+                excludeSemantics: true,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: onTap,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Row(
+                      children: [
+                        Text(
+                          title.toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            letterSpacing: 1,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${names.length}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                        const Spacer(),
+                        Icon(
+                          expanded
+                              ? Icons.expand_less_rounded
+                              : Icons.expand_more_rounded,
+                          size: 22,
+                          color: AppColors.muted,
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${names.length}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.muted,
-                    ),
-                  ),
-                  const Spacer(),
-                  Icon(
-                    expanded
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
-                    size: 22,
-                    color: AppColors.muted,
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+            if (action case final action?) ...[
+              const SizedBox(width: 8),
+              action,
+            ],
+          ],
         ),
         if (!expanded)
           ExcludeSemantics(

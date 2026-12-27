@@ -53,14 +53,14 @@ class OpponentRoster implements Listenable {
   /// Who plays a match in seat 1 and seat 2 when the user picked [first] and
   /// [second] (null: no pick): the pick unless it is no longer installed, else
   /// the first installed model for seat 1 and the second for seat 2, or the
-  /// Neural bot without one.
+  /// Level 1 bot without one.
   (Opponent, Opponent) matchPlayers(Opponent? first, Opponent? second) =>
       (_matchPlayer(0, first), _matchPlayer(1, second));
 
   Opponent _matchPlayer(int seat, Opponent? pick) =>
       (pick == null ? null : _current(pick)) ??
       installedModels.elementAtOrNull(seat) ??
-      neuralBot;
+      level1Bot;
 
   /// The one with [o]'s id among those who can play now, or null.
   Opponent? _current(Opponent o) {

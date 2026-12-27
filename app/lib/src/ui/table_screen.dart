@@ -54,7 +54,7 @@ class TableScreen extends StatefulWidget {
   /// What the table shows besides the game.
   final Settings settings;
 
-  /// The guess and the Neural bot's chances on the chips, for [controller] and
+  /// The guess and the Level 1 bot's chances on the chips, for [controller] and
   /// [settings]; the caller disposes it. By default the table makes its own.
   final TableInsights? insights;
 
@@ -802,7 +802,7 @@ class _OverlayLine extends StatelessWidget {
       null => null,
       _ when looking => 'Quick guess · still thinking…',
       true => 'Your chance to win the game',
-      false => 'How often the Neural bot plays each move',
+      false => 'How often the Level 1 bot plays each move',
     };
     return SizedBox(
       height: height,

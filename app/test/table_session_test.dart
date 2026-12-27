@@ -149,7 +149,7 @@ GameController _controller({
   bool humanFirst = true,
 }) {
   final human = humanSeat();
-  final bot = neuralSeat(ScriptedPlayer());
+  final bot = level1Seat(ScriptedPlayer());
   final c = GameController(
     seats: humanFirst ? [human, bot] : [bot, human],
     seed: seed,
@@ -202,7 +202,7 @@ void main() {
       expect(_labels(s), ['Take ${c.state.discardPile.last}', 'Pass']);
       expect(
         s.status,
-        'Neural bot passed. Your turn: take the upcard or pass.',
+        'Level 1 bot passed. Your turn: take the upcard or pass.',
       );
     });
 
@@ -685,7 +685,7 @@ void main() {
       expect(s.status, 'Your turn: take the upcard or pass.');
       await _action(s, 'Pass').run!();
       await pumpEventQueue();
-      expect(s.status, 'Neural bot passed. Your turn: draw a card.');
+      expect(s.status, 'Level 1 bot passed. Your turn: draw a card.');
       s.onStock!();
       await pumpEventQueue();
       expect(s.status, 'Your turn: discard a card.');
@@ -694,7 +694,7 @@ void main() {
     test('the opponent to play', () {
       final c = _controller(replay: const ['pass']);
       final s = _session(c);
-      expect(s.status, 'Neural bot to play.');
+      expect(s.status, 'Level 1 bot to play.');
     });
 
     test('names the card the opponent took from the discard', () async {
@@ -713,7 +713,7 @@ void main() {
       final discarded = c.state.discardPile.last;
       expect(
         s.status,
-        'Neural bot took ${taken.card} from the discard and discarded '
+        'Level 1 bot took ${taken.card} from the discard and discarded '
         '$discarded. Your turn: draw a card.',
       );
     });
@@ -727,7 +727,7 @@ void main() {
       final discarded = c.state.discardPile.last;
       expect(
         s.status,
-        'Neural bot took $up from the discard and discarded $discarded. '
+        'Level 1 bot took $up from the discard and discarded $discarded. '
         'Your turn: draw a card.',
       );
     });
@@ -747,7 +747,7 @@ void main() {
       final discarded = c.state.discardPile.last;
       expect(
         s.status,
-        'Neural bot drew from the stock and discarded $discarded. '
+        'Level 1 bot drew from the stock and discarded $discarded. '
         'Your turn: draw a card.',
       );
     });

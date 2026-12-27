@@ -19,7 +19,7 @@ typedef LookAheadRun =
     });
 
 /// What the debug settings show on the table, without widgets: the
-/// opponent's guess of your hand and what the Neural bots think of each of
+/// opponent's guess of your hand and what the bots think of each of
 /// your moves, for the state the game is in. Loads and works out nothing
 /// while a setting is off.
 ///
@@ -30,12 +30,12 @@ class TableInsights extends ChangeNotifier {
     required this.controller,
     required this.settings,
     Future<NetWeights> Function()? guessWeights,
-    this._neuralBot = newNeuralPlayer,
+    this._level1Bot = newLevel1Player,
     LookAheadRun? lookAhead,
-    LookAheadRun? megaLookAhead,
+    LookAheadRun? level3LookAhead,
   }) : _guessWeights = guessWeights ?? NetAsset.handGuess.load,
-       _lookAhead = lookAhead ?? newThinkingNeuralPlayer().lookAhead,
-       _megaLookAhead = megaLookAhead ?? newMegaPlayer().lookAhead,
+       _lookAhead = lookAhead ?? newLevel2Player().lookAhead,
+       _level3LookAhead = level3LookAhead ?? newLevel3Player().lookAhead,
        _guessOn = settings.showGuess {
     if (_guessOn) _loadGuessNet();
     _followTurn();
@@ -49,12 +49,12 @@ class TableInsights extends ChangeNotifier {
   /// Loads the guessing network for [Settings.showGuess].
   final Future<NetWeights> Function() _guessWeights;
 
-  /// Makes the Neural bot of [Settings.showNeuralMoves].
-  final NetPlayer Function() _neuralBot;
+  /// Makes the Level 1 bot of [Settings.showNeuralMoves].
+  final NetPlayer Function() _level1Bot;
 
-  /// Ask the Thinking Neural bot and the Mega bot, by [Settings.megaMoves].
+  /// Ask the Level 2 bot and the Level 3 bot, by [Settings.level3Moves].
   final LookAheadRun _lookAhead;
-  final LookAheadRun _megaLookAhead;
+  final LookAheadRun _level3LookAhead;
 
   /// [Settings.showGuess] as last followed, to see when it is switched on.
   bool _guessOn;
@@ -66,17 +66,17 @@ class TableInsights extends ChangeNotifier {
   GameState? _guessedFor;
   Map<Card, double>? _guesses;
 
-  /// The Neural bot, made when first needed.
-  late final NetPlayer _bot = _neuralBot();
+  /// The Level 1 bot, made when first needed.
+  late final NetPlayer _bot = _level1Bot();
 
   /// The state [_moveChances] were worked out for.
   GameState? _scoredFor;
   MoveChances? _moveChances;
 
-  /// The state a thinking bot was last asked about, whether that was the Mega
-  /// bot, and what stops it while it thinks.
+  /// The state a thinking bot was last asked about, whether that was the
+  /// Level 3 bot, and what stops it while it thinks.
   GameState? _lookedAt;
-  bool _lookedMega = false;
+  bool _lookedLevel3 = false;
   Completer<void>? _stop;
 
   bool _disposed = false;
@@ -108,7 +108,7 @@ class TableInsights extends ChangeNotifier {
   /// Whether the thinking bot is still at work on your moves.
   bool get lookingAhead => _stop != null;
 
-  /// At first how likely the Neural bot is to choose each of your legal moves
+  /// At first how likely the Level 1 bot is to choose each of your legal moves
   /// and the move it would play; once the thinking bot is done, your
   /// chance to win after each move it compared, and its move. When it had
   /// nothing to compare, only the marked move is its own. Both see only what
@@ -139,11 +139,11 @@ class TableInsights extends ChangeNotifier {
   void _followTurn() {
     final yours = settings.showNeuralMoves && controller.humanLegal.isNotEmpty;
     final s = yours ? controller.state : null;
-    final mega = settings.megaMoves;
-    if (identical(s, _lookedAt) && (s == null || mega == _lookedMega)) return;
+    final level3 = settings.level3Moves;
+    if (identical(s, _lookedAt) && (s == null || level3 == _lookedLevel3)) return;
     _stopLooking();
     _lookedAt = s;
-    _lookedMega = mega;
+    _lookedLevel3 = level3;
     if (s != null) unawaited(_look(s, controller.humanLegal));
   }
 
@@ -153,7 +153,7 @@ class TableInsights extends ChangeNotifier {
     _scoredFor = null;
     LookAhead? look;
     try {
-      final ask = _lookedMega ? _megaLookAhead : _lookAhead;
+      final ask = _lookedLevel3 ? _level3LookAhead : _lookAhead;
       look = await ask(viewFor(s, _you), legal, stop: stop.future);
     } on Object catch (e) {
       debugPrint('No look ahead: $e');

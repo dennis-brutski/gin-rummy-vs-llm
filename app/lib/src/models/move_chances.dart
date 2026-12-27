@@ -9,7 +9,7 @@ String chanceText(double chance) {
 }
 
 /// What a move shows of the bot's view: a [chance] (0 to 1) and whether it is
-/// the move the bot would play ([best]). The chance is how likely the Neural
+/// the move the bot would play ([best]). The chance is how likely the Level 1
 /// bot is to choose the move or, with [toWin], your chance to win the game
 /// after it, as the thinking bot of the settings sees it.
 final class MoveChance {
@@ -25,7 +25,7 @@ final class MoveChance {
   /// What a screen reader adds to the move's value.
   String get semantics => toWin
       ? "$text to win${best ? ", best move" : ''}"
-      : "Neural bot $text${best ? ", Neural bot's move" : ''}";
+      : "Level 1 bot $text${best ? ", Level 1 bot's move" : ''}";
 }
 
 /// The chances of your legal moves, placed where each move is made: the stock,
@@ -33,7 +33,7 @@ final class MoveChance {
 final class MoveChances {
   const MoveChances(this.chances, this.move, {this.toWin = false});
 
-  /// How likely the Neural bot is to choose each legal move, together 1; or,
+  /// How likely the Level 1 bot is to choose each legal move, together 1; or,
   /// with [toWin], your chance to win the game after each move that the
   /// thinking bot compared.
   final Map<Action, double> chances;

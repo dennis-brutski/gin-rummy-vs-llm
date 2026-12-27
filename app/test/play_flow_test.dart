@@ -50,33 +50,33 @@ Future<void> _knock(WidgetTester tester, Card card) async {
   expect(find.byType(HandResultScreen), findsOneWidget);
 }
 
-/// Starts a game against the Neural bot and waits for the table.
+/// Starts a game against the Level 1 bot and waits for the table.
 Future<void> _openTable(WidgetTester tester) async {
   setPhoneView(tester);
   await tester.pumpWidget(_app(seed: 1));
   await tester.pumpAndSettle();
   await tester.tap(find.text('New game'));
   await tester.pumpAndSettle();
-  await tester.tap(find.bySemanticsLabel(RegExp('^Neural bot, ')));
+  await tester.tap(find.bySemanticsLabel(RegExp('^Level 1 bot, ')));
   await tester.pumpAndSettle();
   expect(find.byType(TableScreen), findsOneWidget);
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(NetAsset.neuralBot.load);
+  setUpAll(NetAsset.net512.load);
 
   testWidgets('home, new game against a bot, knock, result, next hand', (
     tester,
   ) async {
-    final Position(:seed, :actions) = neuralKnockChoicePosition;
+    final Position(:seed, :actions) = level1KnockChoicePosition;
     setPhoneView(tester);
     await tester.pumpWidget(_app(seed: seed));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('New game'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel(RegExp('^Neural bot, ')));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Level 1 bot, ')));
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsOneWidget);
     final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
@@ -121,7 +121,7 @@ void main() {
     await games.save(
       SavedGame(
         seed: knockChoicePosition.seed,
-        players: ['human', 'neural'],
+        players: ['human', 'level1'],
         actions: knockChoicePosition.actions,
       ),
     );
@@ -155,7 +155,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsNothing);
     expect(
-      find.bySemanticsLabel(RegExp(r'^Continue game, Hand 1 vs Neural bot')),
+      find.bySemanticsLabel(RegExp(r'^Continue game, Hand 1 vs Level 1 bot')),
       findsOneWidget,
     );
   });
@@ -172,7 +172,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsNothing);
     expect(find.text('Choose opponent'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel(RegExp('^Neural bot, ')));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Level 1 bot, ')));
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsOneWidget);
   });

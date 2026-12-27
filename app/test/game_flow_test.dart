@@ -20,7 +20,7 @@ const _delay = Duration(seconds: 3);
 class _Controller extends GameController {
   _Controller(Position at)
     : super(
-        seats: [neuralSeat(), neuralSeat()],
+        seats: [level1Seat(), level1Seat()],
         seed: at.seed,
         store: MemoryGameStore(),
         replay: at.actions,

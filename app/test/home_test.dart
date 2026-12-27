@@ -140,14 +140,14 @@ Future<void> _tapTile(WidgetTester tester, Finder tile) async {
 Future<void> _playBot(WidgetTester tester) async {
   await tester.tap(find.text('New game'));
   await tester.pumpAndSettle();
-  await tester.tap(_opponentTile(neuralBot));
+  await tester.tap(_opponentTile(level1Bot));
   await tester.pumpAndSettle();
   expect(find.byType(TableScreen), findsOneWidget);
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(NetAsset.neuralBot.load);
+  setUpAll(NetAsset.net512.load);
 
   late FakeDeviceServices device;
   setUp(() => device = FakeDeviceServices());
@@ -165,7 +165,7 @@ void main() {
 
     final first = legalActions(newGame(7)).first.id;
     await games.save(
-      SavedGame(seed: 7, players: ['human', 'neural'], actions: [first]),
+      SavedGame(seed: 7, players: ['human', 'level1'], actions: [first]),
     );
     await tester.pumpWidget(const SizedBox());
     await _pumpApp(
@@ -192,7 +192,7 @@ void main() {
     testWidgets('new game against the ${bot.label} opens the table', (
       tester,
     ) async {
-      // Starts as on the phone, which readies the Neural bot.
+      // Starts as on the phone, which readies the Level 1 bot.
       final started = await GinApp.onPhone(
         device,
         documents: device.dir,
@@ -269,8 +269,8 @@ void main() {
     // The bots come first.
     final tops = [
       for (final tile in [
-        _opponentTile(neuralBot),
-        _opponentTile(botById('neural-search')!),
+        _opponentTile(level1Bot),
+        _opponentTile(botById('level2')!),
         _modelTile(testModels[0], 'Not downloaded'),
       ])
         tester.getTopLeft(tile).dy,
@@ -391,7 +391,7 @@ void main() {
         find.text('~3100 MB'),
         mode == AnswerMode.score ? findsNothing : findsOneWidget,
       );
-      expect(find.text(neuralBot.description), findsOneWidget);
+      expect(find.text(level1Bot.description), findsOneWidget);
     });
   }
 
@@ -589,7 +589,7 @@ void main() {
     expect(saved.showReasoningLive, isFalse);
   });
 
-  testWidgets("the Debug section has the Neural bot's switch, off", (
+  testWidgets("the Debug section has the switch for a bot's moves, off", (
     tester,
   ) async {
     await _pumpApp(
@@ -600,7 +600,7 @@ void main() {
     );
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
-    const title = "Show Neural bot's moves";
+    const title = "Show a bot's moves";
     expect(find.text(title), findsOneWidget);
     expect(
       find.text(
@@ -614,26 +614,26 @@ void main() {
       tester.getTopLeft(find.text(title)).dy,
       greaterThan(tester.getTopLeft(find.text("Show opponent's guess")).dy),
     );
-    final neuralSwitch = find.descendant(
+    final movesSwitch = find.descendant(
       of: find.bySemanticsLabel(title),
       matching: find.byType(Switch),
     );
-    expect(tester.widget<Switch>(neuralSwitch).value, isFalse);
+    expect(tester.widget<Switch>(movesSwitch).value, isFalse);
 
     await tester.tap(find.bySemanticsLabel(title));
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(neuralSwitch).value, isTrue);
+    expect(tester.widget<Switch>(movesSwitch).value, isTrue);
     final saved = Settings.load(File('${device.dir.path}/settings.json'));
     expect(saved.showNeuralMoves, isTrue);
     expect(saved.showGuess, isFalse);
   });
 
   group("the rows of the bot that thinks about the player's moves", () {
-    late final mega = find.bySemanticsLabel('big1024-r4, Strongest, thinks longer');
+    late final level3 = find.bySemanticsLabel('Level 3 bot, Thinks longer');
     late final thinking = find.bySemanticsLabel(
-      'Thinking Neural bot, Answers faster',
+      'Level 2 bot, Answers faster',
     );
-    late final toggle = find.bySemanticsLabel("Show Neural bot's moves");
+    late final toggle = find.bySemanticsLabel("Show a bot's moves");
 
     Settings saved() => Settings.load(File('${device.dir.path}/settings.json'));
 
@@ -714,24 +714,24 @@ void main() {
       tester,
     ) async {
       await openSettings(tester);
-      expectRow(tester, mega, picked: false, enabled: false);
+      expectRow(tester, level3, picked: false, enabled: false);
       expectRow(tester, thinking, picked: true, enabled: false);
       expect(
-        tester.getTopLeft(mega).dy,
+        tester.getTopLeft(level3).dy,
         lessThan(tester.getTopLeft(thinking).dy),
       );
       final opacity = find.ancestor(
-        of: find.text('big1024-r4'),
+        of: find.text('Level 3 bot'),
         matching: find.byWidgetPredicate(
           (w) => w is Opacity && w.opacity == 0.4,
         ),
       );
       expect(opacity, findsOneWidget);
 
-      await tap(tester, mega);
-      expectRow(tester, mega, picked: false, enabled: false);
+      await tap(tester, level3);
+      expectRow(tester, level3, picked: false, enabled: false);
       expectRow(tester, thinking, picked: true, enabled: false);
-      expect(saved().megaMoves, isFalse);
+      expect(saved().level3Moves, isFalse);
 
       await tap(tester, toggle);
       expect(opacity, findsNothing);
@@ -742,26 +742,26 @@ void main() {
     ) async {
       await openSettings(tester);
       await tap(tester, toggle);
-      expectRow(tester, mega, picked: false, enabled: true);
+      expectRow(tester, level3, picked: false, enabled: true);
       expectRow(tester, thinking, picked: true, enabled: true);
 
-      await tap(tester, mega);
-      expectRow(tester, mega, picked: true, enabled: true);
+      await tap(tester, level3);
+      expectRow(tester, level3, picked: true, enabled: true);
       expectRow(tester, thinking, picked: false, enabled: true);
-      expect(saved().megaMoves, isTrue);
+      expect(saved().level3Moves, isTrue);
       expect(saved().showNeuralMoves, isTrue);
 
       await tap(tester, toggle);
-      expectRow(tester, mega, picked: true, enabled: false);
-      expect(saved().megaMoves, isTrue);
+      expectRow(tester, level3, picked: true, enabled: false);
+      expect(saved().level3Moves, isTrue);
       expect(saved().showNeuralMoves, isFalse);
 
       await tap(tester, toggle);
-      expectRow(tester, mega, picked: true, enabled: true);
+      expectRow(tester, level3, picked: true, enabled: true);
 
       await tap(tester, thinking);
       expectRow(tester, thinking, picked: true, enabled: true);
-      expect(saved().megaMoves, isFalse);
+      expect(saved().level3Moves, isFalse);
     });
 
     testWidgets('have an amber dot when picked and a muted ring when not', (
@@ -769,7 +769,7 @@ void main() {
     ) async {
       await openSettings(tester, settings: Settings(showNeuralMoves: true));
       expect(dotColours(tester, thinking), [AppColors.amber, AppColors.amber]);
-      expect(dotColours(tester, mega), [AppColors.muted]);
+      expect(dotColours(tester, level3), [AppColors.muted]);
     });
 
     testWidgets('are as wide as the switch above and can be tapped at the '
@@ -777,22 +777,22 @@ void main() {
       await openSettings(tester, settings: Settings(showNeuralMoves: true));
       await tester.ensureVisible(thinking);
       await tester.pumpAndSettle();
-      final row = tester.getRect(mega);
+      final row = tester.getRect(level3);
       final above = tester.getRect(toggle);
       expect(row.left, above.left);
       expect(row.right, above.right);
       expect(row.height, greaterThanOrEqualTo(52));
       // The indent, the ring and the gap.
-      expect(tester.getTopLeft(find.text('big1024-r4')).dx, row.left + 44);
+      expect(tester.getTopLeft(find.text('Level 3 bot')).dx, row.left + 44);
 
       await tester.tapAt(row.centerRight - const Offset(2, 0));
       await tester.pumpAndSettle();
-      expectRow(tester, mega, picked: true, enabled: true);
+      expectRow(tester, level3, picked: true, enabled: true);
     });
 
     testWidgets('are read as one group of radio buttons', (tester) async {
       await openSettings(tester);
-      final group = tester.getSemantics(mega).parent!;
+      final group = tester.getSemantics(level3).parent!;
       expect(group.role, SemanticsRole.radioGroup);
       expect(tester.getSemantics(thinking).parent, group);
       expect(group.childrenCount, 2);
@@ -823,7 +823,7 @@ void main() {
             )
             .height;
         final off = height();
-        for (final row in [mega, thinking]) {
+        for (final row in [level3, thinking]) {
           await tester.ensureVisible(row);
           await tester.pumpAndSettle();
           expectOnScreen(tester, row, tappable: true);
@@ -1165,14 +1165,14 @@ void main() {
     expect([for (final f in device.shares.single) f.path], [log.path]);
   });
 
-  test('the app on the phone can create the Neural bot', () async {
+  test('the app on the phone can create the Level 1 bot', () async {
     final app = await GinApp.onPhone(
       device,
       documents: device.dir,
       logs: () async => null,
     );
     addTearDown(app.session.dispose);
-    expect(botById('neural')!.newPlayer(), isA<NetPlayer>());
+    expect(botById('level1')!.newPlayer(), isA<NetPlayer>());
   });
 
   group('the game files on the phone', () {
@@ -1190,7 +1190,7 @@ void main() {
     Future<void> play(AppSession s) async {
       final game = SavedGame(
         seed: 3,
-        players: ['human', 'neural'],
+        players: ['human', 'level1'],
         actions: ['pass'],
       );
       await s.games.save(game);
@@ -1322,12 +1322,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('offers exactly the three built-in bots, without a level', (tester) async {
+    testWidgets('offers exactly the three built-in bots', (tester) async {
       await openSheet(tester);
       expect(find.bySemanticsLabel('Bots, 3'), findsOneWidget);
       expect(
         [for (final bot in builtInBots) bot.label],
-        ['Neural bot', 'Thinking Neural bot', 'big1024-r4'],
+        ['Level 1 bot', 'Level 2 bot', 'Level 3 bot'],
       );
       final tops = [
         for (final bot in builtInBots) tester.getTopLeft(_opponentTile(bot)).dy,
@@ -1352,7 +1352,7 @@ void main() {
     testWidgets('a tile reads its name, badge and description', (tester) async {
       await openSheet(tester);
       expect(
-        find.bySemanticsLabel('${neuralBot.label}, ${neuralBot.description}'),
+        find.bySemanticsLabel('${level1Bot.label}, ${level1Bot.description}'),
         findsOneWidget,
       );
       await toggle(tester, 'Models');
@@ -1465,7 +1465,14 @@ void main() {
     final again = Settings.load(file);
     expect(again.showNeuralMoves, isTrue);
     expect(again.showGuess, isFalse);
-    expect(again.megaMoves, isFalse);
+    expect(again.level3Moves, isFalse);
+  });
+
+  test('level3Moves is saved as level3_moves', () {
+    final file = File('${device.dir.path}/settings.json');
+    Settings.load(file).level3Moves = true;
+    expect(file.readAsStringSync(), contains('"level3_moves":true'));
+    expect(Settings.load(file).level3Moves, isTrue);
   });
 
   group('in landscape', () {

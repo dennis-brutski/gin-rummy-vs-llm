@@ -26,7 +26,7 @@ typedef CardMove = void Function(
 /// reported through [onDropOnDiscard]; anywhere else it goes back.
 ///
 /// With [guesses], each card carries a chip with its chance in whole percent;
-/// with [moveChances], a chip on its upper edge with how likely the Neural bot
+/// with [moveChances], a chip on its upper edge with how likely the Level 1 bot
 /// is to discard it.
 class ArrangedHand extends StatefulWidget {
   const ArrangedHand({
@@ -65,7 +65,7 @@ class ArrangedHand extends StatefulWidget {
   /// null shows no chips.
   final Map<engine.Card, double>? guesses;
 
-  /// For each card, how likely the Neural bot is to only discard it; null
+  /// For each card, how likely the Level 1 bot is to only discard it; null
   /// shows no chips.
   final Map<engine.Card, MoveChance>? moveChances;
   final ValueChanged<engine.Card> onTap;
@@ -389,7 +389,7 @@ class _HandCard extends StatelessWidget {
   }
 }
 
-/// How far the Neural bot's chip reaches down over the card's upper edge.
+/// How far the Level 1 bot's chip reaches down over the card's upper edge.
 const double _moveChanceOverlap = 4;
 
 /// How far the chip of a new card reaches down over its `New` tag in one row,

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/move_chances.dart';
 import 'theme.dart';
 
-/// How likely the Neural bot is to choose a move, such as `62%`: teal on the
+/// How likely the Level 1 bot is to choose a move, such as `62%`: teal on the
 /// surface, or filled teal for the move it would play. Lets taps through.
 class MoveChanceChip extends StatelessWidget {
   const MoveChanceChip(this.chip, {super.key, this.boxKey});

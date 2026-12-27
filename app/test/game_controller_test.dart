@@ -55,7 +55,7 @@ bool _over(GameState s) =>
 void main() {
   testWidgets('bot vs bot plays a hand to the end', (tester) async {
     final c = GameController(
-      seats: [neuralSeat(), neuralSeat()],
+      seats: [level1Seat(), level1Seat()],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -74,7 +74,7 @@ void main() {
     tester,
   ) async {
     final c = GameController(
-      seats: [neuralSeat(), neuralSeat()],
+      seats: [level1Seat(), level1Seat()],
       seed: 1,
       store: MemoryGameStore(),
     );
@@ -96,7 +96,7 @@ void main() {
 
   testWidgets('human seat waits for act', (tester) async {
     final c = GameController(
-      seats: [humanSeat(), neuralSeat()],
+      seats: [humanSeat(), level1Seat()],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -119,7 +119,7 @@ void main() {
   ) async {
     final human = humanSeat();
     final first = GameController(
-      seats: [human, neuralSeat()],
+      seats: [human, level1Seat()],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -129,7 +129,7 @@ void main() {
     first.dispose();
 
     final second = GameController(
-      seats: [human, neuralSeat()],
+      seats: [human, level1Seat()],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -145,7 +145,7 @@ void main() {
   testWidgets('act ignores illegal or foreign actions', (tester) async {
     final gated = GatedPlayer(GreedyPlayer());
     final c = GameController(
-      seats: [humanSeat(), neuralSeat(gated)],
+      seats: [humanSeat(), level1Seat(gated)],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -178,7 +178,7 @@ void main() {
   ) async {
     final found = _choiceKnock();
     final c = GameController(
-      seats: [humanSeat(), neuralSeat()],
+      seats: [humanSeat(), level1Seat()],
       seed: found.seed,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -210,7 +210,7 @@ void main() {
   testWidgets('thinkingSeat is set while the bot decides', (tester) async {
     final gated = GatedPlayer(GreedyPlayer(), gate: Completer());
     final c = GameController(
-      seats: [neuralSeat(gated), humanSeat()],
+      seats: [level1Seat(gated), humanSeat()],
       seed: 1,
       store: MemoryGameStore(),
     );
@@ -232,7 +232,7 @@ void main() {
   ) async {
     final gated = GatedPlayer(GreedyPlayer(), gate: Completer());
     final c = GameController(
-      seats: [neuralSeat(gated), neuralSeat(gated)],
+      seats: [level1Seat(gated), level1Seat(gated)],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -267,7 +267,7 @@ void main() {
     final second = Completer<void>();
     final gated = GatedPlayer(GreedyPlayer(), gate: first);
     final c = GameController(
-      seats: [neuralSeat(gated), neuralSeat(gated)],
+      seats: [level1Seat(gated), level1Seat(gated)],
       seed: 1,
       store: MemoryGameStore(),
     );
@@ -306,7 +306,7 @@ void main() {
   testWidgets('decisions are reported and kept for the hand', (tester) async {
     final seen = <(int, String)>[];
     final c = GameController(
-      seats: [neuralSeat(), neuralSeat()],
+      seats: [level1Seat(), level1Seat()],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -338,7 +338,7 @@ void main() {
   testWidgets('every action is saved', (tester) async {
     final store = MemoryGameStore();
     final c = GameController(
-      seats: [humanSeat(), neuralSeat()],
+      seats: [humanSeat(), level1Seat()],
       seed: 7,
       store: store,
       pacing: const InstantPacing(),
@@ -348,7 +348,7 @@ void main() {
     await tester.pump();
     final saved = (await store.load())!;
     expect(saved.seed, 7);
-    expect(saved.players, ['human', 'neural']);
+    expect(saved.players, ['human', 'level1']);
     expect(saved.actions, [for (final h in c.state.history) h.action.id]);
     c.dispose();
   });
@@ -358,7 +358,7 @@ void main() {
     late GameController c;
     var count = 0;
     c = GameController(
-      seats: [neuralSeat(), neuralSeat()],
+      seats: [level1Seat(), level1Seat()],
       seed: 3,
       store: store,
       pacing: const InstantPacing(),
@@ -373,7 +373,7 @@ void main() {
     expect(saved.actions.length, 15);
 
     final restored = GameController(
-      seats: [neuralSeat(), neuralSeat()],
+      seats: [level1Seat(), level1Seat()],
       seed: saved.seed,
       store: store,
       pacing: const InstantPacing(),
@@ -394,14 +394,14 @@ void main() {
     await store.save(
       SavedGame(
         seed: 5,
-        players: ['human', 'neural'],
+        players: ['human', 'level1'],
         actions: ['pass', 'bogus'],
       ),
     );
     expect(replayActions(5, ['pass', 'bogus']), isNull);
 
     final c = GameController(
-      seats: [humanSeat(), neuralSeat()],
+      seats: [humanSeat(), level1Seat()],
       seed: 5,
       store: store,
       replay: const ['pass', 'bogus'],
@@ -417,7 +417,7 @@ void main() {
   testWidgets('finished game is stored', (tester) async {
     final store = MemoryGameStore();
     final c = GameController(
-      seats: [neuralSeat(), neuralSeat()],
+      seats: [level1Seat(), level1Seat()],
       seed: 2,
       store: store,
       pacing: const InstantPacing(),
@@ -429,7 +429,7 @@ void main() {
     final finished = await store.finished();
     expect(finished, hasLength(1));
     expect(finished.single.seed, 2);
-    expect(finished.single.players, ['neural', 'neural']);
+    expect(finished.single.players, ['level1', 'level1']);
     expect(replayActions(2, finished.single.actions)?.phase, Phase.gameOver);
     expect(await store.load(), isNull);
     c.dispose();
@@ -440,7 +440,7 @@ void main() {
   ) async {
     final records = <GameRecord>[];
     final c = GameController(
-      seats: [neuralSeat(), neuralSeat()],
+      seats: [level1Seat(), level1Seat()],
       seed: 2,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -456,7 +456,7 @@ void main() {
     }
     final r = records.single;
     expect(r.seed, 2);
-    expect(r.players, ['Neural bot', 'Neural bot']);
+    expect(r.players, ['Level 1 bot', 'Level 1 bot']);
     expect(r.winner, c.state.lastHand!.winner);
     expect(r.finalScores, c.state.finalScores);
     expect(r.hands, c.state.handNo);
@@ -470,7 +470,7 @@ void main() {
   testWidgets('a restored game reports every hand at its end', (tester) async {
     final store = MemoryGameStore();
     final c = GameController(
-      seats: [neuralSeat(), neuralSeat()],
+      seats: [level1Seat(), level1Seat()],
       seed: 2,
       store: store,
       pacing: const InstantPacing(),
@@ -483,7 +483,7 @@ void main() {
     final ids = (await store.finished()).single.actions;
     final records = <GameRecord>[];
     final restored = GameController(
-      seats: [neuralSeat(), neuralSeat()],
+      seats: [level1Seat(), level1Seat()],
       seed: 2,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -500,7 +500,7 @@ void main() {
     tester,
   ) async {
     final c = GameController(
-      seats: [neuralSeat(), neuralSeat()],
+      seats: [level1Seat(), level1Seat()],
       seed: 1,
       store: MemoryGameStore(),
       pacing: const InstantPacing(),
@@ -526,7 +526,7 @@ void main() {
     final store = MemoryGameStore();
     final decided = <Decision>[];
     final c = GameController(
-      seats: [neuralSeat(), neuralSeat()],
+      seats: [level1Seat(), level1Seat()],
       seed: 2,
       store: store,
       pacing: const InstantPacing(),
@@ -566,7 +566,7 @@ void main() {
     tester,
   ) async {
     final c = GameController(
-      seats: [neuralSeat(), neuralSeat()],
+      seats: [level1Seat(), level1Seat()],
       seed: 7,
       store: MemoryGameStore(),
       replay: const ['pass', 'pass', 'draw stock'],
@@ -590,7 +590,7 @@ void main() {
     test('bots wait 600 ms divided by the speed between their moves', () async {
       final pacing = SteppedPacing();
       final c = GameController(
-        seats: [neuralSeat(), neuralSeat()],
+        seats: [level1Seat(), level1Seat()],
         seed: 1,
         store: MemoryGameStore(),
         pacing: pacing,
@@ -619,7 +619,7 @@ void main() {
       final pacing = SteppedPacing();
       final gated = GatedPlayer(GreedyPlayer(), gate: Completer());
       final c = GameController(
-        seats: [neuralSeat(gated), humanSeat()],
+        seats: [level1Seat(gated), humanSeat()],
         seed: 1,
         store: MemoryGameStore(),
         pacing: pacing,
@@ -641,7 +641,7 @@ void main() {
 
     test('instant pacing plays a bot hand to the end at once', () async {
       final c = GameController(
-        seats: [neuralSeat(), neuralSeat()],
+        seats: [level1Seat(), level1Seat()],
         seed: 1,
         store: MemoryGameStore(),
         pacing: const InstantPacing(),
@@ -654,7 +654,7 @@ void main() {
     test('dispose ends a wait in progress', () async {
       final pacing = SteppedPacing();
       final c = GameController(
-        seats: [neuralSeat(), neuralSeat()],
+        seats: [level1Seat(), level1Seat()],
         seed: 1,
         store: MemoryGameStore(),
         pacing: pacing,
@@ -693,7 +693,7 @@ void main() {
       final pacing = SteppedPacing();
       final gated = GatedPlayer(GreedyPlayer(), gate: Completer());
       final c = make(
-        [neuralSeat(gated), humanSeat()],
+        [level1Seat(gated), humanSeat()],
         store: store,
         pacing: pacing,
       );
@@ -718,7 +718,7 @@ void main() {
 
     test('ends a wait between moves without another move', () async {
       final pacing = SteppedPacing();
-      final c = make([neuralSeat(), neuralSeat()], pacing: pacing);
+      final c = make([level1Seat(), level1Seat()], pacing: pacing);
       final run = c.start();
       await pumpEventQueue();
       expect(pacing.waits, hasLength(1));
@@ -730,7 +730,7 @@ void main() {
 
     test('ignores the human', () async {
       final store = MemoryGameStore();
-      final c = make([humanSeat(), neuralSeat()], store: store);
+      final c = make([humanSeat(), level1Seat()], store: store);
       await c.start();
       await c.stop();
       c.act(const PassUpcard());
@@ -741,7 +741,7 @@ void main() {
 
     test('nothing starts play again', () async {
       final bot = GatedPlayer(GreedyPlayer());
-      final c = make([neuralSeat(bot), neuralSeat(bot)]);
+      final c = make([level1Seat(bot), level1Seat(bot)]);
       await c.stop();
       await c.start();
       c.pause();
@@ -752,7 +752,7 @@ void main() {
     });
 
     test('deals no other hand', () async {
-      final c = make([neuralSeat(), neuralSeat()], at: greedyFirstHand);
+      final c = make([level1Seat(), level1Seat()], at: greedyFirstHand);
       expect(c.state.phase, Phase.handOver);
       await c.stop();
       await c.nextHand();
@@ -765,7 +765,7 @@ void main() {
     ]) {
       test('completes when $name is saved', () async {
         final store = GatedGameStore()..gate = Completer();
-        final c = make([neuralSeat(), neuralSeat()], store: store, at: at);
+        final c = make([level1Seat(), level1Seat()], store: store, at: at);
         final run = c.start();
         await pumpEventQueue();
         final moves = c.steps.length;
@@ -786,7 +786,7 @@ void main() {
 
     test('completes when the save under way fails', () async {
       final store = GatedGameStore()..gate = Completer();
-      final c = make([neuralSeat(), neuralSeat()], store: store);
+      final c = make([level1Seat(), level1Seat()], store: store);
       final run = expectLater(c.start(), throwsStateError);
       await pumpEventQueue();
       final stop = c.stop();
@@ -798,7 +798,7 @@ void main() {
     test('may come after dispose', () async {
       final store = GatedGameStore()..gate = Completer();
       final c = GameController(
-        seats: [neuralSeat(), neuralSeat()],
+        seats: [level1Seat(), level1Seat()],
         seed: 1,
         store: store,
         pacing: const InstantPacing(),
@@ -816,14 +816,14 @@ void main() {
   test('humanSeat is the human player\'s seat, null when no one is human', () {
     GameController make(List<SeatInfo> seats) =>
         GameController(seats: seats, seed: 1, store: MemoryGameStore());
-    expect(make([humanSeat(), neuralSeat()]).humanSeat, 0);
-    expect(make([neuralSeat(), humanSeat()]).humanSeat, 1);
-    expect(make([neuralSeat(), neuralSeat()]).humanSeat, isNull);
+    expect(make([humanSeat(), level1Seat()]).humanSeat, 0);
+    expect(make([level1Seat(), humanSeat()]).humanSeat, 1);
+    expect(make([level1Seat(), level1Seat()]).humanSeat, isNull);
   });
 
   test('a match store keeps finished games but no game in progress', () async {
     final inner = MemoryGameStore();
-    final saved = SavedGame(seed: 1, players: ['human', 'neural'], actions: []);
+    final saved = SavedGame(seed: 1, players: ['human', 'level1'], actions: []);
     await inner.save(saved);
     final store = FinishedOnlyGameStore(inner);
     await store.save(SavedGame(seed: 2, players: ['a', 'b'], actions: []));
@@ -1047,7 +1047,7 @@ void main() {
       final store = FileGameStore(dir);
       expect(await store.load(), isNull);
       await store.save(
-        SavedGame(seed: 1, players: ['human', 'neural'], actions: ['pass']),
+        SavedGame(seed: 1, players: ['human', 'level1'], actions: ['pass']),
       );
       expect(File('${dir.path}/current_game.json').existsSync(), isTrue);
       final loaded = (await FileGameStore(dir).load())!;
@@ -1067,10 +1067,10 @@ void main() {
       final store = FileGameStore(dir);
       expect(await store.finished(), isEmpty);
       await store.addFinished(
-        SavedGame(seed: 1, players: ['human', 'neural'], actions: ['pass']),
+        SavedGame(seed: 1, players: ['human', 'level1'], actions: ['pass']),
       );
       await store.addFinished(
-        SavedGame(seed: 2, players: ['neural', 'neural'], actions: []),
+        SavedGame(seed: 2, players: ['level1', 'level1'], actions: []),
       );
       expect(
         File('${dir.path}/finished_games.jsonl').readAsLinesSync(),

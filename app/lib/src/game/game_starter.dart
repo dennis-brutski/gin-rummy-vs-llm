@@ -188,8 +188,11 @@ class GameStarter {
             ? const {}
             : reasonsByMove(await _log.decisions(gameId)),
         onDecision: log.onDecision,
-        onGameEnd: (record) =>
-            log.onGameEnd(record, [for (final p in players) p.logType]),
+        onGameEnd: (record) => log.onGameEnd(
+          record,
+          [for (final p in players) p.logType],
+          networks: [for (final p in players) p.network],
+        ),
         pacing: _pacing,
       ),
     );

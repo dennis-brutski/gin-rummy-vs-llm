@@ -186,6 +186,18 @@ void main() {
       expect(g.finalScores, isEmpty);
     });
 
+    test('the networks of a game are read by seat', () async {
+      Future<List<String?>> networks(Object? value) async =>
+          ((await _parse([
+                    {..._game('1'), 'networks': value},
+                  ])).single
+                  as LoggedGame)
+              .networks;
+      expect(await networks([null, 'net1024-r4']), [null, 'net1024-r4']);
+      expect(await networks(null), isEmpty);
+      expect(await networks([null, 7]), isEmpty);
+    });
+
     test('a field of the wrong type counts as missing', () async {
       final log = await _parse([
         {

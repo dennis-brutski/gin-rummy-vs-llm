@@ -97,9 +97,9 @@ void main() {
 
     test('a bot is named and asked for no reasons', () {
       for (final s in steps) {
-        final (:move, :reason) = describeStep(s, players(['human', 'neural-search']));
+        final (:move, :reason) = describeStep(s, players(['human', 'level2']));
         expect(reason, isNull);
-        expect(move.startsWith('Thinking Neural bot: '), s.seat == 1);
+        expect(move.startsWith('Level 2 bot: '), s.seat == 1);
       }
     });
 

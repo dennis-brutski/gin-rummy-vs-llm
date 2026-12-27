@@ -349,7 +349,7 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
                 onChanged: (v) => settings.showGuess = v,
               ),
               _SettingSwitch(
-                title: "Show Neural bot's moves",
+                title: "Show a bot's moves",
                 subtitle:
                     'The best move is marked. After some seconds of thinking, '
                     'the best moves show your chance to win the game',
@@ -441,15 +441,15 @@ class _MovesBotRows extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (bot, detail, mega) in const [
-              (megaBot, 'Strongest, thinks longer', true),
-              (thinkingNeuralBot, 'Answers faster', false),
+            for (final (bot, detail, level3) in const [
+              (level3Bot, 'Thinks longer', true),
+              (level2Bot, 'Answers faster', false),
             ])
               _RadioRow(
                 title: bot.label,
                 subtitle: detail,
-                picked: settings.megaMoves == mega,
-                onTap: enabled ? () => settings.megaMoves = mega : null,
+                picked: settings.level3Moves == level3,
+                onTap: enabled ? () => settings.level3Moves = level3 : null,
               ),
           ],
         ),

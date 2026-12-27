@@ -10,12 +10,12 @@ import 'support/positions.dart';
 /// they say: an engine change that breaks one fails here first.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(NetAsset.neuralBot.load);
+  setUpAll(NetAsset.net512.load);
 
   for (final (name, p) in [
     ('knockPosition', knockPosition),
     ('knockChoicePosition', knockChoicePosition),
-    ('neuralKnockChoicePosition', neuralKnockChoicePosition),
+    ('level1KnockChoicePosition', level1KnockChoicePosition),
     ('ginPosition', ginPosition),
   ]) {
     test('$name: seat 0 is to discard', () {
@@ -62,17 +62,17 @@ void main() {
     }
   });
 
-  test('neuralKnockChoicePosition: a knock with a choice of melds, no gin', () {
-    final s = neuralKnockChoicePosition.state;
+  test('level1KnockChoicePosition: a knock with a choice of melds, no gin', () {
+    final s = level1KnockChoicePosition.state;
     expect(knockWays(s, choiceKnock(s).discard).length, greaterThan(1));
     expect(legalActions(s).where((a) => a is Gin || a is BigGin), isEmpty);
   });
 
-  test('neuralKnockChoicePosition: seat 1 moves as the Neural bot', () {
-    final bot = newNeuralPlayer();
+  test('level1KnockChoicePosition: seat 1 moves as the Level 1 bot', () {
+    final bot = newLevel1Player();
     for (final step in replaySteps(
-      neuralKnockChoicePosition.seed,
-      neuralKnockChoicePosition.actions,
+      level1KnockChoicePosition.seed,
+      level1KnockChoicePosition.actions,
     )!) {
       final before = step.before;
       if (before == null || before.turn != 1) continue;

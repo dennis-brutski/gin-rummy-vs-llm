@@ -15,10 +15,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   for (final (what, asset, inputs, outputs) in [
-    ("the Neural bot's network", NetAsset.neuralBot, netInputs, netOutputs),
+    ("the Level 1 bot's network", NetAsset.net512, netInputs, netOutputs),
     ('the guessing network', NetAsset.handGuess, guessInputs, guessOutputs),
     ('the dealing network', NetAsset.handDeal, dealInputs, dealOutputs),
-    ("the Mega bot's network", NetAsset.mega, netInputs, netOutputs),
+    ("the Level 3 bot's network", NetAsset.net1024, netInputs, netOutputs),
   ]) {
     group(what, () {
       test('loads from the app, once, with the sizes of the engine', () async {
@@ -57,7 +57,7 @@ void main() {
   }
 
   test('two loads at the same time read the file once', () async {
-    final asset = _fresh(NetAsset.neuralBot);
+    final asset = _fresh(NetAsset.net512);
     final bundle = _CountingBundle();
     final [a, b] = await Future.wait([asset.load(bundle), asset.load(bundle)]);
     expect(a, same(b));
@@ -65,7 +65,7 @@ void main() {
   });
 
   test('reads the numbers in another isolate', () async {
-    final asset = _fresh(NetAsset.neuralBot);
+    final asset = _fresh(NetAsset.net512);
     // A timer set when the bytes are there fires before the load ends only if
     // the reading leaves this isolate free.
     final bundle = _TimedBundle();
@@ -73,14 +73,17 @@ void main() {
     expect(bundle.fired, isTrue);
   });
 
-  test('the Neural bot plays a whole game against Greedy, all legal', () async {
-    await NetAsset.neuralBot.load();
-    final neural = botById('neural')!.newPlayer();
-    expect(neural, isA<NetPlayer>());
-    // playGame throws a StateError on an illegal move.
-    final record = await playGame([neural, GreedyPlayer()], 7);
-    expect(record.winner, isNotNull);
-  });
+  test(
+    'the Level 1 bot plays a whole game against Greedy, all legal',
+    () async {
+      await NetAsset.net512.load();
+      final bot = botById('level1')!.newPlayer();
+      expect(bot, isA<NetPlayer>());
+      // playGame throws a StateError on an illegal move.
+      final record = await playGame([bot, GreedyPlayer()], 7);
+      expect(record.winner, isNotNull);
+    },
+  );
 
   test('the guess of a real view: the hidden cards add up', () async {
     final weights = await NetAsset.handGuess.load();

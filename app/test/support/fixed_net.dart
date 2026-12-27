@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:gin_engine/gin_engine.dart';
 
-/// Makes a Neural bot whose network ignores the position: it gives each of the
+/// Makes a Level 1 bot whose network ignores the position: it gives each of the
 /// moves in [chances] its chance, and any other move next to none. Counts how
 /// often the bot is made.
 class FixedNet {

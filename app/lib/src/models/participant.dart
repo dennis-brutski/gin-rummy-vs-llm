@@ -47,6 +47,10 @@ sealed class Participant {
   /// What the log's game line calls it: a model's id, otherwise the label.
   String get logName => label;
 
+  /// The network of a bot, for the log's game line; null for the human and for
+  /// models.
+  String? get network => null;
+
   bool get isHuman => false;
 
   /// Whether it can say why it moved; only models can.
@@ -86,6 +90,9 @@ final class BotParticipant extends Participant {
 
   @override
   String get logType => PlayerType.bot;
+
+  @override
+  String get network => bot.network;
 }
 
 final class ModelParticipant extends Participant {

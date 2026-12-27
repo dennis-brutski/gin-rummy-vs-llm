@@ -14,6 +14,7 @@ class BotInfo implements Opponent {
     required this.label,
     required this.description,
     required this.detail,
+    required this.network,
     required this.newPlayer,
   });
 
@@ -26,50 +27,50 @@ class BotInfo implements Opponent {
   @override
   final String detail;
 
+  /// The name of the network that picks its moves: the width of its layers and
+  /// its round of training. The log's game line has it.
+  final String network;
+
   /// Makes the engine player that decides its moves.
   final Player Function() newPlayer;
 }
 
-/// Plays wherever no opponent is picked and no model is installed.
-const neuralBot = BotInfo(
-  id: 'neural',
-  label: 'Neural bot',
+/// Plays wherever no opponent is picked and no model is installed. Moves
+/// without a search.
+const level1Bot = BotInfo(
+  id: 'level1',
+  label: 'Level 1 bot',
   description:
-      'A small neural network that got better by playing against itself. '
-      'It answers at once.',
-  detail: 'Built in · instant',
-  newPlayer: newNeuralPlayer,
+      'Plays by instinct: its network looks at the cards once and picks a '
+      'move.',
+  detail: 'net512-r1 · no search · instant',
+  network: 'net512-r1',
+  newPlayer: newLevel1Player,
 );
 
 /// The faster of the two bots that search before they move.
-const thinkingNeuralBot = BotInfo(
-  id: 'neural-search',
-  label: 'Thinking Neural bot',
-  description:
-      'The Neural bot, but it plays its best moves out against hands you '
-      'might hold before it picks one.',
-  detail: 'Built in · thinks a few seconds',
-  newPlayer: newThinkingNeuralPlayer,
+const level2Bot = BotInfo(
+  id: 'level2',
+  label: 'Level 2 bot',
+  description: 'Tries its 4 best moves against hands you might hold.',
+  detail: 'net512-r1 · Monte Carlo, 60–960 deals · a few seconds',
+  network: 'net512-r1',
+  newPlayer: newLevel2Player,
 );
 
-/// The Mega bot, the strongest and the slowest. Shown by its network's name:
-/// layers 1,024 wide, from the fourth round of training.
-const megaBot = BotInfo(
-  id: 'mega',
-  label: 'big1024-r4',
-  description:
-      'Thinks like the Thinking Neural bot, but longer and with a larger '
-      'network. The strongest bot.',
-  detail: 'Built in · thinks longest',
-  newPlayer: newMegaPlayer,
+/// The slower of the two bots that search before they move: more moves, more
+/// deals and a larger network.
+const level3Bot = BotInfo(
+  id: 'level3',
+  label: 'Level 3 bot',
+  description: 'Tries its 8 best moves, with a larger network and more hands.',
+  detail: 'net1024-r4 · Monte Carlo, 120–1,920 deals · slowest',
+  network: 'net1024-r4',
+  newPlayer: newLevel3Player,
 );
 
 /// The bots offered wherever an opponent is picked, in this order.
-const List<BotInfo> builtInBots = [
-  neuralBot,
-  thinkingNeuralBot,
-  megaBot,
-];
+const List<BotInfo> builtInBots = [level1Bot, level2Bot, level3Bot];
 
 /// How many of [processors] cores a thinking bot searches on: all but two.
 /// Flutter draws each frame on two threads, the UI and the raster thread, and
@@ -79,37 +80,38 @@ int searchCores(int processors) => max(1, processors - 2);
 
 final int _cores = searchCores(Platform.numberOfProcessors);
 
-/// The Neural bot, deciding on the main isolate: a move takes about a
-/// millisecond. Throws a [StateError] before [NetAsset.neuralBot] is loaded.
-NetPlayer newNeuralPlayer() => NetPlayer.withWeights(NetAsset.neuralBot.loaded);
+/// The Level 1 bot, deciding on the main isolate: a move takes about a
+/// millisecond. Throws a [StateError] before [NetAsset.net512] is loaded.
+NetPlayer newLevel1Player() => NetPlayer.withWeights(NetAsset.net512.loaded);
 
-/// The Thinking Neural bot: the engine's [NetSearchPlayer] with the Neural
+/// The Level 2 bot: the engine's [NetSearchPlayer] with the Level 1
 /// bot's network, in the background.
-BackgroundPlayer newThinkingNeuralPlayer({int? seed}) => BackgroundPlayer(
-  name: 'neural-search',
+BackgroundPlayer newLevel2Player({int? seed}) => BackgroundPlayer(
+  name: 'level2',
   seed: seed,
-  nets: [NetAsset.neuralBot, NetAsset.handDeal],
-  newPlayer: _thinkingNeural,
+  nets: [NetAsset.net512, NetAsset.handDeal],
+  newPlayer: _level2,
 );
 
-NetSearchPlayer _thinkingNeural(int seed, List<NetWeights> nets) =>
+NetSearchPlayer _level2(int seed, List<NetWeights> nets) =>
     NetSearchPlayer(net: nets[0], dealing: nets[1], seed: seed, cores: _cores);
 
-/// The Mega bot: [NetSearchPlayer.mega] with its own network, in the
+/// The Level 3 bot: [NetSearchPlayer.mega] with its own network, in the
 /// background.
-BackgroundPlayer newMegaPlayer({int? seed}) => BackgroundPlayer(
-  name: 'mega',
+BackgroundPlayer newLevel3Player({int? seed}) => BackgroundPlayer(
+  name: 'level3',
   seed: seed,
-  nets: [NetAsset.mega, NetAsset.handDeal],
-  newPlayer: _mega,
+  nets: [NetAsset.net1024, NetAsset.handDeal],
+  newPlayer: _level3,
 );
 
-NetSearchPlayer _mega(int seed, List<NetWeights> nets) => NetSearchPlayer.mega(
-  net: nets[0],
-  dealing: nets[1],
-  seed: seed,
-  cores: _cores,
-);
+NetSearchPlayer _level3(int seed, List<NetWeights> nets) =>
+    NetSearchPlayer.mega(
+      net: nets[0],
+      dealing: nets[1],
+      seed: seed,
+      cores: _cores,
+    );
 
 /// The built-in bot with [id], or null.
 BotInfo? botById(String id) {

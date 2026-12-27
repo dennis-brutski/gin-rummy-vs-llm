@@ -39,7 +39,7 @@ import 'support/scripted_players.dart';
 import 'support/seats.dart';
 
 /// A tile or section header of the seat pickers whose label starts with
-/// [label] (`Seat 1: Neural bot`, `Seat 2: Models`).
+/// [label] (`Seat 1: Level 1 bot`, `Seat 2: Models`).
 Finder _seatChoice(String label) =>
     find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}(, |\$)'));
 
@@ -193,7 +193,7 @@ Future<void> _pass(WidgetTester tester, SteppedPacing pacing, int n) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(NetAsset.neuralBot.load);
+  setUpAll(NetAsset.net512.load);
 
   testWidgets('both hands are face up', (tester) async {
     final c = await _match(ScriptedModelStore());
@@ -305,8 +305,8 @@ void main() {
     // Seat 0 takes every discard, seat 1 draws from the stock.
     final c = _owned(
       _game([
-        neuralSeat(ScriptedPlayer.takingDiscards()),
-        neuralSeat(ScriptedPlayer()),
+        level1Seat(ScriptedPlayer.takingDiscards()),
+        level1Seat(ScriptedPlayer()),
       ]),
     )..pause();
     await _show(tester, c);
@@ -324,7 +324,7 @@ void main() {
     final took = (h[h.length - 2].action as TakeDiscard).card;
     final first = (h.last.action as Discard).card;
     final tookMove =
-        'Neural bot: Took $took from the discard. '
+        'Level 1 bot: Took $took from the discard. '
         'Discarded $first.';
     expect(find.textContaining(tookMove), findsOneWidget);
 
@@ -334,7 +334,7 @@ void main() {
     final second = (c.state.history.last.action as Discard).card;
     expect(
       find.textContaining(
-        'Neural bot: Drew from the stock. Discarded $second.',
+        'Level 1 bot: Drew from the stock. Discarded $second.',
       ),
       findsOneWidget,
     );
@@ -348,7 +348,7 @@ void main() {
     final c = _owned(
       _game([
         for (final takes in [true, false])
-          neuralSeat(
+          level1Seat(
             takes ? ScriptedPlayer.takingDiscards() : ScriptedPlayer(),
           ),
       ]),
@@ -464,8 +464,8 @@ void main() {
     final c = _owned(
       _game([
         // Its second move is untimed, as a forced one is.
-        seatOf('mega', _Timed(ScriptedPlayer(), [5800, null])),
-        seatOf('neural-search', _Timed(ScriptedPlayer(), [1000])),
+        seatOf('level3', _Timed(ScriptedPlayer(), [5800, null])),
+        seatOf('level2', _Timed(ScriptedPlayer(), [1000])),
       ]),
     )..pause();
     await _show(tester, c);
@@ -500,7 +500,7 @@ void main() {
   });
 
   testWidgets('without a timed move there is no time per move', (tester) async {
-    final c = _owned(_game([neuralSeat(), neuralSeat()]))..pause();
+    final c = _owned(_game([level1Seat(), level1Seat()]))..pause();
     await _show(tester, c);
     await _tapStep(tester);
     expect(find.text('Move 1 · illegal 0 / 0 fallback'), findsOneWidget);
@@ -556,11 +556,11 @@ void main() {
   });
 
   group('hand result', () {
-    /// Two Neural bots, [before] moves before the end of their first hand.
+    /// Two Level 1 bots, [before] moves before the end of their first hand.
     GameController bots(int before, {Pacing pacing = const InstantPacing()}) {
       final at = greedyFirstHand.back(before);
       return _game(
-        [neuralSeat(), neuralSeat()],
+        [level1Seat(), level1Seat()],
         seed: at.seed,
         replay: at.actions,
         pacing: pacing,
@@ -612,7 +612,7 @@ void main() {
         await _tapStep(tester);
       }
       expect(
-        find.textContaining('Neural bot: Drew from the stock. Discarded J♣.'),
+        find.textContaining('Level 1 bot: Drew from the stock. Discarded J♣.'),
         findsOneWidget,
       );
       for (var i = 0; i < 2; i++) {
@@ -621,7 +621,7 @@ void main() {
       expect(c.state.phase, Phase.handOver);
       expect(
         find.textContaining(
-          'Neural bot: Drew from the stock. Knocked, discarding 6♠.',
+          'Level 1 bot: Drew from the stock. Knocked, discarding 6♠.',
         ),
         findsOneWidget,
       );
@@ -639,7 +639,7 @@ void main() {
       final mover = c.state.turn;
       await _tapStep(tester);
       final first = describeAction(c.lastDecision[mover]!.action);
-      expect(find.textContaining('Neural bot: $first'), findsOneWidget);
+      expect(find.textContaining('Level 1 bot: $first'), findsOneWidget);
       expect(find.textContaining('Drew from the stock. $first'), findsNothing);
     });
   });
@@ -662,7 +662,7 @@ void main() {
         gameSeed: greedyFirstHand.seed,
       ),
     );
-    final bot = neuralSeat();
+    final bot = level1Seat();
     // The model has the last turn but one, the bot ends the hand.
     final at = greedyFirstHand.back(4);
     final c = _game(
@@ -850,8 +850,8 @@ void main() {
       for (final seat in [1, 2]) {
         expect(
           find.bySemanticsLabel(
-            'Seat $seat: Neural bot, A small neural network that '
-            'got better by playing against itself. It answers at once.',
+            'Seat $seat: Level 1 bot, Plays by instinct: its network '
+            'looks at the cards once and picks a move.',
           ),
           findsOneWidget,
         );
@@ -874,11 +874,11 @@ void main() {
       await tester.pump();
       await tester.tap(_seatChoice('Seat 1: Bots'));
       await tester.pump();
-      expect(_seatChoice('Seat 1: Neural bot'), findsNothing);
-      expect(_seatChoice('Seat 2: Neural bot'), findsOneWidget);
+      expect(_seatChoice('Seat 1: Level 1 bot'), findsNothing);
+      expect(_seatChoice('Seat 2: Level 1 bot'), findsOneWidget);
       expect(
         find.text(
-          'Neural bot, Thinking Neural bot, big1024-r4',
+          'Level 1 bot, Level 2 bot, Level 3 bot',
         ),
         findsOneWidget,
       );
@@ -887,7 +887,7 @@ void main() {
       await tester.pump();
       await tester.ensureVisible(_seatChoice('Seat 1: Models'));
       await tester.pump();
-      expect(_seatChoice('Seat 1: Neural bot'), findsNothing);
+      expect(_seatChoice('Seat 1: Level 1 bot'), findsNothing);
       expect(_seatChoice('Seat 1: Terse 0.8B'), findsOneWidget);
     });
 
@@ -925,10 +925,10 @@ void main() {
       expect(find.text('Selected: Terse 0.8B'), findsNWidgets(2));
     });
 
-    testWidgets('starts the first installed model against the Neural bot', (
+    testWidgets('starts the first installed model against the Level 1 bot', (
       tester,
     ) async {
-      expect(await pick(tester, {_terse.id}), (_terse, neuralBot));
+      expect(await pick(tester, {_terse.id}), (_terse, level1Bot));
     });
 
     testWidgets('starts two picked models', (tester) async {
@@ -1008,8 +1008,8 @@ void main() {
     });
 
     testWidgets('without an installed model it offers the bots only, and '
-        'starts the Neural bot against itself', (tester) async {
-      expect(await pick(tester, {}), (neuralBot, neuralBot));
+        'starts the Level 1 bot against itself', (tester) async {
+      expect(await pick(tester, {}), (level1Bot, level1Bot));
       for (final seat in [1, 2]) {
         expect(
           find.bySemanticsLabel('Seat $seat: Bots, 3'),
@@ -1052,17 +1052,17 @@ void main() {
           {local.id},
           local: [local],
           taps: [
-            'Seat 1: Neural bot',
+            'Seat 1: Level 1 bot',
             'Seat 2: Models',
             'Seat 2: ${local.label}',
           ],
         ),
-        (neuralBot, local),
+        (level1Bot, local),
       );
     });
   });
 
-  testWidgets('a new installation watches the Neural bot against itself', (
+  testWidgets('a new installation watches the Level 1 bot against itself', (
     tester,
   ) async {
     final device = FakeDeviceServices();
@@ -1092,7 +1092,7 @@ void main() {
         .controller;
     expect(
       [for (final s in c.seats) s.participant.label],
-      ['Neural bot', 'Neural bot'],
+      ['Level 1 bot', 'Level 1 bot'],
     );
     await _pass(tester, pacing, 4);
     expect(c.state.history, hasLength(5));
@@ -1147,7 +1147,7 @@ void main() {
     final games = MemoryGameStore();
     final log = MemoryDecisionLog();
     await games.save(
-      SavedGame(seed: 5, players: ['human', 'neural'], actions: const []),
+      SavedGame(seed: 5, players: ['human', 'level1'], actions: const []),
     );
     final device = FakeDeviceServices();
     addTearDown(device.dispose);
