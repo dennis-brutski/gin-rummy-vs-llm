@@ -17,6 +17,7 @@ import 'support/fake_model_store.dart';
 import 'support/fake_pacing.dart';
 import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
+import 'support/positions.dart';
 
 final _terse = testModels.firstWhere((m) => m.id == 'terse-0.8b');
 final _chatty = testModels.firstWhere((m) => m.id == 'chatty-2b');
@@ -50,23 +51,6 @@ Future<void> _playOut(GameController c) async {
     c.state.phase == Phase.handOver ? await c.nextHand() : await c.step();
   }
   expect(c.state.phase, Phase.gameOver);
-}
-
-/// A whole game whose last move is seat 0's, greedy on both sides.
-Future<({int seed, List<String> actions})> _endedByYou() async {
-  for (var seed = 1; ; seed++) {
-    final actions = <String>[];
-    var last = 1;
-    await playGame(
-      [GreedyPlayer(), GreedyPlayer()],
-      seed,
-      onDecision: (_, seat, _, d) {
-        actions.add(d.action.id);
-        last = seat;
-      },
-    );
-    if (last == 0) return (seed: seed, actions: actions);
-  }
 }
 
 /// The built-in bots as the player should meet them, but for the ones that
@@ -464,20 +448,19 @@ void main() {
     });
 
     test('the game line names the network of each bot', () async {
-      final (:seed, :actions) = await _endedByYou();
       final c = _ready(
         await starter().continueGame(
           SavedGame(
-            seed: seed,
+            seed: greedyGame.seed,
             players: ['human', 'level3'],
-            actions: actions.sublist(0, actions.length - 1),
+            actions: greedyGame.back(1).actions,
           ),
         ),
       );
       await c.start();
       c.pause();
       expect(logged('game'), isEmpty);
-      c.act(c.humanLegal.firstWhere((a) => a.id == actions.last));
+      c.act(actionFromId(greedyGame.actions.last));
       await pumpEventQueue();
       expect(c.state.phase, Phase.gameOver);
       expect(logged('game').single['networks'], [null, 'net1024-r4']);
