@@ -48,6 +48,7 @@ final class LoggedGame extends LogRecord {
     required super.gameId,
     required this.players,
     this.playerTypes = const [],
+    this.networks = const [],
     this.winner,
     this.finalScores = const [],
     this.hands,
@@ -58,6 +59,9 @@ final class LoggedGame extends LogRecord {
 
   /// By seat, e.g. `local_llm`, `bot`, `human`.
   final List<String> playerTypes;
+
+  /// By seat, the name of a bot's network; null for a human or a model.
+  final List<String?> networks;
 
   /// The winner's seat.
   final int? winner;
@@ -132,6 +136,7 @@ LogRecord? _parseLine(String line) {
         gameId: gameId,
         players: [p0, p1],
         playerTypes: _list(json['player_types']),
+        networks: _list(json['networks']),
         winner: _as(json['winner']),
         finalScores: _list(json['final_scores']),
         hands: _as(json['hands']),
@@ -145,5 +150,5 @@ T? _as<T extends Object>(Object? value) => value is T ? value : null;
 
 /// [value], or an empty list when it is not a list of [T] only: these lists
 /// are by seat, so leaving out single items would shift the rest.
-List<T> _list<T extends Object>(Object? value) =>
+List<T> _list<T>(Object? value) =>
     value is List && value.every((x) => x is T) ? value.cast<T>() : const [];
