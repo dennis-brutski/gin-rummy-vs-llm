@@ -5,6 +5,8 @@ import 'dart:isolate';
 import 'package:gin_engine/cli.dart';
 import 'package:gin_engine/gin_engine.dart';
 
+import 'duration_text.dart';
+
 final _usage =
     'usage: dart run bin/evaluate.dart --players <name,name,...> '
     '[--games N] [--seed S] [--jobs N]\n'
@@ -130,27 +132,7 @@ String _progressLine(
   final elapsed = clock.elapsed;
   final left = elapsed * ((total - done) / done);
   return 'game $done of $total done · $result · '
-      '${_duration(elapsed)} so far · about ${_estimate(left)} left';
-}
-
-/// 3 min 10 s, 1 h 2 min 5 s, 7 s.
-String _duration(Duration d) {
-  final h = d.inHours;
-  final min = d.inMinutes % 60;
-  final s = d.inSeconds % 60;
-  return [
-    if (h > 0) '$h h',
-    if (h > 0 || min > 0) '$min min',
-    '$s s',
-  ].join(' ');
-}
-
-/// To the second under a minute, else to the minute: 56 min, 1 h 5 min.
-String _estimate(Duration d) {
-  if (d.inSeconds < 60) return '${d.inSeconds} s';
-  final minutes = (d.inSeconds / 60).round();
-  final h = minutes ~/ 60;
-  return [if (h > 0) '$h h', '${minutes % 60} min'].join(' ');
+      '${durationText(elapsed)} so far · about ${estimateText(left)} left';
 }
 
 void _report(StringSink out, Evaluation result) {
