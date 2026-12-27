@@ -173,4 +173,21 @@ void main() {
       expect([a.handWins, a.ginHands], [1, 1]);
     });
   });
+
+  test('onHandOver sees the end of every hand, also the last', () async {
+    final overs = <GameState>[];
+    final SeriesRecord(:record) = await playSeriesGame(
+      aFirst,
+      a: (_) => _Named('a'),
+      b: (_) => _Named('b'),
+      onHandOver: overs.add,
+    );
+    expect(overs.map((s) => s.lastHand), record.handResults);
+    expect(
+      [for (final s in overs) s.handNo],
+      [for (var n = 1; n <= record.hands; n++) n],
+    );
+    expect(overs.map((s) => s.isHandOver), everyElement(isTrue));
+    expect(overs.last.phase, Phase.gameOver);
+  });
 }
