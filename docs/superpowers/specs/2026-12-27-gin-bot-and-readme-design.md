@@ -1,6 +1,6 @@
 # gin-bot, levels and a short README: design
 
-Date: 2026-12-27. Status: waits for the owner's approval.
+Date: 2026-12-27. Status: approved by the owner on 2026-12-27. Plan: `docs/superpowers/plans/2026-12-27-gin-bot-and-levels.md`.
 
 ## Why
 
@@ -38,7 +38,7 @@ The owner picked B.
 
 ## Part 1: `gin-bot`
 
-A new Dart package `gin_bot/` in the repo, compiled to one program. It uses `engine/` for the rules.
+A command in `engine/bin/`, compiled to one program. (The first draft had a package of its own; the native playouts it needs are already in `engine/bin/`.)
 
 ```
 gin-bot match --vs level1 --games 100
@@ -71,17 +71,17 @@ The rules of the EAAI 2021 contest, as in all our matches so far: to 100 points,
 
 ### Speed
 
-Plain Dart is too slow: about 18 seconds per move on one core (4 moves only, on a busy PC), against 1.8 seconds with the native code of `spike/learn-from-search` (`engine/bin/native/fastnet.rs` and `playout.rs`). So `gin_bot/` includes that Rust code, tidied up and tested, as a library next to the program. The app and `engine/` stay pure Dart.
+Plain Dart is too slow: about 18 seconds per move on one core (4 moves only, on a busy PC), against 1.8 seconds with native playouts in the spike's matches. `master` has that Rust code too (`engine/bin/native/`, for recording training games), so `gin-bot` uses it, as a library next to the program. The app and `engine/lib/` stay pure Dart.
 
-The two must play alike: a test compares the moves of the native search with those of the engine's `NetSearchPlayer` for the same positions and seeds. If they differ in rounding, the plan's first task finds out how often, and the owner decides before anything is published.
+The two must play alike: a test compares the moves of the native search with those of the engine's `NetSearchPlayer` for the same positions and seeds. With the real networks they are compared by hand before the matches, and the owner decides before anything is published.
 
 ### The message format
 
 One JSON object per line over standard input and output, the same in both directions (`--vs "command"` and `play`). One process plays one game.
 
 ```json
-{"type":"move","seat":0,"phase":"draw","hand":["A♦","5♣"],"discardPile":["9♦"],"stockCount":30,"scores":[0,29],"takenThisTurn":null,"history":[[1,"discard 9♦"]],"legal":["draw stock","take discard 9♦"]}
-{"move":"draw stock"}
+{"type":"move","handNo":3,"seat":0,"phase":"upcard","hand":["A♦","5♣","…"],"discardPile":["9♦"],"stockCount":31,"scores":[0,29],"takenThisTurn":null,"history":[[1,"pass"]],"legal":["take upcard 9♦","pass"]}
+{"move":"pass"}
 ```
 
 - Moves are the engine's action ids. `legal` lists all of them, so a first bot needs no rules: it can pick one from the list.
@@ -90,7 +90,7 @@ One JSON object per line over standard input and output, the same in both direct
 
 ### The connection to his bot
 
-`gin_bot/house/` has a small Rust program of ours (33 lines in the spike) and a build script. The script fetches his repo at one fixed commit (`dd74715`) and builds our program against it. His code and networks are not copied into our repo and not changed. It needs Rust and git.
+`engine/bin/house/` has a small Rust program of ours (33 lines in the spike) and a build script. The script fetches his repo at one fixed commit (`dd74715`) and builds our program against it. His code and networks are not copied into our repo and not changed. It needs Rust and git.
 
 ### The download
 
@@ -149,7 +149,7 @@ Nothing that is in today's README gets lost. The language models get one sentenc
 ## Checks
 
 - Tests: message format there and back, a scripted bot that plays a whole match, a wrong answer, a silent bot, going on from a record, the interval over deals, no hidden cards in a message, native against Dart.
-- `tool/check.sh` covers `gin_bot/`. CI has no matches against his bot and no timing limits.
+- `tool/check.sh` covers it with the engine's tests. CI has no matches against his bot and no timing limits.
 - Before the release: download it into an empty folder and run every command of the README.
 
 ## My calls, to check
@@ -161,4 +161,4 @@ Nothing that is in today's README gets lost. The language models get one sentenc
 
 ## Left to the builder
 
-How the engine's search takes the native library, the layout inside `gin_bot/`, the exact fields of `handOver`, the example bot's language.
+How the engine's search takes the native library, the files of `gin-bot`.
