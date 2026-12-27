@@ -432,28 +432,26 @@ void main() {
 
   group('build.sh', () {
     /// Runs a copy of the script in [folder], from elsewhere, with only the
-    /// programs in [path].
-    Future<ProcessResult> build(String path) {
+    /// programs in [path] and the [settings] in its environment.
+    Future<ProcessResult> build(
+      String path, [
+      Map<String, String> settings = const {},
+    ]) {
       for (final name in ['build.sh', 'bridge.rs']) {
         File('bin/house/$name').copySync('${folder.path}/$name');
       }
       return Process.run(
         '/bin/bash',
         ['${folder.path}/build.sh'],
-        environment: {'PATH': path, 'LOG': '${log.path}/calls'},
+        environment: {'PATH': path, 'LOG': '${log.path}/calls', ...settings},
         workingDirectory: _temp.path,
       );
     }
 
-    test('says what is missing', () async {
-      final result = await build(log.path);
-      expect(result.exitCode, 1);
-      expect(result.stderr, contains('git is missing'));
-      expect(result.stderr, contains('cargo is missing'));
-      expect(Directory('${folder.path}/source').existsSync(), isFalse);
-    });
-
-    test('fetches his commit once and builds the bridge', () async {
+    /// Pretended git, rustc and cargo, as a path for [build]. Like the real
+    /// one, cargo builds into a folder named after the target if it is told
+    /// one, by `--target` or else by the user's settings.
+    String pretendedPrograms() {
       final programs = _temp.createTempSync('programs ');
       _writeScript('${programs.path}/git', r'''
 echo "git $*" >>"$LOG"
@@ -461,16 +459,42 @@ case "$*" in
   *clone*) for last; do :; done; mkdir -p "$last/.git" "$last/src" ;;
   *rev-parse*) echo dd74715000000000000000000000000000000000 ;;
 esac''');
+      _writeScript('${programs.path}/rustc', r'''
+echo "rustc 1.90.0"
+echo "host: pretended-host"
+echo "release: 1.90.0"''');
       _writeScript('${programs.path}/cargo', r'''
 echo "cargo $*" >>"$LOG"
 cmp src/bin/bridge.rs ../bridge.rs || exit 1
-mkdir -p target/release && echo built >target/release/bridge''');
-      final path = '${programs.path}:/usr/bin:/bin';
+target=${CARGO_BUILD_TARGET:-}
+while [ $# -gt 0 ]; do
+  if [ "$1" = --target ]; then target=$2; fi
+  shift
+done
+out=target/${target:+$target/}release
+mkdir -p "$out" && echo "built${target:+ for $target}" >"$out/bridge"''');
+      return '${programs.path}:/usr/bin:/bin';
+    }
+
+    test('says what is missing', () async {
+      final result = await build(log.path);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains('git is missing'));
+      expect(result.stderr, contains('cargo is missing'));
+      expect(result.stderr, contains('rustc is missing'));
+      expect(Directory('${folder.path}/source').existsSync(), isFalse);
+    });
+
+    test('fetches his commit once and builds the bridge', () async {
+      final path = pretendedPrograms();
       final calls = File('${log.path}/calls');
 
       final first = await build(path);
       expect(first.exitCode, 0, reason: '${first.stderr}');
-      expect(File(houseProgram(folder.path)).readAsStringSync(), 'built\n');
+      expect(
+        File(houseProgram(folder.path)).readAsStringSync(),
+        'built for pretended-host\n',
+      );
       expect(
         calls.readAsStringSync(),
         allOf(
@@ -485,6 +509,18 @@ mkdir -p target/release && echo built >target/release/bridge''');
       expect(second.exitCode, 0, reason: '${second.stderr}');
       expect(calls.readAsStringSync(), isNot(contains('clone')));
       expect(calls.readAsStringSync(), contains('cargo build'));
+    });
+
+    test('builds for this computer whatever target the user has set', () async {
+      final result = await build(pretendedPrograms(), {
+        'CARGO_BUILD_TARGET': 'other-target',
+      });
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(isHouseBuilt(folder.path), isTrue);
+      expect(
+        File(houseProgram(folder.path)).readAsStringSync(),
+        'built for pretended-host\n',
+      );
     });
   });
 }
