@@ -16,6 +16,9 @@ enum Level {
 
   final int number;
 
+  /// Its name on the command line and in results.
+  String get id => 'level$number';
+
   /// The name of its network; the file has `.bin` after it.
   final String network;
 
