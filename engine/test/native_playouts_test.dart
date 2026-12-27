@@ -6,7 +6,6 @@ library;
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:gin_engine/gin_engine.dart';
@@ -37,39 +36,6 @@ bool _has(String program) {
 void _build(String program, List<String> args) {
   final done = Process.runSync(program, args);
   if (done.exitCode != 0) fail('$program: ${done.stderr}');
-}
-
-/// Two layers of random weights.
-NetWeights _twoLayers(int inputs, int outputs, int seed) {
-  final random = Random(seed);
-  Float64List values(int n) => Float64List.fromList([
-    for (var i = 0; i < n; i++) random.nextDouble() - .5,
-  ]);
-  return NetWeights([
-    (w: values(inputs * 24), b: values(24)),
-    (w: values(24 * outputs), b: values(outputs)),
-  ]);
-}
-
-/// Two layers that play about as Careful but knock whenever they may, so that
-/// games are short.
-NetWeights _quick() {
-  final random = Random(6);
-  Float64List noise(int n) => Float64List.fromList([
-    for (var i = 0; i < n; i++) (random.nextDouble() - .5) / 5,
-  ]);
-  final first = noise(netInputs * netOutputs);
-  final second = noise(netOutputs * netOutputs);
-  for (var o = 0; o < netOutputs; o++) {
-    first[o * netInputs + NetInput.carefulMove.start + o] += 2;
-    second[o * netOutputs + o] += 2;
-  }
-  final bias = noise(netOutputs);
-  for (var card = 0; card < 52; card++) {
-    bias[NetOutput.knock.start + card] += 9;
-    bias[NetOutput.gin.start + card] += 20;
-  }
-  return NetWeights([(w: first, b: noise(netOutputs)), (w: second, b: bias)]);
 }
 
 /// The first positions of games, so many that every phase comes up often.
@@ -120,10 +86,10 @@ void main() {
         ...['test/native/fake_card.cpp', '-o', _card],
       ]);
     }
-    net = writeBinaryNet('${_temp.path}/net.gnn', _quick());
+    net = writeBinaryNet('${_temp.path}/net.gnn', quickNet());
     guesser = writeBinaryNet(
       '${_temp.path}/guesser.gnn',
-      _twoLayers(dealInputs, dealOutputs, 4),
+      twoLayers(dealInputs, dealOutputs, 4),
     );
   });
   tearDownAll(() => _temp.deleteSync(recursive: true));
@@ -246,7 +212,7 @@ void main() {
     test('gives exactly the points and traces of play_out', () {
       final library = NativeLibrary(_library);
       for (final (weights, positions) in [
-        (_quick(), _positions),
+        (quickNet(), _positions),
         (NetWeights.load('test/net/tiny.json'), _positions),
         // Reaches the limit of 300 moves.
         (neverEnds, _positions.take(4)),
@@ -263,7 +229,7 @@ void main() {
     });
 
     test('and so with several calls at the same time', () async {
-      final native = FastNet(NativeLibrary(_library), _quick());
+      final native = FastNet(NativeLibrary(_library), quickNet());
       final address = Batcher.rust(native).address;
       final expected = [for (final p in _positions) _play(native.playOut, p)];
       final library = _library, positions = _positions;
@@ -290,7 +256,7 @@ void main() {
   }, skip: noRust);
 
   test('calls that wait at the same time are answered as one batch', () async {
-    final native = FastNet(NativeLibrary(_library), _quick());
+    final native = FastNet(NativeLibrary(_library), quickNet());
     // Takes 20 ms for each batch: the other isolates' calls wait meanwhile.
     final address = Batcher.card(native, _card, 'slow').address;
     final positions = _positions.take(6).toList();
@@ -382,7 +348,7 @@ void main() {
   });
 
   test('without a usable card the batcher is refused with the reason', () {
-    final native = FastNet(NativeLibrary(_library), _quick());
+    final native = FastNet(NativeLibrary(_library), quickNet());
     expect(
       () => Batcher.card(native, _card, 'none'),
       throwsA(
