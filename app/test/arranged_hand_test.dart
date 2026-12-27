@@ -489,8 +489,8 @@ void main() {
     });
   });
 
-  group("the Neural bot's chances", () {
-    /// A different chance for each card of [_handA], 0 up to 1; the Neural
+  group("the Level 1 bot's chances", () {
+    /// A different chance for each card of [_handA], 0 up to 1; the Level 1
     /// bot would discard 4♥.
     final moveChances = {
       for (final (i, card) in _handA.indexed)
@@ -526,7 +526,7 @@ void main() {
       }
     });
 
-    testWidgets("a chip is teal on the surface; the Neural bot's move "
+    testWidgets("a chip is teal on the surface; the Level 1 bot's move "
         'filled', (tester) async {
       await _show(
         tester,
@@ -558,7 +558,7 @@ void main() {
       expect(chips, findsNothing);
     });
 
-    testWidgets('the semantics value says the Neural bot', (tester) async {
+    testWidgets('the semantics value says the Level 1 bot', (tester) async {
       final before = HandArrangement.sorted(_handA.take(10));
       final set = await _show(
         tester,
@@ -569,18 +569,18 @@ void main() {
       );
       expect(
         tester.getSemantics(find.bySemanticsLabel('4♥')).value,
-        "opponent guesses 37%, Neural bot 40%, Neural bot's move",
+        "opponent guesses 37%, Level 1 bot 40%, Level 1 bot's move",
       );
       expect(
         tester.getSemantics(find.bySemanticsLabel('A♠')).value,
-        'Neural bot <1%',
+        'Level 1 bot <1%',
       );
       set(before.withHand([...before.cards, _c('K♦')]));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(
         tester.getSemantics(find.bySemanticsLabel('K♦')).value,
-        'New, Neural bot >99%',
+        'New, Level 1 bot >99%',
       );
     });
 

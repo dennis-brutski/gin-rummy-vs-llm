@@ -87,7 +87,7 @@ List<Object> describeTurn(List<engine.Action> moves, {engine.Card? upcard}) {
 }
 
 /// The turn that [seat], called [name], has just ended, for the table's status
-/// line: `Neural bot took 4♥ from the discard and discarded K♣. `, with a space
+/// line: `Level 1 bot took 4♥ from the discard and discarded K♣. `, with a space
 /// at the end. Empty when the last of [steps] is no discard or pass of [seat].
 String describeLastTurn(List<ReplayStep> steps, int seat, String name) {
   final last = steps.last;

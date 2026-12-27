@@ -46,13 +46,13 @@ class GinApp extends StatefulWidget {
   /// The app over the phone's own models and network. Keeps the games and
   /// the decision log in the folder [logs] gives, and the rest in [device]'s
   /// [documents] folder; the games too when there is no [logs] folder. Loads
-  /// the Neural bot's weights, which the bot needs before it is created.
+  /// the Level 1 bot's weights, which the bot needs before it is created.
   static Future<GinApp> onPhone(
     DeviceServices device, {
     required Directory documents,
     required Future<Directory?> Function() logs,
   }) async {
-    await NetAsset.neuralBot.load();
+    await NetAsset.net512.load();
     final gameFiles = await _created(logs) ?? documents;
     return GinApp(
       session: AppSession(

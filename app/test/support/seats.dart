@@ -10,10 +10,10 @@ import 'memory_added_models_file.dart';
 SeatInfo humanSeat([Player? player]) =>
     SeatInfo(participant: Participant.human, player: player ?? HumanPlayer());
 
-/// The Neural bot's seat; [player] moves in it, by default as Greedy, which
+/// The Level 1 bot's seat; [player] moves in it, by default as Greedy, which
 /// needs no weights.
-SeatInfo neuralSeat([Player? player]) => SeatInfo(
-  participant: const BotParticipant(neuralBot),
+SeatInfo level1Seat([Player? player]) => SeatInfo(
+  participant: const BotParticipant(level1Bot),
   player: player ?? GreedyPlayer(),
 );
 

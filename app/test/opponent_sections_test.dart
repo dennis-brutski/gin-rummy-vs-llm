@@ -4,6 +4,7 @@ import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/model_downloads.dart';
 import 'package:gin_app/src/models/opponent.dart';
 import 'package:gin_app/src/models/opponent_roster.dart';
+import 'package:gin_app/src/ui/bots_screen.dart';
 import 'package:gin_app/src/ui/opponent_sections.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
@@ -111,7 +112,7 @@ void main() {
 
     await _toggle(tester, 'Bots');
     _expectOpen(tester, 'Bots', false);
-    expect(find.text('${neuralBot.label} null'), findsNothing);
+    expect(find.text('${level1Bot.label} null'), findsNothing);
     expect(find.text(_botNames), findsOneWidget);
     expect(find.text('Terse 0.8B false'), findsOneWidget);
 
@@ -177,7 +178,7 @@ void main() {
       tester,
       seat: 'Seat 1',
       accent: Colors.pink,
-      selected: neuralBot,
+      selected: level1Bot,
     );
     expect(find.bySemanticsLabel('Seat 1: Models, 2'), findsOneWidget);
     expect(find.text('Chatty 2B, Terse 0.8B'), findsOneWidget);
@@ -185,9 +186,48 @@ void main() {
     await _toggle(tester, 'Seat 1: Bots');
     expect(
       find.bySemanticsLabel(
-        'Seat 1: Bots, ${builtInBots.length}, Selected: Neural bot',
+        'Seat 1: Bots, ${builtInBots.length}, Selected: Level 1 bot',
       ),
       findsOneWidget,
     );
+  });
+
+  group('the ? button', () {
+    late final help = find.bySemanticsLabel('How the bots think');
+
+    testWidgets('is only in the Bots header, open or closed, and at least '
+        '44 x 44', (tester) async {
+      await _show(tester);
+      void check() {
+        expectOnScreen(tester, help, tappable: true);
+        final bots = tester.getRect(_header('Bots'));
+        expect(tester.getRect(help).center.dy, bots.center.dy);
+        expect(tester.getRect(help).overlaps(bots), isFalse);
+        expect(
+          tester.getSemantics(help),
+          isSemantics(isButton: true, hasTapAction: true),
+        );
+      }
+
+      check();
+      await _toggle(tester, 'Bots');
+      check();
+    });
+
+    for (final open in [true, false]) {
+      testWidgets('opens the page and leaves the section '
+          '${open ? 'open' : 'closed'}', (tester) async {
+        await _show(tester);
+        if (!open) await _toggle(tester, 'Bots');
+        await tester.tap(help);
+        await tester.pumpAndSettle();
+        expect(find.byType(BotsScreen), findsOneWidget);
+
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await tester.pumpAndSettle();
+        expect(find.byType(BotsScreen), findsNothing);
+        _expectOpen(tester, 'Bots', open);
+      });
+    }
   });
 }

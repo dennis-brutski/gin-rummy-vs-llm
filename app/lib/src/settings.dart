@@ -13,7 +13,7 @@ class Settings extends ChangeNotifier {
     this._mode = AnswerMode.jsonReason,
     this._showGuess = false,
     this._showNeuralMoves = false,
-    this._megaMoves = false,
+    this._level3Moves = false,
     this.file,
   });
 
@@ -32,7 +32,7 @@ class Settings extends ChangeNotifier {
           ),
           showGuess: json['show_guess'] == true,
           showNeuralMoves: json['show_neural_moves'] == true,
-          megaMoves: json['mega_moves'] == true,
+          level3Moves: json['level3_moves'] == true,
           file: file,
         );
       }
@@ -50,7 +50,7 @@ class Settings extends ChangeNotifier {
   AnswerMode _mode;
   bool _showGuess;
   bool _showNeuralMoves;
-  bool _megaMoves;
+  bool _level3Moves;
 
   /// Show the LLM's reason on the table during the hand.
   bool get showReasoningLive => _showReasoningLive;
@@ -82,8 +82,8 @@ class Settings extends ChangeNotifier {
     _changed();
   }
 
-  /// Debug: show on the player's moves how likely the Neural bot is to choose
-  /// each and then, once the bot of [megaMoves] is done, the chance to win
+  /// Debug: show on the player's moves how likely the Level 1 bot is to choose
+  /// each and then, once the bot of [level3Moves] is done, the chance to win
   /// after the best ones; the bot's move is marked.
   bool get showNeuralMoves => _showNeuralMoves;
   set showNeuralMoves(bool v) {
@@ -91,11 +91,11 @@ class Settings extends ChangeNotifier {
     _changed();
   }
 
-  /// Whether the Mega bot thinks about the moves for [showNeuralMoves], and not
-  /// the faster Thinking Neural bot.
-  bool get megaMoves => _megaMoves;
-  set megaMoves(bool v) {
-    _megaMoves = v;
+  /// Whether the Level 3 bot thinks about the moves for [showNeuralMoves], and not
+  /// the faster Level 2 bot.
+  bool get level3Moves => _level3Moves;
+  set level3Moves(bool v) {
+    _level3Moves = v;
     _changed();
   }
 
@@ -110,7 +110,7 @@ class Settings extends ChangeNotifier {
           'mode': _mode.wire,
           'show_guess': _showGuess,
           'show_neural_moves': _showNeuralMoves,
-          'mega_moves': _megaMoves,
+          'level3_moves': _level3Moves,
         }),
       );
     }

@@ -56,11 +56,18 @@ void main() {
         final log = create();
         _logPass(log, '5', 'game 5');
         final record = await playGame([GreedyPlayer(), GreedyPlayer()], 2);
-        log.ofGame('2').onGameEnd(record, ['human', 'bot']);
+        log
+            .ofGame('2')
+            .onGameEnd(
+              record,
+              ['human', 'bot'],
+              networks: [null, 'net1024-r4'],
+            );
         final records = await log.records();
         expect([for (final r in records) r.gameId], ['5', '2']);
         expect(records[0], isA<LoggedDecision>());
         expect((records[1] as LoggedGame).playerTypes, ['human', 'bot']);
+        expect((records[1] as LoggedGame).networks, [null, 'net1024-r4']);
       });
 
       test('exports once something is logged', () async {
@@ -120,7 +127,7 @@ void main() {
   test('exporting shares the file the game store writes', () async {
     final store = FileGameStore(device.dir);
     await store.addFinished(
-      SavedGame(seed: 3, players: ['human', 'neural'], actions: ['pass']),
+      SavedGame(seed: 3, players: ['human', 'level1'], actions: ['pass']),
     );
     expect(await file().export(), isTrue);
     expect(
@@ -133,7 +140,7 @@ void main() {
     final record = await playGame([GreedyPlayer(), GreedyPlayer()], 3);
     file().ofGame('3').onGameEnd(record, ['human', 'bot']);
     await FileGameStore(device.dir).addFinished(
-      SavedGame(seed: 3, players: ['human', 'neural'], actions: ['pass']),
+      SavedGame(seed: 3, players: ['human', 'level1'], actions: ['pass']),
     );
     expect(await file().export(), isTrue);
     final [decisions, games] = device.shares.single;

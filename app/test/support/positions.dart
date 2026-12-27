@@ -40,8 +40,8 @@ final knockChoicePosition = Position(
   'draw stock; discard 9♥; take discard 9♥; discard J♠; draw stock',
 );
 
-/// As [knockChoicePosition], but seat 1 played as the Neural bot does.
-final neuralKnockChoicePosition = Position(
+/// As [knockChoicePosition], but seat 1 played as the Level 1 bot does.
+final level1KnockChoicePosition = Position(
   619,
   'pass; take upcard K♥; discard 9♦; draw stock; discard Q♥; '
   'draw stock; discard Q♦; draw stock; discard 10♥; draw stock; '

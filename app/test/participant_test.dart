@@ -50,9 +50,9 @@ void main() {
   test('each built-in bot is logged by its label', () {
     final catalog = builtInCatalog();
     for (final (id, label) in [
-      ('neural', 'Neural bot'),
-      ('neural-search', 'Thinking Neural bot'),
-      ('mega', 'big1024-r4'),
+      ('level1', 'Level 1 bot'),
+      ('level2', 'Level 2 bot'),
+      ('level3', 'Level 3 bot'),
     ]) {
       for (final p in [
         Participant.of(botById(id)!),
@@ -102,7 +102,7 @@ void main() {
     const follows = ModelInfo(id: 'm', label: 'M', uri: 'u', approxMb: 1);
     expect(without(Participant.of(follows), AnswerMode.score), isTrue);
     expect(without(Participant.of(follows), AnswerMode.jsonReason), isFalse);
-    for (final id in ['human', 'neural', 'gone-model']) {
+    for (final id in ['human', 'level1', 'gone-model']) {
       expect(
         without(Participant.fromId(id, catalog), AnswerMode.score),
         isFalse,

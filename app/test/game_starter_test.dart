@@ -52,13 +52,30 @@ Future<void> _playOut(GameController c) async {
   expect(c.state.phase, Phase.gameOver);
 }
 
-/// The built-in bots as the player should meet them, but for the Thinking
-/// Neural bot, which is too slow for whole games.
-final _bots = [(id: 'neural', player: isA<NetPlayer>())];
+/// A whole game whose last move is seat 0's, greedy on both sides.
+Future<({int seed, List<String> actions})> _endedByYou() async {
+  for (var seed = 1; ; seed++) {
+    final actions = <String>[];
+    var last = 1;
+    await playGame(
+      [GreedyPlayer(), GreedyPlayer()],
+      seed,
+      onDecision: (_, seat, _, d) {
+        actions.add(d.action.id);
+        last = seat;
+      },
+    );
+    if (last == 0) return (seed: seed, actions: actions);
+  }
+}
+
+/// The built-in bots as the player should meet them, but for the ones that
+/// search, which are too slow for whole games.
+final _bots = [(id: 'level1', player: isA<NetPlayer>())];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(NetAsset.neuralBot.load);
+  setUpAll(NetAsset.net512.load);
 
   late MemoryDecisionLog log;
   late MemoryGameStore games;
@@ -108,7 +125,7 @@ void main() {
 
     test('one that no longer replays is removed', () async {
       await games.save(
-        SavedGame(seed: 7, players: ['human', 'neural'], actions: ['no move']),
+        SavedGame(seed: 7, players: ['human', 'level1'], actions: ['no move']),
       );
       expect(await starter().loadSaved(), isA<BrokenSavedGame>());
       expect(await games.load(), isNull);
@@ -117,10 +134,10 @@ void main() {
 
   group('new game', () {
     test('against a bot: seats, seed and saved as it is played', () async {
-      final c = _ready(await starter(seed: 3).startGame(neuralBot));
+      final c = _ready(await starter(seed: 3).startGame(level1Bot));
       expect(
         [for (final s in c.seats) s.participant.logName],
-        ['You', neuralBot.label],
+        ['You', level1Bot.label],
       );
       expect(
         [for (final s in c.seats) s.participant.logType],
@@ -137,7 +154,7 @@ void main() {
       await pumpEventQueue();
       final saved = (await games.load())!;
       expect(saved.seed, 3);
-      expect(saved.players, ['human', 'neural']);
+      expect(saved.players, ['human', 'level1']);
       expect(saved.actions, ['pass']);
     });
 
@@ -244,7 +261,7 @@ void main() {
       onLoading: (_) {},
       pacing: pacing,
     );
-    final c = _ready(await s.startMatch(neuralBot, neuralBot));
+    final c = _ready(await s.startMatch(level1Bot, level1Bot));
     unawaited(c.start());
     await pumpEventQueue();
     expect(c.state.history, hasLength(1));
@@ -399,9 +416,9 @@ void main() {
 
     test('leaves the saved game alone and is kept once finished', () async {
       await games.save(
-        SavedGame(seed: 9, players: ['human', 'neural'], actions: const []),
+        SavedGame(seed: 9, players: ['human', 'level1'], actions: const []),
       );
-      final c = _ready(await starter().startMatch(neuralBot, _terse));
+      final c = _ready(await starter().startMatch(level1Bot, _terse));
       expect(c.seats[0].player, isA<NetPlayer>());
       c.pause();
       await c.step();
@@ -411,7 +428,7 @@ void main() {
       expect((await games.load())?.seed, 9);
       final finished = (await games.finished()).single;
       expect(finished.seed, 5);
-      expect(finished.players, ['neural', _terse.id]);
+      expect(finished.players, ['level1', _terse.id]);
       final end = logged('game').single;
       expect(end['game_id'], '5');
       expect(end['player_types'], ['bot', 'local_llm']);
@@ -446,14 +463,42 @@ void main() {
       );
     });
 
+    test('the game line names the network of each bot', () async {
+      final (:seed, :actions) = await _endedByYou();
+      final c = _ready(
+        await starter().continueGame(
+          SavedGame(
+            seed: seed,
+            players: ['human', 'level3'],
+            actions: actions.sublist(0, actions.length - 1),
+          ),
+        ),
+      );
+      await c.start();
+      c.pause();
+      expect(logged('game'), isEmpty);
+      c.act(c.humanLegal.firstWhere((a) => a.id == actions.last));
+      await pumpEventQueue();
+      expect(c.state.phase, Phase.gameOver);
+      expect(logged('game').single['networks'], [null, 'net1024-r4']);
+      final game = (await log.records()).single as LoggedGame;
+      expect(game.networks, [null, 'net1024-r4']);
+    });
+
+    test('a model has no network in the game line', () async {
+      final c = _ready(await starter().startMatch(level1Bot, _terse));
+      await _playOut(c);
+      expect(logged('game').single['networks'], ['net512-r1', null]);
+    });
+
     test('the log lines of a match of a bot against a model', () async {
-      final c = _ready(await starter().startMatch(neuralBot, _terse));
+      final c = _ready(await starter().startMatch(level1Bot, _terse));
       await _playOut(c);
       expect(
         jsonEncode(logged('game').single),
         startsWith(
           '{"type":"game","game_id":"5","seed":5,'
-          '"players":["${neuralBot.label}","terse-0.8b"],'
+          '"players":["${level1Bot.label}","terse-0.8b"],'
           '"player_types":["bot","local_llm"],"winner":',
         ),
       );

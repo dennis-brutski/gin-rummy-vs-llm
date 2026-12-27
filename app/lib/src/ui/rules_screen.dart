@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'screen_header.dart';
-import 'theme.dart';
+import 'sections_screen.dart';
 
 /// The rules as `gin_engine` plays them, from the spec's "Game rules". If
 /// the two ever differ, the engine is right and this text follows it.
@@ -45,74 +44,14 @@ const rulesSections = <(String, List<String>)>[
           'counted together: the hand is a draw too.',
     ],
   ),
-  (
-    'Winning',
-    ['First to 100 wins: 100 bonus, plus 25 for each hand won.'],
-  ),
+  ('Winning', ['First to 100 wins: 100 bonus, plus 25 for each hand won.']),
 ];
 
-/// How gin rummy is played in this app: a back button, `Rules` and
-/// [rulesSections].
+/// How gin rummy is played in this app: [rulesSections].
 class RulesScreen extends StatelessWidget {
   const RulesScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: ScreenHeader('Rules'),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                children: [
-                  for (final (heading, bullets) in rulesSections) ...[
-                    const SizedBox(height: 20),
-                    Text(
-                      heading,
-                      style: const TextStyle(
-                        fontFamily: 'Space Grotesk',
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    for (final b in bullets) ...[
-                      const SizedBox(height: 6),
-                      _Bullet(b),
-                    ],
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Bullet extends StatelessWidget {
-  const _Bullet(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    const style = TextStyle(fontSize: 14, height: 1.45, color: AppColors.text);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ExcludeSemantics(
-          child: Text('•  ', style: style.copyWith(color: AppColors.muted)),
-        ),
-        Expanded(child: Text(text, style: style)),
-      ],
-    );
-  }
+  Widget build(BuildContext context) =>
+      const SectionsScreen(title: 'Rules', sections: rulesSections);
 }

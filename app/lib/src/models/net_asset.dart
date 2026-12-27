@@ -11,9 +11,10 @@ import 'search_isolate.dart';
 final class NetAsset implements NetSource {
   NetAsset(this.path, {required this.inputs, required this.outputs});
 
-  /// The network that plays the Neural bots' moves. The app loads it before it
-  /// starts: the Neural bot and the table's overlay need it at once.
-  static final neuralBot = NetAsset(
+  /// The network that plays the moves of the Level 1 and Level 2 bots. The app
+  /// loads it before it starts: the Level 1 bot and the table's overlay need it
+  /// at once.
+  static final net512 = NetAsset(
     'assets/net/net512-r1.bin',
     inputs: netInputs,
     outputs: netOutputs,
@@ -27,17 +28,17 @@ final class NetAsset implements NetSource {
     outputs: guessOutputs,
   );
 
-  /// The network that deals the hands the Thinking Neural bot imagines. Only
-  /// that bot needs it, so nothing loads it at start.
+  /// The network that deals the hands the Level 2 and Level 3 bots imagine.
+  /// Only those bots need it, so nothing loads it at start.
   static final handDeal = NetAsset(
     'assets/net/hand-deal.bin',
     inputs: dealInputs,
     outputs: dealOutputs,
   );
 
-  /// The Mega bot's network, which picks the moves it compares and plays them
-  /// out. Only that bot needs it, so nothing loads it at start.
-  static final mega = NetAsset(
+  /// The Level 3 bot's network, which picks the moves it compares and plays
+  /// them out. Only that bot needs it, so nothing loads it at start.
+  static final net1024 = NetAsset(
     'assets/net/net1024-r4.bin',
     inputs: netInputs,
     outputs: netOutputs,

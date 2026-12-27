@@ -36,7 +36,7 @@ GameController _controller(
   Player bot, {
   int seed = 1,
   List<String> replay = const [],
-  String id = 'neural',
+  String id = 'level1',
   Pacing pacing = const InstantPacing(),
 }) {
   final c = GameController(
@@ -86,14 +86,14 @@ TableInsights _insights(
   GameController c,
   Settings settings, {
   Future<NetWeights> Function()? guessWeights,
-  NetPlayer Function()? neuralBot,
+  NetPlayer Function()? level1Bot,
   FakeLookAhead? lookAhead,
 }) {
   final i = TableInsights(
     controller: c,
     settings: settings,
     guessWeights: guessWeights ?? NetAsset.handGuess.load,
-    neuralBot: neuralBot ?? FixedNet({}).call,
+    level1Bot: level1Bot ?? FixedNet({}).call,
     lookAhead: (lookAhead ?? FakeLookAhead()).call,
   );
   addTearDown(i.dispose);
@@ -427,7 +427,7 @@ void main() {
     ('chatty-2b', AnswerMode.score, true, true),
     ('terse-0.8b', AnswerMode.jsonReason, false, false),
     ('chatty-2b', AnswerMode.jsonReason, true, false),
-    ('neural', AnswerMode.score, true, false),
+    ('level1', AnswerMode.score, true, false),
   ]) {
     testWidgets('the table says $name plays without reasons: $shown '
         '(app mode ${mode.wire}, live $live)', (tester) async {
@@ -534,8 +534,8 @@ void main() {
     final c = _controller(ScriptedPlayer());
     await _pushTable(tester, c);
     await _openMenu(tester);
-    expect(find.text('Hand 1 vs Neural bot'), findsOneWidget);
-    expect(find.text('You 0, Neural bot 0 · game to 100'), findsOneWidget);
+    expect(find.text('Hand 1 vs Level 1 bot'), findsOneWidget);
+    expect(find.text('You 0, Level 1 bot 0 · game to 100'), findsOneWidget);
     expect(find.text('Back to home'), findsOneWidget);
     expect(find.text('Rules'), findsOneWidget);
     expect(find.text('New game'), findsOneWidget);
@@ -633,7 +633,7 @@ void main() {
       matching: find.bySemanticsLabel('Face-down card'),
     );
     expect(backs, findsNWidgets(10));
-    final name = tester.getRect(find.text('Neural bot'));
+    final name = tester.getRect(find.text('Level 1 bot'));
     expect(tester.getRect(backs.first).left, greaterThan(name.left));
   });
 
@@ -644,7 +644,7 @@ void main() {
       tester,
       const Scaffold(
         body: SeatHeader(
-          name: 'Neural bot',
+          name: 'Level 1 bot',
           score: 0,
           cards: 10,
           thinking: Duration(milliseconds: 1200),
@@ -655,7 +655,9 @@ void main() {
     expect(find.bySemanticsLabel('Face-down card'), findsNothing);
     await pumpThemed(
       tester,
-      const Scaffold(body: SeatHeader(name: 'Neural bot', score: 0, cards: 10)),
+      const Scaffold(
+        body: SeatHeader(name: 'Level 1 bot', score: 0, cards: 10),
+      ),
     );
     expect(find.bySemanticsLabel('Face-down card'), findsNWidgets(10));
   });
@@ -665,7 +667,7 @@ void main() {
       tester,
       const Scaffold(
         body: SeatHeader(
-          name: 'Neural bot',
+          name: 'Level 1 bot',
           score: 0,
           thinking: Duration(milliseconds: 1200),
         ),
@@ -905,10 +907,10 @@ void main() {
     expect(find.text('Newest first'), findsOneWidget);
     final rows = [
       find.bySemanticsLabel(
-        '4. Neural bot: Drew from the stock, discarded $theirs',
+        '4. Level 1 bot: Drew from the stock, discarded $theirs',
       ),
       find.bySemanticsLabel('3. You: Drew from the stock, discarded $mine'),
-      find.bySemanticsLabel('2. Neural bot: Passed on the upcard $upcard'),
+      find.bySemanticsLabel('2. Level 1 bot: Passed on the upcard $upcard'),
       find.bySemanticsLabel('1. You: Passed on the upcard $upcard'),
     ];
     for (final r in rows) {
@@ -933,7 +935,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.bySemanticsLabel(
-        '4. Neural bot: Took $taken from the discard, discarded $discarded',
+        '4. Level 1 bot: Took $taken from the discard, discarded $discarded',
       ),
       findsOneWidget,
     );
@@ -960,7 +962,7 @@ void main() {
       expect(
         find.descendant(
           of: sheet,
-          matching: find.text("Newest first · Neural bot's reasons shown"),
+          matching: find.text("Newest first · Level 1 bot's reasons shown"),
         ),
         live ? findsOneWidget : findsNothing,
       );
@@ -981,7 +983,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(
-      find.bySemanticsLabel('2. Neural bot: Passed on the upcard $upcard'),
+      find.bySemanticsLabel('2. Level 1 bot: Passed on the upcard $upcard'),
       findsOneWidget,
     );
     expect(
@@ -1004,7 +1006,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.bySemanticsLabel('2. Neural bot: Passed on the upcard $upcard'),
+      find.bySemanticsLabel('2. Level 1 bot: Passed on the upcard $upcard'),
       findsOneWidget,
     );
   });
@@ -1126,13 +1128,13 @@ void main() {
     });
   });
 
-  group("the Neural bot's chances", () {
+  group("the Level 1 bot's chances", () {
     /// Insights with the setting on, over a network with these [chances].
     TableInsights scored(GameController c, Map<Action, double> chances) =>
         _insights(
           c,
           Settings(showNeuralMoves: true),
-          neuralBot: FixedNet(chances).call,
+          level1Bot: FixedNet(chances).call,
         );
 
     final tableChips = find.byKey(const ValueKey('table-move-chance'));
@@ -1152,7 +1154,7 @@ void main() {
         (tester.widget<Container>(chip).decoration! as BoxDecoration).color ==
         AppColors.teal;
 
-    testWidgets("the upcard: chips on the stock and the pile; the Neural "
+    testWidgets("the upcard: chips on the stock and the pile; the Level 1 "
         "bot's move filled", (tester) async {
       final c = _controller(ScriptedPlayer());
       await _show(
@@ -1169,10 +1171,10 @@ void main() {
       expect(filled(tester, chipIn(_stock)), isFalse);
       expect(filled(tester, chipIn(_discardPile)), isTrue);
       expect(handChips, findsNothing);
-      expect(tester.getSemantics(_stock).value, 'Neural bot 38%');
+      expect(tester.getSemantics(_stock).value, 'Level 1 bot 38%');
       expect(
         tester.getSemantics(_discardPile).value,
-        "Neural bot 62%, Neural bot's move",
+        "Level 1 bot 62%, Level 1 bot's move",
       );
     });
 
@@ -1198,7 +1200,7 @@ void main() {
     });
 
     testWidgets('the discard: one chip per hand card; the Knock button shows '
-        "its chance; the Neural bot's knock marks its card", (tester) async {
+        "its chance; the Level 1 bot's knock marks its card", (tester) async {
       final k = _at(knockPosition);
       final hand = k.state.hands[0];
       final knock = legalActions(k.state).whereType<Knock>().first;
@@ -1253,7 +1255,7 @@ void main() {
         insights: _insights(
           c,
           Settings(showNeuralMoves: true),
-          neuralBot: FixedNet({const PassUpcard(): 0.9, take: 0.1}).call,
+          level1Bot: FixedNet({const PassUpcard(): 0.9, take: 0.1}).call,
           lookAhead: look,
         ),
       );
@@ -1282,17 +1284,17 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets("the table's own insights ask the app's Neural bot", (
+    testWidgets("the table's own insights ask the app's Level 1 bot", (
       tester,
     ) async {
-      await tester.runAsync(NetAsset.neuralBot.load);
+      await tester.runAsync(NetAsset.net512.load);
       final c = _controller(ScriptedPlayer());
       final settings = Settings();
       await _show(tester, c, settings: settings);
       expect(tableChips, findsNothing);
       settings.showNeuralMoves = true;
       await tester.pump();
-      final move = newNeuralPlayer()
+      final move = newLevel1Player()
           .decideNow(viewFor(c.state, 0), c.humanLegal)
           .action;
       expect(filled(tester, chipIn(_stock)), move is PassUpcard);
@@ -1899,7 +1901,7 @@ void main() {
                   'That discard does not fit my hand, so I draw from the '
                   'stock and hope for a better card.',
             ),
-            id: 'neural-search',
+            id: 'level2',
           );
           await _show(
             tester,
@@ -1946,7 +1948,7 @@ void main() {
               k,
               Settings(showGuess: true, showNeuralMoves: true),
               guessWeights: () async => net,
-              neuralBot: FixedNet({knock: 0.6}).call,
+              level1Bot: FixedNet({knock: 0.6}).call,
             ),
             size: size,
             insets: insets,
@@ -2076,7 +2078,7 @@ void main() {
           await loadFonts(tester);
           final bot = GatedPlayer(ScriptedPlayer(), gate: Completer());
           final pacing = SteppedPacing();
-          final c = _controller(bot, pacing: pacing, id: 'neural-search');
+          final c = _controller(bot, pacing: pacing, id: 'level2');
           await _show(
             tester,
             c,
@@ -2102,14 +2104,14 @@ void main() {
 
     testWidgets('the parts are where they belong at 908x419', (tester) async {
       await loadFonts(tester);
-      final c = _controller(ScriptedPlayer(), id: 'neural-search');
+      final c = _controller(ScriptedPlayer(), id: 'level2');
       await _show(tester, c, size: phone, insets: phoneInsets);
       Rect rect(Finder f) => tester.getRect(f);
 
       // The top bar: one line, 16 from the left and 10 from the top.
       final menu = rect(find.byTooltip('Menu'));
       expect(menu.topLeft, const Offset(54, 10));
-      final name = rect(find.text('Thinking Neural bot'));
+      final name = rect(find.text('Level 2 bot'));
       final backs = rect(find.bySemanticsLabel('Face-down card').first);
       final score = rect(find.text('Game to 100'));
       final history = rect(find.byTooltip('Hand history'));

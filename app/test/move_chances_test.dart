@@ -125,12 +125,12 @@ void main() {
     });
   });
 
-  test("semantics say the chance, and the Neural bot's move", () {
+  test("semantics say the chance, and the Level 1 bot's move", () {
     final v = MoveChances({
       const DrawStock(): 0.62,
       TakeDiscard(_c('7♥')): 0.38,
     }, const DrawStock());
-    expect(v.stock!.semantics, "Neural bot 62%, Neural bot's move");
-    expect(v.pile!.semantics, 'Neural bot 38%');
+    expect(v.stock!.semantics, "Level 1 bot 62%, Level 1 bot's move");
+    expect(v.pile!.semantics, 'Level 1 bot 38%');
   });
 }

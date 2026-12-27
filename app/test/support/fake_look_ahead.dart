@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:gin_engine/gin_engine.dart';
 
-/// The Thinking Neural bot, answering when the test says so. Like the real one
+/// The Level 2 bot, answering when the test says so. Like the real one
 /// it answers null once it is stopped.
 class FakeLookAhead {
   /// The searches asked for, oldest first.

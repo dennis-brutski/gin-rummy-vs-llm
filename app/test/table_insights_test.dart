@@ -24,7 +24,7 @@ Future<GameController> _controller([
   Player? opponent,
 ]) async {
   final c = GameController(
-    seats: [humanSeat(), neuralSeat(opponent ?? ScriptedPlayer())],
+    seats: [humanSeat(), level1Seat(opponent ?? ScriptedPlayer())],
     seed: position?.seed ?? 1,
     store: MemoryGameStore(),
     replay: position?.actions ?? const [],
@@ -70,23 +70,23 @@ TableInsights _insights(
   GameController c,
   Settings settings, {
   _FakeWeights? weights,
-  NetPlayer Function()? neuralBot,
+  NetPlayer Function()? level1Bot,
   FakeLookAhead? lookAhead,
-  FakeLookAhead? megaLookAhead,
+  FakeLookAhead? level3LookAhead,
 }) {
   final i = TableInsights(
     controller: c,
     settings: settings,
     guessWeights: (weights ?? _FakeWeights()).call,
-    neuralBot: neuralBot ?? FixedNet({}).call,
+    level1Bot: level1Bot ?? FixedNet({}).call,
     lookAhead: (lookAhead ?? FakeLookAhead()).call,
-    megaLookAhead: (megaLookAhead ?? FakeLookAhead()).call,
+    level3LookAhead: (level3LookAhead ?? FakeLookAhead()).call,
   );
   addTearDown(i.dispose);
   return i;
 }
 
-/// A Neural bot of one layer of random weights: its chances depend on
+/// A Level 1 bot of one layer of random weights: its chances depend on
 /// everything it is shown.
 NetPlayer _randomNet() {
   final random = Random(1);
@@ -221,7 +221,7 @@ void main() {
     });
   });
 
-  group("the Neural bot's chances", () {
+  group("the Level 1 bot's chances", () {
     test('are there at once, for every legal move, from your view, after '
         'every move', () async {
       final c = await _controller();
@@ -229,7 +229,7 @@ void main() {
       final i = _insights(
         c,
         Settings(showNeuralMoves: true),
-        neuralBot: () => bot,
+        level1Bot: () => bot,
       );
       void expectChances() {
         final (view, legal) = (viewFor(c.state, 0), c.humanLegal);
@@ -254,7 +254,7 @@ void main() {
       final net = FixedNet({});
       final c = await _controller();
       final settings = Settings(showNeuralMoves: true);
-      final i = _insights(c, settings, neuralBot: net.call);
+      final i = _insights(c, settings, level1Bot: net.call);
       final first = i.moveChances;
       expect(first, isNotNull);
       c.setSpeed(2); // Tells the listeners; the state stays.
@@ -284,7 +284,7 @@ void main() {
       final net = FixedNet({});
       final c = await _controller(knockPosition);
       final settings = Settings();
-      final i = _insights(c, settings, neuralBot: net.call);
+      final i = _insights(c, settings, level1Bot: net.call);
       var told = 0;
       i.addListener(() => told++);
       expect(i.moveChances, isNull);
@@ -312,7 +312,7 @@ void main() {
     });
   });
 
-  group("the Thinking Neural bot's look", () {
+  group("the Level 2 bot's look", () {
     test('replaces the first chances once it is done, and tells', () async {
       final c = await _controller();
       final look = FakeLookAhead();
@@ -346,32 +346,32 @@ void main() {
       expect(i.moveChances, same(shown));
     });
 
-    test('is the Mega bot\'s when the settings say so, also on the same '
+    test('is the Level 3 bot\'s when the settings say so, also on the same '
         'turn', () async {
       final c = await _controller();
       final settings = Settings(showNeuralMoves: true);
       final look = FakeLookAhead();
-      final mega = FakeLookAhead();
-      final i = _insights(c, settings, lookAhead: look, megaLookAhead: mega);
+      final level3 = FakeLookAhead();
+      final i = _insights(c, settings, lookAhead: look, level3LookAhead: level3);
       const pass = PassUpcard();
       look.answer(pass, {pass: 0.4});
       await pumpEventQueue();
-      expect(mega.asked, isEmpty);
+      expect(level3.asked, isEmpty);
 
-      settings.megaMoves = true;
+      settings.level3Moves = true;
       expect(i.lookingAhead, isTrue);
       expect(i.moveChances!.toWin, isFalse);
-      mega.answer(pass, {pass: 0.6});
+      level3.answer(pass, {pass: 0.6});
       await pumpEventQueue();
       expect(i.moveChances!.chances, {pass: 0.6});
       expect(look.asked, hasLength(1));
 
-      settings.megaMoves = false;
+      settings.level3Moves = false;
       expect(look.asked, hasLength(2));
-      settings.megaMoves = true;
+      settings.level3Moves = true;
       await pumpEventQueue();
       expect(look.stopped, 1);
-      expect(mega.asked, hasLength(2));
+      expect(level3.asked, hasLength(2));
     });
 
     test('with nothing compared, moves only the mark', () async {
@@ -459,7 +459,7 @@ void main() {
         controller: c,
         settings: settings,
         guessWeights: () => loading.future,
-        neuralBot: net.call,
+        level1Bot: net.call,
         lookAhead: look.call,
       ).dispose();
       await pumpEventQueue();
