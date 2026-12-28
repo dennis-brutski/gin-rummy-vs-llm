@@ -45,12 +45,14 @@ final class HousePlayer implements OtherBot {
   /// Its seat; null until it is asked for a move.
   int? _seat;
 
-  /// What the hands of this game showed about the opponent.
+  /// What the finished hands of this game showed about the opponent.
   final _profile = {
     'handsObserved': 0,
     'totalOppKnocks': 0,
     'sumOppKnockDw': 0,
     'totalOppGins': 0,
+    'totalOppTakes': 0,
+    'totalOppTurns': 0,
   };
 
   @override
@@ -60,9 +62,14 @@ final class HousePlayer implements OtherBot {
   @override
   Future<Decision> decide(PlayerView view, List<Action> legal) async {
     _seat = view.seat;
+    // His own matches count the opponent's draws at once, not after the hand.
+    final draws = _draws(view.history, 1 - view.seat);
     final question = jsonEncode({
       'view': houseView(view, legal),
-      'profile': _profile,
+      'profile': {
+        for (final MapEntry(:key, :value) in _profile.entries)
+          key: value + (draws[key] ?? 0),
+      },
     });
     final (:line, :json) = await _program.askJson(question);
     final action = houseAction(json, legal);
@@ -79,14 +86,37 @@ final class HousePlayer implements OtherBot {
   @override
   void handOver(GameState over) {
     final HandResult(:kind, :knocker, :knockerMelds) = over.lastHand!;
-    if (knocker == null) return;
     void add(String count, int n) => _profile[count] = _profile[count]! + n;
-    add('handsObserved', 1);
     // A hand that ended before it was asked was ended by the opponent.
-    if (knocker == _seat) return;
+    final opponent = _seat == null ? knocker : 1 - _seat!;
+    if (opponent != null) _draws(over.history, opponent).forEach(add);
+    if (knocker == null) return;
+    add('handsObserved', 1);
+    if (knocker != opponent) return;
     add('totalOppKnocks', 1);
     add('sumOppKnockDw', knockerMelds!.deadwoodPoints);
     if (kind == EndKind.gin) add('totalOppGins', 1);
+  }
+
+  /// How often [seat] took the open card in [history], and drew at all.
+  static Map<String, int> _draws(
+    List<({int seat, Action action})> history,
+    int seat,
+  ) {
+    var takes = 0;
+    var turns = 0;
+    for (final move in history) {
+      if (move.seat != seat) continue;
+      switch (move.action) {
+        case TakeUpcard() || TakeDiscard():
+          takes++;
+          turns++;
+        case DrawStock():
+          turns++;
+        default:
+      }
+    }
+    return {'totalOppTakes': takes, 'totalOppTurns': turns};
   }
 
   @override
