@@ -1,5 +1,5 @@
 ---
-license: mit
+license: apache-2.0
 base_model: Qwen/Qwen3.5-0.8B
 tags:
   - gguf
@@ -57,5 +57,6 @@ and [`docs/training/`](https://github.com/dennis-brutski/gin-rummy-vs-llm/tree/m
 
 ## Licence
 
-MIT, Copyright (c) 2026 Dennis Brutski. Built on [Qwen/Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B);
-its own licence applies to the base model's weights.
+Apache-2.0, like the base model [Qwen/Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B); the text
+is in `LICENSE`. Changed by Dennis Brutski in 2026: fine-tuned on gin rummy positions as described
+above, merged, converted to GGUF and quantized. The code in the repo is MIT.

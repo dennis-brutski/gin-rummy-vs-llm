@@ -3,15 +3,14 @@
 A gin rummy game for Android, built with Flutter, where your opponent is a neural network running on
 the phone itself. No account, no server.
 
-Two opponents are built in and need no download. The Neural bot is a small network that got better
-by playing against itself, and answers at once. The Thinking Neural bot plays the
-Neural bot's best moves out against hands you might hold, and thinks a few seconds. big1024-r4, the
-strongest, does the same with a larger network and thinks longest. Its name says what it is: a network
-with layers 1,024 wide, from the fourth round of training.
+Three bots are built in and need no download. Level 1 plays by instinct: a small network looks at the
+cards once and answers at once. Level 2 plays that network's best moves out against hands you might
+hold, and thinks a few seconds. Level 3, the strongest, does the same with a larger network and more
+hands, and thinks longest.
 
 You can also play against a language model (LLM): add one with its Hugging Face link, and it runs on
-the phone's CPU through llama.cpp. General models play gin rummy badly; models trained for it will
-be published later. Or watch a match between any two players, and read the reason a model gives for
+the phone's CPU through llama.cpp. General models play gin rummy badly; there is one trained for it
+below. Or watch a match between any two players, and read the reason a model gives for
 each move. The app logs every AI decision, so it is also a test bed for how well small LLMs play
 cards: win rates, seconds per move, and how often a model's answer isn't one of the legal moves.
 
@@ -35,6 +34,20 @@ regenerate them with:
 ```sh
 SCREENSHOTS=1 bash tool/check.sh test app/test/screenshots_test.dart
 ```
+
+## Models and data
+
+On Hugging Face, each with how it was trained and how strong it is:
+
+| | What it is |
+|---|---|
+| [gin-rummy-nets](https://huggingface.co/dennis-brutski/gin-rummy-nets) | The networks of the three built-in bots |
+| [A language model](https://huggingface.co/dennis-brutski/models) | A small LLM trained to play gin rummy, for the phone's CPU; weaker than the built-in bots |
+| [gin-rummy-mlp](https://huggingface.co/dennis-brutski/gin-rummy-mlp) | The small network the built-in ones started from |
+| [gin-rummy-teacher-positions](https://huggingface.co/datasets/dennis-brutski/gin-rummy-teacher-positions) | 500,000 positions with the value of every legal move, to train your own |
+
+To train your own, see [`train/README.md`](train/README.md); the results so far are in
+[`docs/training/`](docs/training).
 
 ## Build and run
 
@@ -75,5 +88,5 @@ the log says so.
 ## Licence
 
 The code is under the [MIT licence](LICENSE). The fonts in `app/assets/fonts/` are under the SIL
-Open Font License (the `-OFL.txt` files next to them). The models are not part of this repo: the
-app downloads them from Hugging Face, and each keeps its own licence, shown on its model page.
+Open Font License (the `-OFL.txt` files next to them). The language models are not part of this repo:
+the app downloads them from Hugging Face, and each keeps its own licence, shown on its model page.
