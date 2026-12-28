@@ -304,6 +304,8 @@ void main() {
         'totalOppKnocks': knocks,
         'sumOppKnockDw': deadwood,
         'totalOppGins': gins,
+        'totalOppTakes': 0,
+        'totalOppTurns': 0,
       };
       final requests = _requests(_logs(log).single);
       expect(requests.first.keys, ['view', 'profile']);
@@ -314,6 +316,49 @@ void main() {
         profile(2, 2, 7, 1),
         profile(2, 2, 7, 1),
         profile(3, 2, 7, 1),
+      ]);
+    });
+
+    test('counts what the opponent takes and draws, at once', () async {
+      _pretendBuilt(folder, log);
+      final house = await player();
+      final up = start.discardPile.single;
+      final [first, ...] = start.hands[0];
+      final [second, third, ...] = start.hands[1];
+      // Seat 0, the opponent, takes the upcard and then draws from the stock.
+      var s = _play(start, [TakeUpcard(up), Discard(first)]);
+      await house.decide(viewFor(s, 1), legalActions(s));
+      s = _play(s, [const DrawStock(), Discard(second)]);
+      s = _play(s, [const DrawStock(), Discard(up)]);
+      await house.decide(viewFor(s, 1), legalActions(s));
+      // Its own take does not count; the finished hand does, though drawn.
+      s = _play(s, [TakeDiscard(up), Discard(third)]);
+      house.handOver(
+        GameState.debug(
+          seed: 5,
+          handNo: 1,
+          dealer: 1,
+          turn: 0,
+          phase: Phase.handOver,
+          hands: s.hands,
+          stock: s.stock,
+          discardPile: s.discardPile,
+          scores: const [0, 0],
+          handsWon: const [0, 0],
+          history: s.history,
+          takenThisTurn: null,
+          lastHand: HandResult.drawn,
+          finalScores: null,
+        ),
+      );
+      await house.decide(viewFor(start, 1), legalActions(start));
+      await house.close();
+      final profiles = _requests(_logs(log).single)
+          .map((request) => request['profile']! as Map);
+      expect(profiles.map((p) => [p['totalOppTakes'], p['totalOppTurns']]), [
+        [1, 1],
+        [1, 2],
+        [1, 2],
       ]);
     });
 
