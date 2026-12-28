@@ -42,7 +42,7 @@ On Hugging Face, each with how it was trained and how strong it is:
 | | What it is |
 |---|---|
 | [gin-rummy-nets](https://huggingface.co/dennis-brutski/gin-rummy-nets) | The networks of the three built-in bots |
-| [gin-rummy-qwen3.5-0.8b-gguf](https://huggingface.co/dennis-brutski/gin-rummy-qwen3.5-0.8b-gguf) | A language model trained to play gin rummy; weaker than the built-in bots |
+| [A language model](https://huggingface.co/dennis-brutski/models) | A small LLM trained to play gin rummy, for the phone's CPU; weaker than the built-in bots |
 | [gin-rummy-mlp](https://huggingface.co/dennis-brutski/gin-rummy-mlp) | The small network the built-in ones started from |
 | [gin-rummy-teacher-positions](https://huggingface.co/datasets/dennis-brutski/gin-rummy-teacher-positions) | 500,000 positions with the value of every legal move, to train your own |
 
