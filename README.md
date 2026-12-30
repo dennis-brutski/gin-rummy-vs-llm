@@ -8,10 +8,11 @@ cards once and answers at once. Level 2 plays that network's best moves out agai
 hold, and thinks a few seconds. Level 3, the strongest, does the same with a larger network and more
 hands, and thinks longest.
 
-You can also play against a language model (LLM): add one with its Hugging Face link, and it runs on
-the phone's CPU through llama.cpp. General models play gin rummy badly; there is one trained for it
-below. Or watch a match between any two players. The app logs every AI decision, so it is also a test bed for how well small LLMs play
-cards: win rates, seconds per move, and how often a model's answer isn't one of the legal moves.
+You can also play against a language model (LLM), which runs on the phone's CPU through llama.cpp. The
+app offers the one trained for it on the Models screen; add others with their Hugging Face link, but
+general models play gin rummy badly. Or watch a match between any two players. The app logs every AI
+decision, so it is also a test bed for how well small LLMs play cards: win rates, seconds per move,
+and how often a model's answer isn't one of the legal moves.
 
 | Home | Settings | Models |
 |---|---|---|

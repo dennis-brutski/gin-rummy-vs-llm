@@ -399,6 +399,36 @@ void main() {
     expect(_enabled(tester), isFalse);
   });
 
+  for (final (name, path) in [
+    ('repo', ''),
+    ('file', '/blob/main/gin-rummy-qwen3.5-0.8b-Q4_K_M.gguf'),
+  ]) {
+    testWidgets("the $name link of the app's own model is already in your "
+        'models', (tester) async {
+      await _pump(
+        tester,
+        FakeHuggingFace(
+          files: [
+            (path: 'gin-rummy-qwen3.5-0.8b-Q4_K_M.gguf', bytes: 535000000),
+          ],
+          json: '{"name": "Gin Rummy 0.8B", '
+              '"file": "gin-rummy-qwen3.5-0.8b-Q4_K_M.gguf", '
+              '"answer": "score", "rules": false}',
+        ),
+        device,
+        catalog: ModelCatalog(file: MemoryAddedModelsFile()),
+      );
+      await _paste(
+        tester,
+        'https://huggingface.co/dennis-brutski/gin-rummy-qwen3.5-0.8b-gguf'
+        '$path',
+      );
+
+      expect(_inDialog(find.text('Already in your models')), findsOneWidget);
+      expect(_enabled(tester), isFalse);
+    });
+  }
+
   for (final (name, error, message) in [
     (
       'HuggingFaceException',
@@ -584,7 +614,7 @@ void main() {
     });
   });
 
-  testWidgets('a new installation gets its first model by a link', (
+  testWidgets('a new installation gets its first added model by a link', (
     tester,
   ) async {
     final s = await _pump(
@@ -599,7 +629,8 @@ void main() {
     await _paste(tester, _repo);
     await _download(tester);
 
-    final model = s.catalog.models.single;
+    final model = s.catalog.models.last;
+    expect(s.catalog.models, [...modelCatalog, model]);
     expect(model.label, 'Gin 0.8B');
     expect(s.store.downloads, [model.id]);
     expect(find.text('Your models'), findsOneWidget);

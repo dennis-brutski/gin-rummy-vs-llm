@@ -224,6 +224,36 @@ void main() {
     });
   }
 
+  testWidgets('a new installation starts a new game with the Level 1 bot, its '
+      'model not downloaded', (tester) async {
+    final models = FakeModelStore();
+    setPhoneView(tester);
+    await tester.pumpWidget(
+      GinApp(
+        session: fakeSession(
+          models: models,
+          device: device,
+          builtInModels: modelCatalog,
+          seed: 3,
+          pacing: const InstantPacing(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+    await _openModels(tester);
+    expect(_modelTile(modelCatalog.single, 'Not downloaded'), findsOneWidget);
+    await tester.ensureVisible(_opponentTile(level1Bot));
+    await tester.pumpAndSettle();
+    await tester.tap(_opponentTile(level1Bot));
+    await tester.pumpAndSettle();
+
+    final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
+    expect(c.seats[1].participant.label, 'Level 1 bot');
+    expect(models.downloads, isEmpty);
+  });
+
   testWidgets('the games wait with the pacing of the app', (tester) async {
     final pacing = SteppedPacing();
     await _pumpApp(
