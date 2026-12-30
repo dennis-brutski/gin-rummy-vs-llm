@@ -618,9 +618,8 @@ void main() {
     expect(saved.showReasoningLive, isFalse);
   });
 
-  testWidgets('the settings sheet ends with a Debug section, its switch off', (
-    tester,
-  ) async {
+  testWidgets('the settings sheet has a Debug section below the answer modes, '
+      'its switch off', (tester) async {
     await _pumpApp(
       tester,
       models: FakeModelStore(),
@@ -900,6 +899,55 @@ void main() {
       });
     }
   });
+
+  for (final (:size, :insets, :textScale) in [
+    (size: const Size(360, 640), insets: EdgeInsets.zero, textScale: 1.0),
+    (size: const Size(360, 640), insets: EdgeInsets.zero, textScale: 2.0),
+    ...landscapeCases,
+  ]) {
+    testWidgets('the settings sheet ends with Licences, which opens the '
+        'licence page, on ${size.width.round()}x${size.height.round()} at '
+        'text scale $textScale', (tester) async {
+      await loadAppFonts(tester);
+      setPhoneView(tester, size: size, insets: insets);
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _pumpApp(
+        tester,
+        models: FakeModelStore(),
+        games: MemoryGameStore(),
+        device: device,
+      );
+      await tester.tap(find.bySemanticsLabel('Settings'));
+      await tester.pumpAndSettle();
+      final licences = find.bySemanticsLabel('Licences');
+      await tester.ensureVisible(licences);
+      await tester.pumpAndSettle();
+      expectOnScreen(tester, licences, tappable: true);
+      expect(
+        tester.getSemantics(licences),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+      expect(
+        tester.getTopLeft(licences).dy,
+        greaterThanOrEqualTo(
+          tester
+              .getBottomLeft(
+                find.bySemanticsLabel('Level 2 bot, Answers faster'),
+              )
+              .dy,
+        ),
+      );
+
+      await tester.tap(licences);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<LicensePage>(find.byType(LicensePage)).applicationName,
+        'Gin Rummy vs Local AI',
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('screen stays awake while a download outlives a game', (
     tester,

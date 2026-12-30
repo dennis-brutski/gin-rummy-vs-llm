@@ -359,12 +359,50 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
                 onChanged: (v) => settings.showNeuralMoves = v,
               ),
               _MovesBotRows(settings: settings),
+              const SizedBox(height: 16),
+              _LicencesRow(
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: 'Gin Rummy vs Local AI',
+                ),
+              ),
             ],
           ),
         ),
       ),
     ),
   );
+}
+
+/// The last row of the settings sheet: opens the licences of the app and of
+/// everything it brings along.
+class _LicencesRow extends StatelessWidget {
+  const _LicencesRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Licences',
+      button: true,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: const Row(
+            children: [
+              Expanded(child: Text('Licences', style: TextStyle(fontSize: 15))),
+              Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A row of the settings sheet: [title] over a muted [subtitle], and a
