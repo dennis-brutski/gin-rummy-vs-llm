@@ -46,12 +46,12 @@ void main() {
   setUp(() => device = FakeDeviceServices());
   tearDown(() => device.dispose());
 
-  testWidgets('a new installation lists no model, only how to add one', (
-    tester,
-  ) async {
+  testWidgets('a new installation lists the model trained for this app, and '
+      'how to add one', (tester) async {
+    final store = FakeModelStore();
     await _pump(
       tester,
-      FakeModelStore(),
+      store,
       device,
       catalog: ModelCatalog(file: MemoryAddedModelsFile()),
     );
@@ -67,11 +67,17 @@ void main() {
           t.data,
       ],
       [
-        'Models run on this phone, on the CPU. Add one from Hugging Face to '
-            'play against it.',
+        'Models run on this phone, on the CPU. Download one to play against '
+            'it, or add your own from Hugging Face.',
+        'Gin Rummy 0.8B',
+        '~535 MB',
+        'Download',
+        'Not downloaded',
         '+ Add from Hugging Face',
       ],
     );
+    expect(find.bySemanticsLabel('Download Gin Rummy 0.8B'), findsOneWidget);
+    expect(store.downloads, isEmpty);
   });
 
   testWidgets('a download with another content than expected says so', (

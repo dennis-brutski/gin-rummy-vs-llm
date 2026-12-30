@@ -35,11 +35,34 @@ const _local = ModelInfo(
 );
 
 void main() {
-  test('a new installation has no model', () async {
+  // The one place that pins these fields: other tests take them from the
+  // catalog. The checksum is that of the file at the pinned commit.
+  test('a new installation has the model trained for this app', () async {
     final catalog = ModelCatalog(file: MemoryAddedModelsFile());
     await catalog.load();
-    expect(modelCatalog, isEmpty);
-    expect(catalog.models, isEmpty);
+    expect(catalog.models, modelCatalog);
+    final m = catalog.models.single;
+    expect(catalog.isAdded(m), isFalse);
+    expect(m.id, 'gin-qwen3.5-0.8b');
+    expect(m.label, 'Gin Rummy 0.8B');
+    expect(
+      m.uri,
+      'hf://dennis-brutski/gin-rummy-qwen3.5-0.8b-gguf'
+      '@ee2ec275c69133277be0c083b9c257db27771397'
+      '/gin-rummy-qwen3.5-0.8b-Q4_K_M.gguf',
+    );
+    expect(m.approxMb, 535);
+    expect(
+      m.sha256,
+      'f19ac9efaea9b49617c16cb62f7a45d1090fa636fb9756438c7a592270fb1f49',
+    );
+    expect(m.mode, AnswerMode.score);
+    expect(m.withRules, isFalse);
+    expect(
+      m.description,
+      'A small language model trained for this app. Weaker than the bots, and '
+      'gives no reasons.',
+    );
   });
 
   test('models are the built-in ones when nothing was added', () async {

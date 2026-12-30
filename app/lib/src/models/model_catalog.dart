@@ -92,10 +92,26 @@ String opponentDetail(Opponent o, AnswerMode appMode) =>
     ? '${o.detail} · No reasons'
     : o.detail;
 
-/// The app's own models, offered on the Models screen; none for now. Each is
-/// pinned to a commit and the SHA-256 of its file, so that a file replaced
-/// later is not installed.
-const List<ModelInfo> modelCatalog = [];
+/// The app's own models, offered on the Models screen and downloaded only when
+/// the player asks for it. Each is pinned to a commit and the SHA-256 of its
+/// file, so that a file replaced later is not installed.
+const List<ModelInfo> modelCatalog = [
+  ModelInfo(
+    id: 'gin-qwen3.5-0.8b',
+    label: 'Gin Rummy 0.8B',
+    uri:
+        'hf://dennis-brutski/gin-rummy-qwen3.5-0.8b-gguf'
+        '@ee2ec275c69133277be0c083b9c257db27771397'
+        '/gin-rummy-qwen3.5-0.8b-Q4_K_M.gguf',
+    approxMb: 535,
+    sha256: 'f19ac9efaea9b49617c16cb62f7a45d1090fa636fb9756438c7a592270fb1f49',
+    mode: AnswerMode.score,
+    withRules: false,
+    description:
+        'A small language model trained for this app. Weaker than the bots, '
+        'and gives no reasons.',
+  ),
+];
 
 /// Where the added models are saved, as JSON.
 abstract interface class AddedModelsFile {

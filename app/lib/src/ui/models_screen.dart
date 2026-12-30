@@ -61,8 +61,8 @@ class ModelsScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Models run on this phone, on the CPU. Add one from '
-                      'Hugging Face to play against it.',
+                      'Models run on this phone, on the CPU. Download one to '
+                      'play against it, or add your own from Hugging Face.',
                       style: TextStyle(fontSize: 14, color: AppColors.muted),
                     ),
                     const SizedBox(height: 16),
