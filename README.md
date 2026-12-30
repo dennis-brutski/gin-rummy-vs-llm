@@ -59,6 +59,17 @@ On Hugging Face, each with how it was trained and how strong it is:
 To train your own, see [`train/README.md`](train/README.md); the results so far are in
 [`docs/training/`](docs/training).
 
+## Install
+
+You need a 64-bit phone with Android 7.0 or newer.
+
+1. On the phone, open the
+   [newest release](https://github.com/dennis-brutski/gin-rummy-vs-llm/releases/latest) and download
+   the file that ends in `.apk`.
+2. Open it. Android asks once whether your browser may install apps: allow it.
+
+To update, install the newer APK over the old one; your games stay.
+
 ## Build and run
 
 You need Flutter with Dart 3.14.2 or later, the Android SDK and an Android phone.
