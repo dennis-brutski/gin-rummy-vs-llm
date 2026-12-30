@@ -279,13 +279,13 @@ dart run bin/value_lost.dart --model ../train/merged-Q4_K_M.gguf \
 If Q4_K_M loses more than 5% more value than F16 (its value lost is above 1.05
 times F16's), use Q8_0; otherwise Q4_K_M.
 
-## Rebuilding the Neural bot's network (E2)
+## Rebuilding the starting network (E2)
 
 E2 is a 640 → 512 → 512 → 160 network trained on 500,000 labelled positions
-(`docs/training/2026-12-small-net-spike.md`). It was the app's Neural bot; the
-app now plays with a network of the same layout that started from E2, got
-better by playing against itself and then learned from the Thinking Neural
-bot's search in 18,000 games. The scripts for playing against itself are not on
+(`docs/training/2026-12-small-net-spike.md`). It played in an
+earlier version of the app. `net512-r1`, which Levels 1 and 2 use now, has the same
+layout: it started from E2, got better by playing against itself and then learned
+from the search in 18,000 games. The scripts for playing against itself are not on
 `master` yet, so the steps below rebuild E2, the starting point, not the app's
 network. The search step is the next section.
 

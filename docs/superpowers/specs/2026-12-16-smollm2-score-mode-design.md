@@ -1,6 +1,6 @@
 # Design: SmolLM2 in score mode, next to Qwen3.5
 
-**Status: DRAFT.** Not approved yet. Written 2026-12-16 from a brainstorm with the owner.
+**Status: DRAFT, not built.** Not approved. Written 2026-12-16 from a brainstorm with the owner.
 Runs after the 200,000-position Qwen run has freed the RTX 3080.
 
 ## Why

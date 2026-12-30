@@ -2,6 +2,8 @@
 
 Date: 2026-12-10 · Status: approved by the owner
 
+> The first design, kept as it was. Since then the app's own opponents became small neural networks instead of LLMs, and the LLM trained for the app picks moves without giving a reason. The [README](../../../README.md) describes the app as it is now.
+
 ## Intent
 
 A mobile gin rummy game where the opponent is a language model running on the phone. It is two things at once:
@@ -119,7 +121,7 @@ abstract class Player {
 5. **Results:** per model pair: games won, average and p95 seconds per move, illegal-move and fallback rate. Replay a game from the log, move by move.
 6. **Models:** which GGUF models are on the device, their size, download (with progress and retry) and delete. The screen stays awake while downloading or playing.
 
-Visual design (approved 2026-12-10): canvas "Gin rummy vs LLM: UI mockups", https://claude.ai/artifact/F6k8FCewXZsXdpFvMyaNGR, with Home, Table, Spectator, Hand result, Results at 390×844. Look "Midnight felt":
+Visual design (approved 2026-12-10): `docs/design/mockups/`, with Home, Table, Spectator, Hand result, Results at 390×844. Look "Midnight felt":
 
 - Ground #0E1A16, surfaces #132520 / #12241E, borders #24382F, text #EDEAE0, muted #9FB0A6.
 - Amber #E8B04B = the human player and primary actions (dark text #1A1408 on it); teal #7FC8D8 = the AI seat, its thinking state and reasons.
@@ -146,7 +148,7 @@ Plus one line per finished game (seed, players, winner, scores), so outcomes can
 
 ## Training and evaluation
 
-Background: NotebookLM notebook "Training small LLMs to play gin rummy" (https://notebook.google.com/notebook/a86c9d28-f886-4a88-910b-2b332b29a1b0), full texts of the studies cited here.
+Background: NotebookLM notebook "Training small LLMs to play gin rummy" (private), full texts of the studies cited here.
 
 ### Evaluation (v1)
 

@@ -498,7 +498,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
-    await tester.tap(find.bySemanticsLabel('Show reasoning live'));
+    await tester.tap(find.bySemanticsLabel('Show reasons live'));
     await tester.tap(find.bySemanticsLabel('Action only'));
     await tester.pumpAndSettle();
 
@@ -519,7 +519,7 @@ void main() {
   });
 
   testWidgets('the switch for the cards the opponent took is right below '
-      'Show reasoning live, off', (tester) async {
+      'Show reasons live, off', (tester) async {
     await _pumpApp(
       tester,
       models: FakeModelStore(),
@@ -536,7 +536,7 @@ void main() {
     final top = tester.getTopLeft(find.text(title)).dy;
     expect(
       top,
-      greaterThan(tester.getTopLeft(find.text('Show reasoning live')).dy),
+      greaterThan(tester.getTopLeft(find.text('Show reasons live')).dy),
     );
     expect(top, lessThan(tester.getTopLeft(find.text('Model answers')).dy));
     final takenSwitch = find.descendant(

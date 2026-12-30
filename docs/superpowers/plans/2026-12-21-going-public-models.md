@@ -30,7 +30,7 @@
 
 ---
 
-Setup for Tasks 1–5: `git switch master && git pull && git switch -c release/going-public`. Engine tests: `FLUTTER_ROOT=/home/dennis/git/flutter bash tool/check.sh test engine/test/<file>.dart`. Python tests: `python3 -B -m unittest discover -s train/tests -p '<file>' -t train`.
+Setup for Tasks 1–5: `git switch master && git pull && git switch -c release/going-public`. Engine tests: `FLUTTER_ROOT=~/git/flutter bash tool/check.sh test engine/test/<file>.dart`. Python tests: `python3 -B -m unittest discover -s train/tests -p '<file>' -t train`.
 
 ### Task 1: The Teacher can play against a known opponent hand, and `cheat_values` uses it
 

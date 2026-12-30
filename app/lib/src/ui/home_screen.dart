@@ -130,8 +130,8 @@ class HomeScreen extends StatelessWidget {
     ),
     const SizedBox(height: 6),
     const Text(
-      'Play gin rummy against language models running on this '
-      'phone, or watch two of them play each other.',
+      'Play gin rummy against AI running on this phone, or watch '
+      'two of them play each other.',
       style: TextStyle(fontSize: 15, height: 1.5, color: AppColors.muted),
     ),
   ];
@@ -165,7 +165,7 @@ class HomeScreen extends StatelessWidget {
     _WideTile(
       icon: Icons.visibility_outlined,
       title: 'Watch a match',
-      detail: 'Models or bots, reasons shown',
+      detail: 'Between bots or language models',
       flat: flat,
       onTap: onWatch,
     ),
@@ -300,8 +300,10 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
               ),
               const SizedBox(height: 12),
               _SettingSwitch(
-                title: 'Show reasoning live',
-                subtitle: "The model's reason on the table, during the hand",
+                title: 'Show reasons live',
+                subtitle:
+                    'What a language model writes with its move. Bots give no '
+                    'reasons',
                 value: settings.showReasoningLive,
                 onChanged: (v) => settings.showReasoningLive = v,
               ),
