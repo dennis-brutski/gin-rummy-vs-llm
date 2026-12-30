@@ -61,12 +61,10 @@ const _names = [
 
 final bool _write = Platform.environment['SCREENSHOTS'] == '1';
 
-/// The catalog of an app whose user added [testModels]; none is built in.
-Future<ModelCatalog> _addedCatalog() async {
-  final catalog = ModelCatalog(
-    file: MemoryAddedModelsFile(),
-    builtIn: const [],
-  );
+/// The catalog of an app whose user added [testModels]; none is built in,
+/// unless [builtIn] says so.
+Future<ModelCatalog> _addedCatalog({List<ModelInfo> builtIn = const []}) async {
+  final catalog = ModelCatalog(file: MemoryAddedModelsFile(), builtIn: builtIn);
   for (final m in testModels) {
     await catalog.add(m);
   }
@@ -325,10 +323,13 @@ void main() {
   setUp(() => device = FakeDeviceServices());
   tearDown(() => device.dispose());
 
-  Future<ModelDownloads> downloads(FakeModelStore store) async {
+  Future<ModelDownloads> downloads(
+    FakeModelStore store, {
+    List<ModelInfo> builtIn = const [],
+  }) async {
     final d = ModelDownloads(
       store: store,
-      catalog: await _addedCatalog(),
+      catalog: await _addedCatalog(builtIn: builtIn),
       device: device,
     );
     addTearDown(d.dispose);
@@ -373,7 +374,7 @@ void main() {
 
   testWidgets('models', (tester) async {
     final store = FakeModelStore(installed: {_terse});
-    final d = await downloads(store);
+    final d = await downloads(store, builtIn: modelCatalog);
     await _show(
       tester,
       ModelsScreen(downloads: d, catalog: d.catalog, hf: HttpHuggingFace()),
