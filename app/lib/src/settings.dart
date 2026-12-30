@@ -24,7 +24,6 @@ class Settings extends ChangeNotifier {
         final json = jsonDecode(file.readAsStringSync()) as Map;
         final wire = json['mode'];
         return Settings(
-          showReasoningLive: json['show_reasoning_live'] == true,
           showTakenCards: json['show_taken_cards'] == true,
           mode: AnswerMode.values.firstWhere(
             (m) => m.wire == wire,
@@ -52,7 +51,8 @@ class Settings extends ChangeNotifier {
   bool _showNeuralMoves;
   bool _level3Moves;
 
-  /// Show the LLM's reason on the table during the hand.
+  /// Show the LLM's reason on the table during the hand. Not saved: its switch
+  /// is disabled until a model gives reasons worth showing.
   bool get showReasoningLive => _showReasoningLive;
   set showReasoningLive(bool v) {
     _showReasoningLive = v;
@@ -105,7 +105,6 @@ class Settings extends ChangeNotifier {
       f.parent.createSync(recursive: true);
       f.writeAsStringSync(
         jsonEncode({
-          'show_reasoning_live': _showReasoningLive,
           'show_taken_cards': _showTakenCards,
           'mode': _mode.wire,
           'show_guess': _showGuess,

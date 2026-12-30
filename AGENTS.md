@@ -1,6 +1,6 @@
 # AGENTS.md
 
-A mobile gin rummy game where you play against small LLMs running on the phone, and a test bed for how well LLMs play gin.
+A mobile gin rummy game where you play against neural networks or small LLMs running on the phone, and a test bed for how well LLMs play gin.
 
 ## Read first
 
@@ -14,7 +14,8 @@ A mobile gin rummy game where you play against small LLMs running on the phone, 
 - `llm_llamadart/`: llamadart adapter and the PC match command. Needs native runtimes and model downloads: analyzed in checks, run by hand.
 - `tool/check.sh`: the repo's checks (`bash tool/check.sh`), and `bash tool/check.sh get` to fetch packages.
 - `docs/`: spec, plans, spike data. `/spike/` is a throwaway experiment and is git-ignored.
-- A Flutter app comes later in `app/`, depending on `engine/` by path.
+- `app/`: the Flutter app `gin_app`, depending on the packages above by path. Tests in `app/test/`.
+- `train/`: Python that trains the networks and the LLM. Tests in `train/tests/`; the torch files are only checked for syntax.
 
 ## Commands
 

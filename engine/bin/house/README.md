@@ -10,11 +10,11 @@ Build it once. It needs `git` and Rust (`cargo` and `rustc`, from <https://rustu
 bash build.sh
 ```
 
-Then, with the program from the archive:
+Then, in `engine/`, where `FOLDER` has our networks (a copy of `app/assets/net/`) and, for levels 2 and 3, `libfastnet.so` (how to build it is at the top of `bin/native/playout.rs`):
 
 ```sh
-gin-bot match --vs house --games 100              # his `tournament` setting
-gin-bot match --vs house:grandmaster --games 100  # his `grandmaster` setting
+dart run bin/gin_bot.dart match --vs house --games 100 --files FOLDER              # his `tournament` setting
+dart run bin/gin_bot.dart match --vs house:grandmaster --games 100 --files FOLDER  # his `grandmaster` setting
 ```
 
-Or from the source, in `engine/`: `dart run bin/gin_bot.dart match --vs house --files FOLDER`, where `FOLDER` has our networks and, for levels 2 and 3, `libfastnet.so`.
+There is no ready-made `gin-bot` to download yet.

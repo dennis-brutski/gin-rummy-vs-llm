@@ -1,7 +1,7 @@
 # Design: moves as text, with the model's reason
 
-**Status: DRAFT.** Not approved and not planned yet. Comes after the current plan: the
-200,000-position run, then the own-games round with letter models.
+**Status: DRAFT, not built.** A possible plan for the future, not approved and without a date. Today the
+trained model gives no reasons.
 Written 2026-12-16 from a brainstorm with the owner. It replaces the reasons proposal first written in PR #167.
 
 ## Why

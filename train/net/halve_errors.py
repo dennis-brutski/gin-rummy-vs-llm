@@ -2,7 +2,7 @@
 
 E2 learned from 160-deal labels mixed with 640-deal ones; the 160-deal errors
 are about twice as large, which makes the target (value - 2 * error) more
-cautious, so they were halved first. See "Rebuilding the Neural bot's
+cautious, so they were halved first. See "Rebuilding the starting
 network (E2)" in train/README.md.
 
     python net/halve_errors.py net-train-200k-meld.jsonl net-train-200k-meld-halved.jsonl

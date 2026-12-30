@@ -364,7 +364,7 @@ void main() {
     await showHome(tester);
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Show reasoning live'), findsOneWidget);
+    expect(find.text('Show reasons live'), findsOneWidget);
     await _shoot(tester, 'settings');
   });
 

@@ -10,8 +10,7 @@ hands, and thinks longest.
 
 You can also play against a language model (LLM): add one with its Hugging Face link, and it runs on
 the phone's CPU through llama.cpp. General models play gin rummy badly; there is one trained for it
-below. Or watch a match between any two players, and read the reason a model gives for
-each move. The app logs every AI decision, so it is also a test bed for how well small LLMs play
+below. Or watch a match between any two players. The app logs every AI decision, so it is also a test bed for how well small LLMs play
 cards: win rates, seconds per move, and how often a model's answer isn't one of the legal moves.
 
 | Home | Settings | Models |
@@ -34,6 +33,16 @@ regenerate them with:
 ```sh
 SCREENSHOTS=1 bash tool/check.sh test app/test/screenshots_test.dart
 ```
+
+## Reasoning: not there yet
+
+No player here reasons in words before it moves. The built-in bots calculate, and the language model
+trained for this app only picks a letter from the list of legal moves; neither can say why. The app
+can ask a general model for a sentence with its move, but that sentence is often wrong and doesn't
+prove why the move was chosen. Models' step-by-step thinking is turned off.
+
+A model that plays well and gives true reasons for its moves is a possible plan for the future. There
+is only a [draft](docs/superpowers/specs/2026-12-16-text-moves-and-reasons-design.md) so far.
 
 ## Models and data
 
@@ -75,11 +84,12 @@ after reinstalling, move the old copy out of `train/phone/` before you pull agai
 | Folder | What it is |
 |---|---|
 | `app/` | The Flutter app: screens, game controller, model downloads, results |
-| `engine/` | `gin_engine`, pure Dart: rules, scoring, bots and a simulator for the PC |
+| `engine/` | `gin_engine`, pure Dart: rules, scoring, bots and a simulator for the PC; also `gin-bot`, which [plays other gin bots](engine/bin/house/README.md) |
 | `llm/` | `gin_llm`: prompts, reply parsing, the LLM player and the decision log |
 | `llm_llamadart/` | Runs the models through llama.cpp; also [plays matches on a PC](llm_llamadart/README.md) |
+| `train/` | Python: [trains the networks and the language model](train/README.md) |
 | `tool/check.sh` | The repo's checks |
-| `docs/` | [Design](docs/superpowers/specs/2026-12-10-gin-rummy-vs-llm-design.md), plans and mockups |
+| `docs/` | [The first design](docs/superpowers/specs/2026-12-10-gin-rummy-vs-llm-design.md), later designs, plans, mockups and training results |
 
 The engine decides what is legal. A model only picks from the legal moves; if its answer is
 unusable twice in a row, a simple built-in rule plays that move (it knocks as soon as it can) and

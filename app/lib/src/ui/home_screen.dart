@@ -130,8 +130,8 @@ class HomeScreen extends StatelessWidget {
     ),
     const SizedBox(height: 6),
     const Text(
-      'Play gin rummy against language models running on this '
-      'phone, or watch two of them play each other.',
+      'Play gin rummy against AI running on this phone, or watch '
+      'two of them play each other.',
       style: TextStyle(fontSize: 15, height: 1.5, color: AppColors.muted),
     ),
   ];
@@ -165,7 +165,7 @@ class HomeScreen extends StatelessWidget {
     _WideTile(
       icon: Icons.visibility_outlined,
       title: 'Watch a match',
-      detail: 'Models or bots, reasons shown',
+      detail: 'Between bots or language models',
       flat: flat,
       onTap: onWatch,
     ),
@@ -300,10 +300,12 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
               ),
               const SizedBox(height: 12),
               _SettingSwitch(
-                title: 'Show reasoning live',
-                subtitle: "The model's reason on the table, during the hand",
+                title: 'Show reasons live',
+                subtitle:
+                    'Not available yet: the bots and the trained model give no '
+                    'reasons',
                 value: settings.showReasoningLive,
-                onChanged: (v) => settings.showReasoningLive = v,
+                onChanged: null,
               ),
               _SettingSwitch(
                 title: 'Show cards the opponent took',
@@ -378,43 +380,52 @@ class _SettingSwitch extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool value;
-  final ValueChanged<bool> onChanged;
+
+  /// Null greys the row out.
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final onChanged = this.onChanged;
+    final onTap = onChanged == null ? null : () => onChanged(!value);
     return Semantics(
-      label: title,
+      label: onTap == null ? '$title, $subtitle' : title,
       toggled: value,
       button: true,
+      enabled: onTap != null,
+      onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => onChanged(!value),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontSize: 15)),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.muted,
+        onTap: onTap,
+        child: Opacity(
+          opacity: onTap == null ? 0.4 : 1,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontSize: 15)),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.muted,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Switch(
-                value: value,
-                activeThumbColor: AppColors.amber,
-                onChanged: onChanged,
-              ),
-            ],
+                Switch(
+                  value: value,
+                  activeThumbColor: AppColors.amber,
+                  onChanged: onChanged,
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -32,9 +32,12 @@ learns a card game, not the strongest player.
 | `gin-rummy-qwen3.5-0.8b-Q4_K_M.gguf` | Q4_K_M (the app's) | 535 MB |
 | `gin-rummy-qwen3.5-0.8b-Q8_0.gguf` | Q8_0 | 812 MB |
 
+`gin-rummy.json` tells the app how to use the model when you add it with this page's link.
+
 ## How it plays
 
-It is not a chat model. It is used in **score mode** with the repo's short prompt (prompt version
+It is not a chat model, and it doesn't reason: it can't say why it picks a move. A model that gives
+reasons is a possible plan for the future. It is used in **score mode** with the repo's short prompt (prompt version
 `v2-short`, no rules text): the prompt describes the position and lists the legal moves as letters
 `A`, `B`, …; no text is generated, and the move whose letter gets the highest next-token probability
 is played. The prompt is built by `llm/` in the repo; to play it on a PC:

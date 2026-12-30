@@ -2,10 +2,8 @@
 
 Status: approved by the owner, 2026-12-14.
 
-- Prototype: https://claude.ai/artifact/B12yPciL6LbK6SPGjNzGVc, source in
-  `docs/design/mockups/play-hand.html`. Where it and this document differ, this document wins.
-- Background: NotebookLM notebook "Mobile card game UX/UI (gin rummy app)"
-  (https://notebook.google.com/notebook/b3cc8908-9780-46e9-b564-9b4c688101a8).
+- Prototype: `docs/design/mockups/play-hand.html`. Where it and this document differ, this document wins.
+- Background: NotebookLM notebook "Mobile card game UX/UI (gin rummy app)" (private).
 
 ## Why
 
