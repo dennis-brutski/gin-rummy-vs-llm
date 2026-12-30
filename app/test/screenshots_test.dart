@@ -63,7 +63,10 @@ final bool _write = Platform.environment['SCREENSHOTS'] == '1';
 
 /// The catalog of an app whose user added [testModels]; none is built in.
 Future<ModelCatalog> _addedCatalog() async {
-  final catalog = ModelCatalog(file: MemoryAddedModelsFile());
+  final catalog = ModelCatalog(
+    file: MemoryAddedModelsFile(),
+    builtIn: const [],
+  );
   for (final m in testModels) {
     await catalog.add(m);
   }
