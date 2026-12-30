@@ -5,7 +5,7 @@
 set -euo pipefail
 
 # The SHA-256 of the release key's certificate, 64 lower-case hex digits. No secret: every APK shows it.
-KEY_FINGERPRINT=
+KEY_FINGERPRINT=ec74debfef7db8ef8fc4e5eefa10215c1605de1ab4fd285d3a6b418821d51d89
 
 app=dev.ginrummy.gin_app
 # Native parts the app never runs (hooks in app/pubspec.yaml).
