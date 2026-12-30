@@ -302,10 +302,10 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
               _SettingSwitch(
                 title: 'Show reasons live',
                 subtitle:
-                    'What a language model writes with its move. Bots give no '
+                    'Not available yet: the bots and the trained model give no '
                     'reasons',
                 value: settings.showReasoningLive,
-                onChanged: (v) => settings.showReasoningLive = v,
+                onChanged: null,
               ),
               _SettingSwitch(
                 title: 'Show cards the opponent took',
@@ -380,43 +380,52 @@ class _SettingSwitch extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool value;
-  final ValueChanged<bool> onChanged;
+
+  /// Null greys the row out.
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final onChanged = this.onChanged;
+    final onTap = onChanged == null ? null : () => onChanged(!value);
     return Semantics(
-      label: title,
+      label: onTap == null ? '$title, $subtitle' : title,
       toggled: value,
       button: true,
+      enabled: onTap != null,
+      onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => onChanged(!value),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontSize: 15)),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.muted,
+        onTap: onTap,
+        child: Opacity(
+          opacity: onTap == null ? 0.4 : 1,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontSize: 15)),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.muted,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Switch(
-                value: value,
-                activeThumbColor: AppColors.amber,
-                onChanged: onChanged,
-              ),
-            ],
+                Switch(
+                  value: value,
+                  activeThumbColor: AppColors.amber,
+                  onChanged: onChanged,
+                ),
+              ],
+            ),
           ),
         ),
       ),

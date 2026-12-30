@@ -497,13 +497,18 @@ void main() {
     );
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
-    await tester.tap(find.bySemanticsLabel('Show reasons live'));
+    const taken = 'Show cards the opponent took';
+    final takenSwitch = find.descendant(
+      of: find.bySemanticsLabel(taken),
+      matching: find.byType(Switch),
+    );
+    expect(tester.widget<Switch>(takenSwitch).value, isFalse);
+    await tester.tap(find.bySemanticsLabel(taken));
     await tester.tap(find.bySemanticsLabel('Action only'));
     await tester.pumpAndSettle();
 
     final saved = Settings.load(File('${device.dir.path}/settings.json'));
-    expect(saved.showReasoningLive, isTrue);
+    expect(saved.showTakenCards, isTrue);
     expect(saved.mode, AnswerMode.jsonAction);
 
     await tester.pumpWidget(const SizedBox());
@@ -515,7 +520,37 @@ void main() {
     );
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
+    expect(tester.widget<Switch>(takenSwitch).value, isTrue);
+  });
+
+  testWidgets('Show reasons live is greyed out, even when it was saved on', (
+    tester,
+  ) async {
+    final file = File('${device.dir.path}/settings.json')
+      ..writeAsStringSync('{"show_reasoning_live":true}');
+    final settings = Settings.load(file);
+    expect(settings.showReasoningLive, isFalse);
+    await tester.pumpWidget(
+      GinApp(
+        session: fakeSession(device: device, settings: settings),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Settings'));
+    await tester.pumpAndSettle();
+    final row = find.bySemanticsLabel(RegExp('^Show reasons live, Not avail'));
+    expect(
+      tester.getSemantics(row),
+      isSemantics(hasEnabledState: true, isEnabled: false, isToggled: false),
+    );
+    final reasons = tester.widget<Switch>(
+      find.descendant(of: row, matching: find.byType(Switch)),
+    );
+    expect(reasons.value, isFalse);
+    expect(reasons.onChanged, isNull);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(settings.showReasoningLive, isFalse);
   });
 
   testWidgets('the switch for the cards the opponent took is right below '
@@ -1142,7 +1177,7 @@ void main() {
       ..writeAsStringSync('{"type":"game"}\n');
     File(
       '${device.dir.path}/settings.json',
-    ).writeAsStringSync('{"show_reasoning_live":true}');
+    ).writeAsStringSync('{"show_taken_cards":true}');
     await tester.pumpWidget(
       await GinApp.onPhone(
         device,
@@ -1154,7 +1189,7 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
+    expect(tester.widget<Switch>(find.byType(Switch).at(1)).value, isTrue);
     await _back(tester);
 
     await tester.tap(find.bySemanticsLabel(RegExp('^Results')));
@@ -1440,7 +1475,6 @@ void main() {
     expect(file.readAsStringSync(), contains('"show_taken_cards":true'));
     final again = Settings.load(file);
     expect(again.showTakenCards, isTrue);
-    expect(again.showReasoningLive, isTrue);
     expect(again.showGuess, isFalse);
   });
 
