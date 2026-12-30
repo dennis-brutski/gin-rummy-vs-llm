@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-24.04 # its Python is 3.12, as in train/pyproject.toml
     timeout-minutes: 30
     env:
-      FLUTTER_VERSION: 3.50.3
+      FLUTTER_VERSION: 3.50.4
     steps:
       - uses: actions/checkout@v7
       # A passed pull request run leaves an artifact named after the tree it tested (last step). Any doubt or error: run the checks.
