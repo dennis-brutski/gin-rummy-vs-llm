@@ -13,7 +13,7 @@ SCRIPT = pathlib.Path(__file__).resolve().parents[2] / 'tool' / 'release.sh'
 KEY = 'ab' * 32
 
 FLUTTER = '''#!/usr/bin/env python3
-import gzip, os, sys, time, zipfile
+import gzip, os, subprocess, sys, time, zipfile
 if sys.argv[1] == 'pub':
     sys.exit()
 with open(os.environ['RECORD'], 'a') as record:
@@ -21,6 +21,9 @@ with open(os.environ['RECORD'], 'a') as record:
 if os.environ.get('BUILD') == 'fails':
     sys.exit('Gradle task assembleRelease failed')
 if os.environ.get('BUILD') == 'waits':
+    # Like Gradle's daemon: not stopped by Ctrl+C, and for some seconds it makes the removed folder again.
+    subprocess.Popen(['bash', '-c', 'for i in 1 2 3 4; do sleep 1; mkdir -p "$0/build"; done; touch "$RECORD.ends"', os.getcwd()],
+                     start_new_session=True)
     open(os.environ['RECORD'] + '.waits', 'w').close()
     time.sleep(30)
 folder = 'build/app/outputs/flutter-apk'
@@ -237,6 +240,13 @@ class ReleaseTest(unittest.TestCase):
         self.assert_clean()
         self.assertNotEqual(self.run_script('--dry-run', **env, NOTICES='').returncode, 0)
 
+    def test_dry_run_works_between_releases(self):
+        (self.repo / 'new').touch()
+        self.commit('0.1.0+1')
+        result = self.run_script('--dry-run')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('raise the number after the +', result.stdout)
+
     def test_an_unknown_option_shows_the_usage(self):
         self.assert_refuses(self.run_script('--dry'), 'usage: ')
 
@@ -253,7 +263,13 @@ class ReleaseTest(unittest.TestCase):
             time.sleep(0.05)
         self.assertTrue(waits.exists())
         os.killpg(process.pid, signal.SIGINT)
-        self.assertNotEqual(process.wait(timeout=10), 0)
+        self.assertNotEqual(process.wait(timeout=20), 0)
+        ends = pathlib.Path(f'{self.record}.ends')
+        for _ in range(200):
+            if ends.exists():
+                break
+            time.sleep(0.05)
+        self.assertTrue(ends.exists())
         self.assert_clean()
         self.assertTrue(self.key.exists())
 

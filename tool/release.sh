@@ -64,13 +64,24 @@ fi
 # Android refuses an update whose number is not higher.
 if last="$(git describe --tags --abbrev=0 --match 'v*' "$commit^" 2>/dev/null)"; then
   before="$(version_at "$last")"
-  [ "$number" -gt "${before#*+}" ] || fail "$last had the number ${before#*+}: raise the number after the + in app/pubspec.yaml"
+  if [ "$number" -le "${before#*+}" ]; then
+    reason="$last had the number ${before#*+}: raise the number after the + in app/pubspec.yaml"
+    if [ -n "$dry" ]; then say "before a release, $reason"; else fail "$reason"; fi
+  fi
 fi
 
 # A fresh copy of the commit, so that nothing uncommitted gets in. It has a link to the key's file, never a copy.
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-trap 'exit 130' INT TERM
+# Gradle's daemon needs some seconds to notice Ctrl+C, and until then it makes the removed folder again.
+stop() {
+  trap '' INT TERM
+  say "stopping, takes 10 seconds"
+  rm -rf "$tmp" || true
+  sleep 10
+  exit 130
+}
+trap stop INT TERM
 git clone -q --shared --no-checkout "$root" "$tmp/src"
 git -C "$tmp/src" checkout -q --detach "$commit"
 if [ -f "$key" ]; then ln -s "$key" "$tmp/src/app/android/key.properties"; fi

@@ -15,7 +15,7 @@ The owner does this, with `<version>` as the new version, like `0.2.0`:
 
 1. From a clean, up-to-date `master`, create a branch: `git switch -c release-<version>`.
 2. Raise both parts of `version:` in `app/pubspec.yaml`.
-3. Run `bash tool/check.sh` and `bash tool/release.sh --dry-run` (builds the APK of the last commit and checks it). Commit as "Release <version>", push the branch and open a pull request.
+3. Run `bash tool/check.sh` and commit as "Release <version>". Then run `bash tool/release.sh --dry-run`, which builds and checks the APK of the last commit. Push the branch and open a pull request.
 4. When GitHub's checks pass, merge it.
 5. Tag the commit on `master` and push the tag:
 
@@ -82,4 +82,4 @@ The app must be uninstalled once, which deletes its games, settings and download
 1. `bash tool/pull-phone-games.sh`, then copy the fetched files to a folder of their own.
 2. Uninstall the app, install the release and start it once.
 3. `bash tool/push-phone-games.sh <folder>`. It refuses when the app already has games.
-4. Look at Results before you delete the copy.
+4. Look at Results, finish a game and see that Results has it too. Only then delete the copy.
