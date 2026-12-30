@@ -1,6 +1,6 @@
 # Releases with an APK: design
 
-Date: 2026-12-30. Status: waits for the owner's approval.
+Date: 2026-12-30. Status: approved by the owner on 2026-12-30. Plan: `docs/superpowers/plans/2026-12-30-releases.md`.
 
 ## Why
 
