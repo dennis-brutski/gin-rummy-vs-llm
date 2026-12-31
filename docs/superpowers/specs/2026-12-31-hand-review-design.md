@@ -1,6 +1,6 @@
 # Review after a hand: design
 
-Date: 2026-12-31. Status: the owner approved the screens; this document waits for the owner's approval.
+Date: 2026-12-31. Status: approved by the owner on 2026-12-31. Plan: `docs/superpowers/plans/2026-12-31-hand-review.md`.
 
 ## Why
 
@@ -97,9 +97,13 @@ The last hand's result offers "Review of the game". It shows the sums for the ca
 
 "You often knock too late: 22 times in your last 20 games. It cost you about 5% per game." Or the same for "too early". It appears after at least 10 reviewed games, when one of the two happened at least 8 times in the last 20 and at least 3 times as often as the other. No other habits in this version: the trial is only clear about knocks.
 
+Hands in which a bot's moves were shown do not count here, because then the player may have followed the tip. For games from 0.1.0, and when the app was closed before the review, nobody knows; those hands count.
+
 ### Settings
 
 - The section "Debug" becomes "Coach". Its switches stay as they are and keep their values.
+- The three switches are independent. The opponent's guess has nothing to do with the review. "Show a bot's moves" answers "what should I play now?" and the review "what did it cost me?".
+- The two can disagree when the player picked Level 2 for the moves. Its row then says: "Answers faster. The review uses Level 3 and may disagree".
 - A new switch there, "Review after each hand", is on by default. Off, no review is worked out, and the stock still shows.
 
 ## How it works
@@ -124,7 +128,7 @@ For the deal and each card drawn from the stock by either player: how much bette
 |---|---|---|
 | Hand review | `engine/` | From a game's seed and actions and a hand number to the review of that hand. Pure Dart, no Flutter. The same input always gives the same review. |
 | Reviewer | `app/lib/src/game/` | A queue of hands to review, in background isolates. It stops while a bot or a language model thinks, or the overlays do, and goes on afterwards. |
-| Review store | `app/lib/src/game/` | One line per hand in `reviews.jsonl`, beside the finished games. |
+| Review store | `app/lib/src/game/` | One line per hand in `reviews.jsonl`, beside the finished games, with whether a bot's moves were shown. |
 | Review panel, game review | `app/lib/src/ui/` | The screens above. |
 
 - A review is found by the game's seed and the hand's number, and carries the version of the method. A missing, damaged or outdated one is worked out again when the player opens the game in Results. That also covers games from 0.1.0 and an app that was closed too early.
