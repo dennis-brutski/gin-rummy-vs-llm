@@ -45,9 +45,7 @@ final class ReviewIsolate implements ReviewRun {
 
   @override
   Future<List<ReviewAnswer>?> answers(List<ReviewTask> tasks) =>
-      _end.isCompleted
-      ? _end.future
-      : Future.any([_end.future, _ask(tasks)]);
+      _end.isCompleted ? _end.future : Future.any([_end.future, _ask(tasks)]);
 
   Future<List<ReviewAnswer>?> _ask(List<ReviewTask> tasks) async {
     final port = await _tasks;

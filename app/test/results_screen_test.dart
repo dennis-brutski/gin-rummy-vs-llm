@@ -377,6 +377,7 @@ void main() {
       List<Map<String, Object?>> decisions, {
       Size size = const Size(390, 844),
       double textScale = 1,
+      int startAt = 0,
     }) async {
       setPhoneView(tester, size: size);
       final log = await parseDecisionLog(
@@ -388,6 +389,7 @@ void main() {
           game: game,
           decisions: log.whereType<LoggedDecision>().toList(),
           catalog: builtInCatalog(),
+          startAt: startAt,
         ),
         textScale: textScale,
       );
@@ -403,6 +405,17 @@ void main() {
         expect(find.bySemanticsLabel('$card'), findsWidgets, reason: '$card');
       }
     }
+
+    testWidgets('replay opens at the step it is given', (tester) async {
+      final (game, decisions) = _played();
+      final steps = replaySteps(game.seed, game.actions)!;
+      final second = steps.indexWhere((s) => s.state.handNo == 2) + 3;
+      await show(tester, game, decisions, startAt: second);
+      expect(find.text('Hand 2 of 4'), findsOneWidget);
+      expectHands(steps[second].state);
+      await step(tester, 'Step back');
+      expectHands(steps[second - 1].state);
+    });
 
     testWidgets('replay steps forward and back', (tester) async {
       final (game, decisions) = _played();

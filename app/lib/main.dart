@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:gin_llm/gin_llm.dart' show DecisionOutcome, LoggedDecision;
 import 'package:material_ui/material_ui.dart';
 
 import 'src/app_session.dart';
@@ -25,6 +26,7 @@ import 'src/ui/hand_result_screen.dart';
 import 'src/ui/home_screen.dart';
 import 'src/ui/match_setup.dart';
 import 'src/ui/models_screen.dart';
+import 'src/ui/replay_screen.dart';
 import 'src/ui/results_screen.dart';
 import 'src/ui/spectator_screen.dart';
 import 'src/ui/table_screen.dart';
@@ -165,6 +167,8 @@ class _GinAppState extends State<GinApp> {
         screen: screen(controller),
         handResult: (onNext, onHome) => HandResultScreen(
           controller: controller,
+          reviewer: _session.reviewer,
+          onShow: (game, step) => _openReplay(controller, game, step),
           onNext: onNext,
           onHome: onHome,
         ),
@@ -175,6 +179,29 @@ class _GinAppState extends State<GinApp> {
     if (after.savedGameDropped) _tellGameDropped();
     if (after.pickNextOpponent) _pickOpponent();
   }
+
+  /// Opens the replay of [game], the open game so far, at [step]. The models'
+  /// reasons come from [controller], as the log may still be written.
+  void _openReplay(GameController controller, SavedGame game, int step) =>
+      _open(
+        () => ReplayScreen(
+          game: game,
+          startAt: step,
+          catalog: _session.catalog,
+          decisions: [
+            for (final s in controller.steps)
+              if ((s.before, s.decision) case (final before?, final decision?))
+                LoggedDecision(
+                  gameId: '${game.seed}',
+                  seat: before.turn,
+                  handNo: before.handNo,
+                  turn: before.history.length,
+                  reason: decision.reason,
+                  outcome: DecisionOutcome.of(decision),
+                ),
+          ],
+        ),
+      );
 
   Widget _table(GameController controller) => TableScreen(
     controller: controller,

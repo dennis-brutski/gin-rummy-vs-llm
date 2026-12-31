@@ -6,24 +6,36 @@ import 'package:material_ui/material_ui.dart';
 import '../game/action_text.dart';
 import '../game/game_controller.dart';
 import '../game/game_steps.dart';
+import '../game/game_store.dart';
+import '../game/hand_reviewer.dart';
 import 'hand_parts.dart';
 import 'phone_layout.dart';
 import 'playing_card.dart';
+import 'review_panel.dart';
 import 'theme.dart';
 
 /// After a hand: who scored and how, both hands with melds and lay-offs, the
-/// running score, how each model played (when it gives reasons), and `Next hand`
-/// or, at game over, the winner and `Home`. On a phone held sideways, the hands
-/// are side by side.
+/// review of the hand, the cards left in the stock, how each model played (when
+/// it gives reasons), the running score, and `Next hand` or, at game over, the
+/// winner and `Home`. On a phone held sideways, the hands are side by side.
 class HandResultScreen extends StatelessWidget {
   const HandResultScreen({
     super.key,
     required this.controller,
+    this.reviewer,
+    this.onShow,
     required this.onNext,
     required this.onHome,
   });
 
   final GameController controller;
+
+  /// Has the review of the hand, or makes it; null shows none.
+  final HandReviewer? reviewer;
+
+  /// Shows a costly move: opens the replay of [game], the game so far, at the
+  /// step just before it.
+  final void Function(SavedGame game, int step)? onShow;
 
   final VoidCallback onNext;
   final VoidCallback onHome;
@@ -47,7 +59,16 @@ class HandResultScreen extends StatelessWidget {
           note: _note(r, seat, names),
         ),
     ];
-    final moves = [
+    final below = [
+      if (reviewer case final reviewer? when you != null)
+        _Review(
+          reviewer: reviewer,
+          game: c.saved,
+          hand: currentHand(c.steps),
+          lost: r.winner == 1 - you,
+          onShow: onShow,
+        ),
+      if (s.stock.isNotEmpty) StockLeft(stock: s.stock),
       for (final seat in [0, 1])
         if (seat != you && c.seats[seat].participant.givesReasons)
           _AiMoves(name: names[seat], moves: _aiMoves(c, seat)),
@@ -60,7 +81,7 @@ class HandResultScreen extends StatelessWidget {
       return _Landscape(
         headline: headline,
         hands: hands,
-        moves: moves,
+        below: below,
         score: score,
         gameOver: gameOver,
         button: gameOver == null
@@ -81,11 +102,12 @@ class HandResultScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       headline,
-                      const SizedBox(height: 14),
-                      for (final part in [...hands, ...moves]) ...[
-                        part,
+                      for (final hand in hands) ...[
                         const SizedBox(height: 14),
+                        hand,
                       ],
+                      ..._spaced(below),
+                      const SizedBox(height: 14),
                     ],
                   ),
                 ),
@@ -103,6 +125,14 @@ class HandResultScreen extends StatelessWidget {
       ),
     );
   }
+
+  /// [parts] with a gap above each; [_Review] has its own, as it may be empty.
+  static List<Widget> _spaced(List<Widget> parts) => [
+    for (final part in parts) ...[
+      if (part is! _Review) const SizedBox(height: 14),
+      part,
+    ],
+  ];
 
   /// Teal for the AI against a human; in a match, seat 1 is amber and seat
   /// 2 teal, as on the spectator screen.
@@ -174,13 +204,13 @@ class HandResultScreen extends StatelessWidget {
 }
 
 /// The result on a phone held sideways: the two [hands] side by side with the
-/// [moves] below them, which scroll between the [headline] and one line with
+/// other parts [below] them, which scroll between the [headline] and one line with
 /// the [score], the [gameOver] text and the [button].
 class _Landscape extends StatelessWidget {
   const _Landscape({
     required this.headline,
     required this.hands,
-    required this.moves,
+    required this.below,
     required this.score,
     required this.gameOver,
     required this.button,
@@ -188,7 +218,7 @@ class _Landscape extends StatelessWidget {
 
   final Widget headline;
   final List<Widget> hands;
-  final List<Widget> moves;
+  final List<Widget> below;
   final Widget score;
   final String? gameOver;
   final Widget button;
@@ -229,10 +259,7 @@ class _Landscape extends StatelessWidget {
                           ),
                         ),
                       ),
-                      for (final part in moves) ...[
-                        const SizedBox(height: 14),
-                        part,
-                      ],
+                      ...HandResultScreen._spaced(below),
                     ],
                   ),
                 ),
@@ -508,6 +535,45 @@ class _Group extends StatelessWidget {
         color: AppColors.amber.withValues(alpha: 0.15),
       ),
       child: row,
+    );
+  }
+}
+
+/// The review of [hand], the last of [game], with a gap above it; nothing
+/// while there is none.
+class _Review extends StatelessWidget {
+  const _Review({
+    required this.reviewer,
+    required this.game,
+    required this.hand,
+    required this.lost,
+    required this.onShow,
+  });
+
+  final HandReviewer reviewer;
+  final SavedGame game;
+  final ReplayHand hand;
+  final bool lost;
+  final void Function(SavedGame game, int step)? onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: reviewer,
+      builder: (context, _) {
+        final review = reviewer.reviewOf(game.seed, hand.number);
+        final progress = reviewer.progressOf(game.seed, hand.number);
+        if (review == null && progress == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: ReviewPanel(
+            review: review,
+            progress: progress,
+            lost: lost,
+            onShow: (costly) => onShow?.call(game, hand.start + costly.move),
+          ),
+        );
+      },
     );
   }
 }

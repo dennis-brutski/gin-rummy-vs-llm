@@ -168,25 +168,28 @@ void main() {
     expect(r.progressOf(seed, 1), greaterThan(kept));
   });
 
-  test('a match without a human and a hand already reviewed are ignored', () async {
-    final before = reviewer()..add(game, handNo: 1);
-    await pumpEventQueue();
-    runs.single.answer();
-    await pumpEventQueue();
-    before.add(game, handNo: 1);
-    expect(before.progressOf(seed, 1), isNull);
+  test(
+    'a match without a human and a hand already reviewed are ignored',
+    () async {
+      final before = reviewer()..add(game, handNo: 1);
+      await pumpEventQueue();
+      runs.single.answer();
+      await pumpEventQueue();
+      before.add(game, handNo: 1);
+      expect(before.progressOf(seed, 1), isNull);
 
-    runs.clear();
-    final r = reviewer()
-      ..add(game, handNo: 1)
-      ..add(_game(greedyGame, players: ['level1', 'level2']), handNo: 2)
-      ..addGame(_game(greedyGame, players: ['level1', 'level2']));
-    await pumpEventQueue();
-    expect(r.reviewOf(seed, 1), isNotNull);
-    expect(r.progressOf(seed, 1), isNull);
-    expect(r.progressOf(seed, 2), isNull);
-    expect(runs, isEmpty);
-  });
+      runs.clear();
+      final r = reviewer()
+        ..add(game, handNo: 1)
+        ..add(_game(greedyGame, players: ['level1', 'level2']), handNo: 2)
+        ..addGame(_game(greedyGame, players: ['level1', 'level2']));
+      await pumpEventQueue();
+      expect(r.reviewOf(seed, 1), isNotNull);
+      expect(r.progressOf(seed, 1), isNull);
+      expect(r.progressOf(seed, 2), isNull);
+      expect(runs, isEmpty);
+    },
+  );
 
   test('addGame reviews only the hands that have none', () async {
     final r = reviewer()..add(game, handNo: 2);

@@ -109,7 +109,10 @@ void main() {
   });
 
   test('networks that cannot be read are an error', () async {
-    await expectLater(isolate(net: _BrokenNet()).answers(tasks), throwsA(anything));
+    await expectLater(
+      isolate(net: _BrokenNet()).answers(tasks),
+      throwsA(anything),
+    );
     final missing = _SmallNet(
       netInputs,
       netOutputs,
