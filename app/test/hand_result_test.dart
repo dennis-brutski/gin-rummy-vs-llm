@@ -266,6 +266,56 @@ void main() {
     expect(home, 1);
   });
 
+  testWidgets('the last hand of a game offers the review of the game', (
+    tester,
+  ) async {
+    final reviewer = fakeReviewer();
+    addTearDown(reviewer.dispose);
+    final opened = <SavedGame>[];
+    final button = find.widgetWithText(OutlinedButton, 'Review of the game');
+    Future<void> show(GameController c, {double textScale = 1}) => pumpThemed(
+      tester,
+      HandResultScreen(
+        controller: c,
+        reviewer: reviewer,
+        onReviewGame: opened.add,
+        onNext: () {},
+        onHome: () {},
+      ),
+      textScale: textScale,
+    );
+
+    await loadAppFonts(tester);
+    for (final (size, textScale) in [
+      (const Size(390, 844), 1.0),
+      (const Size(360, 640), 2.0),
+      (landscapePhone, 1.0),
+      (const Size(640, 360), 1.3),
+      (const Size(568, 320), 3.0),
+    ]) {
+      setPhoneView(tester, size: size);
+      final c = _restored(greedyGame);
+      await show(c, textScale: textScale);
+      expect(tester.takeException(), isNull, reason: '$size');
+      expectOnScreen(tester, button, tappable: true);
+      final home = find.widgetWithText(FilledButton, 'Home');
+      expectOnScreen(tester, home, tappable: true);
+      expect(tester.getRect(button).bottom, lessThan(tester.getRect(home).top));
+      await tester.tap(button);
+      expect(opened.last.toJson(), c.saved.toJson());
+
+      // Neither a hand before the last nor a match has it.
+      await show(_restored(knockedHand), textScale: textScale);
+      expect(button, findsNothing);
+      await show(
+        _game([level1Seat(), level1Seat()], at: greedyGame),
+        textScale: textScale,
+      );
+      expect(button, findsNothing);
+    }
+    expect(opened, hasLength(5));
+  });
+
   group('the review', () {
     late List<FakeReviewRun> runs;
     setUp(() => runs = []);

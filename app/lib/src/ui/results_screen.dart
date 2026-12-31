@@ -5,20 +5,24 @@ import 'package:material_ui/material_ui.dart';
 
 import '../game/decision_log_store.dart';
 import '../game/game_store.dart';
+import '../game/hand_reviewer.dart';
 import '../models/model_catalog.dart';
 import '../results/results_model.dart';
+import 'game_review_screen.dart';
 import 'replay_screen.dart';
 import 'screen_header.dart';
 import 'theme.dart';
 
 /// Win rates, speed and legal moves per pair of players, from the decision
-/// log; the finished games to replay; and `Export log`.
+/// log; the finished games to replay and, those of the player, to review; and
+/// `Export log`.
 class ResultsScreen extends StatefulWidget {
   const ResultsScreen({
     super.key,
     required this.games,
     required this.log,
     required this.catalog,
+    this.reviewer,
   });
 
   final GameStore games;
@@ -26,6 +30,9 @@ class ResultsScreen extends StatefulWidget {
 
   /// Names the players; an id no longer in it is shown as is.
   final ModelCatalog catalog;
+
+  /// Has the reviews of the player's games, or makes them; null offers none.
+  final HandReviewer? reviewer;
 
   @override
   State<ResultsScreen> createState() => _ResultsScreenState();
@@ -54,6 +61,23 @@ class _ResultsScreenState extends State<ResultsScreen> {
             game: f.game,
             decisions: f.decisions,
             catalog: widget.catalog,
+            reviewer: widget.reviewer,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _review(FinishedGame f, HandReviewer reviewer) {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => GameReviewScreen(
+            game: f.game,
+            decisions: f.decisions,
+            catalog: widget.catalog,
+            reviewer: reviewer,
+            games: widget.games,
           ),
         ),
       ),
@@ -99,6 +123,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       vsYou: _vsYou,
                       label: widget.catalog.label,
                       onReplay: _replay,
+                      onReview: switch (widget.reviewer) {
+                        // Only the player's own games are reviewed.
+                        final reviewer? when _vsYou => (f) => _review(
+                          f,
+                          reviewer,
+                        ),
+                        _ => null,
+                      },
                     );
                   },
                 ),
@@ -211,12 +243,16 @@ class _TabBody extends StatelessWidget {
     required this.vsYou,
     required this.label,
     required this.onReplay,
+    required this.onReview,
   });
 
   final ResultsTab tab;
   final bool vsYou;
   final String Function(String name) label;
   final ValueChanged<FinishedGame> onReplay;
+
+  /// Null when the games have no review.
+  final ValueChanged<FinishedGame>? onReview;
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +299,10 @@ class _TabBody extends StatelessWidget {
                 finished: tab.finished[i],
                 label: label,
                 onTap: () => onReplay(tab.finished[i]),
+                onReview: switch (onReview) {
+                  final review? => () => review(tab.finished[i]),
+                  null => null,
+                },
               ),
             ),
           ),
@@ -498,65 +538,92 @@ class _GameRow extends StatelessWidget {
     required this.finished,
     required this.label,
     required this.onTap,
+    required this.onReview,
   });
 
   final FinishedGame finished;
   final String Function(String name) label;
   final VoidCallback onTap;
+  final VoidCallback? onReview;
 
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(16);
-    return Semantics(
-      label: 'Replay ${finished.title(label)}, ${finished.detail(label)}',
+    final title = finished.title(label);
+    final detail = finished.detail(label);
+    final replay = Semantics(
+      label: 'Replay $title, $detail',
       button: true,
       excludeSemantics: true,
-      child: Material(
-        color: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: const BorderSide(color: AppColors.border),
-        ),
-        child: InkWell(
-          borderRadius: radius,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.replay_rounded,
-                  size: 18,
-                  color: AppColors.muted,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        finished.title(label),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.text,
-                        ),
+      onTap: onTap,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.replay_rounded,
+                size: 18,
+                color: AppColors.muted,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.text,
                       ),
-                      Text(
-                        finished.detail(label),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.muted,
-                        ),
+                    ),
+                    Text(
+                      detail,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.muted,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: const BorderSide(color: AppColors.border),
+      ),
+      child: onReview == null
+          ? replay
+          : Row(
+              children: [
+                Expanded(child: replay),
+                Semantics(
+                  label: 'Review of the game $title, $detail',
+                  button: true,
+                  excludeSemantics: true,
+                  onTap: onReview,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    onPressed: onReview,
+                    child: const Text('Review'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+            ),
     );
   }
 }
