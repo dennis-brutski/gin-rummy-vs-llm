@@ -8,12 +8,15 @@ import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/bot_catalog.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/net_asset.dart';
+import 'package:gin_app/src/settings.dart';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 
 import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
 import 'support/fake_model_store.dart';
+import 'support/fake_pacing.dart';
+import 'support/fake_review_run.dart';
 import 'support/gated_game_store.dart';
 import 'support/memory_added_models_file.dart';
 import 'support/positions.dart';
@@ -320,6 +323,207 @@ void main() {
       await models.finish(_model);
       await pumpEventQueue();
       expect(device.isAwake, isFalse);
+    });
+  });
+
+  group('the review of a hand', () {
+    final last = greedyFirstHand.back(1);
+
+    /// You make the last move of [last], unless [bot] does.
+    Future<
+      ({AppSession session, GameController game, List<FakeReviewRun> runs})
+    >
+    lastMove({Settings? settings, bool bot = false, FakeModelStore? models}) async {
+      final opponent = models == null ? 'level1' : _model.id;
+      final you = bot ? 1 - last.state.turn : last.state.turn;
+      await games.save(
+        SavedGame(
+          seed: last.seed,
+          players: [opponent, opponent]..[you] = 'human',
+          actions: last.actions,
+        ),
+      );
+      final runs = <FakeReviewRun>[];
+      final s = fakeSession(
+        device: device,
+        models: models,
+        games: games,
+        settings: settings ?? Settings(),
+        pacing: const InstantPacing(),
+        reviewer: fakeReviewer(runs: runs),
+      );
+      await s.load();
+      final c = _ready(await s.continueGame());
+      return (session: s, game: c, runs: runs);
+    }
+
+    void finish(GameController c) =>
+        c.act(actionFromId(greedyFirstHand.actions.last));
+
+    test('starts when the hand ends', () async {
+      final (:session, :game, :runs) = await lastMove();
+      await game.start();
+      expect(session.reviewer.progressOf(last.seed, 1), isNull);
+      finish(game);
+      await pumpEventQueue();
+      expect(session.reviewer.progressOf(last.seed, 1), 0);
+      runs.single.answer();
+      await pumpEventQueue();
+      expect(session.reviewer.reviewOf(last.seed, 1), isNotNull);
+      expect(session.reviewer.tipsShown(last.seed, 1), isFalse);
+    });
+
+    test('is not made when the settings say so', () async {
+      final (:session, :game, :runs) = await lastMove(
+        settings: Settings(reviewHands: false),
+      );
+      await game.start();
+      finish(game);
+      await pumpEventQueue();
+      expect(game.state.isHandOver, isTrue);
+      expect(session.reviewer.progressOf(last.seed, 1), isNull);
+      expect(runs, isEmpty);
+    });
+
+    test('is made of a hand that was over when the game is continued', () async {
+      await games.save(
+        SavedGame(
+          seed: last.seed,
+          players: ['human', 'level1'],
+          actions: greedyFirstHand.actions,
+        ),
+      );
+      final s = session();
+      await s.load();
+      _ready(await s.continueGame());
+      expect(s.reviewer.progressOf(last.seed, 1), 0);
+    });
+
+    test("knows when a bot's moves were shown, also before the game was left "
+        'and continued', () async {
+      const seed = 3;
+      final settings = Settings(showNeuralMoves: true);
+      final runs = <FakeReviewRun>[];
+      final s = fakeSession(
+        device: device,
+        games: games,
+        settings: settings,
+        seed: seed,
+        pacing: const InstantPacing(),
+        reviewer: fakeReviewer(runs: runs),
+      );
+      final c = _ready(await s.playNew(level1Bot));
+      await c.start();
+      c.act(const PassUpcard());
+      await pumpEventQueue();
+      await s.leave();
+      settings.showNeuralMoves = false;
+      final again = _ready(await s.continueGame());
+      await again.start();
+      for (var hand = 1; hand <= 2; hand++) {
+        while (!again.state.isHandOver) {
+          again.act(again.humanLegal.last);
+          await pumpEventQueue();
+        }
+        runs.last.answer();
+        await pumpEventQueue();
+        expect(s.reviewer.reviewOf(seed, hand), isNotNull);
+        expect(s.reviewer.tipsShown(seed, hand), hand == 1);
+        if (again.state.phase == Phase.gameOver) return;
+        await again.nextHand();
+      }
+    });
+
+    test('waits while the opponent thinks', () async {
+      final client = _SlowClient();
+      final (:session, :game, :runs) = await lastMove(
+        bot: true,
+        models: ScriptedModelStore(
+          installed: {_model.id},
+          clients: {_model.id: client},
+        ),
+      );
+      final run = game.start();
+      await pumpEventQueue();
+      expect(game.thinkingSeat, isNotNull);
+      session.reviewer.add(
+        SavedGame(
+          seed: greedyGame.seed,
+          players: ['human', 'level1'],
+          actions: greedyGame.actions,
+        ),
+        handNo: 2,
+      );
+      await pumpEventQueue();
+      expect(runs, isEmpty);
+
+      client.gate.complete();
+      await run;
+      await pumpEventQueue();
+      expect(runs, hasLength(1));
+    });
+
+    test('goes on when a game is left while the opponent thinks', () async {
+      final client = _SlowClient();
+      final (:session, :game, :runs) = await lastMove(
+        bot: true,
+        models: ScriptedModelStore(
+          installed: {_model.id},
+          clients: {_model.id: client},
+        ),
+      );
+      final run = game.start();
+      await pumpEventQueue();
+      session.reviewer.add(
+        SavedGame(
+          seed: greedyGame.seed,
+          players: ['human', 'level1'],
+          actions: greedyGame.actions,
+        ),
+        handNo: 2,
+      );
+      await session.leave();
+      await pumpEventQueue();
+      expect(runs, hasLength(1));
+      client.gate.complete();
+      await run;
+    });
+
+    test('waits while a model loads', () async {
+      final models = _SlowModelStore();
+      final runs = <FakeReviewRun>[];
+      final s = fakeSession(
+        device: device,
+        models: models,
+        games: games,
+        reviewer: fakeReviewer(runs: runs),
+      );
+      final start = s.playNew(_model);
+      await pumpEventQueue();
+      s.reviewer.add(
+        SavedGame(
+          seed: greedyGame.seed,
+          players: ['human', 'level1'],
+          actions: greedyGame.actions,
+        ),
+        handNo: 1,
+      );
+      await pumpEventQueue();
+      expect(runs, isEmpty);
+      models.gate.complete();
+      _ready(await start);
+      await pumpEventQueue();
+      expect(runs, hasLength(1));
+    });
+
+    test('ends with the session', () async {
+      final (:session, :game, :runs) = await lastMove();
+      await game.start();
+      finish(game);
+      await pumpEventQueue();
+      session.dispose();
+      expect(runs.single.closed, isTrue);
+      expect((await games.load())?.actions, greedyFirstHand.actions);
     });
   });
 

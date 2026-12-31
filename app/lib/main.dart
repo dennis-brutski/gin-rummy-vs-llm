@@ -12,6 +12,10 @@ import 'src/game/decision_log_file.dart';
 import 'src/game/game_controller.dart';
 import 'src/game/game_starter.dart';
 import 'src/game/game_store.dart';
+import 'src/game/hand_reviewer.dart';
+import 'src/game/review_isolate.dart';
+import 'src/game/review_store.dart';
+import 'src/models/bot_catalog.dart';
 import 'src/models/hugging_face.dart';
 import 'src/models/net_asset.dart';
 import 'src/models/opponent.dart';
@@ -54,6 +58,7 @@ class GinApp extends StatefulWidget {
   }) async {
     await NetAsset.net512.load();
     final gameFiles = await _created(logs) ?? documents;
+    final cores = searchCores(Platform.numberOfProcessors);
     return GinApp(
       session: AppSession(
         models: LlamadartModelStore(),
@@ -64,6 +69,15 @@ class GinApp extends StatefulWidget {
         hf: HttpHuggingFace(),
         wakelock: device,
         settings: Settings.load(File('${documents.path}/settings.json')),
+        reviewer: HandReviewer(
+          store: FileReviewStore(gameFiles),
+          newRun: () => ReviewIsolate(
+            net: NetAsset.net1024,
+            dealing: NetAsset.handDeal,
+            cores: cores,
+          ),
+          batch: cores,
+        ),
       ),
     );
   }
@@ -165,6 +179,7 @@ class _GinAppState extends State<GinApp> {
   Widget _table(GameController controller) => TableScreen(
     controller: controller,
     settings: _session.settings,
+    reviewer: _session.reviewer,
     onNewGame: _session.pickNextOpponent,
   );
 

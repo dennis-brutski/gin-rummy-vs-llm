@@ -23,6 +23,7 @@ import 'package:gin_llm/gin_llm.dart' show AnswerMode;
 
 import 'support/fake_look_ahead.dart';
 import 'support/fake_pacing.dart';
+import 'support/fake_review_run.dart';
 import 'support/fixed_net.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
@@ -1282,6 +1283,52 @@ void main() {
       expect(tester.getRect(_stock).height, stock.height);
       gate.complete();
       await tester.pump();
+    });
+
+    testWidgets('the review of a hand waits while the thinking bot looks at '
+        'your moves, and no longer once the table is left', (tester) async {
+      final look = FakeLookAhead();
+      final runs = <FakeReviewRun>[];
+      final reviewer = fakeReviewer(runs: runs);
+      addTearDown(reviewer.dispose);
+      final c = _controller(ScriptedPlayer());
+      Future<void> show(TableInsights insights) => pumpThemed(
+        tester,
+        TableScreen(
+          key: ObjectKey(insights),
+          controller: c,
+          settings: insights.settings,
+          insights: insights,
+          reviewer: reviewer,
+        ),
+      );
+      final game = SavedGame(
+        seed: greedyGame.seed,
+        players: ['human', 'level1'],
+        actions: greedyGame.actions,
+      );
+      TableInsights looking() =>
+          _insights(c, Settings(showNeuralMoves: true), lookAhead: look);
+
+      await show(looking());
+      reviewer.add(game, handNo: 1);
+      await tester.pump();
+      expect(runs, isEmpty);
+      look.answer(const PassUpcard());
+      await tester.pump();
+      await tester.pump();
+      expect(runs.single.asked, hasLength(1));
+
+      // Another table, which is left while the bot still looks.
+      await show(looking());
+      runs.single.answer();
+      await tester.pump();
+      reviewer.add(game, handNo: 2);
+      await tester.pump();
+      expect(runs, hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(runs, hasLength(2));
     });
 
     testWidgets("the table's own insights ask the app's Level 1 bot", (

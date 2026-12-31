@@ -275,14 +275,17 @@ class GameController extends ChangeNotifier {
     await saving;
   }
 
+  /// The game as it is now.
+  SavedGame get saved => SavedGame(
+    seed: _seed,
+    players: [for (final s in seats) s.participant.id],
+    actions: [for (final step in _steps) ?step.action?.id],
+  );
+
   /// Saves the game as it is now; a finished one is kept for Results and no
   /// longer offered to continue.
   Future<void> _save() async {
-    final saved = SavedGame(
-      seed: _seed,
-      players: [for (final s in seats) s.participant.id],
-      actions: [for (final step in _steps) ?step.action?.id],
-    );
+    final saved = this.saved;
     if (_state.phase == Phase.gameOver) {
       await _store.addFinished(saved);
       await _store.clear();

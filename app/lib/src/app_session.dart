@@ -9,6 +9,7 @@ import 'game/decision_log_store.dart';
 import 'game/game_controller.dart';
 import 'game/game_starter.dart';
 import 'game/game_store.dart';
+import 'game/hand_reviewer.dart';
 import 'game/pacing.dart';
 import 'models/hugging_face.dart';
 import 'models/model_catalog.dart';
@@ -43,6 +44,7 @@ class AppSession extends ChangeNotifier {
     required this.hf,
     required Wakelock wakelock,
     required this.settings,
+    required this.reviewer,
     int Function()? newSeed,
     Pacing pacing = const TimedPacing(),
     List<ModelInfo> builtInModels = modelCatalog,
@@ -71,6 +73,7 @@ class AppSession extends ChangeNotifier {
       newSeed: newSeed ?? () => Random().nextInt(1 << 31),
       onLoading: (m) {
         _busy = m == null ? null : 'Loading ${m.label}…';
+        _holdReviews(_loading, m != null);
         _changed();
       },
       pacing: pacing,
@@ -83,6 +86,10 @@ class AppSession extends ChangeNotifier {
   /// Where the Models screen looks up models to add.
   final HuggingFace hf;
   final Settings settings;
+
+  /// Reviews the hands of games with a human as they end. Disposed with the
+  /// session.
+  final HandReviewer reviewer;
 
   /// The built-in models, those added, and those in the local models folder.
   final ModelCatalog catalog;
@@ -106,6 +113,18 @@ class AppSession extends ChangeNotifier {
   /// The open game, from its start until it is left. Whoever shows it disposes
   /// it.
   GameController? _controller;
+
+  /// Hold [reviewer] while a model loads and while a bot thinks.
+  final _loading = Object();
+  final _thinking = Object();
+
+  /// How many of the open game's steps [_followGame] has seen.
+  int _seenSteps = 0;
+
+  /// The latest hand in which a bot's moves were shown at one of the player's
+  /// moves, by its game's seed and its number. Kept when a game is left, as it
+  /// may be continued.
+  (int, int)? _tipsIn;
 
   /// Whether the open game is only watched, so the saved game stays.
   bool _watching = false;
@@ -173,10 +192,36 @@ class AppSession extends ChangeNotifier {
     if (result is GameReady) {
       _controller = result.controller;
       _watching = watching;
+      _seenSteps = result.controller.steps.length;
+      result.controller.addListener(_followGame);
+      _followGame();
       unawaited(_wakelock.keepAwake(true));
     }
     return result;
   }
+
+  /// The opponent needs the processor while it thinks; a hand that is over is
+  /// reviewed.
+  void _followGame() {
+    final game = _controller!;
+    final you = game.humanSeat;
+    final thinking = game.thinkingSeat;
+    _holdReviews(_thinking, thinking != null && thinking != you);
+    if (you == null) return;
+    final s = game.state;
+    final hand = (s.seed, s.handNo);
+    if (settings.showNeuralMoves &&
+        game.steps.skip(_seenSteps).any((step) => step.seat == you)) {
+      _tipsIn = hand;
+    }
+    _seenSteps = game.steps.length;
+    if (s.isHandOver && settings.reviewHands) {
+      reviewer.add(game.saved, handNo: s.handNo, tips: _tipsIn == hand);
+    }
+  }
+
+  void _holdReviews(Object by, bool hold) =>
+      hold ? reviewer.hold(by) : reviewer.release(by);
 
   /// Asks for the next opponent once the open game is left.
   void pickNextOpponent() => _pickNext = true;
@@ -188,6 +233,8 @@ class AppSession extends ChangeNotifier {
     unawaited(_wakelock.keepAwake(false));
     final controller = _controller;
     _controller = null;
+    controller?.removeListener(_followGame);
+    _holdReviews(_thinking, false);
     var dropped = false;
     try {
       await controller?.stop();
@@ -207,6 +254,8 @@ class AppSession extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _controller?.removeListener(_followGame);
+    reviewer.dispose();
     catalog.dispose();
     super.dispose();
   }
