@@ -24,6 +24,8 @@ class ReplayHandView extends StatelessWidget {
     required this.cardWidth,
     this.accent,
     this.fresh,
+    this.threw,
+    this.better,
     this.thinking,
   });
 
@@ -38,6 +40,15 @@ class ReplayHandView extends StatelessWidget {
 
   /// The card just drawn: ringed and tagged `New`.
   final engine.Card? fresh;
+
+  /// The card a costly move threw, and the one to throw instead: ringed and
+  /// tagged `You threw` and `Better`, before [fresh]. The same card is only
+  /// `You threw`.
+  final engine.Card? threw;
+  final engine.Card? better;
+
+  static const _threwColor = AppColors.amber;
+  static const _betterColor = AppColors.meldLine;
 
   /// How long the seat has been deciding, shown on its line; null when it is
   /// not.
@@ -100,6 +111,25 @@ class ReplayHandView extends StatelessWidget {
                       top: c.row * rowHeight,
                       child: _card(c.card),
                     ),
+                  // Above all cards, as they are wider than what the next
+                  // card leaves free; at two edges, so that they never meet.
+                  for (final c in layout.cards)
+                    if (c.card == threw)
+                      _tag(
+                        const CardTag('You threw', color: _threwColor),
+                        x: c.x,
+                        top: c.row * rowHeight + cardLift - newTagAbove,
+                      )
+                    else if (c.card == better)
+                      _tag(
+                        const CardTag('Better', color: _betterColor),
+                        x: c.x,
+                        top:
+                            c.row * rowHeight +
+                            cardLift +
+                            cardHeight(cardWidth) -
+                            _tagHeight,
+                      ),
                 ],
               );
             },
@@ -109,17 +139,52 @@ class ReplayHandView extends StatelessWidget {
     );
   }
 
+  static const double _tagHeight = 20;
+
+  /// [tag] over the middle of the card at [x], as wide as it needs to be.
+  Widget _tag(Widget tag, {required double x, required double top}) =>
+      Positioned(
+        left: x,
+        top: top,
+        width: cardWidth,
+        height: _tagHeight,
+        child: ExcludeSemantics(
+          child: OverflowBox(
+            minWidth: 0,
+            maxWidth: double.infinity,
+            child: tag,
+          ),
+        ),
+      );
+
   Widget _card(engine.Card card) {
-    final isFresh = card == fresh;
+    final (value, ring) = card == threw
+        ? ('You threw', _threwColor)
+        : card == better
+        ? ('Better', _betterColor)
+        : (card == fresh ? 'New' : null, null);
     return Semantics(
       label: card.toString(),
-      value: isFresh ? 'New' : null,
+      value: value,
       excludeSemantics: true,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           PlayingCard(card: card, width: cardWidth),
-          if (isFresh)
+          if (ring != null)
+            Positioned(
+              left: 0,
+              top: cardLift,
+              child: Container(
+                width: cardWidth,
+                height: cardHeight(cardWidth),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(cardWidth * 0.15),
+                  border: Border.all(color: ring, width: 3),
+                ),
+              ),
+            )
+          else if (value != null)
             Positioned(
               left: 0,
               top: cardLift,

@@ -1,3 +1,4 @@
+import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +6,7 @@ import '../game/action_text.dart';
 import '../game/decision_log_store.dart';
 import '../game/game_steps.dart';
 import '../game/game_store.dart';
+import '../game/hand_reviewer.dart';
 import '../models/model_catalog.dart';
 import '../models/participant.dart';
 import 'icon_control.dart';
@@ -17,7 +19,8 @@ import 'theme.dart';
 
 /// A finished game, move by move: both hands face up, and between them the
 /// piles, the move just made and, for a model's move, its reason. On a phone
-/// held sideways, the controls are in the top bar.
+/// held sideways, the controls are in the top bar. Where a costly move comes
+/// next, the panel and the cards show it and what was better.
 ///
 /// [decisions] are this game's decisions in the decision log.
 class ReplayScreen extends StatefulWidget {
@@ -27,6 +30,7 @@ class ReplayScreen extends StatefulWidget {
     required this.decisions,
     required this.catalog,
     this.startAt = 0,
+    this.reviewer,
   });
 
   final SavedGame game;
@@ -37,6 +41,9 @@ class ReplayScreen extends StatefulWidget {
 
   /// The index of the step to open, among the game's [replaySteps].
   final int startAt;
+
+  /// Has the reviews of the game's hands; null marks no costly moves.
+  final HandReviewer? reviewer;
 
   @override
   State<ReplayScreen> createState() => _ReplayScreenState();
@@ -50,6 +57,20 @@ class _ReplayScreenState extends State<ReplayScreen> {
   );
   late final _hands = replayHands(_steps ?? const []);
   late int _at = widget.startAt;
+
+  /// The costly moves by the index of the step just before them, in order.
+  Map<int, engine.CostlyMove> get _costly {
+    final reviewer = widget.reviewer;
+    if (reviewer == null) return const {};
+    return {
+      for (final hand in _hands)
+        for (final costly in [
+          ...?reviewer.reviewOf(widget.game.seed, hand.number)?.costly,
+        ]..sort((a, b) => a.move.compareTo(b.move)))
+          if (hand.start + costly.move < hand.end)
+            hand.start + costly.move: costly,
+    };
+  }
 
   /// The width of the move's text in the top bar: the same for every move, so
   /// that the buttons stay under the finger.
@@ -83,14 +104,30 @@ class _ReplayScreenState extends State<ReplayScreen> {
         ),
       );
     }
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.reviewer]),
+      builder: (context, _) => _replay(steps, _costly),
+    );
+  }
+
+  Widget _replay(List<ReplayStep> steps, Map<int, engine.CostlyMove> costly) {
     return ReplayFrame(
       title: 'Replay',
       beside: ({required inBar}) => _HandButton(
         'Hand ${_hands[_hand].number} of ${_hands.length}',
         onPressed: _chooseHand,
       ),
-      table: _table(steps[_at]),
-      controls: ({required inBar}) => _controls(steps, inBar: inBar),
+      table: _table(steps[_at], costly),
+      controls: ({required inBar}) => inBar || costly.isEmpty
+          ? _controls(steps, inBar: inBar)
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _jumps(costly),
+                const SizedBox(height: 8),
+                _controls(steps, inBar: false),
+              ],
+            ),
     );
   }
 
@@ -107,13 +144,28 @@ class _ReplayScreenState extends State<ReplayScreen> {
   }
 
   /// Both hands and the panel between them.
-  Widget _table(ReplayStep step) => ReplayTable(
-    top: (w) => _handOf(_seats.first, step, w),
-    panel: _panel(step),
-    bottom: (w) => _handOf(_seats.last, step, w),
-  );
+  Widget _table(ReplayStep step, Map<int, engine.CostlyMove> costly) {
+    final next = costly[_at];
+    return ReplayTable(
+      top: (w) => _handOf(_seats.first, step, w, next),
+      panel: _panel(step, next, costly.isEmpty ? null : _jumps(costly)),
+      bottom: (w) => _handOf(_seats.last, step, w, next),
+    );
+  }
 
-  ReplayHandView _handOf(int seat, ReplayStep step, double cardWidth) {
+  /// The card that [action] throws; null when it throws none.
+  static engine.Card? _thrown(engine.Action? action) => switch (action) {
+    engine.Discard(:final card) => card,
+    engine.Knock(:final discard) || engine.Gin(:final discard) => discard,
+    _ => null,
+  };
+
+  ReplayHandView _handOf(
+    int seat,
+    ReplayStep step,
+    double cardWidth,
+    engine.CostlyMove? costly,
+  ) {
     final s = step.state;
     final player = _players[seat];
     return ReplayHandView(
@@ -129,10 +181,16 @@ class _ReplayScreenState extends State<ReplayScreen> {
       cards: s.hands[seat],
       cardWidth: cardWidth,
       fresh: drawnCard(step, seat),
+      threw: player.isHuman ? _thrown(costly?.played) : null,
+      better: player.isHuman ? _thrown(costly?.better) : null,
     );
   }
 
-  ReplayPanel _panel(ReplayStep step) {
+  ReplayPanel _panel(
+    ReplayStep step,
+    engine.CostlyMove? costly,
+    Widget? jumps,
+  ) {
     final s = step.state;
     final (:move, :reason) = describeStep(step, _players);
     return ReplayPanel(
@@ -140,6 +198,48 @@ class _ReplayScreenState extends State<ReplayScreen> {
       discard: s.discardPile.lastOrNull,
       move: move,
       reason: reason,
+      costly: costly,
+      jumps: jumps,
+    );
+  }
+
+  /// The buttons to the costly moves before and after the step shown, and how
+  /// many there are.
+  Widget _jumps(Map<int, engine.CostlyMove> costly) {
+    final previous = costly.keys.where((step) => step < _at).lastOrNull;
+    final next = costly.keys.where((step) => step > _at).firstOrNull;
+    return Row(
+      children: [
+        IconControl(
+          label: 'Previous costly move',
+          icon: Icons.keyboard_double_arrow_left_rounded,
+          inBar: true,
+          onPressed: previous == null ? null : () => _goTo(previous),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: SizedBox(
+            height: 44,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                costly.length == 1
+                    ? '1 costly move'
+                    : '${costly.length} costly moves',
+                maxLines: 1,
+                style: const TextStyle(fontSize: 13, color: AppColors.amber),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconControl(
+          label: 'Next costly move',
+          icon: Icons.keyboard_double_arrow_right_rounded,
+          inBar: true,
+          onPressed: next == null ? null : () => _goTo(next),
+        ),
+      ],
     );
   }
 

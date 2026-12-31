@@ -1,9 +1,11 @@
 import 'package:gin_engine/gin_engine.dart' as engine;
 import 'package:material_ui/material_ui.dart';
 
+import '../game/action_text.dart';
 import 'hand_parts.dart';
 import 'phone_layout.dart';
 import 'playing_card.dart';
+import 'review_panel.dart';
 import 'theme.dart';
 
 /// The middle of the replay: the stock and the top discard, and beside them
@@ -18,6 +20,8 @@ class ReplayPanel extends StatelessWidget {
     required this.move,
     required this.reason,
     this.footer,
+    this.costly,
+    this.jumps,
   });
 
   final int stock;
@@ -29,6 +33,18 @@ class ReplayPanel extends StatelessWidget {
 
   /// A line about the whole game, shown in landscape only.
   final String? footer;
+
+  /// The costly move that comes next, told above [move].
+  final engine.CostlyMove? costly;
+
+  /// Buttons at the bottom, shown in landscape only.
+  final Widget? jumps;
+
+  static const _costlyStyle = TextStyle(
+    fontSize: 13,
+    height: 1.35,
+    fontWeight: FontWeight.w600,
+  );
 
   static const double _cardWidth = 52;
   static final double _cardHeight = cardHeight(_cardWidth);
@@ -69,6 +85,10 @@ class ReplayPanel extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Expanded(child: _text()),
+                if (jumps case final jumps?) ...[
+                  const SizedBox(height: 6),
+                  jumps,
+                ],
                 if (footer case final footer?) ...[
                   const SizedBox(height: 6),
                   MediaQuery.withClampedTextScaling(
@@ -127,15 +147,38 @@ class ReplayPanel extends StatelessWidget {
     );
   }
 
-  /// The move and the reason; they scroll when they are too long.
+  /// The costly move, the move and the reason; they scroll when they are too
+  /// long.
   Widget _text() {
     final reason = this.reason;
     return SingleChildScrollView(
       // Every step starts at the top of its text.
-      key: ValueKey((move, reason, stock)),
+      key: ValueKey((move, reason, stock, costly != null)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (costly case final costly?) ...[
+            Text(
+              '${describePlayed(costly.played)} · '
+              '${wholePercent(costly.chancePlayed)} to win',
+              style: _costlyStyle.copyWith(color: AppColors.amber),
+            ),
+            Text(
+              'Better: ${describeBetter(costly.better)} · '
+              '${wholePercent(costly.chanceBetter)} to win',
+              style: _costlyStyle.copyWith(color: AppColors.meldLabel),
+            ),
+            const SizedBox(height: 2),
+            const Text(
+              "Judged from what you could see then, not from the bot's cards.",
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.3,
+                color: AppColors.muted,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           Text(
             move,
             style: const TextStyle(

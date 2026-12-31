@@ -53,7 +53,7 @@ class NewCardMark extends StatelessWidget {
             left: 0,
             right: 0,
             top: -newTagAbove,
-            child: Center(child: _NewTag()),
+            child: Center(child: CardTag('New')),
           ),
         ],
       ),
@@ -61,22 +61,27 @@ class NewCardMark extends StatelessWidget {
   }
 }
 
-class _NewTag extends StatelessWidget {
-  const _NewTag();
+/// A word on a card, such as `New`. It keeps its size at any text scale.
+class CardTag extends StatelessWidget {
+  const CardTag(this.text, {super.key, this.color = AppColors.amber});
+
+  final String text;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
       decoration: BoxDecoration(
-        color: AppColors.amber,
+        color: color,
         borderRadius: BorderRadius.circular(999),
       ),
-      child: const Text(
-        'New',
+      child: Text(
+        text,
         maxLines: 1,
+        softWrap: false,
         textScaler: TextScaler.noScaling,
-        style: TextStyle(
+        style: const TextStyle(
           fontSize: 12,
           height: 1.3,
           fontWeight: FontWeight.w600,
