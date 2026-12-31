@@ -5,8 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/action_text.dart';
 import 'package:gin_app/src/game/game_steps.dart';
 import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/game/hand_reviewer.dart';
 import 'package:gin_app/src/models/model_catalog.dart';
 import 'package:gin_app/src/models/participant.dart';
+import 'package:gin_app/src/ui/game_review_screen.dart';
 import 'package:gin_app/src/ui/replay_panel.dart';
 import 'package:gin_app/src/ui/replay_screen.dart';
 import 'package:gin_app/src/ui/results_screen.dart';
@@ -15,6 +17,7 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_llm/gin_llm.dart';
 import 'package:material_ui/material_ui.dart' hide Action, Card;
 
+import 'support/fake_review_run.dart';
 import 'support/memory_added_models_file.dart';
 import 'support/memory_decision_log.dart';
 import 'support/phone_view.dart';
@@ -105,10 +108,12 @@ void main() {
     WidgetTester tester, {
     double textScale = 1,
     ModelCatalog? catalog,
+    HandReviewer? reviewer,
   }) async {
     await pumpThemed(
       tester,
       ResultsScreen(
+        reviewer: reviewer,
         games: games,
         log: log,
         catalog: catalog ?? builtInCatalog(),
@@ -245,6 +250,68 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Round robin'));
     await tester.pump();
     expect(find.text('Level 1 bot vs Chatty 2B'), findsOneWidget);
+  });
+
+  testWidgets('a game with a human opens its review; a match has no such '
+      'button', (tester) async {
+    setPhoneView(tester, size: const Size(360, 640));
+    await loadAppFonts(tester);
+    // A game of 0.1.0: nothing was reviewed when it was played.
+    final runs = <FakeReviewRun>[];
+    final reviewer = fakeReviewer(runs: runs);
+    addTearDown(reviewer.dispose);
+    final (game, decisions) = _played();
+    await games.addFinished(game);
+    await games.addFinished(
+      SavedGame(
+        seed: game.seed,
+        players: ['level1', _chatty],
+        actions: game.actions,
+      ),
+    );
+    writeLog(decisions);
+    final review = find.bySemanticsLabel(RegExp('^Review of the game '));
+    for (final textScale in [2.0, 1.0]) {
+      await open(tester, reviewer: reviewer, textScale: textScale);
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(review);
+      await tester.pump();
+      expectOnScreen(tester, review, tappable: true);
+    }
+    expect(runs, isEmpty);
+
+    await tester.tap(review);
+    await tester.pumpAndSettle();
+    final screen = tester.widget<GameReviewScreen>(
+      find.byType(GameReviewScreen),
+    );
+    expect(screen.game, same(game));
+    expect(screen.decisions, hasLength(decisions.length));
+    expect(find.text('0 of 4 hands checked'), findsOneWidget);
+    for (var hand = 1; hand <= 4; hand++) {
+      runs.last.answer();
+      await tester.pumpAndSettle();
+    }
+    expect(find.textContaining('hands checked'), findsNothing);
+    expect(find.text('No costly move found'), findsNothing);
+    expect(find.text('–'), findsNWidgets(4));
+
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    // The rest of the row still opens the replay.
+    await tester.tap(find.text('You vs Terse 0.8B'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ReplayScreen>(find.byType(ReplayScreen)).reviewer,
+      same(reviewer),
+    );
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel('Round robin'));
+    await tester.pump();
+    expect(find.text('Level 1 bot vs Chatty 2B'), findsOneWidget);
+    expect(review, findsNothing);
   });
 
   testWidgets('an added model is named by its label', (tester) async {

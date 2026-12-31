@@ -8,15 +8,16 @@ import 'playing_card.dart';
 import 'theme.dart';
 
 /// [chance] from 0 to 1 in whole percent.
-String _percent(double chance) => '${(chance * 100).round()}%';
+String wholePercent(double chance) => '${(chance * 100).round()}%';
 
 /// [change] with its sign: `−2%`, `+6%`.
-String _signed(double change) =>
-    '${change < 0 ? '\u2212' : '+'}${_percent(change.abs())}';
+String signedPercent(double change) =>
+    '${change < 0 ? '\u2212' : '+'}${wholePercent(change.abs())}';
 
 /// A change of the chance to win: `−23%`, `+6%`, or `even` below 3 points,
 /// where the estimate says no more.
-String changeText(double change) => _isEven(change) ? 'even' : _signed(change);
+String changeText(double change) =>
+    _isEven(change) ? 'even' : signedPercent(change);
 
 bool _isEven(double change) => change.abs() < 0.03;
 
@@ -51,7 +52,7 @@ class ReviewPanel extends StatelessWidget {
     final review = this.review;
     final progress = this.progress;
     if (review == null && progress == null) return const SizedBox.shrink();
-    return _Box(
+    return ReviewBox(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -70,8 +71,8 @@ class ReviewPanel extends StatelessWidget {
               ),
               if (review != null)
                 Text(
-                  'Chance to win ${_percent(review.before)} → '
-                  '${_percent(review.after)}',
+                  'Chance to win ${wholePercent(review.before)} → '
+                  '${wholePercent(review.after)}',
                   style: _muted,
                 ),
             ],
@@ -115,7 +116,7 @@ class ReviewPanel extends StatelessWidget {
           title: others.length == 1
               ? '1 more move'
               : '${others.length} more moves',
-          value: _signed(others.fold(0, (sum, m) => sum + m.change)),
+          value: signedPercent(others.fold(0, (sum, m) => sum + m.change)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -264,7 +265,7 @@ class _Move extends StatelessWidget {
                   text: describePlayed(costly.played),
                   children: [
                     TextSpan(
-                      text: ' ${_signed(costly.change)}',
+                      text: ' ${signedPercent(costly.change)}',
                       style: const TextStyle(color: AppColors.amber),
                     ),
                   ],
@@ -297,7 +298,7 @@ class StockLeft extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _Box(
+    return ReviewBox(
       vertical: 0,
       child: _Fold(
         title: 'Cards left in the stock',
@@ -315,9 +316,9 @@ class StockLeft extends StatelessWidget {
   }
 }
 
-/// The frame of a panel, as those of the hands above it.
-class _Box extends StatelessWidget {
-  const _Box({required this.child, this.vertical = 10});
+/// The frame of a panel of a review.
+class ReviewBox extends StatelessWidget {
+  const ReviewBox({super.key, required this.child, this.vertical = 10});
 
   final Widget child;
   final double vertical;

@@ -17,13 +17,14 @@ import 'theme.dart';
 /// After a hand: who scored and how, both hands with melds and lay-offs, the
 /// review of the hand, the cards left in the stock, how each model played (when
 /// it gives reasons), the running score, and `Next hand` or, at game over, the
-/// winner and `Home`. On a phone held sideways, the hands are side by side.
+/// winner, `Review of the game` and `Home`. On a phone held sideways, the hands are side by side.
 class HandResultScreen extends StatelessWidget {
   const HandResultScreen({
     super.key,
     required this.controller,
     this.reviewer,
     this.onShow,
+    this.onReviewGame,
     required this.onNext,
     required this.onHome,
   });
@@ -36,6 +37,10 @@ class HandResultScreen extends StatelessWidget {
   /// Shows a costly move: opens the replay of [game], the game so far, at the
   /// step just before it.
   final void Function(SavedGame game, int step)? onShow;
+
+  /// Opens the review of the whole [game]; offered after the last hand of a
+  /// game with a human. Null offers none.
+  final ValueChanged<SavedGame>? onReviewGame;
 
   final VoidCallback onNext;
   final VoidCallback onHome;
@@ -77,6 +82,12 @@ class HandResultScreen extends StatelessWidget {
     final gameOver = s.phase == engine.Phase.gameOver
         ? _gameOverText(s, names, you)
         : null;
+    final review = switch (onReviewGame) {
+      final open? when gameOver != null && you != null => _ReviewButton(
+        onPressed: () => open(c.saved),
+      ),
+      _ => null,
+    };
     if (isLandscapePhone(context)) {
       return _Landscape(
         headline: headline,
@@ -84,6 +95,7 @@ class HandResultScreen extends StatelessWidget {
         below: below,
         score: score,
         gameOver: gameOver,
+        review: review,
         button: gameOver == null
             ? _BigButton(text: 'Next hand', onPressed: onNext)
             : _BigButton(text: 'Home', onPressed: onHome),
@@ -116,7 +128,7 @@ class HandResultScreen extends StatelessWidget {
               score,
               const SizedBox(height: 10),
               if (gameOver != null)
-                _GameOver(text: gameOver, onHome: onHome)
+                _GameOver(text: gameOver, review: review, onHome: onHome)
               else
                 _BigButton(text: 'Next hand', onPressed: onNext),
             ],
@@ -205,7 +217,7 @@ class HandResultScreen extends StatelessWidget {
 
 /// The result on a phone held sideways: the two [hands] side by side with the
 /// other parts [below] them, which scroll between the [headline] and one line with
-/// the [score], the [gameOver] text and the [button].
+/// the [score], the [gameOver] text and the [button], with [review] above it.
 class _Landscape extends StatelessWidget {
   const _Landscape({
     required this.headline,
@@ -213,6 +225,7 @@ class _Landscape extends StatelessWidget {
     required this.below,
     required this.score,
     required this.gameOver,
+    required this.review,
     required this.button,
   });
 
@@ -221,6 +234,7 @@ class _Landscape extends StatelessWidget {
   final List<Widget> below;
   final Widget score;
   final String? gameOver;
+  final Widget? review;
   final Widget button;
 
   /// Larger text above and below would leave no room for the hands.
@@ -303,7 +317,17 @@ class _Landscape extends StatelessWidget {
           const SizedBox(width: 16),
           SizedBox(
             width: math.min(300, constraints.maxWidth * 0.36),
-            child: button,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (review case final review?) ...[
+                  review,
+                  const SizedBox(height: 6),
+                ],
+                button,
+              ],
+            ),
           ),
         ],
       ),
@@ -711,9 +735,14 @@ class _ScoreLine extends StatelessWidget {
 }
 
 class _GameOver extends StatelessWidget {
-  const _GameOver({required this.text, required this.onHome});
+  const _GameOver({
+    required this.text,
+    required this.review,
+    required this.onHome,
+  });
 
   final String text;
+  final Widget? review;
   final VoidCallback onHome;
 
   @override
@@ -732,8 +761,35 @@ class _GameOver extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
+        if (review case final review?) ...[review, const SizedBox(height: 8)],
         _BigButton(text: 'Home', onPressed: onHome),
       ],
+    );
+  }
+}
+
+class _ReviewButton extends StatelessWidget {
+  const _ReviewButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(44),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      onPressed: onPressed,
+      child: const FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          'Review of the game',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+      ),
     );
   }
 }

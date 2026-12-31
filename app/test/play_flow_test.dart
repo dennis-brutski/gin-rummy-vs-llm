@@ -3,6 +3,7 @@ import 'package:gin_app/main.dart';
 import 'package:gin_app/src/game/game_steps.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/net_asset.dart';
+import 'package:gin_app/src/ui/game_review_screen.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
 import 'package:gin_app/src/ui/replay_screen.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
@@ -174,6 +175,116 @@ void main() {
     await tester.tap(find.text('Next hand'));
     await tester.pumpAndSettle();
     expect(find.byType(TableScreen), findsOneWidget);
+  });
+
+  testWidgets('the replay that Show opens marks the costly move', (
+    tester,
+  ) async {
+    setPhoneView(tester);
+    final games = MemoryGameStore();
+    await games.save(
+      SavedGame(
+        seed: knockChoicePosition.seed,
+        players: ['human', 'level1'],
+        actions: knockChoicePosition.actions,
+      ),
+    );
+    final device = FakeDeviceServices();
+    addTearDown(device.dispose);
+    final runs = <FakeReviewRun>[];
+    await tester.pumpWidget(
+      GinApp(
+        session: fakeSession(
+          device: device,
+          games: games,
+          pacing: const InstantPacing(),
+          reviewer: fakeReviewer(runs: runs),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
+    await tester.pumpAndSettle();
+    final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
+    await _knock(tester, choiceKnock(c.state).discard);
+
+    const costly = (
+      move: 2,
+      played: DrawStock(),
+      better: PassUpcard(),
+      chancePlayed: 0.4,
+      chanceBetter: 0.5,
+    );
+    final (:tasks, :answer) = runs.single.asked.single;
+    answer.complete([
+      for (final (i, _) in tasks.indexed)
+        (costly: i == 0 ? costly : null, luck: 0),
+    ]);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Show'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show'));
+    await tester.pumpAndSettle();
+
+    Finder inReplay(Finder f) =>
+        find.descendant(of: find.byType(ReplayScreen), matching: f);
+    expect(
+      inReplay(find.text('You drew from the stock · 40% to win')),
+      findsOneWidget,
+    );
+    expect(inReplay(find.text('Better: pass · 50% to win')), findsOneWidget);
+    expect(
+      inReplay(find.bySemanticsLabel('Previous costly move')),
+      findsOneWidget,
+    );
+    expect(inReplay(find.bySemanticsLabel('Next costly move')), findsOneWidget);
+  });
+
+  testWidgets('the review of the game opens from its last hand and from '
+      'Results', (tester) async {
+    setPhoneView(tester);
+    final games = MemoryGameStore();
+    final game = SavedGame(
+      seed: greedyGame.seed,
+      players: ['human', 'level1'],
+      actions: greedyGame.actions,
+    );
+    await games.save(
+      SavedGame(
+        seed: game.seed,
+        players: game.players,
+        actions: greedyGame.back(1).actions,
+      ),
+    );
+    await tester.pumpWidget(_app(games: games));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
+    await tester.pumpAndSettle();
+    await _tapCard(tester, Card.parse('7♦'));
+    await tester.tap(find.text('Gin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Review of the game'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GameReviewScreen), findsOneWidget);
+    expect(find.text('0 of 4 hands checked'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+    final results = find.bySemanticsLabel(RegExp('^Results'));
+    await tester.ensureVisible(results);
+    await tester.tap(results);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Review of the game ')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<GameReviewScreen>(find.byType(GameReviewScreen))
+          .game
+          .toJson(),
+      game.toJson(),
+    );
   });
 
   testWidgets('system back on the hand result does not strand the game', (

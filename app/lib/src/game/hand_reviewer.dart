@@ -113,6 +113,12 @@ class HandReviewer extends ChangeNotifier {
   HandReview? reviewOf(int seed, int handNo) =>
       _reviews[(seed, handNo)]?.review;
 
+  /// The reviews of the game with [seed], by hand.
+  List<StoredReview> reviewsOf(int seed) => [
+    for (final r in _reviews.values)
+      if (r.seed == seed) r,
+  ]..sort((a, b) => a.handNo.compareTo(b.handNo));
+
   /// Whether a bot's moves were shown in that hand; false when it has no
   /// review.
   bool tipsShown(int seed, int handNo) =>

@@ -22,6 +22,7 @@ import 'src/models/net_asset.dart';
 import 'src/models/opponent.dart';
 import 'src/settings.dart';
 import 'src/ui/game_flow.dart';
+import 'src/ui/game_review_screen.dart';
 import 'src/ui/hand_result_screen.dart';
 import 'src/ui/home_screen.dart';
 import 'src/ui/match_setup.dart';
@@ -169,6 +170,7 @@ class _GinAppState extends State<GinApp> {
           controller: controller,
           reviewer: _session.reviewer,
           onShow: (game, step) => _openReplay(controller, game, step),
+          onReviewGame: (game) => _openGameReview(controller, game),
           onNext: onNext,
           onHome: onHome,
         ),
@@ -180,28 +182,43 @@ class _GinAppState extends State<GinApp> {
     if (after.pickNextOpponent) _pickOpponent();
   }
 
-  /// Opens the replay of [game], the open game so far, at [step]. The models'
-  /// reasons come from [controller], as the log may still be written.
+  /// Opens the replay of [game], the open game so far, at [step].
   void _openReplay(GameController controller, SavedGame game, int step) =>
       _open(
         () => ReplayScreen(
           game: game,
           startAt: step,
           catalog: _session.catalog,
-          decisions: [
-            for (final s in controller.steps)
-              if ((s.before, s.decision) case (final before?, final decision?))
-                LoggedDecision(
-                  gameId: '${game.seed}',
-                  seat: before.turn,
-                  handNo: before.handNo,
-                  turn: before.history.length,
-                  reason: decision.reason,
-                  outcome: DecisionOutcome.of(decision),
-                ),
-          ],
+          reviewer: _session.reviewer,
+          decisions: _decisions(controller),
         ),
       );
+
+  /// Opens the review of [game], which has just ended on [controller].
+  void _openGameReview(GameController controller, SavedGame game) => _open(
+    () => GameReviewScreen(
+      game: game,
+      decisions: _decisions(controller),
+      catalog: _session.catalog,
+      reviewer: _session.reviewer,
+      games: _session.games,
+    ),
+  );
+
+  /// The models' decisions in the open game, with their reasons. From
+  /// [controller], as the log may still be written.
+  static List<LoggedDecision> _decisions(GameController controller) => [
+    for (final s in controller.steps)
+      if ((s.before, s.decision) case (final before?, final decision?))
+        LoggedDecision(
+          gameId: '${controller.state.seed}',
+          seat: before.turn,
+          handNo: before.handNo,
+          turn: before.history.length,
+          reason: decision.reason,
+          outcome: DecisionOutcome.of(decision),
+        ),
+  ];
 
   Widget _table(GameController controller) => TableScreen(
     controller: controller,
@@ -270,6 +287,7 @@ class _GinAppState extends State<GinApp> {
       games: _session.games,
       log: _session.log,
       catalog: _session.catalog,
+      reviewer: _session.reviewer,
     ),
   );
 
