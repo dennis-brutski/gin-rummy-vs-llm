@@ -35,6 +35,20 @@ regenerate them with:
 SCREENSHOTS=1 bash tool/check.sh test app/test/screenshots_test.dart
 ```
 
+## How strong are the bots?
+
+We let them play against 16 other gin rummy bots from GitHub, and they came out ahead of all of them.
+These are the results of Level 3:
+
+| Opponent | Level 3 wins | Games |
+|---|---|---|
+| [Gin Against the House](https://github.com/QuinnLott/gin-against-the-house), the strongest other bot we found | 53.6 ± 2.2% | 2,000 |
+| [Florida](https://github.com/mbhaskar1/Gin-Rummy-Research-Challenge), a research bot | 67.8 ± 2.6% | 1,000 |
+| [MARJJ](https://github.com/aqibahm/MARJJ), winner of the EAAI 2021 contest | 73.7 ± 2.6% | 1,000 |
+
+Earlier versions played the other 13. All results, how they were measured and what they don't say:
+[Matches against other gin rummy bots](docs/matches.md).
+
 ## Reasoning: not there yet
 
 No player here reasons in words before it moves. The built-in bots calculate, and the language model
