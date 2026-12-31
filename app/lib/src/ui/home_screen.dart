@@ -340,10 +340,18 @@ Future<void> _openSettings(BuildContext context, Settings settings) {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Debug',
+                'Coach',
                 style: TextStyle(fontSize: 13, color: AppColors.muted),
               ),
               const SizedBox(height: 4),
+              _SettingSwitch(
+                title: 'Review after each hand',
+                subtitle:
+                    'How much the cards and your moves changed your chance to '
+                    'win',
+                value: settings.reviewHands,
+                onChanged: (v) => settings.reviewHands = v,
+              ),
               _SettingSwitch(
                 title: "Show opponent's guess",
                 subtitle: 'How likely the opponent thinks you hold each card',
@@ -492,7 +500,11 @@ class _MovesBotRows extends StatelessWidget {
           children: [
             for (final (bot, detail, level3) in const [
               (level3Bot, 'Thinks longer', true),
-              (level2Bot, 'Answers faster', false),
+              (
+                level2Bot,
+                'Answers faster. The review uses Level 3 and may disagree',
+                false,
+              ),
             ])
               _RadioRow(
                 title: bot.label,

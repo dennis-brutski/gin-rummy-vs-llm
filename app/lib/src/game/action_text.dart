@@ -1,5 +1,5 @@
-/// Moves in words, for the table, the hand history, the hand result, Watch and
-/// Replay. Each says the same move in its own way, on purpose.
+/// Moves in words, for the table, the hand history, the hand result, its
+/// review, Watch and Replay. Each says the same move in its own way, on purpose.
 ///
 /// One rule holds for every text here: a card drawn from the stock is never
 /// named, as only the player who drew it may know it. A [engine.DrawStock]
@@ -85,6 +85,28 @@ List<Object> describeTurn(List<engine.Action> moves, {engine.Card? upcard}) {
   }
   return parts;
 }
+
+/// The player's own move, for the review: `You threw 7♦`.
+String describePlayed(engine.Action a) => switch (a) {
+  engine.DrawStock() => 'You drew from the stock',
+  engine.TakeDiscard(:final card) ||
+  engine.TakeUpcard(:final card) => 'You took $card',
+  engine.PassUpcard() => 'You passed',
+  engine.Discard(:final card) => 'You threw $card',
+  engine.Knock(:final discard) => 'You knocked with $discard',
+  engine.Gin() || engine.BigGin() => 'You went gin',
+};
+
+/// The better move, for the review, after `Better: `: `throw 7♣`.
+String describeBetter(engine.Action a) => switch (a) {
+  engine.DrawStock() => 'draw from the stock',
+  engine.TakeDiscard(:final card) ||
+  engine.TakeUpcard(:final card) => 'take $card',
+  engine.PassUpcard() => 'pass',
+  engine.Discard(:final card) => 'throw $card',
+  engine.Knock(:final discard) => 'knock with $discard',
+  engine.Gin() || engine.BigGin() => 'go gin',
+};
 
 /// The turn that [seat], called [name], has just ended, for the table's status
 /// line: `Level 1 bot took 4♥ from the discard and discarded K♣. `, with a space

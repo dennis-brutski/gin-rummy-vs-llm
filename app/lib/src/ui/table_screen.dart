@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
 import '../game/hand_arrangement.dart';
+import '../game/hand_reviewer.dart';
 import '../game/table_insights.dart';
 import '../game/table_session.dart';
 import '../models/move_chances.dart';
@@ -37,15 +38,16 @@ import 'thinking_chip.dart';
 /// [GameController.humanLegal] actions are offered. The end of a hand is the
 /// caller's to handle.
 ///
-/// [controller], [settings] and [insights] stay the same objects while this
-/// widget lives: another game is another table. Changes inside [settings] show
-/// at once.
+/// [controller], [settings], [insights] and [reviewer] stay the same objects
+/// while this widget lives: another game is another table. Changes inside
+/// [settings] show at once.
 class TableScreen extends StatefulWidget {
   const TableScreen({
     super.key,
     required this.controller,
     required this.settings,
     this.insights,
+    this.reviewer,
     this.onNewGame,
   });
 
@@ -57,6 +59,9 @@ class TableScreen extends StatefulWidget {
   /// The guess and the Level 1 bot's chances on the chips, for [controller] and
   /// [settings]; the caller disposes it. By default the table makes its own.
   final TableInsights? insights;
+
+  /// Waits while the thinking bot looks at your moves.
+  final HandReviewer? reviewer;
 
   /// Called after the menu's `New game` is confirmed and the table is left.
   final VoidCallback? onNewGame;
@@ -87,6 +92,8 @@ class _TableScreenState extends State<TableScreen> {
         widget.insights ??
         TableInsights(controller: _c, settings: widget.settings);
     _insights.addListener(_changed);
+    _insights.addListener(_holdReviews);
+    _holdReviews();
     widget.settings.addListener(_changed);
     _session = TableSession(
       controller: _c,
@@ -113,11 +120,17 @@ class _TableScreenState extends State<TableScreen> {
   @override
   void dispose() {
     _insights.removeListener(_changed);
+    _insights.removeListener(_holdReviews);
+    widget.reviewer?.release(this);
     if (widget.insights == null) _insights.dispose();
     widget.settings.removeListener(_changed);
     _session.dispose();
     super.dispose();
   }
+
+  void _holdReviews() => _insights.lookingAhead
+      ? widget.reviewer?.hold(this)
+      : widget.reviewer?.release(this);
 
   void _changed() {
     if (mounted) setState(() {});

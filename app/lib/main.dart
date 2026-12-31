@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:gin_llm/gin_llm.dart' show DecisionOutcome, LoggedDecision;
 import 'package:material_ui/material_ui.dart';
 
 import 'src/app_session.dart';
@@ -12,6 +13,10 @@ import 'src/game/decision_log_file.dart';
 import 'src/game/game_controller.dart';
 import 'src/game/game_starter.dart';
 import 'src/game/game_store.dart';
+import 'src/game/hand_reviewer.dart';
+import 'src/game/review_isolate.dart';
+import 'src/game/review_store.dart';
+import 'src/models/bot_catalog.dart';
 import 'src/models/hugging_face.dart';
 import 'src/models/net_asset.dart';
 import 'src/models/opponent.dart';
@@ -21,6 +26,7 @@ import 'src/ui/hand_result_screen.dart';
 import 'src/ui/home_screen.dart';
 import 'src/ui/match_setup.dart';
 import 'src/ui/models_screen.dart';
+import 'src/ui/replay_screen.dart';
 import 'src/ui/results_screen.dart';
 import 'src/ui/spectator_screen.dart';
 import 'src/ui/table_screen.dart';
@@ -54,6 +60,7 @@ class GinApp extends StatefulWidget {
   }) async {
     await NetAsset.net512.load();
     final gameFiles = await _created(logs) ?? documents;
+    final cores = searchCores(Platform.numberOfProcessors);
     return GinApp(
       session: AppSession(
         models: LlamadartModelStore(),
@@ -64,6 +71,15 @@ class GinApp extends StatefulWidget {
         hf: HttpHuggingFace(),
         wakelock: device,
         settings: Settings.load(File('${documents.path}/settings.json')),
+        reviewer: HandReviewer(
+          store: FileReviewStore(gameFiles),
+          newRun: () => ReviewIsolate(
+            net: NetAsset.net1024,
+            dealing: NetAsset.handDeal,
+            cores: cores,
+          ),
+          batch: cores,
+        ),
       ),
     );
   }
@@ -151,6 +167,8 @@ class _GinAppState extends State<GinApp> {
         screen: screen(controller),
         handResult: (onNext, onHome) => HandResultScreen(
           controller: controller,
+          reviewer: _session.reviewer,
+          onShow: (game, step) => _openReplay(controller, game, step),
           onNext: onNext,
           onHome: onHome,
         ),
@@ -162,9 +180,33 @@ class _GinAppState extends State<GinApp> {
     if (after.pickNextOpponent) _pickOpponent();
   }
 
+  /// Opens the replay of [game], the open game so far, at [step]. The models'
+  /// reasons come from [controller], as the log may still be written.
+  void _openReplay(GameController controller, SavedGame game, int step) =>
+      _open(
+        () => ReplayScreen(
+          game: game,
+          startAt: step,
+          catalog: _session.catalog,
+          decisions: [
+            for (final s in controller.steps)
+              if ((s.before, s.decision) case (final before?, final decision?))
+                LoggedDecision(
+                  gameId: '${game.seed}',
+                  seat: before.turn,
+                  handNo: before.handNo,
+                  turn: before.history.length,
+                  reason: decision.reason,
+                  outcome: DecisionOutcome.of(decision),
+                ),
+          ],
+        ),
+      );
+
   Widget _table(GameController controller) => TableScreen(
     controller: controller,
     settings: _session.settings,
+    reviewer: _session.reviewer,
     onNewGame: _session.pickNextOpponent,
   );
 

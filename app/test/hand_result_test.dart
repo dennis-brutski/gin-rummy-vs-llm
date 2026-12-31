@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gin_app/src/game/game_controller.dart';
 import 'package:gin_app/src/game/game_store.dart';
+import 'package:gin_app/src/game/hand_reviewer.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
+import 'package:gin_app/src/ui/review_panel.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 import 'support/fake_pacing.dart';
+import 'support/fake_review_run.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
 import 'support/seats.dart';
@@ -261,6 +264,204 @@ void main() {
     expect(find.text('Next hand'), findsNothing);
     await tester.tap(find.text('Home'));
     expect(home, 1);
+  });
+
+  group('the review', () {
+    late List<FakeReviewRun> runs;
+    setUp(() => runs = []);
+
+    /// Shows the end of the hand of [c] while it is reviewed.
+    Future<HandReviewer> show(
+      WidgetTester tester,
+      GameController c, {
+      VoidCallback? onNext,
+      void Function(SavedGame game, int step)? onShow,
+      Size size = const Size(390, 844),
+      double textScale = 1,
+    }) async {
+      final reviewer = fakeReviewer(runs: runs, batch: 5);
+      addTearDown(reviewer.dispose);
+      reviewer.add(c.saved, handNo: c.state.handNo);
+      await loadAppFonts(tester);
+      setPhoneView(tester, size: size);
+      await pumpThemed(
+        tester,
+        HandResultScreen(
+          controller: c,
+          reviewer: reviewer,
+          onShow: onShow,
+          onNext: onNext ?? () {},
+          onHome: () {},
+        ),
+        textScale: textScale,
+      );
+      await tester.pump();
+      return reviewer;
+    }
+
+    /// Ends the review: the first task found [costly], if given.
+    Future<void> finish(WidgetTester tester, [CostlyMove? costly]) async {
+      for (var first = true; !runs.last.closed; first = false) {
+        final (:tasks, :answer) = runs.last.asked.last;
+        answer.complete([
+          for (final (i, _) in tasks.indexed)
+            (costly: first && i == 0 ? costly : null, luck: 0),
+        ]);
+        await tester.pump();
+        await tester.pump();
+      }
+    }
+
+    double top(WidgetTester tester, Finder f) => tester.getTopLeft(f).dy;
+
+    testWidgets('is below both hands and above the stock and the moves of the '
+        'model', (tester) async {
+      final c = _game([
+        humanSeat(GreedyPlayer()),
+        seatOf('chatty-2b', _Explaining()),
+      ]);
+      await c.start();
+      await show(tester, c);
+      expect(find.text('Checking your moves…'), findsOneWidget);
+      await finish(tester);
+      expect(find.text('Checking your moves…'), findsNothing);
+      final review = top(tester, find.text('Review'));
+      for (final card in c.state.hands.expand((h) => h)) {
+        expect(
+          tester.getRect(find.bySemanticsLabel('$card')).bottom,
+          lessThan(review),
+        );
+      }
+      final stock = top(tester, find.byType(StockLeft));
+      expect(stock, greaterThan(review));
+      expect(
+        top(tester, find.text('How Chatty 2B played the hand')),
+        greaterThan(stock),
+      );
+    });
+
+    testWidgets('of a drawn hand shows like any other', (tester) async {
+      const seed = 3;
+      final actions = <String>[];
+      var s = newGame(seed);
+      while (!s.isHandOver) {
+        final top = s.discardPile.lastOrNull;
+        final a = switch (s.phase) {
+          Phase.upcard => TakeUpcard(top!),
+          Phase.draw => TakeDiscard(top!),
+          _ => legalActions(s).whereType<Discard>().first,
+        };
+        actions.add(a.id);
+        s = apply(s, a);
+      }
+      final c = _restored(Position(seed, actions.join('; ')));
+      expect(c.lastHandResult!.winner, isNull);
+      await show(tester, c);
+      await finish(tester);
+      expect(find.textContaining('Chance to win 50% → '), findsOneWidget);
+      expect(find.text('No costly move found'), findsOneWidget);
+    });
+
+    testWidgets('Show opens the game so far just before the move', (
+      tester,
+    ) async {
+      // Seat 0 passed at the third hand's first move.
+      final c = _restored(greedyGame);
+      final hand = greedyGame.actions.indexOf('take upcard 3♣');
+      final third = _restored(greedyGame.take(hand));
+      expect((c.state.handNo, third.state.handNo), (4, 3));
+      final shown = <(SavedGame, int)>[];
+      await show(
+        tester,
+        third,
+        onShow: (game, step) => shown.add((game, step)),
+      );
+      await finish(tester, (
+        move: 4,
+        played: const PassUpcard(),
+        better: const DrawStock(),
+        chancePlayed: 0.4,
+        chanceBetter: 0.6,
+      ));
+      await tester.ensureVisible(find.text('Show'));
+      await tester.tap(find.text('Show'));
+      final (game, step) = shown.single;
+      expect(game.toJson(), third.saved.toJson());
+      final at = third.steps[step];
+      expect((at.state.handNo, at.state.history.length), (3, 4));
+    });
+
+    testWidgets('"Next hand" works meanwhile', (tester) async {
+      var next = 0;
+      await show(tester, _restored(knockedHand), onNext: () => next++);
+      expect(find.text('Checking your moves…'), findsOneWidget);
+      await tester.tap(find.text('Next hand'));
+      expect(next, 1);
+    });
+
+    testWidgets('that fails goes away, and "Next hand" still works', (
+      tester,
+    ) async {
+      var next = 0;
+      await show(tester, _restored(knockedHand), onNext: () => next++);
+      runs.single.fail();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Review'), findsNothing);
+      expect(find.byType(StockLeft), findsOneWidget);
+      await tester.tap(find.text('Next hand'));
+      expect(next, 1);
+    });
+
+    for (final size in [const Size(360, 640), const Size(640, 360)]) {
+      testWidgets('at text scale 2 on ${size.width.round()}x'
+          '${size.height.round()} does not overflow', (tester) async {
+        final c = _restored(undercutHand);
+        await show(tester, c, size: size, textScale: 2);
+        expect(tester.takeException(), isNull);
+        await finish(tester, (
+          move: 4,
+          played: const PassUpcard(),
+          better: const DrawStock(),
+          chancePlayed: 0.4,
+          chanceBetter: 0.6,
+        ));
+        await tester.ensureVisible(find.text('Show'));
+        await tester.pump();
+        expectOnScreen(
+          tester,
+          find.widgetWithText(OutlinedButton, 'Show'),
+          tappable: true,
+        );
+        expect(tester.takeException(), isNull);
+        final review = top(tester, find.text('Review'));
+        for (final card in c.state.hands.expand((h) => h)) {
+          expect(top(tester, find.bySemanticsLabel('$card')), lessThan(review));
+        }
+      });
+    }
+  });
+
+  testWidgets('the cards left in the stock are there without a review, also '
+      'in a match', (tester) async {
+    for (final you in [humanSeat(GreedyPlayer()), level1Seat()]) {
+      final c = _game([you, level1Seat()], at: knockedHand);
+      await _show(tester, c);
+      final line = find.bySemanticsLabel(
+        'Cards left in the stock ${c.state.stock.length}',
+      );
+      await tester.ensureVisible(line);
+      await tester.tap(line);
+      await tester.pumpAndSettle();
+      expect(find.text('Review'), findsNothing);
+      final next = find.bySemanticsLabel('${c.state.stock.last}');
+      final last = find.bySemanticsLabel('${c.state.stock.first}');
+      expect(
+        tester.getTopLeft(next).dy,
+        lessThan(tester.getTopLeft(last).dy),
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   group('in landscape', () {

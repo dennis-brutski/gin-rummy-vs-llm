@@ -14,6 +14,7 @@ class Settings extends ChangeNotifier {
     this._showGuess = false,
     this._showNeuralMoves = false,
     this._level3Moves = false,
+    this._reviewHands = true,
     this.file,
   });
 
@@ -32,6 +33,7 @@ class Settings extends ChangeNotifier {
           showGuess: json['show_guess'] == true,
           showNeuralMoves: json['show_neural_moves'] == true,
           level3Moves: json['level3_moves'] == true,
+          reviewHands: json['review_hands'] != false,
           file: file,
         );
       }
@@ -50,6 +52,7 @@ class Settings extends ChangeNotifier {
   bool _showGuess;
   bool _showNeuralMoves;
   bool _level3Moves;
+  bool _reviewHands;
 
   /// Show the LLM's reason on the table during the hand. Not saved: its switch
   /// is disabled until a model gives reasons worth showing.
@@ -74,7 +77,7 @@ class Settings extends ChangeNotifier {
     _changed();
   }
 
-  /// Debug: show next to each card of the player's hand how likely the
+  /// Coach: show next to each card of the player's hand how likely the
   /// opponent's guessing network thinks the player holds it.
   bool get showGuess => _showGuess;
   set showGuess(bool v) {
@@ -82,7 +85,7 @@ class Settings extends ChangeNotifier {
     _changed();
   }
 
-  /// Debug: show on the player's moves how likely the Level 1 bot is to choose
+  /// Coach: show on the player's moves how likely the Level 1 bot is to choose
   /// each and then, once the bot of [level3Moves] is done, the chance to win
   /// after the best ones; the bot's move is marked.
   bool get showNeuralMoves => _showNeuralMoves;
@@ -99,6 +102,14 @@ class Settings extends ChangeNotifier {
     _changed();
   }
 
+  /// Coach: work out after each hand how much the cards and the player's moves
+  /// changed the chance to win.
+  bool get reviewHands => _reviewHands;
+  set reviewHands(bool v) {
+    _reviewHands = v;
+    _changed();
+  }
+
   void _changed() {
     final f = file;
     if (f != null) {
@@ -110,6 +121,7 @@ class Settings extends ChangeNotifier {
           'show_guess': _showGuess,
           'show_neural_moves': _showNeuralMoves,
           'level3_moves': _level3Moves,
+          'review_hands': _reviewHands,
         }),
       );
     }

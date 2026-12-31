@@ -4,12 +4,14 @@ import 'package:gin_app/src/game/game_steps.dart';
 import 'package:gin_app/src/game/game_store.dart';
 import 'package:gin_app/src/models/net_asset.dart';
 import 'package:gin_app/src/ui/hand_result_screen.dart';
+import 'package:gin_app/src/ui/replay_screen.dart';
 import 'package:gin_app/src/ui/table_screen.dart';
 import 'package:gin_engine/gin_engine.dart';
 
 import 'support/fake_app_session.dart';
 import 'support/fake_device_services.dart';
 import 'support/fake_pacing.dart';
+import 'support/fake_review_run.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
 
@@ -111,6 +113,67 @@ void main() {
     expect(find.byType(TableScreen), findsOneWidget);
     expect(c.state.handNo, 2);
     expect(find.bySemanticsLabel(RegExp(r'^Stock, \d+')), findsOneWidget);
+  });
+
+  testWidgets('a hand is reviewed on its result, and Show opens the replay '
+      'before the costly move', (tester) async {
+    setPhoneView(tester);
+    final games = MemoryGameStore();
+    await games.save(
+      SavedGame(
+        seed: knockChoicePosition.seed,
+        players: ['human', 'level1'],
+        actions: knockChoicePosition.actions,
+      ),
+    );
+    final device = FakeDeviceServices();
+    addTearDown(device.dispose);
+    final runs = <FakeReviewRun>[];
+    await tester.pumpWidget(
+      GinApp(
+        session: fakeSession(
+          device: device,
+          games: games,
+          pacing: const InstantPacing(),
+          reviewer: fakeReviewer(runs: runs),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Continue game')));
+    await tester.pumpAndSettle();
+    final c = tester.widget<TableScreen>(find.byType(TableScreen)).controller;
+    await _knock(tester, choiceKnock(c.state).discard);
+    expect(find.text('Checking your moves…'), findsOneWidget);
+
+    const costly = (
+      move: 2,
+      played: DrawStock(),
+      better: PassUpcard(),
+      chancePlayed: 0.4,
+      chanceBetter: 0.5,
+    );
+    final (:tasks, :answer) = runs.single.asked.single;
+    answer.complete([
+      for (final (i, _) in tasks.indexed)
+        (costly: i == 0 ? costly : null, luck: 0),
+    ]);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Show'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReplayScreen), findsOneWidget);
+    expect(
+      find.text('Move 2 of ${knockChoicePosition.actions.length + 1}'),
+      findsOneWidget,
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Next hand'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TableScreen), findsOneWidget);
   });
 
   testWidgets('system back on the hand result does not strand the game', (

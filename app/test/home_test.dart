@@ -36,6 +36,10 @@ import 'support/memory_decision_log.dart';
 import 'support/phone_view.dart';
 import 'support/positions.dart';
 
+/// The subtitle of the Level 2 bot's row in the settings.
+const _fasterButOther =
+    'Answers faster. The review uses Level 3 and may disagree';
+
 Future<void> _pumpApp(
   WidgetTester tester, {
   required FakeModelStore models,
@@ -618,8 +622,8 @@ void main() {
     expect(saved.showReasoningLive, isFalse);
   });
 
-  testWidgets('the settings sheet has a Debug section below the answer modes, '
-      'its switch off', (tester) async {
+  testWidgets('the settings sheet has a Coach section below the answer modes, '
+      'the switch for the guess off', (tester) async {
     await _pumpApp(
       tester,
       models: FakeModelStore(),
@@ -628,7 +632,7 @@ void main() {
     );
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Debug'), findsOneWidget);
+    expect(find.text('Coach'), findsOneWidget);
     expect(find.text("Show opponent's guess"), findsOneWidget);
     expect(
       find.text('How likely the opponent thinks you hold each card'),
@@ -636,7 +640,7 @@ void main() {
     );
     // Below the answer modes.
     expect(
-      tester.getTopLeft(find.text('Debug')).dy,
+      tester.getTopLeft(find.text('Coach')).dy,
       greaterThan(tester.getTopLeft(find.text('Action only')).dy),
     );
     final guessSwitch = find.descendant(
@@ -653,7 +657,53 @@ void main() {
     expect(saved.showReasoningLive, isFalse);
   });
 
-  testWidgets("the Debug section has the switch for a bot's moves, off", (
+  testWidgets('the settings sheet has a Coach section with the review switch, '
+      'on', (tester) async {
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(),
+      games: MemoryGameStore(),
+      device: device,
+    );
+    await tester.tap(find.bySemanticsLabel('Settings'));
+    await tester.pumpAndSettle();
+    const title = 'Review after each hand';
+    expect(
+      find.text('How much the cards and your moves changed your chance to win'),
+      findsOneWidget,
+    );
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(find.text('Debug'), findsNothing);
+    expect(top(title), greaterThan(top('Coach')));
+    expect(top(title), lessThan(top("Show opponent's guess")));
+    final review = find.descendant(
+      of: find.bySemanticsLabel(title),
+      matching: find.byType(Switch),
+    );
+    expect(tester.widget<Switch>(review).value, isTrue);
+
+    await tester.tap(find.bySemanticsLabel(title));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(review).value, isFalse);
+    final saved = Settings.load(File('${device.dir.path}/settings.json'));
+    expect(saved.reviewHands, isFalse);
+  });
+
+  testWidgets('the Level 2 row says that the review may disagree', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      models: FakeModelStore(),
+      games: MemoryGameStore(),
+      device: device,
+    );
+    await tester.tap(find.bySemanticsLabel('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text(_fasterButOther), findsOneWidget);
+  });
+
+  testWidgets("the Coach section has the switch for a bot's moves, off", (
     tester,
   ) async {
     await _pumpApp(
@@ -695,7 +745,7 @@ void main() {
   group("the rows of the bot that thinks about the player's moves", () {
     late final level3 = find.bySemanticsLabel('Level 3 bot, Thinks longer');
     late final thinking = find.bySemanticsLabel(
-      'Level 2 bot, Answers faster',
+      'Level 2 bot, $_fasterButOther',
     );
     late final toggle = find.bySemanticsLabel("Show a bot's moves");
 
@@ -933,7 +983,7 @@ void main() {
         greaterThanOrEqualTo(
           tester
               .getBottomLeft(
-                find.bySemanticsLabel('Level 2 bot, Answers faster'),
+                find.bySemanticsLabel('Level 2 bot, $_fasterButOther'),
               )
               .dy,
         ),
@@ -1578,6 +1628,18 @@ void main() {
     expect(again.showNeuralMoves, isTrue);
     expect(again.showGuess, isFalse);
     expect(again.level3Moves, isFalse);
+  });
+
+  test('reviewHands defaults to true and survives a save and reload', () {
+    final file = File('${device.dir.path}/settings.json');
+    expect(Settings.load(file).reviewHands, isTrue);
+    // Saved before there was such a setting.
+    file.writeAsStringSync('{"show_guess":true}');
+    final s = Settings.load(file);
+    expect(s.reviewHands, isTrue);
+    s.reviewHands = false;
+    expect(file.readAsStringSync(), contains('"review_hands":false'));
+    expect(Settings.load(file).reviewHands, isFalse);
   });
 
   test('level3Moves is saved as level3_moves', () {

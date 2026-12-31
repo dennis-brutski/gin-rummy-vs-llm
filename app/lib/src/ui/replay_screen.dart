@@ -26,6 +26,7 @@ class ReplayScreen extends StatefulWidget {
     required this.game,
     required this.decisions,
     required this.catalog,
+    this.startAt = 0,
   });
 
   final SavedGame game;
@@ -33,6 +34,9 @@ class ReplayScreen extends StatefulWidget {
   /// Names the players; an id no longer in it is shown as is.
   final ModelCatalog catalog;
   final List<LoggedDecision> decisions;
+
+  /// The index of the step to open, among the game's [replaySteps].
+  final int startAt;
 
   @override
   State<ReplayScreen> createState() => _ReplayScreenState();
@@ -45,7 +49,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
     reasons: reasonsByMove(widget.decisions),
   );
   late final _hands = replayHands(_steps ?? const []);
-  int _at = 0;
+  late int _at = widget.startAt;
 
   /// The width of the move's text in the top bar: the same for every move, so
   /// that the buttons stay under the finger.
