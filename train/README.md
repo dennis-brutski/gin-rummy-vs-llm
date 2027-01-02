@@ -23,6 +23,8 @@ Trains a small model (Qwen3.5 0.8B) on the Teacher's values, in Python. See
   texts with a worksheet before each move (`read_hands`, `render`, `prompts`)
   and checks what a model wrote (`read_answer`). An answer ends with its move
   and a newline.
+- `worksheets.py` (torch): trains a model on these texts and judges the moves it
+  writes. `--check` tries every part with a tiny untrained model.
 - `compare_worksheets.py` (standard library): prints how many points each run
   loses and the difference of each pair, from their `judged.jsonl` files
   (`gin_train/compare_runs.py`).

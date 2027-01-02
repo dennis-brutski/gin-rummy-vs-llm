@@ -134,8 +134,12 @@ All training runs on the RTX 3080, with the settings of the second speed test
 - Three random seeds per run. Earlier runs differed by about 3% from the seed alone.
 - **Letters or one token per piece:** one run each of "Move only" first. One token per piece stays
   unless it loses clearly more.
-- **Full training or LoRA:** whichever the speed test shows is practical. Full training needs exact
-  updates: with plain 16-bit weights and a learning rate of 1e-5, 85% of the weights do not move.
+- **Full training, not LoRA** (decided by the second speed test, 2027-01-02). It reaches 82 to 84
+  decisions/s with 6.3 GB, LoRA 91 with 9.1 GB; a prompt with a worksheet and LoRA had 14.6. It needs
+  exact updates: with plain 16-bit weights and a learning rate of 1e-5, 85% of the weights do not move.
+- **One token per piece was slower there:** 64 decisions/s against 85, with LoRA. The cause is not known
+  and it was timed once, so the trial times both again.
+- **Every format gets the same hands in each step.** Shorter texts would otherwise mean fewer steps.
 
 ## Judging
 

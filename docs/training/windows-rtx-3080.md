@@ -130,6 +130,21 @@ Send back the last lines. They decide how much training data is realistic. The t
 - Linux gets half of the PC's memory, 16 GB. That should be enough.
 - Files are exchanged in Explorer under `\\wsl.localhost\Ubuntu-24.04\home\<name>\git\gin-rummy-vs-llm\train`.
 
+## Worksheets
+
+Trains one run of the [reasoning trial](../superpowers/specs/2027-01-02-reasoning-first-design.md) and judges its moves. Copy `worksheets.jsonl` and `worksheets-choose.jsonl` into `train` first, and close programs that use the graphics card.
+
+```bash
+cd ~/git/gin-rummy-vs-llm/train && uv sync
+uv run worksheets.py --check
+uv run worksheets.py --train worksheets.jsonl --choose worksheets-choose.jsonl --format worksheet --lr 1e-5 --seed 1 --out runs/ws/worksheet-1
+```
+
+- **`--check`** takes a few minutes at most and must end with `Check passed`.
+- **`--format`** is `move`, `values` or `worksheet`. Every run needs its own `--out`.
+- **A stopped run starts again from the beginning.** There are no checkpoints.
+- Compare runs with `python3 compare_worksheets.py runs/ws/move-1 runs/ws/worksheet-1`.
+
 ## What was tested
 
 On 2026-12-13, on the RTX 3080 machine (10 GB, Windows, WSL Ubuntu 24.04, AMD Ryzen 7 5800X3D), the loss fell to 0.00 in every run:
