@@ -127,6 +127,70 @@ from the facts alone, tested on games it had not seen:
   tenths it is 4%.
 - **1,500 judged decisions show only gains above about 0.055 points,** 4,000 show 0.035.
 
+## Reading the opponent (proposed 2027-01-02, awaits the owner's yes)
+
+The owner wants honest reasons that a person understands, such as: *"They took Qh and threw Jh, so they
+collect queens. I keep my Qs."* So far the worksheet only says which cards the opponent holds, and its
+danger number treats a card they took like any card they might have.
+
+**New lines,** after `holds` and before the facts: one for each different card among the candidate
+throws, and one for the opponent's whole hand. The chances here are made up:
+
+```
+Qs took Qh threw Jh 87
+Ks threw Kd 10
+8s none 24
+ready 35
+```
+
+- **Clues:** what the opponent did that bears on this card, at most three: took or threw a card of the
+  same rank; took, refused or threw a card of the same suit at most two ranks away; refused the same rank;
+  threw a neighbour of a card it took. They come from the visible moves, so code can check every word.
+- **Chance:** in how many of 100 hands dealt by the guess network the card would complete a meld.
+- **`ready`:** in how many of them the opponent has 10 deadwood points or fewer.
+
+**No other network is needed now.** The guess network teaches the clues' weight, the playing network
+and its playouts teach the forecast. The recorded games already hold everything for these lines.
+
+**Are such reasons true?** In 200 recorded games, turns with at least two finished turns of the opponent,
+every card in the player's hand, against the cards the opponent really held:
+
+| Clue | It could use the card | For a set |
+|---|---|---|
+| no clue | 25% | 15% |
+| threw the same rank | 10% | 1% |
+| took the same rank | 54% | 49% |
+| took the same rank, threw a neighbour of that card | 87% | 86% |
+
+The opponent was our own bot. People play differently, and some bluff.
+
+**Do they help the move?** The small network from above, on 17,388 decisions of the same games, tested on
+games it had not seen:
+
+| What it can use | Win chance lost, points | Better by |
+|---|---|---|
+| today's six facts | 0.285 | |
+| and melds with cards the opponent took, counted | 0.284 | 0.001 ± 0.003 |
+| and the guess network's chance | 0.266 | 0.020 ± 0.004 |
+| and the chance and how close it is to knocking | 0.258 | 0.027 ± 0.005 |
+
+So the clue is for understanding and the chance is for the move. The best moves here come from playouts
+with the same guess network, so this does not show a gain against real cards.
+
+**Approaches:** only clues (readable, but no weight), only chances (useful, but no why), both (chosen),
+or free sentences from a large model (natural, but nobody can check them; perhaps later).
+
+**What the player reads.** Our code turns the lines into sentences. To stay honest:
+
+1. A clue is shown only if it is true; code checks it against the moves.
+2. A reason is called the reason for the move only if the model's own value for that move gets clearly
+   worse when that line is changed. Otherwise it is shown as an observation.
+3. Chances are worded as chances: "probably" from 70%, "unlikely" up to 15%, else no claim.
+
+**Checks added to the trial:** clue lines completely true, at least 95%; the written chances against the
+cards the opponent really held, in steps of 10%; and the value of a throw falls when its chance is
+raised to 95, in at least 80% of the cases.
+
 ## Data
 
 - **Games:** `big1024-r4` plays itself. Every candidate of every real decision is played out on the
