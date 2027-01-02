@@ -1,6 +1,6 @@
 # Design: a model that reasons before its move
 
-**Status: waiting for the owner's approval. Nothing is built.**
+**Status: approved by the owner on 2027-01-02.** Plan: `../plans/2027-01-02-reasoning-first-trial.md`.
 Written 2027-01-02 from a brainstorm with the owner. It replaces the decision of
 `2026-12-16-text-moves-and-reasons-design.md` that a reason comes after the move.
 
@@ -48,9 +48,9 @@ The owner saw all three and agreed to B, starting with the trial. The trial is t
 
 ## Terms
 
-- **Real decision:** every discard (with knocking and gin), and every draw where the face-up card
-  would make a meld. About 57% of all decisions in recorded hands. In the others the model takes from
-  the stock (or passes) with one word and no worksheet.
+- **Real decision:** every discard (or knock) when gin is not possible, and every draw where the
+  face-up card would make a meld. About 57% of all decisions in recorded hands. In the others the model takes from
+  the stock, passes or goes gin without a worksheet.
 - **Win chance lost:** how much lower the chance to win the game is after the chosen move than after
   the best one, in percentage points, by the judge below. Lower is better.
 
@@ -59,21 +59,21 @@ The owner saw all three and agreed to B, starting with the trial. The trial is t
 One text per hand and player, with everything that player saw, in order. Shown here in letters:
 
 ```
-Hand 3  Score 24 41
-Up As
-Opp As
-Opp 9s
+hand 3 score 24 41
+up As
+opp take
+opp 9s
 stock
-+Kd
-You 3c 5d 8s 9c 9h Td Th Jh Qh Kd Ks
++ Kd
+you 3c 5d 8s 9c 9h Td Th Jh Qh Kd Ks
 meld 9h Th Jh Qh
-opp As
+holds As
 Ks 45 5 2
 8s 47 6 4
 Kd 45 5 2
+Ks 0
 8s -3
 Kd -1
-Ks 0
 Ks
 ```
 
@@ -90,8 +90,8 @@ Ks
    points. 0 is the best. All facts stand before all values, so a value can use every fact.
 4. **The move.** Only legal moves can be written.
 
-Draws use the same form with the candidates "take" and "stock"; knocking and playing on are
-candidates of their own.
+Draws use the same form with the candidates `take` and `stock` (or `pass`). The facts of `take` are
+those after the best discard that follows. Knocking is a candidate of its own, such as `knock 8s`.
 
 **Candidates** are the 2 to 4 moves the bot's network likes best, plus knocking when it is possible.
 They are listed in random order, so that the first line never gives the answer away.
@@ -106,12 +106,12 @@ Runs). Our own code then turns tokens into cards for people to read.
 - **Games:** `big1024-r4` plays itself. Every candidate of every real decision is played out on the
   same 960 imagined deals. 60 deals are not enough: their values turned out to be mostly noise
   (`docs/training/2026-12-learning-from-search.md`).
-- **Training:** about 20,000 real decisions, about 220 games, seeds from 16,020,000.
-- **Judging:** 2,000 real decisions from other games, seeds from 16,090,000. Every legal move is
+- **Training:** about 20,000 real decisions, about 220 games, seeds from 7,000,000.
+- **Judging:** 2,000 real decisions from other games, seeds from 9,300,000. Every legal move is
   played out on 2,000 deals with other random numbers. 500 of them choose the settings, the other
   1,500 give the result.
-- **Where:** the main PC, on the processor. My estimate is about an hour for training data and half an
-  hour for judging. Time 5 games first.
+- **Where:** the main PC, on the processor. My estimate is one to two hours for training data and one for
+  judging. Time 5 games first.
 - **Suits swapped:** the four suits are equal in gin, and swapping them was the clearest gain for our
   small network. Each pass over the data uses other suits.
 
