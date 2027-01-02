@@ -27,6 +27,8 @@ Trains a small model (Qwen3.5 0.8B) on the Teacher's values, in Python. See
   writes. `--check` tries every part with a tiny untrained model.
   Its files come from `engine/bin/record_worksheets.dart`, then
   `engine/bin/read_opponent.dart`, which adds what the opponent may want.
+- `trial.py` (standard library): runs the whole reasoning trial, one `worksheets.py`
+  or `train.py` run after the other, and goes on after a stop.
 - `compare_worksheets.py` (standard library): prints how many points each run
   loses and the difference of each pair, from their `judged.jsonl` files
   (`gin_train/compare_runs.py`).

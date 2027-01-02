@@ -132,18 +132,18 @@ Send back the last lines. They decide how much training data is realistic. The t
 
 ## Worksheets
 
-Trains one run of the [reasoning trial](../superpowers/specs/2027-01-02-reasoning-first-design.md) and judges its moves. Copy `worksheets.jsonl` and `worksheets-choose.jsonl` into `train` first, and close programs that use the graphics card.
+Trains and judges all runs of the [reasoning trial](../superpowers/specs/2027-01-02-reasoning-first-design.md). Copy `worksheets.jsonl`, `worksheets-choose.jsonl`, `today-train.jsonl` and `today-choose.jsonl` into `train` first, and close programs that use the graphics card.
 
 ```bash
 cd ~/git/gin-rummy-vs-llm/train && uv sync
 uv run worksheets.py --check
-uv run worksheets.py --train worksheets.jsonl --choose worksheets-choose.jsonl --format worksheet --lr 1e-5 --seed 1 --out runs/ws/worksheet-1
+uv run trial.py 2>&1 | tee -a trial.log
 ```
 
 - **`--check`** takes a few minutes at most and must end with `Check passed`.
-- **`--format`** is `move`, `values` or `worksheet`. Every run needs its own `--out`.
-- **A stopped run starts again from the beginning.** There are no checkpoints.
-- Compare runs with `python3 compare_worksheets.py runs/ws/move-1 runs/ws/worksheet-1`.
+- **`trial.py`** does one run after the other: first the settings (7 runs), then every format with three seeds (13 more). It stops at the first run that fails.
+- **After a stop, start `trial.py` again.** Finished runs stay. A stopped run starts from its beginning: there are no checkpoints.
+- **Results** are in `runs/ws/`, one folder a run: `run.json`, `judged.jsonl` and, for worksheets, `judged-helped.jsonl`, where the facts and the guess network's numbers were filled in. Compare runs with `python3 compare_worksheets.py FOLDER FOLDER`.
 
 ## What was tested
 

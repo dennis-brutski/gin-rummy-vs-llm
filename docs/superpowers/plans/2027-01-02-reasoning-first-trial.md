@@ -255,7 +255,7 @@ It plays each recorded hand again from its seed and adds to every sheet: `oppone
 - [x] **Step 1: Clues and tool**, with tests: the two examples of the owner, the true cards at every sheet, the same file for any number of jobs, a wrong card stops the run.
 - [x] **Step 2: Texts and checks:** the kind `clue`, `true_clues`, chances against the real cards, a chance raised to 95.
 - [x] **Step 2b: With help:** `judged-helped.jsonl`, the same decisions with facts and chances filled in; compare it with `judged.jsonl`.
-- [ ] **Step 3: Add the lines** to all recorded parts when the recording is done.
+- [x] **Step 3: Add the lines** to all recorded parts when the recording is done.
 
 ### Task 3: Train and judge one run (by hand, after the second speed test)
 
@@ -282,6 +282,8 @@ uv run worksheets.py --train worksheets.jsonl --choose worksheets-choose.jsonl -
 - [ ] **Step 5: Run `bash tool/check.sh` and commit.**
 
 ### Task 4: The trial (by hand, with the owner)
+
+Recorded 2027-01-02: 700 games with 61,739 decisions to train on, and 100 games with 4,352 judged decisions: 500 choose the settings, 3,852 give the result. `train/trial.py` does Steps 3 to 5.
 
 - [ ] **Step 1: Time it.** Record 5 games on the main PC. Expected: 220 games in at most 2 hours; else tell the owner first.
 - [ ] **Step 2: Data.** 700 games from seed 7,000,000, and 100 judging games from seed 9,300,000 with every second decision judged. Read 10 worksheets with the owner.
