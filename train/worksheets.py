@@ -17,6 +17,7 @@ import random
 import sys
 import tempfile
 import time
+import traceback
 
 from gin_train.worksheet import CLUES, FACTS, FORMATS, LOWEST, SUITS, VOCAB, move_target, prompts, read_answer, read_hands, render, worsen
 from train import commit, sha256
@@ -593,6 +594,9 @@ def report(record):
         print(f'value falls with a worse fact, {key}: {c["fell"] / c["tried"]:.0%} of {c["tried"]}')
 
 
+LIMIT = 0.01  # of an output's length
+
+
 def check_one(fmt, mode, hide):
     """One format with a tiny untrained model and the hands of the tests."""
     import torch
@@ -625,25 +629,42 @@ def check_one(fmt, mode, hide):
                  for h in hands for at, p in prompts(h, fmt, random.Random(1))]
         assert len({len(rows) for rows, _ in asked}) > 1, 'the prompts are equally long'
         model.body.float()
-        together = model.write(asked, fmt, 60)
-        assert together == [model.write([a], fmt, 60)[0] for a in asked], 'answers written together differ from those alone'
-        for (rows, moves), answer in zip(asked, together):  # the same without any saved state
-            with torch.inference_mode():
-                hidden = model.hidden(torch.tensor([rows + answer], device=model.device), use_cache=False).last_hidden_state[0]
-                logits = hidden.float() @ model.table.T
-            line = ()
-            for k, row in enumerate(answer):
-                options = words.allowed(line, moves, fmt) or range(len(words.names))
-                want = max(options, key=logits[len(rows) + k - 1].tolist().__getitem__)
-                if want in words.values and line in moves:
-                    want = model.average(logits[len(rows) + k - 1].masked_fill(
-                        torch.tensor([r not in options for r in range(len(words.names))], device=model.device), -math.inf))
-                assert row == want, 'the saved state is wrong'
-                line = () if row == words.end else (*line, row)
+        # With the saved state the model must see the same as without it. Its outputs are compared, not its words: an
+        # untrained model hides a fault there, and where two words are almost equal a graphics card may pick the other.
+        plain, outputs = model.hidden, []
+
+        def kept(*of, **how):
+            out = plain(*of, **how)
+            outputs.append(out.last_hidden_state[:, -1])
+            return out
+
+        model.hidden = kept
+        runs = [(asked, model.write(asked, fmt, 60), outputs)]
+        for a in asked:
+            outputs = []
+            runs.append(([a], model.write([a], fmt, 60), outputs))
+        model.hidden = plain
+        off = 0.0
+        for of, answers, seen in runs:
+            order = sorted(range(len(of)), key=lambda i: len(of[i][0]))
+            for at, i in enumerate(order):
+                (rows, moves), answer = of[i], answers[i]
+                with torch.inference_mode():
+                    want = plain(torch.tensor([rows + answer], device=model.device), use_cache=False).last_hidden_state[0]
+                line = ()
+                for k, row in enumerate(answer):
+                    options = words.allowed(line, moves, fmt)
+                    assert options is None or row in options, 'a word was written that is not allowed'
+                    line = () if row == words.end else (*line, row)
+                    have = seen[at][0] if k == 0 else seen[len(of) + k - 1][at]
+                    off = max(off, ((have - want[len(rows) + k - 1]).norm() / want[len(rows) + k - 1].norm()).item())
+        together = runs[0][1]
+        assert off < LIMIT, f'the saved state is wrong: the outputs differ by {off:.2%}'
         again = Model(mode, model.device, tiny=True)
         again.read(os.path.join(args.out, 'weights.safetensors'))
         again.body.float()
         assert together == again.write(asked, fmt, 60), 'a saved run writes other answers'
+    return off
 
 
 def check():
@@ -652,9 +673,16 @@ def check():
 
     parts = [('worksheet', 'own', 0), ('worksheet', 'letters', 0.5), ('move', 'letters', 0), ('values', 'own', 0)]
     with concurrent.futures.ProcessPoolExecutor(len(parts), multiprocessing.get_context('spawn')) as pool:
+        failed = False
         for part, done in [(part, pool.submit(check_one, *part)) for part in parts]:
-            done.result()
-            print('passed:', *part, flush=True)
+            try:
+                print('passed:', *part, f'(outputs with a saved state differ by at most {done.result():.4%})', flush=True)
+            except Exception as e:
+                failed = True
+                traceback.print_exception(e)
+                print('FAILED:', *part, flush=True)
+    if failed:
+        sys.exit('Check failed.')
     print('Check passed. The speeds and losses above mean nothing: tiny untrained model, made-up hands.')
 
 
