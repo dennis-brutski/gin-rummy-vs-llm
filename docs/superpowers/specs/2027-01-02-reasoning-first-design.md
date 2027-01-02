@@ -1,0 +1,211 @@
+# Design: a model that reasons before its move
+
+**Status: waiting for the owner's approval. Nothing is built.**
+Written 2027-01-02 from a brainstorm with the owner. It replaces the decision of
+`2026-12-16-text-moves-and-reasons-design.md` that a reason comes after the move.
+
+## Why
+
+The owner wants a small language model that learns from our best bot and really reasons: it looks at
+the cards it sees, works out what follows, and its move comes from that. Each move may take several
+seconds. A text written after the move can only explain it, so the reasoning comes first.
+
+A model cannot read its decision out of its own weights. It can learn to write down what it knows
+before it moves, and that text then feeds into the move. Whether it truly does is something we can
+test, and this design does.
+
+## Goals
+
+- Before each real decision, Qwen3.5 0.8B writes a short **worksheet**: facts, then what each move is
+  worth, then the move.
+- Code can check every fact in it.
+- We know, by changing facts, whether the values depend on them.
+- First a **small trial** that shows whether the worksheet makes the moves better.
+
+## Non-goals
+
+- A stronger player than `big1024-r4`. The values are learned estimates, not a search.
+- Free-form thinking, or a whole search written out: the first cannot be checked, the second is too
+  long for the phone.
+- App changes, a full-size training run and learning from its own games. They come after the trial,
+  each with the owner's yes.
+
+## Anti-goals
+
+- Worksheets that look right but have no influence on the move.
+- Calling the trial a success because it copies the bot's text well.
+
+## Approaches
+
+- **A. Learn from correct worksheets only.** Simplest, but the model never sees its own mistakes.
+- **B. A, then learn from its own games (chosen).** The model plays and writes its own worksheets,
+  our code corrects the wrong lines, the bot values the moves again, and the model trains on the
+  corrected text. Rewards come last, and only if this is not enough.
+- **C. The engine writes the facts, the model only judges.** Facts are always right, but less of the
+  reasoning is the model's own.
+
+The owner saw all three and agreed to B, starting with the trial. The trial is the first part of A.
+
+## Terms
+
+- **Real decision:** every discard (with knocking and gin), and every draw where the face-up card
+  would make a meld. About 57% of all decisions in recorded hands. In the others the model takes from
+  the stock (or passes) with one word and no worksheet.
+- **Win chance lost:** how much lower the chance to win the game is after the chosen move than after
+  the best one, in percentage points, by the judge below. Lower is better.
+
+## The text
+
+One text per hand and player, with everything that player saw, in order. Shown here in letters:
+
+```
+Hand 3  Score 24 41
+Up As
+Opp As
+Opp 9s
+stock
++Kd
+You 3c 5d 8s 9c 9h Td Th Jh Qh Kd Ks
+meld 9h Th Jh Qh
+opp As
+Ks 45 5 2
+8s 47 6 4
+Kd 45 5 2
+8s -3
+Kd -1
+Ks 0
+Ks
+```
+
+(The facts are computed from the rules; the three values are made up.)
+
+1. **Given by the game, not learned:** the score, all visible moves, the card drawn, and the player's
+   own hand before each real decision. A player always sees their hand, so this is no hint. It saves
+   the model from tracking 11 cards through a long text.
+2. **Facts, written by the model:** its melds; cards the opponent surely holds; then one line per
+   candidate move with the deadwood after it, how many unseen cards would then complete a meld, and
+   how many melds the opponent could still make with the thrown card from cards we have not seen or
+   know they hold.
+3. **Values, written by the model:** per candidate, the win chance compared with the best, in whole
+   points. 0 is the best. All facts stand before all values, so a value can use every fact.
+4. **The move.** Only legal moves can be written.
+
+Draws use the same form with the candidates "take" and "stock"; knocking and playing on are
+candidates of their own.
+
+**Candidates** are the 2 to 4 moves the bot's network likes best, plus knocking when it is possible.
+They are listed in random order, so that the first line never gives the answer away.
+
+**Tokens:** the recorded text in letters needs about 56 tokens per real decision, and only 9 of the
+52 cards are one token. With one token per card, number and word it is 34, before the hand line and
+the longer worksheet of this design. The trial uses one token per piece if it learns as well (see
+Runs). Our own code then turns tokens into cards for people to read.
+
+## Data
+
+- **Games:** `big1024-r4` plays itself. Every candidate of every real decision is played out on the
+  same 960 imagined deals. 60 deals are not enough: their values turned out to be mostly noise
+  (`docs/training/2026-12-learning-from-search.md`).
+- **Training:** about 20,000 real decisions, about 220 games, seeds from 16,020,000.
+- **Judging:** 2,000 real decisions from other games, seeds from 16,090,000. Every legal move is
+  played out on 2,000 deals with other random numbers. 500 of them choose the settings, the other
+  1,500 give the result.
+- **Where:** the main PC, on the processor. My estimate is about an hour for training data and half an
+  hour for judging. Time 5 games first.
+- **Suits swapped:** the four suits are equal in gin, and swapping them was the clearest gain for our
+  small network. Each pass over the data uses other suits.
+
+## Runs
+
+All training runs on the RTX 3080, with the settings of the second speed test
+(`train/speed_spike2.py`, branch `spike/train-speed`).
+
+| Run | What the model writes | Question |
+|---|---|---|
+| **Move only** | the move | the one to beat |
+| **Values only** | values, move | do the facts help? |
+| **Worksheet** | facts, values, move | does reasoning help? |
+| **Today's format** | a letter, with today's prompt and LoRA | does the new text lose anything? |
+
+- The same games, decisions and number of passes for all. "Move only" and "Today's format" learn from
+  all candidates' values, as our best runs did, so they get the same knowledge.
+- Learning rate: three values for "Move only" and "Worksheet", chosen on the 500 decisions. "Values
+  only" takes the worksheet's.
+- Three random seeds per run. Earlier runs differed by about 3% from the seed alone.
+- **Letters or one token per piece:** one run each of "Move only" first. One token per piece stays
+  unless it loses clearly more.
+- **Full training or LoRA:** whichever the speed test shows is practical. Full training needs exact
+  updates: with plain 16-bit weights and a learning rate of 1e-5, 85% of the weights do not move.
+
+## Judging
+
+For each of the 1,500 decisions the model gets the recorded hand so far, with the correct earlier
+worksheets, and writes its own from there.
+
+1. **Win chance lost,** per run and per kind of decision (draw, discard, knock).
+2. **True facts:** the share of fact lines that are completely right.
+3. **Do the facts matter?** In the worksheet so far, change one fact of the model's favourite for the
+   worse (deadwood up, useful cards to 0, or danger to the highest) and let it write the values. Its
+   value should fall. The same with a change for another candidate, whose value should then fall
+   instead.
+
+Changing the values themselves proves nothing: a move that follows the highest value always flips.
+
+## When the trial passes
+
+| Check | Limit |
+|---|---|
+| Worksheet loses less than move only | by more than 2 standard errors |
+| Worksheet loses less than values only | the same |
+| Fact lines completely true | at least 95% |
+| The value falls when its fact gets worse | at least 80% |
+| Move only against today's format | not clearly worse |
+
+The limits are my proposals.
+
+- **All pass:** go on with B.
+- **The first is unclear:** once more with 100,000 decisions.
+- **Better than move only, not than values only:** the values help, the facts are decoration. We stop
+  and talk about it.
+- **No gain, but true facts that matter:** honest reasoning that does not improve play. The owner
+  decides whether that is enough.
+- **New text worse than today's:** repair the text first.
+
+## After the trial (outline, needs a new yes)
+
+1. Measure a worksheet's time on the S24 Ultra. Limit: 10 seconds a move.
+2. 400 games each of "Worksheet" and "Move only" against Greedy. Good values have misled us before:
+   a model with lower value lost won 21.8% of its games, another 46.5%.
+3. A full-size run, then rounds of playing, correcting and training.
+4. The app shows the worksheet in words while "Show reasoning live" is on.
+
+## Left to the builder
+
+- File and tool names, and the exact words of the text.
+- How to generate many worksheets at once. This model's layers keep a running state, so filling up
+  short texts on the left needs care.
+- The number of passes, the same for all runs.
+
+## Risks
+
+- **The facts may not help.** The trial exists to find out.
+- **Worksheets only from the bot's games.** In its own games the model reaches other positions and
+  makes mistakes early in the text. Step 3 of the outline is for that.
+- **The judge shares the bot's guesses** about the opponent's hand, so it cannot see errors in them.
+- **One token per piece** drops what the model already knew about these words, and other testbeds
+  would need a translator.
+
+## Sources
+
+Read through NotebookLM, not in full:
+
+- [Verifiable Process Supervision](https://arxiv.org/abs/2605.12519): rewarding only good answers made
+  reasoning false; checking each claim kept it true.
+- [DeepMind board games](https://arxiv.org/abs/2412.12119): a search written as text made play stronger,
+  in larger models.
+- [Procedure Cloning](https://arxiv.org/abs/2205.10816): copying the expert's steps beat copying only
+  its moves.
+- [Master Distillation](https://arxiv.org/abs/2603.20510): full training beat LoRA in a 4B chess model.
+- [Ashkboos et al.](https://arxiv.org/abs/2611.17072): the earlier design misread it. The drop from 83%
+  to 70–74% is for answers scored without writing the reasoning. Written freely, accuracy was about
+  level (80.6% against 76–81%).

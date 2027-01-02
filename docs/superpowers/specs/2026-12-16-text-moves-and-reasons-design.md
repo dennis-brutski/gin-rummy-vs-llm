@@ -2,6 +2,8 @@
 
 **Status: DRAFT, not built.** A possible plan for the future, not approved and without a date. Today the
 trained model gives no reasons.
+**Replaced in part on 2027-01-02:** the owner now wants the reasoning before the move, see
+`2027-01-02-reasoning-first-design.md`. That design also corrects what is said here about Ashkboos et al.
 Written 2026-12-16 from a brainstorm with the owner. It replaces the reasons proposal first written in PR #167.
 
 ## Why
