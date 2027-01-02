@@ -137,10 +137,7 @@ void main() {
           w: Float64List.fromList([1, 2, 3, 4, 5, 6]),
           b: Float64List.fromList([7, 8, 9]),
         ),
-        (
-          w: Float64List.fromList([10, 11, 12]),
-          b: Float64List.fromList([13]),
-        ),
+        (w: Float64List.fromList([10, 11, 12]), b: Float64List.fromList([13])),
       ]),
       inputs: 2,
       outputs: 1,
@@ -350,7 +347,10 @@ void main() {
   });
 
   group('record_worksheets', () {
-    Future<(int, String, String)> run(List<String> args) async {
+    Future<(int, String, String)> run(
+      List<String> args, {
+      int judgeDeals = 40,
+    }) async {
       final text = StringBuffer(), errors = StringBuffer();
       final code = await recordWorksheetsCommand(
         args,
@@ -359,7 +359,7 @@ void main() {
         {'FASTNET': _library},
         // Fewer than in a real run, which takes long.
         deals: 30,
-        judgeDeals: 40,
+        judgeDeals: judgeDeals,
       );
       return (code, '$text', '$errors');
     }
@@ -470,6 +470,28 @@ void main() {
         expect(stdErrors!.values, everyElement(0));
       }
       expect(judged.values.expand((left) => left), isEmpty);
+    });
+
+    test('the judge plays on other deals than the candidates', () async {
+      final out = '${_temp.path}/other_deals';
+      // As many deals for both: on the same ones all chances would be equal.
+      final (code, _, errors) = await run([
+        ...[net, guesser, '1', '16000060', '1', '$out.jsonl', '1'],
+      ], judgeDeals: 30);
+      expect((code, errors), (0, ''));
+      var different = 0;
+      for (final (_, sheet) in sheets(out)) {
+        final judge = sheet['judge']! as Map<String, Object?>;
+        final chances = {
+          for (final (i, move) in (judge['moves']! as List).indexed)
+            '$move': (judge['chances']! as List)[i],
+        };
+        for (final (i, move) in (sheet['moves']! as List).indexed) {
+          expect(chances, contains('$move'));
+          if (chances['$move'] != (sheet['chances']! as List)[i]) different++;
+        }
+      }
+      expect(different, greaterThan(0));
     });
 
     test('a wrong number of arguments gives the usage and 64', () async {
