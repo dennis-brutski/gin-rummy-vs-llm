@@ -127,7 +127,7 @@ from the facts alone, tested on games it had not seen:
   tenths it is 4%.
 - **1,500 judged decisions show only gains above about 0.055 points,** 4,000 show 0.035.
 
-## Reading the opponent (proposed 2027-01-02, awaits the owner's yes)
+## Reading the opponent (approved by the owner on 2027-01-02)
 
 The owner wants honest reasons that a person understands, such as: *"They took Qh and threw Jh, so they
 collect queens. I keep my Qs."* So far the worksheet only says which cards the opponent holds, and its
@@ -190,6 +190,17 @@ or free sentences from a large model (natural, but nobody can check them; perhap
 **Checks added to the trial:** clue lines completely true, at least 95%; the written chances against the
 cards the opponent really held, in steps of 10%; and the value of a throw falls when its chance is
 raised to 95, in at least 80% of the cases.
+Knocks are left out: after a knock the opponent cannot take the card.
+
+**The networks only teach.** When the model plays it writes clues, chances and values itself, and then its
+move; our code only bars illegal moves.
+
+**With the networks' help.** The owner expects the best player to be a team: the playing network proposes
+the moves, the engine gives the facts, the guess network the chances, and the language model judges them
+and moves. Every worksheet run is therefore judged a second time on the same decisions with facts, clues
+and chances filled in. It needs no other training and shows what the networks add. Adding playouts as
+well, and games against today's best bot, stay with #347. Today's bot already joins two networks and
+playouts, so the model must add something new to beat it.
 
 ## Data
 

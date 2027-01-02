@@ -3,7 +3,7 @@ import unittest
 
 from gin_train.worksheet import move_target, render
 from tests.worksheet_test import every_word, judged
-from worksheets import Words, example, steps_of, worse_facts
+from worksheets import Words, against_truth, example, steps_of, worse_facts
 
 
 def letters(text, add_special_tokens=False):
@@ -28,7 +28,7 @@ class WordsTest(unittest.TestCase):
             for fmt in ('move', 'values', 'worksheet'):
                 moves = {tuple(words.encode(m)) for m in judged()['steps'][-1]['sheet']['judge']['moves']}
                 for piece in render(judged(), fmt, random.Random(1)):
-                    if piece.kind not in ('fact', 'forecast', 'value', 'move'):
+                    if piece.kind not in ('fact', 'clue', 'forecast', 'value', 'move'):
                         continue
                     line = ()
                     for row in words.encode(piece.words):
@@ -98,7 +98,7 @@ class WorseFactsTest(unittest.TestCase):
         from gin_train.worksheet import read_answer
 
         words, sheet = Words('own', letters), judged()['steps'][-1]['sheet']
-        facts = 'meld 9h Th Jh Qh \n holds As \n Ks 45 5 2 9 1 40 \n 8s 47 6 4 9 1 41 \n'.split(' ')
+        facts = 'meld 9h Th Jh Qh \n holds As \n Ks none 24 \n 8s threw 9s 12 \n ready 7 \n Ks 45 5 2 9 1 40 \n 8s 47 6 4 9 1 41 \n'.split(' ')
         first = 'Ks 0 \n 8s -3 \n Ks \n'.split(' ')
 
         class Model:
@@ -113,12 +113,24 @@ class WorseFactsTest(unittest.TestCase):
     def test_counts_only_the_changed_moves_value(self):
         # The gap shrinks: that is a fall for the favourite Ks, not for 8s.
         got = self.counts('Ks 0 \n 8s -1 \n Ks \n')
-        self.assertEqual(got['favourite'], {'tried': 6, 'fell': 6})
-        self.assertEqual(got['second'], {'tried': 6, 'fell': 0})
-        self.assertEqual(got['all'], {'tried': 12, 'fell': 6})
+        self.assertEqual(got['favourite'], {'tried': 7, 'fell': 7})
+        self.assertEqual(got['second'], {'tried': 7, 'fell': 0})
+        self.assertEqual(got['all'], {'tried': 14, 'fell': 7})
 
     def test_the_same_values_are_no_fall(self):
-        self.assertEqual(self.counts('Ks 0 \n 8s -3 \n Ks \n')['all'], {'tried': 12, 'fell': 0})
+        self.assertEqual(self.counts('Ks 0 \n 8s -3 \n Ks \n')['all'], {'tried': 14, 'fell': 0})
+
+
+class AgainstTruthTest(unittest.TestCase):
+    def test_chances_are_sorted_by_tens_and_compared_with_the_real_cards(self):
+        from gin_train.worksheet import read_answer
+
+        sheet = judged()['steps'][-1]['sheet']  # it can use Kd and is not ready
+        answer = read_answer('Kd none 30 \n Ks none 35 \n 9s none 31 \n ready 100 \n Ks \n'.split(' '), sheet, 'worksheet')
+        self.assertEqual(against_truth([(answer, sheet)]), [
+            {'what': 'card', 'from': 30, 'count': 2, 'written': 32.5, 'true': 50},
+            {'what': 'ready', 'from': 90, 'count': 1, 'written': 100, 'true': 0},
+        ])
 
 
 if __name__ == '__main__':

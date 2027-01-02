@@ -48,11 +48,11 @@ final class WorksheetHand {
   }) {
     if (before.turn != seat) {
       // Players learn how a hand ended, but have nothing to do after it.
-      if (!after.isHandOver) _saw(['opp', ..._words(move)]);
+      if (!after.isHandOver) _saw(['opp', ...moveWords(move)]);
       return;
     }
     _steps.add({
-      'do': _words(move),
+      'do': moveWords(move),
       if (sheet != null)
         'sheet': _sheet(SeatKnowledge.of(viewFor(before, seat)), sheet, judge),
     });
@@ -88,7 +88,7 @@ Map<String, Object?> _sheet(
 }
 
 Map<String, Object?> _judged(SeatKnowledge seen, JudgedMoves judged) => {
-  'moves': [for (final move in judged.moves) _words(move)],
+  'moves': [for (final move in judged.moves) moveWords(move)],
   'facts': [
     for (final move in judged.moves)
       if (factsAfter(seen, move) case (
@@ -112,7 +112,8 @@ List<String> _codes(int bits) => [
   for (final card in bitsToCards(bits)) cardCode(card),
 ];
 
-List<String> _words(Action move) => switch (move) {
+/// [move] as the words of a step.
+List<String> moveWords(Action move) => switch (move) {
   DrawStock() => const ['stock'],
   TakeUpcard() || TakeDiscard() => const ['take'],
   PassUpcard() => const ['pass'],

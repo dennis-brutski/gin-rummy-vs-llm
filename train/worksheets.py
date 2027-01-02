@@ -5,7 +5,8 @@
 
 Trains all weights, with the fastest settings that fit the RTX 3080 (docs/superpowers/specs/2027-01-02-reasoning-first-design.md).
 Writes to --out: `weights.safetensors`, `run.json`, `judged-choose.jsonl` (the first games with 500 decisions, to choose
-settings) and `judged.jsonl` (the others, for `compare_worksheets.py`).
+settings) and `judged.jsonl` (the others, for `compare_worksheets.py`). A worksheet run also writes `judged-helped.jsonl`:
+the same decisions with the facts and the guess network's chances filled in, so that the model only judges and moves.
 """
 
 import argparse
@@ -17,7 +18,7 @@ import sys
 import tempfile
 import time
 
-from gin_train.worksheet import FACTS, FORMATS, LOWEST, SUITS, VOCAB, move_target, prompts, read_answer, read_hands, render, worsen
+from gin_train.worksheet import CLUES, FACTS, FORMATS, LOWEST, SUITS, VOCAB, move_target, prompts, read_answer, read_hands, render, worsen
 from train import commit, sha256
 
 os.environ.setdefault('TRITON_DEFAULT_FP_FUSION', '1')  # as train.py
@@ -51,7 +52,9 @@ class Words:
             place = {t: i for i, t in enumerate(tokens)}
             self._rows = {k: tuple(place[t] for t in of) for k, of in ids.items()}
         (self.end,) = self._rows['\n', False]
-        self.heads = [self._rows[w, True] for w in ('meld', 'holds')]
+        self.heads = [self._rows[w, True] for w in ('meld', 'holds', 'ready')]
+        self.cards = {self._rows[w, True] for w in CARDS}
+        self.clues = [self._rows[w, False] for w in (*CLUES, 'none')]
         # With a row per number a value is learned with its neighbours, and written as the average of what is likely.
         self.values = {self._rows[str(n), False][0]: n for n in range(LOWEST, 1)} if mode == 'own' else {}
         self.numbers = {self._rows[w, False][0] for w in VOCAB if w.lstrip('-').isdigit()}
@@ -80,12 +83,17 @@ class Words:
 
     def allowed(self, line, moves, fmt):
         """The rows that may follow the unfinished `line`, None for any: a line that is no card fact starts with a legal
-        move, so that only a legal move can be written."""
+        move, so that only a legal move can be written. In a worksheet clues may follow the card of a move."""
         if any(line[: len(h)] == h for h in self.heads):
             return None
         if any(line[: len(m)] == m and line[len(m) : len(m) + 1] and line[len(m)] in self.numbers for m in moves):
             return None
-        starts = [*moves, *(self.heads if fmt == 'worksheet' else [])]
+        starts = list(moves)
+        if fmt == 'worksheet':
+            clues = [m + c for m in moves if m in self.cards for c in self.clues]
+            if any(line[: len(c)] == c for c in clues):
+                return None
+            starts += self.heads + clues
         options = {s[len(line)] for s in starts if s[: len(line)] == line and len(s) > len(line)}
         if line in moves:
             options |= {self.end} | (self.numbers if fmt != 'move' else set())
@@ -429,16 +437,7 @@ def judge(model, hands, args):
     answers = [read_answer(w, sheet, fmt) for w, (_, _, sheet, _, _) in zip(written, of)]
 
     name = fmt + (f' {args.words}' if args.words != 'own' else '') + (f' hide {args.hide:g}' if args.hide else '')
-    lines, choosing, last = [], True, None
-    for (hand, place, sheet, _, _), a in zip(of, answers):
-        if hand['seed'] != last:  # never splits a game
-            choosing, last = choosing and len(lines) < args.choose_first, hand['seed']
-        lines.append((choosing, {
-            'run': name, 'run_seed': args.seed, 'seed': hand['seed'],
-            'hand': hand['hand'], 'seat': hand['seat'], 'step': place, 'kind': kind_of(sheet['judge']['moves']), 'lost': a.lost,
-        }))
-    first = [line for chosen, line in lines if chosen]
-    rest = [line for chosen, line in lines if not chosen]
+    first, rest = judged_lines(of, answers, name, args)
     facts = sum(a.lines for a in answers)
     found = dict(
         decisions_choose=len(first), lost_choose=mean([x['lost'] for x in first]),
@@ -448,6 +447,8 @@ def judge(model, hands, args):
         follows=mean([a.values.get(' '.join(a.move)) == max(a.values.values()) for a in answers if a.move and a.values]),
         no_legal_move=sum(a.move is None for a in answers),
         true_lines=sum(a.true_lines for a in answers) / facts if facts else None,
+        true_clues=sum(a.true_clues for a in answers) / max(1, sum(a.clues for a in answers)) if fmt == 'worksheet' else None,
+        opponent=against_truth([(a, sheet) for a, (_, _, sheet, _, _) in zip(answers, of)]),
         won_off=mean([
             abs(f[0] - sheet['judge']['forecasts'][sheet['judge']['moves'].index(m.split())][0])
             for a, (_, _, sheet, _, _) in zip(answers, of) for m, f in a.forecasts.items()
@@ -456,7 +457,46 @@ def judge(model, hands, args):
     )
     if fmt == 'worksheet':
         found['worse_facts'] = worse_facts(model, list(zip(of, written, answers)), limit)
+        asked = [(words.encode(p), moves) for p, (*_, moves) in zip(prompts_of(hands, fmt, helped=True), of)]
+        helped = [read_answer(words.decode(rows), sheet, fmt) for rows, (_, _, sheet, _, _) in zip(
+            model.write(asked, fmt, limit, progress('judging with help, decision')), of)]
+        _, found['helped'] = judged_lines(of, helped, f'{name} helped', args)
+        found['lost_helped'] = mean([x['lost'] for x in found['helped']])
     return first, rest, found
+
+
+def prompts_of(hands, fmt, helped=False):
+    """The words before each judged decision of `hands`, always with the same order of the candidates."""
+    return [asked for h in hands for _, asked in prompts(h, fmt, random.Random(f'{h["seed"]}-{h["hand"]}-{h["seat"]}'), helped)]
+
+
+def judged_lines(of, answers, name, args):
+    """The lines of the decisions to choose settings with, and of the others."""
+    lines, choosing, last = [], True, None
+    for (hand, place, sheet, _, _), a in zip(of, answers):
+        if hand['seed'] != last:  # never splits a game
+            choosing, last = choosing and len(lines) < args.choose_first, hand['seed']
+        lines.append((choosing, {
+            'run': name, 'run_seed': args.seed, 'seed': hand['seed'],
+            'hand': hand['hand'], 'seat': hand['seat'], 'step': place, 'kind': kind_of(sheet['judge']['moves']), 'lost': a.lost,
+        }))
+    return [line for chosen, line in lines if chosen], [line for chosen, line in lines if not chosen]
+
+
+def against_truth(judged):
+    """The written chances against the opponent's real cards, in steps of 10%: how many, their mean, the share that was true."""
+    steps = {}
+    for answer, sheet in judged:
+        really = sheet['really']
+        for name, chance in answer.chances.items():
+            if name != 'ready' and name not in [line[0] for line in sheet['judge']['opponent']]:
+                continue  # no card of this hand that it may throw
+            true = really['ready'] if name == 'ready' else name in really['uses']
+            steps.setdefault(('ready' if name == 'ready' else 'card', min(9, chance // 10)), []).append((chance, true))
+    return [
+        {'what': what, 'from': 10 * step, 'count': len(of), 'written': mean([c for c, _ in of]), 'true': 100 * mean([t for _, t in of])}
+        for (what, step), of in sorted(steps.items())
+    ]
 
 
 def worse_facts(model, judged, limit):
@@ -468,7 +508,9 @@ def worse_facts(model, judged, limit):
             continue
         favourite, second = ranked[:2]
         for move, other, which in ((favourite, second, 'favourite'), (second, favourite, 'second')):
-            for fact in FACTS:
+            for fact in (*FACTS, 'chance'):
+                if fact == 'chance' and (move.startswith('knock') or move.split()[-1] == other.split()[-1]):
+                    continue  # after a knock the opponent can't take it, and both moves would change
                 try:
                     worse = worsen(written, move.split(), fact)
                 except ValueError:  # it wrote no proper fact line of this move
@@ -516,7 +558,10 @@ def run(args, tiny=False):
     if gpu:
         torch.cuda.empty_cache()
     first, rest, record['judged'] = judge(model, choose_hands, args)
-    for name, lines in (('judged-choose.jsonl', first), ('judged.jsonl', rest)):
+    helped = record['judged'].pop('helped', None)
+    for name, lines in (('judged-choose.jsonl', first), ('judged.jsonl', rest), ('judged-helped.jsonl', helped)):
+        if lines is None:
+            continue
         with open(os.path.join(args.out, name), 'w', encoding='utf-8') as f:
             f.writelines(json.dumps(line) + '\n' for line in lines)
     with open(os.path.join(args.out, 'run.json'), 'w', encoding='utf-8') as f:
@@ -530,11 +575,18 @@ def report(record):
     for name, count, lost in (('to choose settings', 'decisions_choose', 'lost_choose'), ('for the result', 'decisions', 'lost')):
         if j[count]:
             print(f'{name}: loses {j[lost]:.2f} points a decision over {j[count]} decisions')
+    if j.get('lost_helped') is not None:
+        print(f'with facts and the guess network filled in: loses {j["lost_helped"]:.2f} points')
     print(f'no legal move: {j["no_legal_move"]}')
     if j['follows'] is not None:
         print(f'move has the highest value it wrote: {j["follows"]:.1%}')
     if j['true_lines'] is not None:
         print(f'fact lines completely true: {j["true_lines"]:.1%}')
+    if j['true_clues'] is not None:
+        print(f'clues about the opponent completely true: {j["true_clues"]:.1%}')
+    for o in j['opponent']:
+        what = 'it can use the card' if o['what'] == 'card' else 'it can knock soon'
+        print(f'{what}: wrote {o["written"]:.0f}% on average, true in {o["true"]:.0f}% of {o["count"]}')
     if j['won_off'] is not None:
         print(f'forecast share won: off by {j["won_off"]:.1f} points on average')
     for key, c in j.get('worse_facts', {}).items():
@@ -562,6 +614,8 @@ def check_one(fmt, mode, hide):
         losses = record['training']['losses']
         assert losses[-1] < 0.8 * losses[0], f'the loss does not fall: {losses}'
         assert record['judged']['decisions'] and record['judged']['decisions_choose'], 'the decisions were not split'
+        helped = os.path.join(args.out, 'judged-helped.jsonl')
+        assert os.path.exists(helped) == (fmt == 'worksheet'), 'only a worksheet is judged with help'
         if fmt == 'move':
             assert record['judged']['no_legal_move'] == 0, 'an illegal move was written'
 

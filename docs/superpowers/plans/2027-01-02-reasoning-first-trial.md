@@ -242,6 +242,21 @@ def test_compare_refuses_other_decisions(self)
 - [ ] **Step 4: Run them again.** Expected: PASS.
 - [ ] **Step 5: Run `bash tool/check.sh` and commit.**
 
+### Task 2b: What the opponent may want (added 2027-01-02, approved by the owner)
+
+**Files:** `engine/lib/src/opponent_clues.dart`, `engine/bin/read_opponent.dart`, `engine/bin/src/read_opponent_command.dart`, `train/gin_train/worksheet.py`, `train/worksheets.py`, each with its tests.
+
+```
+read_opponent GUESSER IN.jsonl OUT.jsonl [JOBS]
+```
+
+It plays each recorded hand again from its seed and adds to every sheet: `opponent` (a line for each card thrown: the card, up to three clues or `none`, the chance in percent), `ready`, and `really` (the opponent's true `hand`, the cards it `uses`, whether it is `ready`), which is only for judging. A `judge` gets its own `opponent`. `read_hands` refuses files without them.
+
+- [x] **Step 1: Clues and tool**, with tests: the two examples of the owner, the true cards at every sheet, the same file for any number of jobs, a wrong card stops the run.
+- [x] **Step 2: Texts and checks:** the kind `clue`, `true_clues`, chances against the real cards, a chance raised to 95.
+- [x] **Step 2b: With help:** `judged-helped.jsonl`, the same decisions with facts and chances filled in; compare it with `judged.jsonl`.
+- [ ] **Step 3: Add the lines** to all recorded parts when the recording is done.
+
 ### Task 3: Train and judge one run (by hand, after the second speed test)
 
 **Files:**
@@ -283,7 +298,7 @@ The first step towards one strong player from the language model, the guess netw
 
 **The text:** the hand as in `move`, without worksheets. At each real decision the model writes `opp` and the opponent's cards, in the order of `VOCAB`, each one a card not seen yet. Known cards are given.
 
-- [ ] **Step 1: The true cards.** An engine tool replays each recorded hand from its seed and adds the opponent's cards to every `sheet`. Check: every recorded move is legal in the replay, and the cards this seat drew are the same.
+- [x] **Step 1: The true cards.** Done by `read_opponent` (Task 2b): `really.hand` of every sheet.
 - [ ] **Step 2: The guess network's score.** On the judging games, deal 960 hands per decision with `guess-second/mixed.json`, as the bot does.
 - [ ] **Step 3: Train** the model on the training games, with seeds 1 to 3 and the settings of Task 4. The first 500 judged decisions choose the learning rate.
 - [ ] **Step 4: Compare** on the same other 4,000 decisions. The model deals 960 hands too, or as many as are practical; then the network deals as many. Report both for all decisions and for those after 10 or more throws:

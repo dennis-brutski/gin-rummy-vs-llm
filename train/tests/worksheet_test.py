@@ -30,6 +30,8 @@ EXAMPLE = {
             'facts': [[45, 5, 2, 0, 0, 40], [45, 5, 2, 0, 0, 40], [47, 6, 4, 0, 0, 41]],
             'forecasts': [[58, 15, 11], [57, 15, 11], [55, 15, 12]],
             'chances': [0.61, 0.60, 0.58],
+            'opponent': [['Ks', 'none', '24'], ['Kd', 'none', '30'], ['8s', 'threw', '9s', '12']], 'ready': 7,
+            'really': {'hand': [], 'uses': ['Kd'], 'ready': False},
         }},
     ],
 }
@@ -43,9 +45,17 @@ stock
 + Kd
 you 3c 5d 8s 9c 9h Td Th Jh Qh Kd Ks
 """
-FACTS = """\
+MELDS = """\
 meld 9h Th Jh Qh
 holds As
+"""
+CLUES = """\
+Ks none 24
+8s threw 9s 12
+Kd none 30
+ready 7
+"""
+FACTS = MELDS + CLUES + """\
 Ks 45 5 2 0 0 40
 8s 47 6 4 0 0 41
 Kd 45 5 2 0 0 40
@@ -88,6 +98,7 @@ def judged():
         'facts': [[52, 4, 1, 0, 0, 47], [45, 5, 2, 0, 0, 40], [47, 6, 4, 0, 0, 41], [45, 5, 2, 0, 0, 40]],
         'forecasts': [[38, 13, 15], [57, 15, 11], [55, 15, 12], [58, 15, 11]],
         'chances': [0.40, 0.60, 0.58, 0.61],
+        'opponent': [['3c', 'none', '9'], ['Kd', 'none', '30'], ['8s', 'threw', '9s', '12'], ['Ks', 'none', '24']],
     }
     return hand
 
@@ -103,19 +114,21 @@ def every_word():
             'moves': [['take'], ['stock'], ['pass']],
             'facts': [[10, 3, 0, 9, 1, 8], [13, 3, 0, 9, 1, 8], [13, 3, 0, 9, 1, 8]],
             'forecasts': [[90, 20, 9], [50, 12, 9], [10, 5, 30]],
-            'chances': [0.9, 0.5, 0.1],
+            'chances': [0.9, 0.5, 0.1], 'opponent': [], 'ready': 100,
         }},
         {'do': ['knock', '7d'], 'sheet': {
             'hand': cards, 'melds': [['3c', 'Ac', '2c']], 'holds': ['Ks', 'Kc'],
             'moves': [['knock', '7d'], ['7d']],
             'facts': [[0, 3, 0, 9, 1, 8], [0, 3, 0, 9, 1, 8]],
             'forecasts': [[90, 20, 9], [90, 20, 9]],
-            'chances': [0.9, 0.9],
+            'chances': [0.9, 0.9], 'opponent': [['7d', 'refused', '7h', 'took', '6d', '0']], 'ready': 0,
+            'really': {'hand': [], 'uses': ['7d', '2c'], 'ready': True},
             'judge': {
                 'moves': [['knock', '7d'], ['7d'], ['2c']],
                 'facts': [[0, 3, 0, 9, 1, 8], [0, 3, 0, 9, 1, 8], [11, 1, 6, 2, 0, 12]],
                 'forecasts': [[90, 20, 9], [90, 20, 9], [20, 5, 30]],
                 'chances': [0.9, 0.9, 0.2],
+                'opponent': [['7d', 'refused', '7h', 'took', '6d', '0'], ['2c', 'none', '55']],
             },
         }},
         {'do': ['pass']}, {'do': ['gin', '7d']}, {'do': ['gin']},
@@ -136,7 +149,7 @@ class WorksheetTest(unittest.TestCase):
         self.assertEqual(text(words_of(pieces)), GIVEN + FACTS + FORECASTS + VALUES + 'Ks\n')
         self.assertEqual(
             [piece.kind for piece in pieces],
-            ['given'] * 4 + ['word'] + ['given'] * 2 + ['fact'] * 5 + ['forecast'] * 3 + ['value'] * 3 + ['move'],
+            ['given'] * 4 + ['word'] + ['given'] * 2 + ['fact'] * 2 + ['clue'] * 4 + ['fact'] * 3 + ['forecast'] * 3 + ['value'] * 3 + ['move'],
         )
 
     def test_values_and_move_leave_out_facts(self):
@@ -150,7 +163,7 @@ class WorksheetTest(unittest.TestCase):
         pieces = render(EXAMPLE, 'worksheet', random.Random(example_order()), hidden=True)
         facts = FACTS.split('holds As\n')[1]
         self.assertEqual(text(words_of(pieces)), 'hand 3 score 24 41\n' + facts + FORECASTS + VALUES + 'Ks\n')
-        self.assertEqual([p.kind for p in pieces], ['given'] * 4 + ['forecast'] * 3 + ['value'] * 3 + ['move'])
+        self.assertEqual([p.kind for p in pieces], ['given'] * 8 + ['forecast'] * 3 + ['value'] * 3 + ['move'])
         with self.assertRaises(ValueError):
             render(EXAMPLE, 'values', random.Random(1), hidden=True)
 
@@ -183,7 +196,7 @@ class WorksheetTest(unittest.TestCase):
                     self.assertEqual(expected, b.words)
         # Clubs become hearts, diamonds spades, hearts clubs, spades diamonds; the cards are sorted afterwards.
         self.assertIn(
-            'you 3h 5s 8d 9c 9h Tc Ts Jc Qc Kd Ks\nmeld 9c Tc Jc Qc\nholds Ad\nKd 45 5 2 0 0 40\n',
+            'you 3h 5s 8d 9c 9h Tc Ts Jc Qc Kd Ks\nmeld 9c Tc Jc Qc\nholds Ad\nKd none 24\n8d threw 9d 12\nKs none 30\nready 7\nKd 45 5 2 0 0 40\n',
             text(words_of(render(EXAMPLE, 'worksheet', random.Random(seed), 'hscd'))),
         )
         with self.assertRaises(ValueError):
@@ -216,6 +229,14 @@ class WorksheetTest(unittest.TestCase):
             lambda hand, sheet: sheet['forecasts'][0].pop(),
             lambda hand, sheet: sheet['chances'].__setitem__(0, float('nan')),
             lambda hand, sheet: sheet['judge']['chances'].pop(),
+            lambda hand, sheet: sheet.pop('opponent'),
+            lambda hand, sheet: sheet.pop('ready'),
+            lambda hand, sheet: sheet.pop('really'),
+            lambda hand, sheet: sheet['opponent'].pop(),
+            lambda hand, sheet: sheet['opponent'].reverse(),
+            lambda hand, sheet: sheet['opponent'][2].__setitem__(1, 'none'),
+            lambda hand, sheet: sheet['opponent'][0].__setitem__(2, '101'),
+            lambda hand, sheet: sheet['judge'].pop('opponent'),
         ):
             hand = judged()
             change(hand, hand['steps'][-1]['sheet'])
@@ -237,6 +258,8 @@ class WorksheetTest(unittest.TestCase):
             [(step, words)] = prompts(judged(), fmt, random.Random(seed))
             self.assertEqual(step, 5)
             self.assertEqual(text(words), GIVEN)
+        [(_, words)] = prompts(judged(), 'worksheet', random.Random(seed), helped=True)
+        self.assertEqual(text(words), GIVEN + FACTS)
         # A later sheet's prompt has the earlier sheets written out.
         hand = every_word()
         for fmt in FORMATS:
@@ -256,13 +279,17 @@ class WorksheetTest(unittest.TestCase):
                     sheet = hand['steps'][step]['sheet']
                     candidates = len(sheet['moves'])
                     facts = candidates + 2 if fmt == 'worksheet' else 0
-                    lines = facts + {'move': 0, 'values': 1, 'worksheet': 2}[fmt] * candidates + 1
+                    clues = len({m[-1] for m in sheet['moves']} & {c[0] for c in sheet['opponent']}) if fmt == 'worksheet' else 0
+                    lines = facts + (clues + 1 if fmt == 'worksheet' else 0) + {'move': 0, 'values': 1, 'worksheet': 2}[fmt] * candidates + 1
                     rest = whole[len(words):]
                     ends = [i for i, word in enumerate(rest) if word == '\n']
                     answer = read_answer(rest[: ends[lines - 1] + 1], sheet, fmt)
                     self.assertEqual(answer.move, hand['steps'][step]['do'])
                     self.assertEqual(answer.lost, 0)
                     self.assertEqual((answer.lines, answer.true_lines), (facts, facts))
+                    self.assertEqual((answer.clues, answer.true_clues), (clues, clues))
+                    written = {c[0]: int(c[-1]) for c in sheet['opponent']} | {'ready': sheet['ready']}
+                    self.assertEqual(answer.chances, written if fmt == 'worksheet' else {})
                     values = dict(zip(map(' '.join, sheet['moves']), points(sheet['chances'])))
                     self.assertEqual(answer.values, values if fmt != 'move' else {})
                     forecasts = dict(zip(map(' '.join, sheet['moves']), map(tuple, sheet['forecasts'])))
@@ -285,6 +312,28 @@ class WorksheetTest(unittest.TestCase):
             answer = read_answer(split(FACTS.replace(right, wrong) + FORECASTS + VALUES + 'Ks\n'), sheet, 'worksheet')
             self.assertEqual((answer.lines, answer.true_lines), (5, 4), wrong)
             self.assertEqual((answer.move, answer.lost), (['Ks'], 0))
+
+    def test_a_clue_is_true_whatever_its_chance(self):
+        sheet = judged()['steps'][-1]['sheet']
+        for right, wrong, true in (
+            ('8s threw 9s 12', '8s threw 9s 80', 3), ('8s threw 9s 12', '8s took 9s 12', 2), ('Ks none 24', 'Ks threw 9s 24', 2),
+            ('8s threw 9s 12', 'Ks none 24', 2), ('8s threw 9s 12', '8s threw 9s', 2), ('Kd none 30', 'As none 30', 2),
+        ):
+            answer = read_answer(split(FACTS.replace(right, wrong) + FORECASTS + VALUES + 'Ks\n'), sheet, 'worksheet')
+            self.assertEqual((answer.clues, answer.true_clues), (3, true), wrong)
+            self.assertEqual((answer.lines, answer.true_lines, answer.move), (5, 5, ['Ks']), wrong)
+
+    def test_what_the_opponent_really_holds_is_never_written(self):
+        hand = judged()
+        plain = [words_of(render(hand, fmt, random.Random(1))) for fmt in FORMATS]
+        hand['steps'][-1]['sheet']['really'] = {'hand': ['2c', '2d'], 'uses': ['8s'], 'ready': True}
+        self.assertEqual([words_of(render(hand, fmt, random.Random(1))) for fmt in FORMATS], plain)
+
+    def test_a_card_thrown_by_two_moves_has_one_line(self):
+        sheet = {'moves': [['Kd'], ['knock', 'Kd']], 'facts': [[5, 1, 1, 1, 1, 5]] * 2, 'forecasts': [[50, 9, 9]] * 2, 'chances': [0.5, 0.5],
+                 'hand': ['Kd'], 'melds': [], 'holds': [], 'opponent': [['Kd', 'none', '30']], 'ready': 7}
+        hand = {**EXAMPLE, 'steps': [{'do': ['Kd'], 'sheet': sheet}]}
+        self.assertEqual(text(words_of(render(hand, 'worksheet', random.Random(1)))).count('Kd none 30\n'), 1)
 
     def test_a_positive_value_is_a_wrong_value_and_not_a_fact(self):
         sheet = judged()['steps'][-1]['sheet']
@@ -321,6 +370,10 @@ class WorksheetTest(unittest.TestCase):
             ('next', '8s 47 6 4 0 0 61'),
         ):
             self.assertEqual(text(worsen(answer, ['8s'], fact)), FACTS.replace(EIGHT, line))
+        self.assertEqual(text(worsen(answer, ['8s'], 'chance')), FACTS.replace('8s threw 9s 12', '8s threw 9s 95'))
+        self.assertEqual(text(worsen(answer, ['knock', 'Kd'], 'chance')), FACTS.replace('Kd none 30', 'Kd none 95'))
+        with self.assertRaises(ValueError):
+            worsen(answer, ['stock'], 'chance')
         self.assertEqual(answer, split(FACTS + FORECASTS + VALUES + 'Ks\n'))
         high = worsen(split('knock Ks 85 5 2 9 3 80\nKs 85 5 2 9 3 80\nKs 0\n'), ['knock', 'Ks'], 'deadwood')
         self.assertEqual(text(high), 'knock Ks 99 5 2 9 3 80\nKs 85 5 2 9 3 80\n')

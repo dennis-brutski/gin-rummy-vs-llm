@@ -25,6 +25,8 @@ Trains a small model (Qwen3.5 0.8B) on the Teacher's values, in Python. See
   and a newline.
 - `worksheets.py` (torch): trains a model on these texts and judges the moves it
   writes. `--check` tries every part with a tiny untrained model.
+  Its files come from `engine/bin/record_worksheets.dart`, then
+  `engine/bin/read_opponent.dart`, which adds what the opponent may want.
 - `compare_worksheets.py` (standard library): prints how many points each run
   loses and the difference of each pair, from their `judged.jsonl` files
   (`gin_train/compare_runs.py`).

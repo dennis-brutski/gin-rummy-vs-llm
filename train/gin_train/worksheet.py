@@ -12,13 +12,16 @@ from dataclasses import dataclass
 
 from gin_train.data import RANGES
 
-# `move`: only the move. `values`: each candidate's value first. `worksheet`: facts, forecasts, values, then the move.
+# `move`: only the move. `values`: each candidate's value first. `worksheet`: facts, what the opponent may want,
+# forecasts, values, then the move.
 FORMATS = ('move', 'values', 'worksheet')
 # The facts of a candidate, in the order they are written. The last three look at the next card it draws: how many
 # cards let it knock or give gin, and the average deadwood after it.
 FACTS = ('deadwood', 'useful', 'danger', 'knock', 'gin', 'next')
 # What each fact becomes when it is made worse; None: 20 more, at most 99.
 _WORSE = {'deadwood': None, 'useful': '0', 'danger': '6', 'knock': '0', 'gin': '0', 'next': None}
+# What the opponent did with a card: it still holds one it took.
+CLUES = ('took', 'threw', 'refused')
 # How the hand ends after a candidate: the percentage won, and the average points when it is won and when it is lost.
 FORECAST = ('won', 'gain', 'loss')
 
@@ -35,6 +38,7 @@ _NUMBERS = {*_COUNTS, *_BELOW}
 VOCAB: list[str] = [
     *_CARDS, *_COUNTS, *_BELOW, '+', '\n',
     'hand', 'score', 'up', 'opp', 'take', 'stock', 'pass', 'you', 'meld', 'holds', 'none', 'knock', 'gin',
+    *CLUES, 'ready',
 ]
 _WORDS = set(VOCAB)
 
@@ -44,7 +48,7 @@ class Piece:
     """One line of a text, with its '\\n'."""
 
     words: list[str]
-    kind: str  # 'given' (not learned), 'word', 'fact', 'forecast', 'value', 'move'
+    kind: str  # 'given' (not learned), 'word', 'fact', 'clue', 'forecast', 'value', 'move'
 
 
 @dataclass
@@ -55,6 +59,9 @@ class Answer:
     lost: float  # points; for None the worst legal move's
     lines: int  # fact lines written
     true_lines: int
+    clues: int  # lines about cards the opponent may want
+    true_clues: int  # those with exactly the right clues, whatever the chance
+    chances: dict[str, int]  # a card, or 'ready' -> its chance in percent
     values: dict[str, int]  # ' '.join(move) -> value, in tenths of a point
     forecasts: dict[str, tuple[int, ...]]  # ' '.join(move) -> its FORECAST
 
@@ -93,6 +100,19 @@ def _check_moves(of: dict) -> None:
         _need(math.isfinite(chance), f'{" ".join(move)} has the chance {chance}')
 
 
+def _check_opponent(of: dict) -> None:
+    """One line for each different card that the moves throw: the card, its clues, the chance."""
+    _need([line[0] for line in of['opponent']] == list(dict.fromkeys(_thrown(of['moves']))), 'opponent does not fit the moves')
+    for card, *clues, chance in of['opponent']:
+        _check_cards([card, *clues[1::2]])
+        _need(clues == ['none'] or len(clues) % 2 == 0 and {*clues[::2]} <= {*CLUES}, f'{clues} are not clues about {card}')
+        _need(chance in _COUNTS[:101], f'{card} has the chance {chance!r}')
+
+
+def _thrown(moves: list[list[str]]) -> list[str]:
+    return [move[-1] for move in moves if move[-1] in _ORDER]
+
+
 def _check_hand(hand: dict) -> None:
     _need(len(hand['scores']) == 2, 'not two scores')
     _check_words([str(n) for n in (hand['hand'], *hand['scores'])])
@@ -105,9 +125,13 @@ def _check_hand(hand: dict) -> None:
         for cards in (sheet['hand'], sheet['holds'], *sheet['melds']):
             _check_cards(cards)
         _check_moves(sheet)
+        _check_opponent(sheet)
+        _need(str(sheet['ready']) in _COUNTS[:101], f'ready is {sheet["ready"]!r}')
         _need(step.get('do') in sheet['moves'], 'the move is not one of the candidates')
         if 'judge' in sheet:
             _check_moves(sheet['judge'])
+            _check_opponent(sheet['judge'])
+            _check_cards(sheet['really']['uses'])
 
 
 def read_hands(path: str, use: str) -> list[dict]:
@@ -181,6 +205,13 @@ def _move_lines(of: dict, what: str) -> list[list[str]]:
     return [[*move, *map(str, numbers), '\n'] for move, numbers in zip(of['moves'], of[what])]
 
 
+def _opponent_lines(sheet: dict, order: list[int]) -> list[list[str]]:
+    """What the opponent may want: a line for each card thrown, in the `order` of the moves, and how near it is to knocking."""
+    of = {line[0]: line for line in sheet['opponent']}
+    cards = dict.fromkeys(_thrown([sheet['moves'][i] for i in order]))
+    return [[*of[card], '\n'] for card in cards] + [['ready', str(sheet['ready']), '\n']]
+
+
 def _start(hand: dict) -> Piece:
     return Piece(['hand', str(hand['hand']), 'score', *map(str, hand['scores']), '\n'], 'given')
 
@@ -188,7 +219,7 @@ def _start(hand: dict) -> Piece:
 def _step(step: dict, fmt: str, rng: random.Random, hidden: bool = False) -> list[Piece]:
     """The lines of one step; those of a sheet start with the given `you` line.
 
-    `hidden` leaves out all cards seen: a sheet then starts with the candidates' facts, which are given.
+    `hidden` leaves out all cards seen: a sheet then starts with what the opponent may want and the candidates' facts, which are given.
     """
     if hidden and 'sheet' not in step:
         return []
@@ -205,6 +236,7 @@ def _step(step: dict, fmt: str, rng: random.Random, hidden: bool = False) -> lis
     if fmt == 'worksheet':
         if not hidden:
             pieces += [Piece(line, 'fact') for line in _card_facts(sheet)]
+        pieces += [Piece(line, 'given' if hidden else 'clue') for line in _opponent_lines(sheet, order)]
         for what, kind in (('facts', 'given' if hidden else 'fact'), ('forecasts', 'forecast')):
             lines = _move_lines(sheet, what)
             pieces += [Piece(lines[i], kind) for i in order]
@@ -249,10 +281,11 @@ def move_target(sheet: dict, temperature: float) -> dict[str, float]:
     return target
 
 
-def prompts(hand: dict, fmt: str, rng: random.Random) -> list[tuple[int, list[str]]]:
+def prompts(hand: dict, fmt: str, rng: random.Random, helped: bool = False) -> list[tuple[int, list[str]]]:
     """For each sheet with `judge`: its place in `steps` and all words before the answer.
 
-    Earlier sheets are written out correctly; the last line is `you …`.
+    Earlier sheets are written out correctly; the last line is `you …`. `helped` also gives the facts and what the
+    opponent may want, as the engine and the guess network know them: the model goes on with the forecasts.
     """
     _check_format(fmt)
     found = []
@@ -260,7 +293,8 @@ def prompts(hand: dict, fmt: str, rng: random.Random) -> list[tuple[int, list[st
     for place, step in enumerate(hand['steps']):
         pieces = _step(step, fmt, rng)
         if 'judge' in step.get('sheet', {}):
-            found.append((place, words + pieces[0].words))
+            ready = [p.words for p in pieces[1:] if helped and p.kind in ('fact', 'clue')]
+            found.append((place, sum(ready, words + pieces[0].words)))
         for piece in pieces:
             words += piece.words
     return found
@@ -281,7 +315,9 @@ def _lines(words: list[str]) -> tuple[list[list[str]], list[str]]:
 
 
 def _kind(line: list[str]) -> str:
-    """What a model's line looks like, right or wrong: 'fact', 'forecast', 'value' or 'move'."""
+    """What a model's line looks like, right or wrong: 'fact', 'clue', 'forecast', 'value' or 'move'."""
+    if line[0] == 'ready' or line[0] in _ORDER and line[1] in (*CLUES, 'none'):
+        return 'clue'
     if line[0] in ('meld', 'holds'):
         return 'fact'
     numbers = sum(word in _NUMBERS for word in line)
@@ -294,7 +330,7 @@ def _kind(line: list[str]) -> str:
 
 
 # The lines each format has before the move.
-_BEFORE_MOVE = {'move': (), 'values': ('value',), 'worksheet': ('fact', 'forecast', 'value')}
+_BEFORE_MOVE = {'move': (), 'values': ('value',), 'worksheet': ('fact', 'clue', 'forecast', 'value')}
 
 
 def read_answer(words: list[str], sheet: dict, fmt: str) -> Answer:
@@ -313,6 +349,14 @@ def read_answer(words: list[str], sheet: dict, fmt: str) -> Answer:
     # Each true line counts once.
     true_lines = (Counter(facts) & true).total()
 
+    # The clues of a line without its chance, which is an estimate; `ready` has none.
+    clues = [tuple(line[:-2]) for line, kind in zip(lines, kinds) if kind == 'clue' and line[0] != 'ready']
+    true_clues = (Counter(clues) & Counter(tuple(line[:-1]) for line in judge['opponent'])).total()
+    chances: dict[str, int] = {}
+    for line, kind in zip(lines, kinds):
+        if kind == 'clue' and line[-2] in _COUNTS[:101]:
+            chances.setdefault(line[0], int(line[-2]))
+
     values: dict[str, int] = {}
     forecasts: dict[str, tuple[int, ...]] = {}
     for line, kind in zip(lines, kinds):
@@ -327,20 +371,29 @@ def read_answer(words: list[str], sheet: dict, fmt: str) -> Answer:
         last = lines[-1][:-1]
         if last in judge['moves']:
             move, chance = last, judge['chances'][judge['moves'].index(last)]
-    return Answer(move, 100 * (max(judge['chances']) - chance), len(facts), true_lines, values, forecasts)
+    return Answer(move, 100 * (max(judge['chances']) - chance), len(facts), true_lines, len(clues), true_clues, chances, values, forecasts)
 
 
 def worsen(words: list[str], move: list[str], fact: str) -> list[str]:
     """`words` with one fact of the candidate `move` made worse, cut after the last fact line.
 
-    `deadwood` and `next` get 20 more (at most 99), `useful`, `knock` and `gin` become 0, `danger` 6. Only the last
-    sheet changes if there is a prompt before it. Raises `ValueError` if it has no fact line of `move`.
+    `deadwood` and `next` get 20 more (at most 99), `useful`, `knock` and `gin` become 0, `danger` 6.
+    `chance`, that the opponent can use the card, gets at least 95. Only the last
+    sheet changes if there is a prompt before it. Raises `ValueError` if it has no fact line of `move`, or for
+    `chance` no line about its card.
     """
-    if fact not in FACTS:
-        raise ValueError(f'the fact must be one of {", ".join(FACTS)}, not {fact!r}')
+    if fact not in (*FACTS, 'chance'):
+        raise ValueError(f'the fact must be one of {", ".join(FACTS)} or chance, not {fact!r}')
     lines, _ = _lines(words)
     start = max((i + 1 for i, line in enumerate(lines) if line[0] == 'you'), default=0)
     places = [i for i in range(start, len(lines)) if _kind(lines[i]) == 'fact']
+    if fact == 'chance':
+        for i in range(start, len(lines)):
+            line = lines[i]
+            if places and _kind(line) == 'clue' and line[0] == move[-1] and line[-2] in _COUNTS:
+                lines[i] = [*line[:-2], str(max(95, int(line[-2]))), '\n']
+                return [word for line in lines[: max(i, places[-1]) + 1] for word in line]
+        raise ValueError(f'no line about the card of {" ".join(move)}')
     for i in places:
         line = lines[i]
         numbers = line[len(move) : -1]
