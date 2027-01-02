@@ -262,6 +262,15 @@ class WorksheetTest(unittest.TestCase):
             self.assertEqual((answer.lines, answer.true_lines), (5, 4), wrong)
             self.assertEqual((answer.move, answer.lost), (['Ks'], 0))
 
+    def test_a_positive_value_is_a_wrong_value_and_not_a_fact(self):
+        sheet = judged()['steps'][-1]['sheet']
+        wrong = VALUES.replace('Ks 0', 'Ks 5')
+        for fmt, before, facts in (('values', '', 0), ('worksheet', FACTS, 5)):
+            answer = read_answer(split(before + wrong + 'Ks\n'), sheet, fmt)
+            self.assertEqual((answer.move, answer.lost), (['Ks'], 0), fmt)
+            self.assertEqual((answer.lines, answer.true_lines), (facts, facts), fmt)
+            self.assertEqual(answer.values, {'Ks': 5, '8s': -3, 'Kd': -1}, fmt)
+
     def test_nonsense_loses_as_much_as_the_worst_move(self):
         sheet = judged()['steps'][-1]['sheet']
         for fmt in FORMATS:
@@ -276,6 +285,10 @@ class WorksheetTest(unittest.TestCase):
         # Lines that the format does not have.
         self.assertIsNone(read_answer(split(VALUES + 'Ks\n'), sheet, 'move').move)
         self.assertIsNone(read_answer(split(FACTS + 'Ks\n'), sheet, 'values').move)
+
+    def test_worsen_cuts_a_positive_value(self):
+        answer = split(FACTS + VALUES.replace('Ks 0', 'Ks 5') + 'Ks\n')
+        self.assertEqual(text(worsen(answer, ['8s'], 'useful')), FACTS.replace('8s 47 6 4', '8s 47 0 4'))
 
     def test_worsen_changes_one_number_and_cuts_the_values(self):
         answer = split(FACTS + VALUES + 'Ks\n')

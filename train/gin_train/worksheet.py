@@ -25,7 +25,6 @@ _CARDS = [rank + suit for rank in RANKS for suit in SUITS]
 _ORDER = {card: i for i, card in enumerate(_CARDS)}
 _COUNTS = [str(n) for n in range(200)]
 _BELOW = [str(n) for n in range(-1, LOWEST - 1, -1)]
-_VALUES = {'0', *_BELOW}
 _NUMBERS = {*_COUNTS, *_BELOW}
 
 VOCAB: list[str] = [
@@ -265,7 +264,7 @@ def _kind(line: list[str]) -> str:
     numbers = sum(word in _NUMBERS for word in line)
     if numbers == 0:
         return 'move'
-    return 'value' if numbers == 1 and len(line) > 2 and line[-2] in _VALUES else 'fact'
+    return 'value' if numbers == 1 and len(line) > 2 and line[-2] in _NUMBERS else 'fact'
 
 
 # The lines each format has before the move.
