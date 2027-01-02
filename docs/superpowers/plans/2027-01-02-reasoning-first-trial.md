@@ -258,7 +258,7 @@ uv run worksheets.py --train worksheets.jsonl --choose worksheets-choose.jsonl -
   [--words letters|own] [--hide 0.25] [--passes 1] [--temperature 2] [--check]
 ```
 
-`--out` gets the weights, `judged.jsonl` and `run.json` (settings, file hashes, speed, loss, win chance lost on the first 500 and the other 1,500 decisions, true lines, answers to worse facts).
+`--out` gets the weights, `judged.jsonl` and `run.json` (settings, file hashes, speed, loss, win chance lost on the first 500 and the other 4,000 decisions, true lines, answers to worse facts).
 
 - [x] **Step 1: Choose full training or LoRA** from the output of `speed_spike2.py`, and write the choice and its speed into the spec.
 - [ ] **Step 2: Training.** Loss on every word that is not `given`; for `move`, the first word of a real decision's move learns `move_target`. Each pass uses another order of suits. `--words own` gives each word of `VOCAB` one row in a small table that starts as the mean of its pieces in the model's own table.
