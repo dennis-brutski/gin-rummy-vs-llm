@@ -145,7 +145,6 @@ WorksheetGame? playWorksheets(
   while (s.phase != Phase.gameOver && s.handNo <= _mostHands) {
     final hands = [for (var seat = 0; seat < 2; seat++) WorksheetHand(s, seat)];
     while (!s.isHandOver) {
-      if (s.history.length > mostMoves) return null;
       final view = viewFor(s, s.turn);
       final legal = legalActions(s);
       JudgedMoves? sheet, judge;
@@ -162,6 +161,7 @@ WorksheetGame? playWorksheets(
       }
       final move = sheet == null ? _plainMove(legal) : _best(sheet);
       final after = apply(s, move);
+      if (after.history.length > mostMoves) return null;
       for (final hand in hands) {
         hand.add(s, move, after, sheet: sheet, judge: judge);
       }

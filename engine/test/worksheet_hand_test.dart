@@ -354,6 +354,23 @@ void main() {
       // The longest hand of this game has more than 20 moves.
       expect(playWorksheets(5, [judge, judge]), isNotNull);
       expect(playWorksheets(5, [judge, judge], mostMoves: 20), isNull);
+
+      // The move that ends the longest hand counts too. The seat that made it
+      // has a step for every move of the hand.
+      final longest = read(playWorksheets(5, [judge, judge])!.hands)
+          .map(
+            (hand) => (hand['steps']! as List)
+                .cast<Map<String, Object?>>()
+                .where(
+                  (step) =>
+                      step.containsKey('do') ||
+                      (step['saw']! as List).first == 'opp',
+                )
+                .length,
+          )
+          .reduce((a, b) => a > b ? a : b);
+      expect(playWorksheets(5, [judge, judge], mostMoves: longest), isNotNull);
+      expect(playWorksheets(5, [judge, judge], mostMoves: longest - 1), isNull);
     });
   });
 }
