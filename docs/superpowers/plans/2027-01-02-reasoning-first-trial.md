@@ -274,3 +274,25 @@ uv run worksheets.py --train worksheets.jsonl --choose worksheets-choose.jsonl -
 - [ ] **Step 4: Settings.** `move` and `worksheet` with three learning rates each, `move` once with `--words letters`. Choose on the first 500 decisions.
 - [ ] **Step 5: The runs.** `move`, `values`, `worksheet` and `worksheet --hide 0.25` with seeds 1 to 3.
 - [ ] **Step 6: The verdict** against the spec's table, on the other 4,000 decisions, in `docs/training/2027-01-reasoning-first.md`. The owner decides what comes next.
+
+### Task 5: Does the model guess the opponent's cards better than our guess network? (by hand, after Task 4)
+
+The first step towards one strong player from the language model, the guess network and Monte Carlo (#347). The bot plays out guessed hands, so better guesses could make it stronger. Here the bot's strength is no limit: the model learns from the cards the opponent really had.
+
+**Data:** the games of Task 4. A hand's deal depends only on `seed` and `hand`, so the opponent's cards at every decision follow from the recorded moves, with no new games.
+
+**The text:** the hand as in `move`, without worksheets. At each real decision the model writes `opp` and the opponent's cards, in the order of `VOCAB`, each one a card not seen yet. Known cards are given.
+
+- [ ] **Step 1: The true cards.** An engine tool replays each recorded hand from its seed and adds the opponent's cards to every `sheet`. Check: every recorded move is legal in the replay, and the cards this seat drew are the same.
+- [ ] **Step 2: The guess network's score.** On the judging games, deal 960 hands per decision with `guess-second/mixed.json`, as the bot does.
+- [ ] **Step 3: Train** the model on the training games, with seeds 1 to 3 and the settings of Task 4. The first 500 judged decisions choose the learning rate.
+- [ ] **Step 4: Compare** on the same other 4,000 decisions. The model deals 960 hands too, or as many as are practical; then the network deals as many. Report both for all decisions and for those after 10 or more throws:
+  - the share of the opponent's unknown cards that a dealt hand has right, on average;
+  - the log loss of each unseen card's chance to be in the opponent's hand, taken from the dealt hands.
+- [ ] **Step 5: The verdict.** It passes if both are better than the network's by more than 2 standard errors over whole games. Write it into `docs/training/2027-01-reasoning-first.md`.
+
+**If it fails:** the network has learned from far more games. Try once more with more games before stopping; games without search are quick to record.
+
+**If it passes, with a new yes from the owner:** the bot plays out the model's hands, in games against today's best bot on the same deals. Measure the time of a move first.
+
+**Limits:** the opponent in these games is our own bot, so the test does not show how well the model guesses people. Better guesses have not clearly won more games before.

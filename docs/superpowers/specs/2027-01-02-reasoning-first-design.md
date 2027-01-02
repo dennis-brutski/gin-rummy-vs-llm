@@ -210,6 +210,14 @@ The limits are my proposals.
 3. A full-size run, then rounds of playing, correcting and training.
 4. The app shows the worksheet in words while "Show reasoning live" is on.
 
+## Guessing the opponent's cards
+
+Added on 2027-01-02 with the owner's yes, right after the trial: does the model guess the opponent's
+cards better than our guess network? The owner hopes that the language model makes our best bot
+stronger. Playing alone that is very unlikely, but better guesses would help its playouts. The model
+reads the whole hand in order, and learns from the real cards, not from the bot's opinion. Task 5 of the
+plan has the test. A bot that uses the guesses needs a new yes (#347).
+
 ## Left to the builder
 
 - File and tool names, and the exact words of the text.
