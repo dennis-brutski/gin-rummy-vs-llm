@@ -3,6 +3,7 @@
 @Timeout(Duration(minutes: 3))
 library;
 
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
@@ -17,6 +18,7 @@ import '../bin/src/batcher.dart';
 import '../bin/src/fast_net.dart';
 import '../bin/src/playouts.dart';
 import '../bin/src/playout_check_command.dart';
+import '../bin/src/record_worksheets_command.dart';
 import '../bin/src/search_games_command.dart';
 import 'look_ahead/net_files.dart';
 import 'look_ahead/nets.dart';
@@ -135,10 +137,7 @@ void main() {
           w: Float64List.fromList([1, 2, 3, 4, 5, 6]),
           b: Float64List.fromList([7, 8, 9]),
         ),
-        (
-          w: Float64List.fromList([10, 11, 12]),
-          b: Float64List.fromList([13]),
-        ),
+        (w: Float64List.fromList([10, 11, 12]), b: Float64List.fromList([13])),
       ]),
       inputs: 2,
       outputs: 1,
@@ -346,6 +345,176 @@ void main() {
       expect(done.stderr, contains('out of memory (pretended)'));
     }, skip: noCard);
   });
+
+  group('record_worksheets', () {
+    Future<(int, String, String)> run(
+      List<String> args, {
+      int judgeDeals = 40,
+    }) async {
+      final text = StringBuffer(), errors = StringBuffer();
+      final code = await recordWorksheetsCommand(
+        args,
+        text,
+        errors,
+        {'FASTNET': _library},
+        // Fewer than in a real run, which takes long.
+        deals: 30,
+        judgeDeals: judgeDeals,
+      );
+      return (code, '$text', '$errors');
+    }
+
+    Future<String> write(String name, {int jobs = 3, int? judgeEvery}) async {
+      final out = '${_temp.path}/$name';
+      final (code, text, errors) = await run([
+        ...[net, guesser, '3', '16000060', '$jobs', '$out.jsonl'],
+        if (judgeEvery != null) '$judgeEvery',
+      ]);
+      expect((code, errors), (0, ''));
+      expect(text, contains('3/3 games'));
+      expect(text.trim().split('\n').last, contains('left out'));
+      final temporary = Directory(_temp.path)
+          .listSync()
+          .where((f) => f.path.endsWith('.part'));
+      expect(temporary, isEmpty);
+      return out;
+    }
+
+    List<Map<String, Object?>> lines(String path) => [
+      for (final line in File(path).readAsLinesSync())
+        jsonDecode(line) as Map<String, Object?>,
+    ];
+
+    /// The steps with a sheet, and the sheets.
+    List<(List<Object?>, Map<String, Object?>)> sheets(String out) => [
+      for (final hand in lines('$out.jsonl'))
+        for (final step in hand['steps']! as List)
+          if (step case {
+            'do': final List<Object?> move,
+            'sheet': final Map<String, Object?> sheet,
+          })
+            (move, sheet),
+    ];
+
+    test('record_worksheets writes the same files with 1 and 3 jobs', () async {
+      final one = await write('one', jobs: 1, judgeEvery: 5);
+      final three = await write('three', judgeEvery: 5);
+      for (final end in ['.jsonl', '.positions.jsonl']) {
+        final text = File('$one$end').readAsStringSync();
+        expect(text, isNotEmpty);
+        expect(File('$three$end').readAsStringSync(), text);
+      }
+      final order = [
+        for (final line in lines('$three.jsonl'))
+          [line['seed'], line['hand'], line['seat']].cast<int>(),
+      ];
+      expect({for (final o in order) o[0]}, {16000060, 16000061, 16000062});
+      int key(List<int> o) => (o[0] * 1000 + o[1]) * 2 + o[2];
+      expect(order.map(key), [...order.map(key)]..sort());
+    });
+
+    test('every sheet has 2 to 4 candidates, or up to 6 with a knock, and the '
+        'move with the highest chance', () async {
+      final out = await write('plain_sheets');
+      final all = sheets(out);
+      expect(all.length, greaterThan(20));
+      for (final (move, sheet) in all) {
+        final moves = sheet['moves']! as List;
+        final chances = (sheet['chances']! as List).cast<double>();
+        final knock = moves.any((m) => (m as List).first == 'knock');
+        expect(moves.length, inInclusiveRange(2, knock ? 6 : 4));
+        expect(sheet['facts'], hasLength(moves.length));
+        expect(chances, hasLength(moves.length));
+        expect(chances, everyElement(inInclusiveRange(0, 1)));
+        final best = chances.reduce((a, b) => a > b ? a : b);
+        expect(move, moves[chances.indexOf(best)]);
+        expect(sheet.containsKey('judge'), isFalse);
+      }
+      expect(lines('$out.positions.jsonl'), hasLength(all.length));
+    });
+
+    test('judge covers every legal move; its positions file is read by '
+        'readPositionLines with values', () async {
+      final out = await write('judged', judgeEvery: 4);
+      // By hand and seat, as the worksheets are, not by move.
+      final judged = <String, List<Map<String, Object?>>>{};
+      for (final hand in lines('$out.jsonl')) {
+        for (final step in hand['steps']! as List) {
+          if (step case {
+            'sheet': {'judge': final Map<String, Object?> judge},
+          }) {
+            judged
+                .putIfAbsent(
+                  '${hand['seed']} ${hand['hand']} ${hand['seat']}',
+                  () => [],
+                )
+                .add(judge);
+          }
+        }
+      }
+      final path = '$out.positions.jsonl';
+      final positions = await readPositionLines(
+        path,
+        File(path).openRead(),
+        labels: Labels.valuesAndErrors,
+      ).toList();
+      expect(positions, isNotEmpty);
+      for (final PositionLine(:state, :legal, :values, :stdErrors)
+          in positions) {
+        final judge = judged['${state.seed} ${state.handNo} ${state.turn}']!
+            .removeAt(0);
+        expect(judge['moves'], hasLength(legal.length));
+        expect(judge['facts'], hasLength(legal.length));
+        final chances = (judge['chances']! as List).cast<double>();
+        expect(values!.values, [for (final c in chances) c * 100]);
+        expect(stdErrors!.values, everyElement(0));
+      }
+      expect(judged.values.expand((left) => left), isEmpty);
+    });
+
+    test('the judge plays on other deals than the candidates', () async {
+      final out = '${_temp.path}/other_deals';
+      // As many deals for both: on the same ones all chances would be equal.
+      final (code, _, errors) = await run([
+        ...[net, guesser, '1', '16000060', '1', '$out.jsonl', '1'],
+      ], judgeDeals: 30);
+      expect((code, errors), (0, ''));
+      var different = 0;
+      for (final (_, sheet) in sheets(out)) {
+        final judge = sheet['judge']! as Map<String, Object?>;
+        final chances = {
+          for (final (i, move) in (judge['moves']! as List).indexed)
+            '$move': (judge['chances']! as List)[i],
+        };
+        for (final (i, move) in (sheet['moves']! as List).indexed) {
+          expect(chances, contains('$move'));
+          if (chances['$move'] != (sheet['chances']! as List)[i]) different++;
+        }
+      }
+      expect(different, greaterThan(0));
+    });
+
+    test('a wrong number of arguments gives the usage and 64', () async {
+      for (final args in [
+        [net, guesser, '1', '1', '1'],
+        [net, guesser, '1', '1', '1', 'x.jsonl', '5', '6'],
+      ]) {
+        final (code, _, errors) = await run(args);
+        expect(code, 64);
+        expect(errors, contains('usage: record_worksheets'));
+      }
+    });
+
+    test('no jobs, judging every 0th or another ending is refused', () async {
+      for (final args in [
+        ['1', '1', '0', 'x.jsonl'],
+        ['1', '1', '1', 'x.jsonl', '0'],
+        ['1', '1', '1', 'x.txt'],
+      ]) {
+        expect((await run([net, guesser, ...args])).$1, 64);
+      }
+    });
+  }, skip: noRust);
 
   test('without a usable card the batcher is refused with the reason', () {
     final native = FastNet(NativeLibrary(_library), quickNet());
