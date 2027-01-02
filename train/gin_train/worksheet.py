@@ -1,0 +1,322 @@
+"""The texts a model learns to play from, with a worksheet before each move, and the check of what it wrote.
+
+Standard library only. A text is a list of words of `VOCAB`; every line ends with the word '\\n', the last one too, so
+a model's answer is finished when it has written its move and '\\n'.
+"""
+
+import json
+import math
+import random
+from collections import Counter
+from dataclasses import dataclass
+
+from gin_train.data import RANGES
+
+# `move`: only the move. `values`: each candidate's value first. `worksheet`: facts, then values, then the move.
+FORMATS = ('move', 'values', 'worksheet')
+# The facts of a candidate, in the order they are written.
+FACTS = ('deadwood', 'useful', 'danger')
+
+RANKS = 'A23456789TJQK'
+SUITS = 'cdhs'
+LOWEST = -30
+
+_CARDS = [rank + suit for rank in RANKS for suit in SUITS]
+_ORDER = {card: i for i, card in enumerate(_CARDS)}
+_COUNTS = [str(n) for n in range(200)]
+_BELOW = [str(n) for n in range(-1, LOWEST - 1, -1)]
+_NUMBERS = {*_COUNTS, *_BELOW}
+
+VOCAB: list[str] = [
+    *_CARDS, *_COUNTS, *_BELOW, '+', '\n',
+    'hand', 'score', 'up', 'opp', 'take', 'stock', 'pass', 'you', 'meld', 'holds', 'none', 'knock', 'gin',
+]
+_WORDS = set(VOCAB)
+
+
+@dataclass
+class Piece:
+    """One line of a text, with its '\\n'."""
+
+    words: list[str]
+    kind: str  # 'given' (not learned), 'word', 'fact', 'value', 'move'
+
+
+@dataclass
+class Answer:
+    """What a model wrote for one sheet."""
+
+    move: list[str] | None  # None: no legal move
+    lost: float  # points; for None the worst legal move's
+    lines: int  # fact lines written
+    true_lines: int
+    values: dict[str, int]  # ' '.join(move) -> value
+
+
+# Reading the hands.
+
+
+def _need(condition: bool, problem: str) -> None:
+    if not condition:
+        raise ValueError(problem)
+
+
+def _check_words(words: object) -> None:
+    _need(isinstance(words, list) and len(words) > 0, f'{words!r} is not a list of words')
+    for word in words:
+        _need(isinstance(word, str) and word in _WORDS, f'{word!r} is not a word of a text')
+
+
+def _check_cards(cards: object) -> None:
+    _need(isinstance(cards, list), f'{cards!r} is not a list of cards')
+    for card in cards:
+        _need(isinstance(card, str) and card in _ORDER, f'{card!r} is not a card')
+
+
+def _check_moves(of: dict) -> None:
+    moves, facts, chances = of['moves'], of['facts'], of['chances']
+    _need(len(moves) == len(facts) == len(chances) > 0, 'moves, facts and chances do not match')
+    for move, numbers, chance in zip(moves, facts, chances):
+        _check_words(move)
+        _need(len(numbers) == len(FACTS), f'{" ".join(move)} has {len(numbers)} facts, not {len(FACTS)}')
+        _check_words([str(n) for n in numbers])
+        _need(math.isfinite(chance), f'{" ".join(move)} has the chance {chance}')
+
+
+def _check_hand(hand: dict) -> None:
+    _need(len(hand['scores']) == 2, 'not two scores')
+    _check_words([str(n) for n in (hand['hand'], *hand['scores'])])
+    for step in hand['steps']:
+        _need(('saw' in step) != ('do' in step), 'a step is neither saw nor do')
+        _check_words(step['saw'] if 'saw' in step else step['do'])
+        if 'sheet' not in step:
+            continue
+        sheet = step['sheet']
+        for cards in (sheet['hand'], sheet['holds'], *sheet['melds']):
+            _check_cards(cards)
+        _check_moves(sheet)
+        _need(step.get('do') in sheet['moves'], 'the move is not one of the candidates')
+        if 'judge' in sheet:
+            _check_moves(sheet['judge'])
+
+
+def read_hands(path: str, use: str) -> list[dict]:
+    """The hands of the file at `path`, blank lines skipped.
+
+    Raises `ValueError` naming the line for one that is cut off or cannot be written as a text, and for a seed outside
+    the range of `use` (`train` or `choose`).
+    """
+    if use not in ('train', 'choose'):
+        raise ValueError(f'use must be train or choose, not {use!r}')
+    low, high = RANGES[use]
+    hands = []
+    with open(path, encoding='utf-8', errors='replace') as f:
+        for number, line in enumerate(f, start=1):
+            if not line.strip():
+                continue
+            where = f'{path} line {number}'
+            try:
+                hand = json.loads(line)
+            except json.JSONDecodeError:
+                raise ValueError(f'{where}: not JSON') from None
+            if not isinstance(hand, dict):
+                raise ValueError(f'{where}: not a JSON object')
+            seed = hand.get('seed')
+            if not isinstance(seed, int) or not low <= seed < high:
+                raise ValueError(f'{where}: seed {seed} is outside {low}–{high - 1} for {use}')
+            try:
+                _check_hand(hand)
+            except KeyError as e:
+                raise ValueError(f'{where}: no {e.args[0]}') from None
+            except (AttributeError, TypeError, ValueError) as e:
+                raise ValueError(f'{where}: {e}') from None
+            hands.append(hand)
+    return hands
+
+
+# Writing the texts.
+
+
+def points(chances: list[float]) -> list[int]:
+    """Each chance in points below the best one, which is 0; at least -30."""
+    best = max(chances)
+    return [max(LOWEST, round(100 * (chance - best))) for chance in chances]
+
+
+def _swapped(value, suits: dict[str, str]):
+    """`value`, a hand or a part of one, with every card's suit replaced."""
+    if isinstance(value, str):
+        return value[0] + suits[value[1]] if value in _ORDER else value
+    if isinstance(value, list):
+        return [_swapped(v, suits) for v in value]
+    if isinstance(value, dict):
+        return {k: _swapped(v, suits) for k, v in value.items()}
+    return value
+
+
+def _cards_line(name: str, cards: list[str]) -> list[str]:
+    return [name, *(sorted(cards, key=_ORDER.__getitem__) or ['none']), '\n']
+
+
+def _card_facts(sheet: dict) -> list[list[str]]:
+    """The `meld` lines and the `holds` line."""
+    return [_cards_line('meld', meld) for meld in sheet['melds'] or [[]]] + [_cards_line('holds', sheet['holds'])]
+
+
+def _move_facts(of: dict) -> list[list[str]]:
+    """The fact line of each move of a sheet or a judge."""
+    return [[*move, *map(str, facts), '\n'] for move, facts in zip(of['moves'], of['facts'])]
+
+
+def _start(hand: dict) -> Piece:
+    return Piece(['hand', str(hand['hand']), 'score', *map(str, hand['scores']), '\n'], 'given')
+
+
+def _step(step: dict, fmt: str, rng: random.Random) -> list[Piece]:
+    """The lines of one step; those of a sheet start with the given `you` line."""
+    if 'saw' in step:
+        return [Piece([*step['saw'], '\n'], 'given')]
+    move = [*step['do'], '\n']
+    if 'sheet' not in step:
+        return [Piece(move, 'word')]
+    sheet = step['sheet']
+    # Drawn for every format, so that the same rng gives all three the same order.
+    order = list(range(len(sheet['moves'])))
+    rng.shuffle(order)
+    pieces = [Piece(_cards_line('you', sheet['hand']), 'given')]
+    if fmt == 'worksheet':
+        pieces += [Piece(line, 'fact') for line in _card_facts(sheet)]
+        lines = _move_facts(sheet)
+        pieces += [Piece(lines[i], 'fact') for i in order]
+    if fmt != 'move':
+        values = points(sheet['chances'])
+        pieces += [Piece([*sheet['moves'][i], str(values[i]), '\n'], 'value') for i in order]
+    return [*pieces, Piece(move, 'move')]
+
+
+def _check_format(fmt: str) -> None:
+    if fmt not in FORMATS:
+        raise ValueError(f'the format must be one of {", ".join(FORMATS)}, not {fmt!r}')
+
+
+def render(hand: dict, fmt: str, rng: random.Random, suits: str = SUITS) -> list[Piece]:
+    """The hand as a text, one piece for each line.
+
+    `suits` names what clubs, diamonds, hearts and spades become. `rng` orders the candidates of each sheet.
+    """
+    _check_format(fmt)
+    if sorted(suits) != sorted(SUITS):
+        raise ValueError(f'suits must be {SUITS} in some order, not {suits!r}')
+    hand = _swapped(hand, dict(zip(SUITS, suits)))
+    return [_start(hand), *(piece for step in hand['steps'] for piece in _step(step, fmt, rng))]
+
+
+def text(words: list[str]) -> str:
+    """The words as people read them: spaces between words, none around '\\n'."""
+    return '\n'.join(line.strip(' ') for line in ' '.join(words).split('\n'))
+
+
+def move_target(sheet: dict, temperature: float) -> dict[str, float]:
+    """The probability of each first word of a move: the softmax of the candidates' points over `temperature`."""
+    best = max(sheet['chances'])
+    weights = [math.exp(100 * (chance - best) / temperature) for chance in sheet['chances']]
+    target: dict[str, float] = {}
+    for move, weight in zip(sheet['moves'], weights):
+        target[move[0]] = target.get(move[0], 0.0) + weight / sum(weights)
+    return target
+
+
+def prompts(hand: dict, fmt: str, rng: random.Random) -> list[tuple[int, list[str]]]:
+    """For each sheet with `judge`: its place in `steps` and all words before the answer.
+
+    Earlier sheets are written out correctly; the last line is `you …`.
+    """
+    _check_format(fmt)
+    found = []
+    words = list(_start(hand).words)
+    for place, step in enumerate(hand['steps']):
+        pieces = _step(step, fmt, rng)
+        if 'judge' in step.get('sheet', {}):
+            found.append((place, words + pieces[0].words))
+        for piece in pieces:
+            words += piece.words
+    return found
+
+
+# Checking an answer.
+
+
+def _lines(words: list[str]) -> tuple[list[list[str]], list[str]]:
+    """The finished lines, each with its '\\n', and the words after the last one."""
+    lines, line = [], []
+    for word in words:
+        line.append(word)
+        if word == '\n':
+            lines.append(line)
+            line = []
+    return lines, line
+
+
+def _kind(line: list[str]) -> str:
+    """What a model's line looks like, right or wrong: 'fact', 'value' or 'move'."""
+    if line[0] in ('meld', 'holds'):
+        return 'fact'
+    numbers = sum(word in _NUMBERS for word in line)
+    if numbers == 0:
+        return 'move'
+    return 'value' if numbers == 1 and len(line) > 2 and line[-2] in _NUMBERS else 'fact'
+
+
+# The lines each format has before the move.
+_BEFORE_MOVE = {'move': (), 'values': ('value',), 'worksheet': ('fact', 'value')}
+
+
+def read_answer(words: list[str], sheet: dict, fmt: str) -> Answer:
+    """What a model's answer to `sheet` is worth, compared with the sheet's `judge`. Never raises for any words.
+
+    The answer ends with its move and '\\n'. It has no legal move if that line is missing, unfinished or illegal, or if
+    a line before it is one the format does not have. A fact line that is written again is false.
+    """
+    _check_format(fmt)
+    judge = sheet['judge']
+    lines, unfinished = _lines(words)
+    kinds = [_kind(line) for line in lines]
+
+    true = Counter(map(tuple, _card_facts(sheet) + _move_facts(judge)))
+    facts = [tuple(line) for line, kind in zip(lines, kinds) if kind == 'fact']
+    # Each true line counts once.
+    true_lines = (Counter(facts) & true).total()
+
+    values: dict[str, int] = {}
+    for line, kind in zip(lines, kinds):
+        if kind == 'value' and line[:-2] in judge['moves']:
+            values.setdefault(' '.join(line[:-2]), int(line[-2]))
+
+    move, chance = None, min(judge['chances'])
+    if lines and not unfinished and all(kind in _BEFORE_MOVE[fmt] for kind in kinds[:-1]):
+        last = lines[-1][:-1]
+        if last in judge['moves']:
+            move, chance = last, judge['chances'][judge['moves'].index(last)]
+    return Answer(move, 100 * (max(judge['chances']) - chance), len(facts), true_lines, values)
+
+
+def worsen(words: list[str], move: list[str], fact: str) -> list[str]:
+    """`words` with one fact of the candidate `move` made worse, cut after the last fact line.
+
+    `deadwood` gets 20 more (at most 99), `useful` becomes 0, `danger` 6. Only the last sheet changes if there is a
+    prompt before it. Raises `ValueError` if it has no fact line of `move`.
+    """
+    if fact not in FACTS:
+        raise ValueError(f'the fact must be one of {", ".join(FACTS)}, not {fact!r}')
+    lines, _ = _lines(words)
+    start = max((i + 1 for i, line in enumerate(lines) if line[0] == 'you'), default=0)
+    places = [i for i in range(start, len(lines)) if _kind(lines[i]) == 'fact']
+    for i in places:
+        line = lines[i]
+        numbers = line[len(move) : -1]
+        if line[: len(move)] == move and len(numbers) == len(FACTS) and all(n in _COUNTS for n in numbers):
+            at = FACTS.index(fact)
+            numbers[at] = {'deadwood': str(min(99, int(numbers[at]) + 20)), 'useful': '0', 'danger': '6'}[fact]
+            lines[i] = [*move, *numbers, '\n']
+            return [word for line in lines[: places[-1] + 1] for word in line]
+    raise ValueError(f'no fact line of {" ".join(move)}')

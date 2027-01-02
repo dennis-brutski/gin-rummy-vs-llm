@@ -19,6 +19,13 @@ Trains a small model (Qwen3.5 0.8B) on the Teacher's values, in Python. See
   positions (see Training below).
 - `probs.py` (torch): the model's letter probabilities for the first positions
   of a file. `compare_probs.py` (standard library): compares two such files.
+- `gin_train/worksheet.py` (standard library): writes the best bot's hands as
+  texts with a worksheet before each move (`read_hands`, `render`, `prompts`)
+  and checks what a model wrote (`read_answer`). An answer ends with its move
+  and a newline.
+- `compare_worksheets.py` (standard library): prints how many points each run
+  loses and the difference of each pair, from their `judged.jsonl` files
+  (`gin_train/compare_runs.py`).
 - `export.py` (torch): merges an adapter into the base model and saves it for
   the conversion to GGUF.
 - `tests/`: `unittest` tests of the plain-Python code and of the scripts'

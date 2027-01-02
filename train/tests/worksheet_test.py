@@ -1,0 +1,312 @@
+import copy
+import itertools
+import json
+import os
+import random
+import tempfile
+import unittest
+
+from gin_train.worksheet import (
+    FORMATS,
+    VOCAB,
+    move_target,
+    points,
+    prompts,
+    read_answer,
+    read_hands,
+    render,
+    text,
+    worsen,
+)
+
+EXAMPLE = {
+    'seed': 7000000, 'hand': 3, 'seat': 0, 'scores': [24, 41], 'steps': [
+        {'saw': ['up', 'As']}, {'saw': ['opp', 'take']}, {'saw': ['opp', '9s']},
+        {'do': ['stock']}, {'saw': ['+', 'Kd']},
+        {'do': ['Ks'], 'sheet': {
+            'hand': ['3c', '5d', '9c', 'Td', 'Kd', '9h', 'Th', 'Jh', 'Qh', '8s', 'Ks'],
+            'melds': [['9h', 'Th', 'Jh', 'Qh']], 'holds': ['As'],
+            'moves': [['Ks'], ['Kd'], ['8s']],
+            'facts': [[45, 5, 2], [45, 5, 2], [47, 6, 4]],
+            'chances': [0.61, 0.60, 0.58],
+        }},
+    ],
+}
+
+GIVEN = """\
+hand 3 score 24 41
+up As
+opp take
+opp 9s
+stock
++ Kd
+you 3c 5d 8s 9c 9h Td Th Jh Qh Kd Ks
+"""
+FACTS = """\
+meld 9h Th Jh Qh
+holds As
+Ks 45 5 2
+8s 47 6 4
+Kd 45 5 2
+"""
+VALUES = """\
+Ks 0
+8s -3
+Kd -1
+"""
+
+
+def words_of(pieces):
+    return [word for piece in pieces for word in piece.words]
+
+
+def split(written):
+    """The words of whole lines as `text` writes them."""
+    return [word for line in written.splitlines() for word in [*line.split(), '\n']]
+
+
+def example_order():
+    """The seed of an rng that puts the candidates in the order of the texts above."""
+    for seed in range(1000):
+        if text(words_of(render(EXAMPLE, 'worksheet', random.Random(seed)))).endswith(FACTS + VALUES + 'Ks\n'):
+            return seed
+    raise AssertionError('no rng writes the candidates as Ks, 8s, Kd')
+
+
+def judged():
+    """The example with a `judge`, in which 3c is the worst of four legal moves."""
+    hand = copy.deepcopy(EXAMPLE)
+    hand['steps'][-1]['sheet']['judge'] = {
+        'moves': [['3c'], ['Kd'], ['8s'], ['Ks']],
+        'facts': [[52, 4, 1], [45, 5, 2], [47, 6, 4], [45, 5, 2]],
+        'chances': [0.40, 0.60, 0.58, 0.61],
+    }
+    return hand
+
+
+def every_word():
+    """A hand with every kind of step and move, sheets without melds and held cards, and a judge in two sheets."""
+    hand = judged()
+    cards = ['2c', '3c', 'Ac', '7d']
+    hand['steps'] += [
+        {'saw': ['opp', 'pass']}, {'saw': ['opp', 'stock']},
+        {'do': ['take'], 'sheet': {
+            'hand': cards, 'melds': [], 'holds': [],
+            'moves': [['take'], ['stock'], ['pass']],
+            'facts': [[10, 3, 0], [13, 3, 0], [13, 3, 0]],
+            'chances': [0.9, 0.5, 0.1],
+        }},
+        {'do': ['knock', '7d'], 'sheet': {
+            'hand': cards, 'melds': [['3c', 'Ac', '2c']], 'holds': ['Ks', 'Kc'],
+            'moves': [['knock', '7d'], ['7d']],
+            'facts': [[0, 3, 0], [0, 3, 0]],
+            'chances': [0.9, 0.9],
+            'judge': {
+                'moves': [['knock', '7d'], ['7d'], ['2c']],
+                'facts': [[0, 3, 0], [0, 3, 0], [11, 1, 6]],
+                'chances': [0.9, 0.9, 0.2],
+            },
+        }},
+        {'do': ['pass']}, {'do': ['gin', '7d']}, {'do': ['gin']},
+    ]
+    return hand
+
+
+class WorksheetTest(unittest.TestCase):
+    def read(self, content, use='train'):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'hands.jsonl')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(content)
+            return read_hands(path, use)
+
+    def test_the_example_is_written_exactly(self):
+        pieces = render(EXAMPLE, 'worksheet', random.Random(example_order()))
+        self.assertEqual(text(words_of(pieces)), GIVEN + FACTS + VALUES + 'Ks\n')
+        self.assertEqual(
+            [piece.kind for piece in pieces],
+            ['given'] * 4 + ['word'] + ['given'] * 2 + ['fact'] * 5 + ['value'] * 3 + ['move'],
+        )
+
+    def test_values_and_move_leave_out_facts(self):
+        seed = example_order()
+        self.assertEqual(text(words_of(render(EXAMPLE, 'values', random.Random(seed)))), GIVEN + VALUES + 'Ks\n')
+        self.assertEqual(text(words_of(render(EXAMPLE, 'move', random.Random(seed)))), GIVEN + 'Ks\n')
+        with self.assertRaises(ValueError):
+            render(EXAMPLE, 'poem', random.Random(seed))
+
+    def test_without_melds_and_held_cards_it_says_none(self):
+        written = text(words_of(render(every_word(), 'worksheet', random.Random(1))))
+        self.assertIn('you Ac 2c 3c 7d\nmeld none\nholds none\n', written)
+        self.assertIn('you Ac 2c 3c 7d\nmeld Ac 2c 3c\nholds Kc Ks\n', written)
+
+    def test_points_are_rounded_and_at_least_minus_thirty(self):
+        self.assertEqual(points([0.61, 0.60, 0.58, 0.05]), [0, -1, -3, -30])
+
+    def test_every_word_is_in_the_vocabulary(self):
+        self.assertEqual(len(VOCAB), len(set(VOCAB)))
+        for fmt in FORMATS:
+            for suits in map(''.join, itertools.permutations('cdhs')):
+                words = words_of(render(every_word(), fmt, random.Random(1), suits))
+                self.assertLessEqual(set(words), set(VOCAB))
+
+    def test_swapped_suits_keep_facts_and_values(self):
+        seed = example_order()
+        plain = render(EXAMPLE, 'worksheet', random.Random(seed))
+        for suits in map(''.join, itertools.permutations('cdhs')):
+            swapped = render(EXAMPLE, 'worksheet', random.Random(seed), suits)
+            to = dict(zip('cdhs', suits))
+            for a, b in zip(plain, swapped, strict=True):
+                expected = [w[0] + to[w[1]] if len(w) == 2 and w[1] in to else w for w in a.words]
+                self.assertEqual(a.kind, b.kind)
+                self.assertCountEqual(expected, b.words)
+                if a.words[0] not in ('you', 'meld', 'holds'):
+                    self.assertEqual(expected, b.words)
+        # Clubs become hearts, diamonds spades, hearts clubs, spades diamonds; the cards are sorted afterwards.
+        self.assertIn(
+            'you 3h 5s 8d 9c 9h Tc Ts Jc Qc Kd Ks\nmeld 9c Tc Jc Qc\nholds Ad\nKd 45 5 2\n',
+            text(words_of(render(EXAMPLE, 'worksheet', random.Random(seed), 'hscd'))),
+        )
+        with self.assertRaises(ValueError):
+            render(EXAMPLE, 'worksheet', random.Random(seed), 'ccds')
+
+    def test_half_a_line_and_a_wrong_seed_name_the_line(self):
+        line = json.dumps(EXAMPLE)
+        self.assertEqual(self.read(line + '\n' + line + '\n'), [EXAMPLE, EXAMPLE])
+        self.assertEqual(self.read(json.dumps(every_word())), [every_word()])
+        with self.assertRaisesRegex(ValueError, 'line 2'):
+            self.read(line + '\n' + line[:100])
+        with self.assertRaisesRegex(ValueError, 'line 2.*7000000'):
+            self.read(json.dumps({**EXAMPLE, 'seed': 9_000_000}) + '\n' + line, 'choose')
+        with self.assertRaisesRegex(ValueError, 'use'):
+            self.read(line, 'final')
+
+    def test_a_line_that_cannot_be_written_is_refused(self):
+        for change in (
+            lambda hand, sheet: hand.pop('steps'),
+            lambda hand, sheet: hand.update(scores=[24]),
+            lambda hand, sheet: hand.update(scores=[24, 200]),
+            lambda hand, sheet: hand['steps'].append({}),
+            lambda hand, sheet: hand['steps'].append({'saw': ['opp', '1x']}),
+            lambda hand, sheet: hand['steps'].append({'saw': 'As'}),
+            lambda hand, sheet: hand['steps'][-1].update(do=['3c']),
+            lambda hand, sheet: sheet.pop('holds'),
+            lambda hand, sheet: sheet['facts'].pop(),
+            lambda hand, sheet: sheet['facts'][0].pop(),
+            lambda hand, sheet: sheet['chances'].__setitem__(0, float('nan')),
+            lambda hand, sheet: sheet['judge']['chances'].pop(),
+        ):
+            hand = judged()
+            change(hand, hand['steps'][-1]['sheet'])
+            with self.assertRaisesRegex(ValueError, 'line 2'):
+                self.read(json.dumps(EXAMPLE) + '\n' + json.dumps(hand))
+
+    def test_target_adds_to_one_and_sums_knocks(self):
+        sheet = {'moves': [['knock', 'Ks'], ['Ks'], ['knock', 'Kd']], 'chances': [0.60, 0.58, 0.60]}
+        target = move_target(sheet, 2)
+        self.assertEqual(list(target), ['knock', 'Ks'])
+        self.assertAlmostEqual(sum(target.values()), 1)
+        # Two points less at temperature 2: 1 / e of the weight of each knock.
+        self.assertAlmostEqual(target['knock'] / target['Ks'], 2 * 2.718281828459045)
+
+    def test_prompts_end_with_the_hand(self):
+        seed = example_order()
+        self.assertEqual(prompts(EXAMPLE, 'worksheet', random.Random(seed)), [])
+        for fmt in FORMATS:
+            [(step, words)] = prompts(judged(), fmt, random.Random(seed))
+            self.assertEqual(step, 5)
+            self.assertEqual(text(words), GIVEN)
+        # A later sheet's prompt has the earlier sheets written out.
+        hand = every_word()
+        for fmt in FORMATS:
+            whole = words_of(render(hand, fmt, random.Random(seed)))
+            found = prompts(hand, fmt, random.Random(seed))
+            self.assertEqual([step for step, _ in found], [5, 9])
+            for _, words in found:
+                self.assertEqual(words, whole[: len(words)])
+                self.assertEqual(text(words).splitlines()[-1].split()[0], 'you')
+                self.assertEqual(words[-1], '\n')
+
+    def test_a_right_answer_has_only_true_lines(self):
+        for hand in (judged(), every_word()):
+            for fmt in FORMATS:
+                whole = words_of(render(hand, fmt, random.Random(4)))
+                for step, words in prompts(hand, fmt, random.Random(4)):
+                    sheet = hand['steps'][step]['sheet']
+                    candidates = len(sheet['moves'])
+                    facts = candidates + 2 if fmt == 'worksheet' else 0
+                    lines = facts + (candidates if fmt != 'move' else 0) + 1
+                    rest = whole[len(words):]
+                    ends = [i for i, word in enumerate(rest) if word == '\n']
+                    answer = read_answer(rest[: ends[lines - 1] + 1], sheet, fmt)
+                    self.assertEqual(answer.move, hand['steps'][step]['do'])
+                    self.assertEqual(answer.lost, 0)
+                    self.assertEqual((answer.lines, answer.true_lines), (facts, facts))
+                    values = dict(zip(map(' '.join, sheet['moves']), points(sheet['chances'])))
+                    self.assertEqual(answer.values, values if fmt != 'move' else {})
+
+    def test_any_legal_move_may_be_a_candidate(self):
+        sheet = judged()['steps'][-1]['sheet']
+        answer = read_answer(split('3c 52 4 1\n3c -2\nKd\n'), sheet, 'worksheet')
+        self.assertEqual((answer.lines, answer.true_lines, answer.values), (1, 1, {'3c': -2}))
+        self.assertEqual(answer.move, ['Kd'])
+        self.assertAlmostEqual(answer.lost, 1)
+
+    def test_one_wrong_number_makes_one_line_false(self):
+        sheet = judged()['steps'][-1]['sheet']
+        for right, wrong in (
+            ('8s 47 6 4', '8s 47 6 3'), ('holds As', 'holds none'), ('meld 9h Th Jh Qh', 'meld 9h Th Jh'),
+            ('8s 47 6 4', '8s 47 6'), ('8s 47 6 4', 'Ks 45 5 2'), ('holds As', 'meld 9h Th Jh Qh'),
+        ):
+            answer = read_answer(split(FACTS.replace(right, wrong) + VALUES + 'Ks\n'), sheet, 'worksheet')
+            self.assertEqual((answer.lines, answer.true_lines), (5, 4), wrong)
+            self.assertEqual((answer.move, answer.lost), (['Ks'], 0))
+
+    def test_a_positive_value_is_a_wrong_value_and_not_a_fact(self):
+        sheet = judged()['steps'][-1]['sheet']
+        wrong = VALUES.replace('Ks 0', 'Ks 5')
+        for fmt, before, facts in (('values', '', 0), ('worksheet', FACTS, 5)):
+            answer = read_answer(split(before + wrong + 'Ks\n'), sheet, fmt)
+            self.assertEqual((answer.move, answer.lost), (['Ks'], 0), fmt)
+            self.assertEqual((answer.lines, answer.true_lines), (facts, facts), fmt)
+            self.assertEqual(answer.values, {'Ks': 5, '8s': -3, 'Kd': -1}, fmt)
+
+    def test_nonsense_loses_as_much_as_the_worst_move(self):
+        sheet = judged()['steps'][-1]['sheet']
+        for fmt in FORMATS:
+            for nonsense in (
+                [], ['\n'], ['\n', '\n'], split('As\n'), split('Ks Ks\n'), split('knock Ks\n'), split('knock\n'),
+                split('Ks\nKs\n'), split('Ks 0\n'), split('-3 45\n'), split('meld\n'), split('hand hand\n'),
+                ['Ks'], split(FACTS + VALUES), split(FACTS + VALUES) + ['Ks'], ['Ks', '\n', 'Kd'], ['²', '1_0', '\n'],
+            ):
+                answer = read_answer(nonsense, sheet, fmt)
+                self.assertIsNone(answer.move, nonsense)
+                self.assertAlmostEqual(answer.lost, 21)
+        # Lines that the format does not have.
+        self.assertIsNone(read_answer(split(VALUES + 'Ks\n'), sheet, 'move').move)
+        self.assertIsNone(read_answer(split(FACTS + 'Ks\n'), sheet, 'values').move)
+
+    def test_worsen_cuts_a_positive_value(self):
+        answer = split(FACTS + VALUES.replace('Ks 0', 'Ks 5') + 'Ks\n')
+        self.assertEqual(text(worsen(answer, ['8s'], 'useful')), FACTS.replace('8s 47 6 4', '8s 47 0 4'))
+
+    def test_worsen_changes_one_number_and_cuts_the_values(self):
+        answer = split(FACTS + VALUES + 'Ks\n')
+        for fact, line in (('deadwood', '8s 67 6 4'), ('useful', '8s 47 0 4'), ('danger', '8s 47 6 6')):
+            self.assertEqual(text(worsen(answer, ['8s'], fact)), FACTS.replace('8s 47 6 4', line))
+        self.assertEqual(answer, split(FACTS + VALUES + 'Ks\n'))
+        high = worsen(split('knock Ks 85 5 2\nKs 85 5 2\nKs 0\n'), ['knock', 'Ks'], 'deadwood')
+        self.assertEqual(text(high), 'knock Ks 99 5 2\nKs 85 5 2\n')
+        # Behind a prompt with an earlier sheet, only the last sheet changes.
+        twice = split(GIVEN + FACTS + VALUES + 'Ks\n' + GIVEN + FACTS + VALUES)
+        self.assertEqual(
+            text(worsen(twice, ['Kd'], 'useful')),
+            GIVEN + FACTS + VALUES + 'Ks\n' + GIVEN + FACTS.replace('Kd 45 5 2', 'Kd 45 0 2'),
+        )
+        for move, fact in ((['3c'], 'danger'), (['Ks'], 'luck')):
+            with self.assertRaises(ValueError):
+                worsen(answer, move, fact)
+
+
+if __name__ == '__main__':
+    unittest.main()
