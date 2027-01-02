@@ -46,37 +46,16 @@ final class SearchPlayer {
   Searched search(SeatKnowledge seen, List<Action> legal) {
     final gin = legal.whereType<Gin>().firstOrNull;
     if (gin != null) return (move: gin, chances: const {});
-    final moves = legal.length == 1 ? legal : _compared(seen, legal);
+    final moves = legal.length == 1 ? legal : candidates(seen, legal);
     if (moves.length == 1) return (move: moves.single, chances: const {});
 
-    final view = seen.view;
-    final random = Random(
-      seed * 100003 + view.handNo * 1009 + view.history.length,
-    );
-    guessing.start();
-    final (hands, stocks) = guesser.deal(
+    final results = _stepsAfter(
       seen,
-      count: deals,
-      seed: random.nextInt(1 << 32),
+      legal,
+      moves,
+      deals: deals,
+      seed: dealSeed(seen.view),
     );
-    guessing.stop();
-    final outputs = [for (final move in moves) netActionIndex(move)];
-    final out = playOut(playoutState(seen, legal), hands, stocks, outputs);
-
-    // Seat 1 deals hand 1, and the deal alternates.
-    final nextDealer = view.handNo.isOdd ? 0 : 1;
-    int stepsAfter(int points) => winChances.steps(
-      mine: view.scores[view.seat] + max(points, 0),
-      theirs: view.scores[1 - view.seat] + max(-points, 0),
-      dealing: view.seat == nextDealer,
-    );
-    final results = [
-      for (var i = 0; i < moves.length; i++)
-        [
-          for (var n = 0; n < deals; n++)
-            stepsAfter(out[2 * (n * moves.length + i)]),
-        ],
-    ];
     var best = 0;
     var bestLead = 0.0;
     for (var i = 1; i < moves.length; i++) {
@@ -88,15 +67,74 @@ final class SearchPlayer {
     return (
       move: moves[best],
       chances: {
-        for (final (i, output) in outputs.indexed)
-          output:
-              results[i].reduce((a, b) => a + b) / deals / WinChances.certain,
+        for (final (i, move) in moves.indexed)
+          netActionIndex(move): _chance(results[i]),
       },
     );
   }
 
-  /// The moves to play out, the network's favourite first.
-  List<Action> _compared(SeatKnowledge seen, List<Action> legal) {
+  /// The seed of the deals at the decision of [view], below 2^32.
+  int dealSeed(PlayerView view) =>
+      Random(seed * 100003 + view.handNo * 1009 + view.history.length)
+          .nextInt(1 << 32);
+
+  /// The chance to win after each of [moves], all on the same [deals]. [legal]
+  /// are all legal moves of [seen], without big gin.
+  List<double> chancesAfter(
+    SeatKnowledge seen,
+    List<Action> legal,
+    List<Action> moves, {
+    required int deals,
+    required int seed,
+  }) => [
+    for (final steps in _stepsAfter(
+      seen,
+      legal,
+      moves,
+      deals: deals,
+      seed: seed,
+    ))
+      _chance(steps),
+  ];
+
+  /// Per move of [moves] the chance to win on each of the same [deals], in the
+  /// steps of [WinChances].
+  List<List<int>> _stepsAfter(
+    SeatKnowledge seen,
+    List<Action> legal,
+    List<Action> moves, {
+    required int deals,
+    required int seed,
+  }) {
+    guessing.start();
+    final (hands, stocks) = guesser.deal(seen, count: deals, seed: seed);
+    guessing.stop();
+    final out = playOut(playoutState(seen, legal), hands, stocks, [
+      for (final move in moves) netActionIndex(move),
+    ]);
+    return [
+      for (var i = 0; i < moves.length; i++)
+        [
+          for (var n = 0; n < deals; n++)
+            winStepsAfter(
+              out[2 * (n * moves.length + i)],
+              seen.view,
+              winChances,
+            ),
+        ],
+    ];
+  }
+
+  static double _chance(List<int> steps) =>
+      steps.reduce((a, b) => a + b) / steps.length / WinChances.certain;
+
+  /// The moves to play out, the network's favourite first: at least [least]
+  /// of them, however sure the network is.
+  List<Action> candidates(
+    SeatKnowledge seen,
+    List<Action> legal, {
+    int least = 1,
+  }) {
     // A copy: the outputs change with the next call.
     final y = List.of(net.forward(netFeatures(seen.view, legal)));
     double score(Action move) => y[netActionIndex(move)];
@@ -104,8 +142,8 @@ final class SearchPlayer {
     double odds(Action move) => exp(score(move) - score(order.first));
     final total = legal.fold(0.0, (sum, move) => sum + odds(move));
     final moves = [
-      for (final move in order.take(_most))
-        if (odds(move) / total >= _leastChance) move,
+      for (final (i, move) in order.take(_most).indexed)
+        if (i < least || odds(move) / total >= _leastChance) move,
     ];
     // Whether to knock is always a question, however sure the network is.
     if (order.whereType<Knock>().firstOrNull case final knock?) {
