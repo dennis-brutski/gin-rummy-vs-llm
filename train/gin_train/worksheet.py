@@ -12,14 +12,19 @@ from dataclasses import dataclass
 
 from gin_train.data import RANGES
 
-# `move`: only the move. `values`: each candidate's value first. `worksheet`: facts, then values, then the move.
+# `move`: only the move. `values`: each candidate's value first. `worksheet`: facts, forecasts, values, then the move.
 FORMATS = ('move', 'values', 'worksheet')
-# The facts of a candidate, in the order they are written.
-FACTS = ('deadwood', 'useful', 'danger')
+# The facts of a candidate, in the order they are written. The last three look at the next card it draws: how many
+# cards let it knock or give gin, and the average deadwood after it.
+FACTS = ('deadwood', 'useful', 'danger', 'knock', 'gin', 'next')
+# What each fact becomes when it is made worse; None: 20 more, at most 99.
+_WORSE = {'deadwood': None, 'useful': '0', 'danger': '6', 'knock': '0', 'gin': '0', 'next': None}
+# How the hand ends after a candidate: the percentage won, and the average points when it is won and when it is lost.
+FORECAST = ('won', 'gain', 'loss')
 
 RANKS = 'A23456789TJQK'
 SUITS = 'cdhs'
-LOWEST = -30
+LOWEST = -200  # tenths of a point
 
 _CARDS = [rank + suit for rank in RANKS for suit in SUITS]
 _ORDER = {card: i for i, card in enumerate(_CARDS)}
@@ -39,7 +44,7 @@ class Piece:
     """One line of a text, with its '\\n'."""
 
     words: list[str]
-    kind: str  # 'given' (not learned), 'word', 'fact', 'value', 'move'
+    kind: str  # 'given' (not learned), 'word', 'fact', 'forecast', 'value', 'move'
 
 
 @dataclass
@@ -50,7 +55,8 @@ class Answer:
     lost: float  # points; for None the worst legal move's
     lines: int  # fact lines written
     true_lines: int
-    values: dict[str, int]  # ' '.join(move) -> value
+    values: dict[str, int]  # ' '.join(move) -> value, in tenths of a point
+    forecasts: dict[str, tuple[int, ...]]  # ' '.join(move) -> its FORECAST
 
 
 # Reading the hands.
@@ -74,12 +80,16 @@ def _check_cards(cards: object) -> None:
 
 
 def _check_moves(of: dict) -> None:
-    moves, facts, chances = of['moves'], of['facts'], of['chances']
-    _need(len(moves) == len(facts) == len(chances) > 0, 'moves, facts and chances do not match')
-    for move, numbers, chance in zip(moves, facts, chances):
+    moves, facts, forecasts, chances = of['moves'], of['facts'], of['forecasts'], of['chances']
+    _need(
+        len(moves) == len(facts) == len(forecasts) == len(chances) > 0,
+        'moves, facts, forecasts and chances do not match',
+    )
+    for move, numbers, forecast, chance in zip(moves, facts, forecasts, chances):
         _check_words(move)
         _need(len(numbers) == len(FACTS), f'{" ".join(move)} has {len(numbers)} facts, not {len(FACTS)}')
-        _check_words([str(n) for n in numbers])
+        _need(len(forecast) == len(FORECAST), f'{" ".join(move)} has {len(forecast)} forecast numbers')
+        _check_words([str(n) for n in (*numbers, *forecast)])
         _need(math.isfinite(chance), f'{" ".join(move)} has the chance {chance}')
 
 
@@ -138,9 +148,12 @@ def read_hands(path: str, use: str) -> list[dict]:
 
 
 def points(chances: list[float]) -> list[int]:
-    """Each chance in points below the best one, which is 0; at least -30."""
+    """Each chance in tenths of a percentage point below the best one, which is 0; at least -200.
+
+    In whole points the best two moves of every third decision would have the same value.
+    """
     best = max(chances)
-    return [max(LOWEST, round(100 * (chance - best))) for chance in chances]
+    return [max(LOWEST, round(1000 * (chance - best))) for chance in chances]
 
 
 def _swapped(value, suits: dict[str, str]):
@@ -163,17 +176,22 @@ def _card_facts(sheet: dict) -> list[list[str]]:
     return [_cards_line('meld', meld) for meld in sheet['melds'] or [[]]] + [_cards_line('holds', sheet['holds'])]
 
 
-def _move_facts(of: dict) -> list[list[str]]:
-    """The fact line of each move of a sheet or a judge."""
-    return [[*move, *map(str, facts), '\n'] for move, facts in zip(of['moves'], of['facts'])]
+def _move_lines(of: dict, what: str) -> list[list[str]]:
+    """The line with the `what` (`facts` or `forecasts`) of each move of a sheet or a judge."""
+    return [[*move, *map(str, numbers), '\n'] for move, numbers in zip(of['moves'], of[what])]
 
 
 def _start(hand: dict) -> Piece:
     return Piece(['hand', str(hand['hand']), 'score', *map(str, hand['scores']), '\n'], 'given')
 
 
-def _step(step: dict, fmt: str, rng: random.Random) -> list[Piece]:
-    """The lines of one step; those of a sheet start with the given `you` line."""
+def _step(step: dict, fmt: str, rng: random.Random, hidden: bool = False) -> list[Piece]:
+    """The lines of one step; those of a sheet start with the given `you` line.
+
+    `hidden` leaves out all cards seen: a sheet then starts with the candidates' facts, which are given.
+    """
+    if hidden and 'sheet' not in step:
+        return []
     if 'saw' in step:
         return [Piece([*step['saw'], '\n'], 'given')]
     move = [*step['do'], '\n']
@@ -183,11 +201,13 @@ def _step(step: dict, fmt: str, rng: random.Random) -> list[Piece]:
     # Drawn for every format, so that the same rng gives all three the same order.
     order = list(range(len(sheet['moves'])))
     rng.shuffle(order)
-    pieces = [Piece(_cards_line('you', sheet['hand']), 'given')]
+    pieces = [] if hidden else [Piece(_cards_line('you', sheet['hand']), 'given')]
     if fmt == 'worksheet':
-        pieces += [Piece(line, 'fact') for line in _card_facts(sheet)]
-        lines = _move_facts(sheet)
-        pieces += [Piece(lines[i], 'fact') for i in order]
+        if not hidden:
+            pieces += [Piece(line, 'fact') for line in _card_facts(sheet)]
+        for what, kind in (('facts', 'given' if hidden else 'fact'), ('forecasts', 'forecast')):
+            lines = _move_lines(sheet, what)
+            pieces += [Piece(lines[i], kind) for i in order]
     if fmt != 'move':
         values = points(sheet['chances'])
         pieces += [Piece([*sheet['moves'][i], str(values[i]), '\n'], 'value') for i in order]
@@ -199,16 +219,19 @@ def _check_format(fmt: str) -> None:
         raise ValueError(f'the format must be one of {", ".join(FORMATS)}, not {fmt!r}')
 
 
-def render(hand: dict, fmt: str, rng: random.Random, suits: str = SUITS) -> list[Piece]:
+def render(hand: dict, fmt: str, rng: random.Random, suits: str = SUITS, hidden: bool = False) -> list[Piece]:
     """The hand as a text, one piece for each line.
 
     `suits` names what clubs, diamonds, hearts and spades become. `rng` orders the candidates of each sheet.
+    `hidden`, only for worksheets, leaves out the cards, so that forecasts and values can only come from the facts.
     """
     _check_format(fmt)
+    if hidden and fmt != 'worksheet':
+        raise ValueError(f'only a worksheet has facts to go by without the cards, not {fmt!r}')
     if sorted(suits) != sorted(SUITS):
         raise ValueError(f'suits must be {SUITS} in some order, not {suits!r}')
     hand = _swapped(hand, dict(zip(SUITS, suits)))
-    return [_start(hand), *(piece for step in hand['steps'] for piece in _step(step, fmt, rng))]
+    return [_start(hand), *(piece for step in hand['steps'] for piece in _step(step, fmt, rng, hidden))]
 
 
 def text(words: list[str]) -> str:
@@ -258,17 +281,20 @@ def _lines(words: list[str]) -> tuple[list[list[str]], list[str]]:
 
 
 def _kind(line: list[str]) -> str:
-    """What a model's line looks like, right or wrong: 'fact', 'value' or 'move'."""
+    """What a model's line looks like, right or wrong: 'fact', 'forecast', 'value' or 'move'."""
     if line[0] in ('meld', 'holds'):
         return 'fact'
     numbers = sum(word in _NUMBERS for word in line)
     if numbers == 0:
         return 'move'
-    return 'value' if numbers == 1 and len(line) > 2 and line[-2] in _NUMBERS else 'fact'
+    at_end = next((i for i, word in enumerate(reversed(line[:-1])) if word not in _NUMBERS), len(line) - 1)
+    if numbers == at_end < len(line) - 1:
+        return {1: 'value', len(FORECAST): 'forecast'}.get(numbers, 'fact')
+    return 'fact'
 
 
 # The lines each format has before the move.
-_BEFORE_MOVE = {'move': (), 'values': ('value',), 'worksheet': ('fact', 'value')}
+_BEFORE_MOVE = {'move': (), 'values': ('value',), 'worksheet': ('fact', 'forecast', 'value')}
 
 
 def read_answer(words: list[str], sheet: dict, fmt: str) -> Answer:
@@ -282,29 +308,33 @@ def read_answer(words: list[str], sheet: dict, fmt: str) -> Answer:
     lines, unfinished = _lines(words)
     kinds = [_kind(line) for line in lines]
 
-    true = Counter(map(tuple, _card_facts(sheet) + _move_facts(judge)))
+    true = Counter(map(tuple, _card_facts(sheet) + _move_lines(judge, 'facts')))
     facts = [tuple(line) for line, kind in zip(lines, kinds) if kind == 'fact']
     # Each true line counts once.
     true_lines = (Counter(facts) & true).total()
 
     values: dict[str, int] = {}
+    forecasts: dict[str, tuple[int, ...]] = {}
     for line, kind in zip(lines, kinds):
         if kind == 'value' and line[:-2] in judge['moves']:
             values.setdefault(' '.join(line[:-2]), int(line[-2]))
+        move, numbers = line[: -1 - len(FORECAST)], line[-1 - len(FORECAST) : -1]
+        if kind == 'forecast' and move in judge['moves']:
+            forecasts.setdefault(' '.join(move), tuple(map(int, numbers)))
 
     move, chance = None, min(judge['chances'])
     if lines and not unfinished and all(kind in _BEFORE_MOVE[fmt] for kind in kinds[:-1]):
         last = lines[-1][:-1]
         if last in judge['moves']:
             move, chance = last, judge['chances'][judge['moves'].index(last)]
-    return Answer(move, 100 * (max(judge['chances']) - chance), len(facts), true_lines, values)
+    return Answer(move, 100 * (max(judge['chances']) - chance), len(facts), true_lines, values, forecasts)
 
 
 def worsen(words: list[str], move: list[str], fact: str) -> list[str]:
     """`words` with one fact of the candidate `move` made worse, cut after the last fact line.
 
-    `deadwood` gets 20 more (at most 99), `useful` becomes 0, `danger` 6. Only the last sheet changes if there is a
-    prompt before it. Raises `ValueError` if it has no fact line of `move`.
+    `deadwood` and `next` get 20 more (at most 99), `useful`, `knock` and `gin` become 0, `danger` 6. Only the last
+    sheet changes if there is a prompt before it. Raises `ValueError` if it has no fact line of `move`.
     """
     if fact not in FACTS:
         raise ValueError(f'the fact must be one of {", ".join(FACTS)}, not {fact!r}')
@@ -316,7 +346,7 @@ def worsen(words: list[str], move: list[str], fact: str) -> list[str]:
         numbers = line[len(move) : -1]
         if line[: len(move)] == move and len(numbers) == len(FACTS) and all(n in _COUNTS for n in numbers):
             at = FACTS.index(fact)
-            numbers[at] = {'deadwood': str(min(99, int(numbers[at]) + 20)), 'useful': '0', 'danger': '6'}[fact]
+            numbers[at] = _WORSE[fact] or str(min(99, int(numbers[at]) + 20))
             lines[i] = [*move, *numbers, '\n']
             return [word for line in lines[: places[-1] + 1] for word in line]
     raise ValueError(f'no fact line of {" ".join(move)}')

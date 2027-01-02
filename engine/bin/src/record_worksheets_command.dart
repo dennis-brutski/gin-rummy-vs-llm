@@ -256,17 +256,15 @@ final class _Recorder {
     return (seen, legal, {required all}) {
       final moves = all ? legal : player.candidates(seen, legal, least: 2);
       final seed = player.dealSeed(seen.view);
-      return (
-        moves: moves,
-        chances: player.chancesAfter(
-          seen,
-          legal,
-          moves,
-          deals: all ? judgeDeals : deals,
-          // Other deals for the judge: the seeds of the players are below 2^32.
-          seed: all ? seed + (1 << 32) : seed,
-        ),
+      final (:chances, :forecasts) = player.playedOut(
+        seen,
+        legal,
+        moves,
+        deals: all ? judgeDeals : deals,
+        // Other deals for the judge: the seeds of the players are below 2^32.
+        seed: all ? seed + (1 << 32) : seed,
       );
+      return (moves: moves, chances: chances, forecasts: forecasts);
     };
   }
 }

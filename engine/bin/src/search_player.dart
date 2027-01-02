@@ -11,6 +11,24 @@ import 'playouts.dart';
 /// the game (0 to 1) by output of the network after each move it played out.
 typedef Searched = ({Action move, Map<int, double> chances});
 
+/// How a hand ends after a move, over all its playouts: the share the player
+/// wins in percent, and the points on average when it wins and when it loses.
+/// All rounded, 0 for what never happens.
+typedef Forecast = ({int won, int gain, int loss});
+
+/// The forecast of playouts that gave the player [points].
+Forecast forecastOf(List<int> points) {
+  final gains = [for (final p in points) if (p > 0) p];
+  final losses = [for (final p in points) if (p < 0) -p];
+  int average(List<int> of) =>
+      of.isEmpty ? 0 : (of.reduce((a, b) => a + b) / of.length).round();
+  return (
+    won: (100 * gains.length / points.length).round(),
+    gain: average(gains),
+    loss: average(losses),
+  );
+}
+
 /// Plays the best moves of [net] out on [deals] hands that [guesser] deals and
 /// takes the best by chance to win the game, if it is more than one standard
 /// error ahead of the network's favourite. The bot that `search_games.dart`
@@ -49,13 +67,16 @@ final class SearchPlayer {
     final moves = legal.length == 1 ? legal : candidates(seen, legal);
     if (moves.length == 1) return (move: moves.single, chances: const {});
 
-    final results = _stepsAfter(
-      seen,
-      legal,
-      moves,
-      deals: deals,
-      seed: dealSeed(seen.view),
-    );
+    final results = [
+      for (final points in _pointsAfter(
+        seen,
+        legal,
+        moves,
+        deals: deals,
+        seed: dealSeed(seen.view),
+      ))
+        _steps(points, seen.view),
+    ];
     var best = 0;
     var bestLead = 0.0;
     for (var i = 1; i < moves.length; i++) {
@@ -78,28 +99,30 @@ final class SearchPlayer {
       Random(seed * 100003 + view.handNo * 1009 + view.history.length)
           .nextInt(1 << 32);
 
-  /// The chance to win after each of [moves], all on the same [deals]. [legal]
-  /// are all legal moves of [seen], without big gin.
-  List<double> chancesAfter(
+  /// The chance to win and the forecast after each of [moves], all on the same
+  /// [deals]. [legal] are all legal moves of [seen], without big gin.
+  ({List<double> chances, List<Forecast> forecasts}) playedOut(
     SeatKnowledge seen,
     List<Action> legal,
     List<Action> moves, {
     required int deals,
     required int seed,
-  }) => [
-    for (final steps in _stepsAfter(
-      seen,
-      legal,
-      moves,
-      deals: deals,
-      seed: seed,
-    ))
-      _chance(steps),
+  }) {
+    final points = _pointsAfter(seen, legal, moves, deals: deals, seed: seed);
+    return (
+      chances: [for (final of in points) _chance(_steps(of, seen.view))],
+      forecasts: [for (final of in points) forecastOf(of)],
+    );
+  }
+
+  /// The chance to win after each of [points], in the steps of [WinChances].
+  List<int> _steps(List<int> points, PlayerView view) => [
+    for (final p in points) winStepsAfter(p, view, winChances),
   ];
 
-  /// Per move of [moves] the chance to win on each of the same [deals], in the
-  /// steps of [WinChances].
-  List<List<int>> _stepsAfter(
+  /// Per move of [moves] the points the player gets on each of the same
+  /// [deals].
+  List<List<int>> _pointsAfter(
     SeatKnowledge seen,
     List<Action> legal,
     List<Action> moves, {
@@ -115,12 +138,7 @@ final class SearchPlayer {
     return [
       for (var i = 0; i < moves.length; i++)
         [
-          for (var n = 0; n < deals; n++)
-            winStepsAfter(
-              out[2 * (n * moves.length + i)],
-              seen.view,
-              winChances,
-            ),
+          for (var n = 0; n < deals; n++) out[2 * (n * moves.length + i)],
         ],
     ];
   }

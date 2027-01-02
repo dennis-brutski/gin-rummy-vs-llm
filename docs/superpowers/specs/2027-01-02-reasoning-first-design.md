@@ -1,6 +1,7 @@
 # Design: a model that reasons before its move
 
-**Status: approved by the owner on 2027-01-02.** Plan: `../plans/2027-01-02-reasoning-first-trial.md`.
+**Status: approved by the owner on 2027-01-02; facts that look ahead, the forecast and the run without
+cards added the same day with the owner's yes (see What the first games showed).** Plan: `../plans/2027-01-02-reasoning-first-trial.md`.
 Written 2027-01-02 from a brainstorm with the owner. It replaces the decision of
 `2026-12-16-text-moves-and-reasons-design.md` that a reason comes after the move.
 
@@ -68,16 +69,19 @@ stock
 you 3c 5d 8s 9c 9h Td Th Jh Qh Kd Ks
 meld 9h Th Jh Qh
 holds As
-Ks 45 5 2
-8s 47 6 4
-Kd 45 5 2
+Ks 45 5 2 0 0 40
+8s 47 6 4 0 0 41
+Kd 45 5 2 0 0 40
+Ks 58 15 11
+8s 55 15 12
+Kd 57 15 11
 Ks 0
-8s -3
-Kd -1
+8s -30
+Kd -10
 Ks
 ```
 
-(The facts are computed from the rules; the three values are made up.)
+(The facts are computed from the rules; the forecasts and values are made up.)
 
 1. **Given by the game, not learned:** the score, all visible moves, the card drawn, and the player's
    own hand before each real decision. A player always sees their hand, so this is no hint. It saves
@@ -85,10 +89,14 @@ Ks
 2. **Facts, written by the model:** its melds; cards the opponent surely holds; then one line per
    candidate move with the deadwood after it, how many unseen cards would then complete a meld, and
    how many melds the opponent could still make with the thrown card from cards we have not seen or
-   know they hold.
-3. **Values, written by the model:** per candidate, the win chance compared with the best, in whole
-   points. 0 is the best. All facts stand before all values, so a value can use every fact.
-4. **The move.** Only legal moves can be written.
+   know they hold. Then a look at the next card: how many unseen cards would let it knock, how many
+   would give gin, and the average deadwood after it.
+3. **Forecasts, written by the model:** per candidate, how the hand ends in the bot's 960 imagined
+   deals: the percentage won, the average points when it is won, and when it is lost.
+4. **Values, written by the model:** per candidate, the win chance compared with the best, in tenths of
+   a point. 0 is the best. All facts and forecasts stand before all values, so a value can use them.
+   A value is learned together with its neighbours, and written as the average of what is likely.
+5. **The move.** Only legal moves can be written.
 
 Draws use the same form with the candidates `take` and `stock` (or `pass`). The facts of `take` are
 those after the best discard that follows. Knocking is a candidate of its own, such as `knock 8s`.
@@ -101,17 +109,35 @@ They are listed in random order, so that the first line never gives the answer a
 the longer worksheet of this design. The trial uses one token per piece if it learns as well (see
 Runs). Our own code then turns tokens into cards for people to read.
 
+## What the first games showed
+
+Measured on 2027-01-02 on 20 recorded games with 1,788 real decisions. A small network chose the move
+from the facts alone, tested on games it had not seen:
+
+| What it can use | Win chance lost, points |
+|---|---|
+| always the lowest deadwood | 0.43 |
+| deadwood, useful cards, danger (the first version) | 0.41 ± 0.03 |
+| the same and the look at the next card | 0.30 ± 0.02 |
+| the bot's network without search, which sees all cards | 0.23 ± 0.02 |
+
+- So the first version gave the model little reason for its move. The facts still do not explain
+  everything: the model must also judge from the cards.
+- **Whole points are too coarse:** in 32% of the decisions two moves would share the best value. In
+  tenths it is 4%.
+- **1,500 judged decisions show only gains above about 0.055 points,** 4,000 show 0.035.
+
 ## Data
 
 - **Games:** `big1024-r4` plays itself. Every candidate of every real decision is played out on the
   same 960 imagined deals. 60 deals are not enough: their values turned out to be mostly noise
   (`docs/training/2026-12-learning-from-search.md`).
-- **Training:** about 20,000 real decisions, about 220 games, seeds from 7,000,000.
-- **Judging:** 2,000 real decisions from other games, seeds from 9,300,000. Every legal move is
+- **Training:** about 60,000 real decisions, about 700 games, seeds from 7,000,000, one pass. That takes
+  as long as three passes over 20,000.
+- **Judging:** 4,500 real decisions from other games, seeds from 9,300,000. Every legal move is
   played out on 2,000 deals with other random numbers. 500 of them choose the settings, the other
-  1,500 give the result.
-- **Where:** the main PC, on the processor. My estimate is one to two hours for training data and one for
-  judging. Time 5 games first.
+  4,000 give the result.
+- **Where:** the main PC, on the processor. 20 games took 4.5 minutes, so 700 take about 2.5 hours.
 - **Suits swapped:** the four suits are equal in gin, and swapping them was the clearest gain for our
   small network. Each pass over the data uses other suits.
 
@@ -125,6 +151,7 @@ All training runs on the RTX 3080, with the settings of the second speed test
 | **Move only** | the move | the one to beat |
 | **Values only** | values, move | do the facts help? |
 | **Worksheet** | facts, values, move | does reasoning help? |
+| **Worksheet, partly without cards** | the same; in a quarter of the training texts the cards are left out and the facts given | does it make the values follow the facts? |
 | **Today's format** | a letter, with today's prompt and LoRA | does the new text lose anything? |
 
 - The same games, decisions and number of passes for all. "Move only" and "Today's format" learn from
@@ -143,13 +170,13 @@ All training runs on the RTX 3080, with the settings of the second speed test
 
 ## Judging
 
-For each of the 1,500 decisions the model gets the recorded hand so far, with the correct earlier
+For each of the 4,000 decisions the model gets the recorded hand so far, with the correct earlier
 worksheets, and writes its own from there.
 
 1. **Win chance lost,** per run and per kind of decision (draw, discard, knock).
 2. **True facts:** the share of fact lines that are completely right.
 3. **Do the facts matter?** In the worksheet so far, change one fact of the model's favourite for the
-   worse (deadwood up, useful cards to 0, or danger to the highest) and let it write the values. Its
+   worse (such as deadwood up, useful cards to 0, or danger to the highest) and let it write the values. Its
    value should fall. The same with a change for another candidate, whose value should then fall
    instead.
 
@@ -168,7 +195,7 @@ Changing the values themselves proves nothing: a move that follows the highest v
 The limits are my proposals.
 
 - **All pass:** go on with B.
-- **The first is unclear:** once more with 100,000 decisions.
+- **The first is unclear:** once more with 200,000 decisions.
 - **Better than move only, not than values only:** the values help, the facts are decoration. We stop
   and talk about it.
 - **No gain, but true facts that matter:** honest reasoning that does not improve play. The owner
@@ -203,6 +230,10 @@ The limits are my proposals.
 
 Read through NotebookLM, not in full:
 
+- [Markovian Transformers](https://arxiv.org/abs/2404.18988): an answer that sees only the reasoning
+  depends on it more, mostly at some cost in accuracy. Hence the run partly without cards.
+- [Counterfactual Sensitivity](https://arxiv.org/abs/2509.01544): training on changed reasoning made
+  answers follow it. Not used: a changed fact would need a new true value.
 - [Verifiable Process Supervision](https://arxiv.org/abs/2605.12519): rewarding only good answers made
   reasoning false; checking each claim kept it true.
 - [DeepMind board games](https://arxiv.org/abs/2412.12119): a search written as text made play stronger,
@@ -210,6 +241,8 @@ Read through NotebookLM, not in full:
 - [Procedure Cloning](https://arxiv.org/abs/2205.10816): copying the expert's steps beat copying only
   its moves.
 - [Master Distillation](https://arxiv.org/abs/2603.20510): full training beat LoRA in a 4B chess model.
+- [Stop Regressing](https://arxiv.org/abs/2403.03950) (search summary only): learning a value as a
+  smoothed distribution over numbers beat learning it as one number.
 - [Ashkboos et al.](https://arxiv.org/abs/2611.17072): the earlier design misread it. The drop from 83%
   to 70–74% is for answers scored without writing the reasoning. Written freely, accuracy was about
   level (80.6% against 76–81%).

@@ -17,7 +17,7 @@ import sys
 import tempfile
 import time
 
-from gin_train.worksheet import FACTS, FORMATS, SUITS, VOCAB, move_target, prompts, read_answer, read_hands, render, worsen
+from gin_train.worksheet import FACTS, FORMATS, LOWEST, SUITS, VOCAB, move_target, prompts, read_answer, read_hands, render, worsen
 from train import commit, sha256
 
 os.environ.setdefault('TRITON_DEFAULT_FP_FUSION', '1')  # as train.py
@@ -29,6 +29,7 @@ WARM_UP = 0.03
 CHOOSE = 500
 WORSE = 300  # decisions whose facts are made worse
 TOGETHER = 64  # answers written at once
+SPREAD = 3  # tenths of a point: about the error of a value from 960 deals
 CARDS = set(VOCAB[:52])
 
 
@@ -51,10 +52,18 @@ class Words:
             self._rows = {k: tuple(place[t] for t in of) for k, of in ids.items()}
         (self.end,) = self._rows['\n', False]
         self.heads = [self._rows[w, True] for w in ('meld', 'holds')]
+        # With a row per number a value is learned with its neighbours, and written as the average of what is likely.
+        self.values = {self._rows[str(n), False][0]: n for n in range(LOWEST, 1)} if mode == 'own' else {}
         self.numbers = {self._rows[w, False][0] for w in VOCAB if w.lstrip('-').isdigit()}
 
     def word(self, word, first):
         return self._rows[word, first]
+
+    def near(self, value):
+        """The rows of the values around `value` and their probabilities, which average to `value`."""
+        reach = min(-value, value - LOWEST, 3 * SPREAD)
+        shares = {value + d: math.exp(-d * d / (2 * SPREAD * SPREAD)) for d in range(-reach, reach + 1)}
+        return [(self._rows[str(n), False][0], p / sum(shares.values())) for n, p in shares.items()]
 
     def encode(self, words):
         rows, first = [], True
@@ -83,13 +92,17 @@ class Words:
         return options
 
 
-def example(hand, fmt, rng, temperature, words):
-    """(rows, what to learn as (place, row, probability)) of one hand, with suits swapped by `rng`."""
+def example(hand, fmt, rng, temperature, words, hide=0.0):
+    """(rows, what to learn as (place, row, probability)) of one hand, with suits swapped by `rng`.
+
+    `hide` is the chance that the cards are left out, so that the values can only come from the facts.
+    """
+    hidden = rng.random() < hide
     suits = ''.join(rng.sample(SUITS, 4))
     swap = dict(zip(SUITS, suits))
     sheets = iter([s['sheet'] for s in hand['steps'] if 'sheet' in s])
     rows, learn = [], []
-    for piece in render(hand, fmt, rng, suits):
+    for piece in render(hand, fmt, rng, suits, hidden):
         new = words.encode(piece.words)
         soft = 0
         if piece.kind == 'move':
@@ -102,6 +115,9 @@ def example(hand, fmt, rng, temperature, words):
                     learn += [(len(rows) + k, t[k], p / sum(fits.values())) for t, p in fits.items()]
         if piece.kind != 'given':
             learn += [(len(rows) + k, new[k], 1.0) for k in range(soft, len(new))]
+        if piece.kind == 'value' and words.values:
+            learn.remove((len(rows) + len(new) - 2, new[-2], 1.0))
+            learn += [(len(rows) + len(new) - 2, row, p) for row, p in words.near(int(piece.words[-2]))]
         rows += new
     return rows, learn
 
@@ -158,6 +174,14 @@ class ExactAdamW:
                 p.grad = None
 
 
+def first_heavy(pieces):
+    """The average of a word's pieces, the first ones counting more: else 12 and 21 would start as the same word."""
+    import torch
+
+    weights = torch.arange(len(pieces), 0, -1.0)
+    return (weights[:, None] * pieces).sum(0) / weights.sum()
+
+
 class Model:
     """The layers of Qwen3.5 with a small table of `words` instead of its own, which also gives the output."""
 
@@ -175,7 +199,7 @@ class Model:
         else:
             base = AutoModelForCausalLM.from_pretrained(BASE, dtype=torch.bfloat16)
         known = base.get_input_embeddings().weight.detach().float()
-        self.table = torch.nn.Parameter(torch.stack([known[p].mean(0) for p in self.words.pieces]).to(device))
+        self.table = torch.nn.Parameter(torch.stack([first_heavy(known[p]) for p in self.words.pieces]).to(device))
         self.body = base.model
         self.body.embed_tokens = None  # the large table can stay off the card
         self.body.to(device)
@@ -201,7 +225,8 @@ class Model:
         return -(logp[which, row] * torch.tensor(p, device=self.device)).sum() / len(places)
 
     def write(self, asked, fmt, limit, tell=None):
-        """The rows the model writes after each of `asked`, (rows, legal moves as rows), always its likeliest one."""
+        """The rows the model writes after each of `asked`, (rows, legal moves as rows), always its likeliest one,
+        but for a value the average of the likely ones."""
         import torch
 
         answers = [None] * len(asked)
@@ -238,6 +263,8 @@ class Model:
             logits = (hidden.float() @ self.table.T).masked_fill(barred.to(self.device), -math.inf)
             picked = logits.argmax(-1).tolist()
             for i in list(open_):
+                if picked[i] in self.words.values and lines[i] in asked[i][1]:
+                    picked[i] = self.average(logits[i])
                 answers[i].append(picked[i])
                 if picked[i] != self.words.end:
                     lines[i] += (picked[i],)
@@ -254,6 +281,12 @@ class Model:
             ).last_hidden_state[:, -1]
             place = place + 1
         return answers
+
+    def average(self, logits):
+        """The row of the average value by `logits`."""
+        rows, numbers = zip(*self.words.values.items())
+        shares = logits[list(rows)].double().softmax(-1).tolist()
+        return rows[numbers.index(round(sum(n * p for n, p in zip(numbers, shares))))]
 
     def save(self, path):
         from safetensors.torch import save_file
@@ -336,7 +369,8 @@ def train(model, hands, args):
     losses, decisions, tokens, started, tell = [], 0, 0, time.monotonic(), progress('training, step')
     for n, step in enumerate(steps, start=1):
         batch = [
-            example(hands[i], args.format, random.Random(f'{args.seed}-{of}-{i}'), args.temperature, model.words) for of, i in step
+            example(hands[i], args.format, random.Random(f'{args.seed}-{of}-{i}'), args.temperature, model.words, args.hide)
+            for of, i in step
         ]
         share = min(n / warm_up, 0.5 + 0.5 * math.cos(math.pi * max(0, n - warm_up) / max(1, len(steps) - warm_up)))
         loss = model.loss(batch)
@@ -394,12 +428,13 @@ def judge(model, hands, args):
     written = [words.decode(rows) for rows in written]
     answers = [read_answer(w, sheet, fmt) for w, (_, _, sheet, _, _) in zip(written, of)]
 
+    name = fmt + (f' {args.words}' if args.words != 'own' else '') + (f' hide {args.hide:g}' if args.hide else '')
     lines, choosing, last = [], True, None
     for (hand, place, sheet, _, _), a in zip(of, answers):
         if hand['seed'] != last:  # never splits a game
             choosing, last = choosing and len(lines) < args.choose_first, hand['seed']
         lines.append((choosing, {
-            'run': f'{fmt}' if args.words == 'own' else f'{fmt} {args.words}', 'run_seed': args.seed, 'seed': hand['seed'],
+            'run': name, 'run_seed': args.seed, 'seed': hand['seed'],
             'hand': hand['hand'], 'seat': hand['seat'], 'step': place, 'kind': kind_of(sheet['judge']['moves']), 'lost': a.lost,
         }))
     first = [line for chosen, line in lines if chosen]
@@ -409,8 +444,14 @@ def judge(model, hands, args):
         decisions_choose=len(first), lost_choose=mean([x['lost'] for x in first]),
         decisions=len(rest), lost=mean([x['lost'] for x in rest]),
         lost_by_kind={k: mean([x['lost'] for x in rest if x['kind'] == k]) for k in ('draw', 'discard', 'knock')},
+        # Of the answers with values, how often the move is one with the highest value.
+        follows=mean([a.values.get(' '.join(a.move)) == max(a.values.values()) for a in answers if a.move and a.values]),
         no_legal_move=sum(a.move is None for a in answers),
         true_lines=sum(a.true_lines for a in answers) / facts if facts else None,
+        won_off=mean([
+            abs(f[0] - sheet['judge']['forecasts'][sheet['judge']['moves'].index(m.split())][0])
+            for a, (_, _, sheet, _, _) in zip(answers, of) for m, f in a.forecasts.items()
+        ]),
         samples=[{'wrote': ' '.join(w), 'lost': a.lost} for w, a in zip(written[:10], answers)],
     )
     if fmt == 'worksheet':
@@ -490,13 +531,17 @@ def report(record):
         if j[count]:
             print(f'{name}: loses {j[lost]:.2f} points a decision over {j[count]} decisions')
     print(f'no legal move: {j["no_legal_move"]}')
+    if j['follows'] is not None:
+        print(f'move has the highest value it wrote: {j["follows"]:.1%}')
     if j['true_lines'] is not None:
         print(f'fact lines completely true: {j["true_lines"]:.1%}')
+    if j['won_off'] is not None:
+        print(f'forecast share won: off by {j["won_off"]:.1f} points on average')
     for key, c in j.get('worse_facts', {}).items():
         print(f'value falls with a worse fact, {key}: {c["fell"] / c["tried"]:.0%} of {c["tried"]}')
 
 
-def check_one(fmt, mode):
+def check_one(fmt, mode, hide):
     """One format with a tiny untrained model and the hands of the tests."""
     import torch
 
@@ -511,7 +556,7 @@ def check_one(fmt, mode):
             with open(paths[use], 'w', encoding='utf-8') as f:
                 f.writelines(json.dumps({**h, 'seed': seed + i}) + '\n' for i, h in enumerate(hands))
         args = parse(['--train', paths['train'], '--choose', paths['choose'], '--format', fmt, '--words', mode, '--lr', '1e-4',
-                      '--passes', '12', '--out', os.path.join(folder, 'run')])
+                      '--passes', '12', '--hide', str(hide), '--out', os.path.join(folder, 'run')])
         args.choose_first = 1
         model, record = run(args, tiny=True)
         losses = record['training']['losses']
@@ -535,7 +580,11 @@ def check_one(fmt, mode):
             line = ()
             for k, row in enumerate(answer):
                 options = words.allowed(line, moves, fmt) or range(len(words.names))
-                assert row == max(options, key=logits[len(rows) + k - 1].tolist().__getitem__), 'the saved state is wrong'
+                want = max(options, key=logits[len(rows) + k - 1].tolist().__getitem__)
+                if want in words.values and line in moves:
+                    want = model.average(logits[len(rows) + k - 1].masked_fill(
+                        torch.tensor([r not in options for r in range(len(words.names))], device=model.device), -math.inf))
+                assert row == want, 'the saved state is wrong'
                 line = () if row == words.end else (*line, row)
         again = Model(mode, model.device, tiny=True)
         again.read(os.path.join(args.out, 'weights.safetensors'))
@@ -547,7 +596,7 @@ def check():
     import concurrent.futures
     import multiprocessing
 
-    parts = [('worksheet', 'own'), ('worksheet', 'letters'), ('move', 'letters'), ('values', 'own')]
+    parts = [('worksheet', 'own', 0), ('worksheet', 'letters', 0.5), ('move', 'letters', 0), ('values', 'own', 0)]
     with concurrent.futures.ProcessPoolExecutor(len(parts), multiprocessing.get_context('spawn')) as pool:
         for part, done in [(part, pool.submit(check_one, *part)) for part in parts]:
             done.result()
@@ -564,11 +613,14 @@ def parse(argv):
     parser.add_argument('--out', required=True)
     parser.add_argument('--seed', type=int, default=1)
     parser.add_argument('--words', choices=('own', 'letters'), default='own', help="one row per word, or the base model's tokens (own)")
-    parser.add_argument('--passes', type=int, default=3, help='passes over the hands (3)')
+    parser.add_argument('--passes', type=int, default=1, help='passes over the hands (1)')
+    parser.add_argument('--hide', type=float, default=0, help='share of the worksheets trained without the cards, 0 to 1 (0)')
     parser.add_argument('--temperature', type=float, default=2, help='of the move targets, in points (2)')
     args = parser.parse_args(argv)
     if args.lr <= 0 or args.temperature <= 0 or args.passes < 1:
         parser.error('--lr and --temperature must be above 0, --passes at least 1')
+    if not 0 <= args.hide <= 1 or args.hide and args.format != 'worksheet':
+        parser.error('--hide must be 0 to 1, and is only for worksheets')
     args.choose_first = CHOOSE
     return args
 

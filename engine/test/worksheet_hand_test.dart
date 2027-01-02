@@ -4,6 +4,7 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:test/test.dart';
 
 import '../bin/src/record_worksheets_command.dart';
+import '../bin/src/search_player.dart';
 import '../bin/src/worksheet_hand.dart';
 
 List<Card> h(String s) => Card.parseAll(s);
@@ -76,10 +77,16 @@ void main() {
   final drawSheet = (
     moves: [TakeDiscard(c('9♠')), const DrawStock()],
     chances: [0.59, 0.61],
+    forecasts: [(won: 57, gain: 14, loss: 11), (won: 58, gain: 15, loss: 11)],
   );
   final throwSheet = (
     moves: [Discard(c('K♠')), Discard(c('K♦')), Discard(c('8♠'))],
     chances: [0.61, 0.60, 0.58],
+    forecasts: [
+      (won: 58, gain: 15, loss: 11),
+      (won: 57, gain: 15, loss: 11),
+      (won: 55, gain: 15, loss: 12),
+    ],
   );
 
   test('a card is its rank and its suit as letters', () {
@@ -100,22 +107,32 @@ void main() {
         '"hand":["3c","9c","5d","Td","9h","Th","Jh","Qh","8s","Ks"],'
         '"melds":[["9h","Th","Jh","Qh"]],"holds":["As"],'
         '"moves":[["take"],["stock"]],'
-        '"facts":[[26,6,4],[45,5,0]],'
+        '"facts":[[26,6,4,0,0,21],[45,5,0,0,0,40]],'
+        '"forecasts":[[57,14,11],[58,15,11]],'
         '"chances":[0.59,0.61]}},'
         '{"saw":["+","Kd"]},'
         '{"do":["Ks"],"sheet":{'
         '"hand":["3c","9c","5d","Td","Kd","9h","Th","Jh","Qh","8s","Ks"],'
         '"melds":[["9h","Th","Jh","Qh"]],"holds":["As"],'
         '"moves":[["Ks"],["Kd"],["8s"]],'
-        '"facts":[[45,5,2],[45,5,2],[47,6,4]],'
+        '"facts":[[45,5,2,0,0,40],[45,5,2,0,0,40],[47,6,4,0,0,41]],'
+        '"forecasts":[[58,15,11],[57,15,11],[55,15,12]],'
         '"chances":[0.61,0.6,0.58]}}]}';
     expect(jsonEncode(mine.toJson()), expected);
+  });
+
+  test('a forecast is the share won and the average of won and lost '
+      'points', () {
+    expect(forecastOf([10, 25, 0, -7, -8, 12]), (won: 50, gain: 16, loss: 8));
+    expect(forecastOf([-7]), (won: 0, gain: 0, loss: 7));
+    expect(forecastOf([30, 31]), (won: 100, gain: 31, loss: 0));
   });
 
   test('a judged sheet also has the facts and chances of its moves', () {
     final judge = (
       moves: [const DrawStock(), TakeDiscard(c('9♠'))],
       chances: [0.5, 0.25],
+      forecasts: [(won: 50, gain: 9, loss: 8), (won: 25, gain: 7, loss: 20)],
     );
     final [mine, _] = play(
       start(),
@@ -130,8 +147,12 @@ void main() {
         ['take'],
       ],
       'facts': [
-        [45, 5, 0],
-        [26, 6, 4],
+        [45, 5, 0, 0, 0, 40],
+        [26, 6, 4, 0, 0, 21],
+      ],
+      'forecasts': [
+        [50, 9, 8],
+        [25, 7, 20],
       ],
       'chances': [0.5, 0.25],
     });
@@ -151,7 +172,14 @@ void main() {
       ],
       sheets: {
         3: throwSheet,
-        7: (moves: [Discard(c('K♣')), Discard(c('K♦'))], chances: [0.5, 0.4]),
+        7: (
+          moves: [Discard(c('K♣')), Discard(c('K♦'))],
+          chances: [0.5, 0.4],
+          forecasts: [
+            (won: 50, gain: 9, loss: 8),
+            (won: 40, gain: 9, loss: 8),
+          ],
+        ),
       },
     );
     final holds = [
@@ -288,6 +316,7 @@ void main() {
       return (
         moves: moves,
         chances: [for (var i = 0; i < moves.length; i++) 0.25 + i / 100],
+        forecasts: [for (final _ in moves) (won: 50, gain: 9, loss: 8)],
       );
     }
 

@@ -53,14 +53,27 @@ const runs = 'A♣ 2♣ 3♣ 5♦ 6♦ 7♦ 9♥ 10♥ J♥ 4♠';
 MoveFacts facts(PlayerView view, Action move) =>
     factsAfter(SeatKnowledge.of(view), move);
 
-MoveFacts f(int deadwood, int useful, int danger) =>
-    (deadwood: deadwood, useful: useful, danger: danger);
+MoveFacts f(
+  int deadwood,
+  int useful,
+  int danger, {
+  int knock = 0,
+  int gin = 0,
+  required int next,
+}) => (
+  deadwood: deadwood,
+  useful: useful,
+  danger: danger,
+  knock: knock,
+  gin: gin,
+  next: next,
+);
 
 void main() {
-  test('deadwood, useful cards and danger of a discard', () {
-    expect(facts(kings, Discard(c('K♠'))), f(45, 5, 2));
-    expect(facts(kings, Discard(c('8♠'))), f(47, 6, 4));
-    expect(facts(kings, Discard(c('K♦'))), f(45, 5, 2));
+  test('deadwood, useful cards, danger and the next card after a discard', () {
+    expect(facts(kings, Discard(c('K♠'))), f(45, 5, 2, next: 40));
+    expect(facts(kings, Discard(c('8♠'))), f(47, 6, 4, next: 41));
+    expect(facts(kings, Discard(c('K♦'))), f(45, 5, 2, next: 40));
   });
 
   test('a card the opponent holds is not useful, but counts for danger', () {
@@ -72,18 +85,18 @@ void main() {
     // The A♠ and the 4♠ would complete the run.
     expect(facts(view, Discard(c('K♦'))).useful, 1);
     // Three sets of aces, two with the A♠, and A♥ 2♥ 3♥.
-    expect(facts(view, Discard(c('A♥'))), f(64, 1, 4));
+    expect(facts(view, Discard(c('A♥'))), f(64, 1, 4, next: 61));
   });
 
   test('a knock has the facts of its discard', () {
     final view = viewOf('$runs K♠');
-    expect(facts(view, Knock(c('K♠'))), f(4, 5, 4));
-    expect(facts(view, Discard(c('K♠'))), f(4, 5, 4));
+    expect(facts(view, Knock(c('K♠'))), f(4, 5, 4, knock: 41, gin: 5, next: 3));
+    expect(facts(view, Discard(c('K♠'))), f(4, 5, 4, knock: 41, gin: 5, next: 3));
   });
 
   test('take: the facts after the best discard, never the taken card', () {
     // Throwing the K♠ leaves as much as the 10♦ does, but more useful cards.
-    expect(facts(beforeDraw, TakeDiscard(c('9♠'))), f(26, 6, 4));
+    expect(facts(beforeDraw, TakeDiscard(c('9♠'))), f(26, 6, 4, next: 21));
     // Throwing the K♠ again would leave 4; the 4♠ is the best other card.
     final upcard = viewOf(
       runs,
@@ -91,12 +104,12 @@ void main() {
       history: const [],
       phase: Phase.upcard,
     );
-    expect(facts(upcard, TakeUpcard(c('K♠'))), f(10, 5, 6));
+    expect(facts(upcard, TakeUpcard(c('K♠'))), f(10, 5, 6, knock: 41, gin: 5, next: 6));
   });
 
   test('stock and pass: the hand as it is, danger 0', () {
-    expect(facts(beforeDraw, const DrawStock()), f(45, 5, 0));
-    expect(facts(beforeDraw, const PassUpcard()), f(45, 5, 0));
+    expect(facts(beforeDraw, const DrawStock()), f(45, 5, 0, next: 40));
+    expect(facts(beforeDraw, const PassUpcard()), f(45, 5, 0, next: 40));
   });
 
   test('facts do not depend on what the player cannot see', () {

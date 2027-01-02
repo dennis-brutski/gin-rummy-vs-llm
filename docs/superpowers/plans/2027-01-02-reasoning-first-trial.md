@@ -10,12 +10,14 @@
 
 **Spec:** `docs/superpowers/specs/2027-01-02-reasoning-first-design.md`
 
+> **Changed on 2027-01-02 after Tasks 1 and 2 were merged:** each move has six facts and a forecast, values are in tenths of a point, and there are about 60,000 training and 4,500 judged decisions. The format below is the new one; Tasks 1 and 2 describe the first version. The reasons are in the spec.
+
 Tasks 1 and 2 are factory issues and don't wait for each other: the format below is their contract. Task 3 needs PyTorch and the second speed test (`train/speed_spike2.py`, branch `spike/train-speed`), which the factory has not. Task 4 needs both PCs. Both are done by hand.
 
 ## Global Constraints
 
 - Facts come only from what the player saw (`PlayerView`).
-- Training: about 20,000 real decisions, seeds from 7,000,000, 960 deals per candidate. Judging: 2,000 real decisions, seeds from 9,300,000, every legal move on 2,000 deals with other random numbers; the first 500 choose settings, the other 1,500 give the result.
+- Training: about 60,000 real decisions, seeds from 7,000,000, 960 deals per candidate. Judging: 4,500 real decisions, seeds from 9,300,000, every legal move on 2,000 deals with other random numbers; the first 500 choose settings, the other 4,000 give the result.
 - Win chances are 0 to 1 in files. Values and "win chance lost" are in percentage points.
 - Candidates: the network's 2 to 4 best moves, plus knocking when possible.
 - Three random seeds per run; the same data and passes for all runs.
@@ -34,15 +36,16 @@ One JSON object per line, for each hand and seat with at least one real decision
     "hand": ["3c","5d","9c","Td","Kd","9h","Th","Jh","Qh","8s","Ks"],
     "melds": [["9h","Th","Jh","Qh"]], "holds": ["As"],
     "moves": [["Ks"], ["Kd"], ["8s"]],
-    "facts": [[45,5,2], [45,5,2], [47,6,4]],
+    "facts": [[45,5,2,0,0,40], [45,5,2,0,0,40], [47,6,4,0,0,41]],
+    "forecasts": [[58,15,11], [57,15,11], [55,15,12]],
     "chances": [0.61, 0.60, 0.58]}}]}
 ```
 
 - `scores`: this seat's first. Lists of cards are in deck order.
 - `saw`: `up X` (the upcard, always first), `opp pass`, `opp take`, `opp stock`, `opp X` (its discard), `+ X` (this seat's card from the stock). The move that ends a hand is left out if the opponent made it.
 - `do`: `stock`, `take`, `pass`, `X` (discard), `knock X`, `gin X`, `gin` (big gin).
-- `sheet`: only at real decisions. `moves` are the candidates, the network's favourite first. `facts` are deadwood, useful cards, danger. `do` is the candidate with the highest chance, the first one on a tie.
-- `judge`: in some sheets of a judging file, `{"moves", "facts", "chances"}` for **every** legal move.
+- `sheet`: only at real decisions. `moves` are the candidates, the network's favourite first. `facts` are deadwood, useful cards, danger, cards that let it knock, cards that give gin, and deadwood after the next card. `forecasts` are the percentage of hands won, and the average points when won and when lost. `do` is the candidate with the highest chance, the first one on a tie.
+- `judge`: in some sheets of a judging file, `{"moves", "facts", "forecasts", "chances"}` for **every** legal move.
 
 **Real decision:** the discard phase when neither `Gin` nor `BigGin` is legal; the upcard and draw phases when the face-up card may be taken and is one of `completingCards(hand)`. In any other draw the player does not take. Gin is always taken.
 
@@ -51,6 +54,7 @@ One JSON object per line, for each hand and seat with at least one real decision
 - *deadwood:* `deadwoodOf(hand)`.
 - *useful:* how many cards of `completingCards(hand)` are in `SeatKnowledge.unseen`.
 - *danger:* of the sets of three and runs of three that contain the thrown card, how many have both other cards in `unseen` or `opponentHolds`. 0 to 6.
+- *knock, gin, next:* for every card of `unseen` the least deadwood after drawing it and throwing one card: how many cards leave at most 10, how many leave 0, and the average, rounded.
 - `knock X`: as the discard of X. `take`: the facts after the best discard that follows, which is the one with the least deadwood, then the most useful cards, then the first in deck order; never the taken card. `stock` and `pass`: the hand as it is, danger 0.
 
 ## Review Focus
@@ -251,12 +255,12 @@ def test_compare_refuses_other_decisions(self)
 
 ```
 uv run worksheets.py --train worksheets.jsonl --choose worksheets-choose.jsonl --format worksheet --lr 1e-5 --seed 1 --out runs/ws/worksheet-1
-  [--words letters|own] [--passes 3] [--temperature 2] [--check]
+  [--words letters|own] [--hide 0.25] [--passes 1] [--temperature 2] [--check]
 ```
 
 `--out` gets the weights, `judged.jsonl` and `run.json` (settings, file hashes, speed, loss, win chance lost on the first 500 and the other 1,500 decisions, true lines, answers to worse facts).
 
-- [ ] **Step 1: Choose full training or LoRA** from the output of `speed_spike2.py`, and write the choice and its speed into the spec.
+- [x] **Step 1: Choose full training or LoRA** from the output of `speed_spike2.py`, and write the choice and its speed into the spec.
 - [ ] **Step 2: Training.** Loss on every word that is not `given`; for `move`, the first word of a real decision's move learns `move_target`. Each pass uses another order of suits. `--words own` gives each word of `VOCAB` one row in a small table that starts as the mean of its pieces in the model's own table.
 - [ ] **Step 3: Judging.** Write the answers greedily, prompts of equal length together (no filling up), and only legal words for the move. For `worksheet`, worsen each fact of its favourite once, and once that of its second choice, and count how often that candidate's value falls against the other's.
 - [ ] **Step 4: Check.** `--check` trains a few steps and judges 4 decisions. It must show: the loss falls on one repeated batch, answers written together equal answers written alone, and a saved run read again gives the same answers.
@@ -265,8 +269,8 @@ uv run worksheets.py --train worksheets.jsonl --choose worksheets-choose.jsonl -
 ### Task 4: The trial (by hand, with the owner)
 
 - [ ] **Step 1: Time it.** Record 5 games on the main PC. Expected: 220 games in at most 2 hours; else tell the owner first.
-- [ ] **Step 2: Data.** 220 games from seed 7,000,000, and judging games from seed 9,300,000 until 2,000 decisions are judged. Read 10 worksheets with the owner.
-- [ ] **Step 3: Today's format.** `llm/bin/prompts.dart` on both positions files, then `train.py --values raw --temperature 2 --epochs 3` with seeds 1 to 3. Its value lost is the win chance lost.
+- [ ] **Step 2: Data.** 700 games from seed 7,000,000, and 100 judging games from seed 9,300,000 with every second decision judged. Read 10 worksheets with the owner.
+- [ ] **Step 3: Today's format.** `llm/bin/prompts.dart` on both positions files, then `train.py --values raw --temperature 2 --epochs 1` with seeds 1 to 3. Its value lost is the win chance lost.
 - [ ] **Step 4: Settings.** `move` and `worksheet` with three learning rates each, `move` once with `--words letters`. Choose on the first 500 decisions.
-- [ ] **Step 5: The runs.** `move`, `values` and `worksheet` with seeds 1 to 3.
-- [ ] **Step 6: The verdict** against the spec's table, on the other 1,500 decisions, in `docs/training/2027-01-reasoning-first.md`. The owner decides what comes next.
+- [ ] **Step 5: The runs.** `move`, `values`, `worksheet` and `worksheet --hide 0.25` with seeds 1 to 3.
+- [ ] **Step 6: The verdict** against the spec's table, on the other 4,000 decisions, in `docs/training/2027-01-reasoning-first.md`. The owner decides what comes next.

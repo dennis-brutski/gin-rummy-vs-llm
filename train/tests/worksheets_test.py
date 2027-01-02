@@ -28,7 +28,7 @@ class WordsTest(unittest.TestCase):
             for fmt in ('move', 'values', 'worksheet'):
                 moves = {tuple(words.encode(m)) for m in judged()['steps'][-1]['sheet']['judge']['moves']}
                 for piece in render(judged(), fmt, random.Random(1)):
-                    if piece.kind not in ('fact', 'value', 'move'):
+                    if piece.kind not in ('fact', 'forecast', 'value', 'move'):
                         continue
                     line = ()
                     for row in words.encode(piece.words):
@@ -60,7 +60,29 @@ class ExampleTest(unittest.TestCase):
         words = Words('own', letters)
         pieces = render(judged(), 'worksheet', random.Random(1))
         _, learn = example(judged(), 'worksheet', random.Random(1), 2, words)
-        self.assertEqual(len(learn), sum(len(p.words) for p in pieces if p.kind != 'given'))
+        self.assertEqual(len({place for place, _, _ in learn}), sum(len(p.words) for p in pieces if p.kind != 'given'))
+
+
+    def test_hidden_cards_are_not_in_the_text(self):
+        words = Words('own', letters)
+        rows, learn = example(judged(), 'worksheet', random.Random(1), 2, words, hide=1)
+        self.assertNotIn('you', words.decode(rows))
+        # Three forecasts of 5 words, three values of 3, the move and its end.
+        self.assertEqual(len({place for place, _, _ in learn}), 15 + 9 + 2)
+
+
+    def test_a_value_learns_its_neighbours_with_the_right_average(self):
+        words = Words('own', letters)
+        for value in (0, -1, -4, -30, -199, -200):
+            near = [(words.values[row], p) for row, p in words.near(value)]
+            self.assertAlmostEqual(sum(p for _, p in near), 1)
+            self.assertAlmostEqual(sum(n * p for n, p in near), value)
+        _, learn = example(judged(), 'values', random.Random(1), 2, words)
+        totals = {}
+        for place, _, p in learn:
+            totals[place] = totals.get(place, 0) + p
+        for total in totals.values():
+            self.assertAlmostEqual(total, 1)
 
 
 class StepsTest(unittest.TestCase):
@@ -76,7 +98,7 @@ class WorseFactsTest(unittest.TestCase):
         from gin_train.worksheet import read_answer
 
         words, sheet = Words('own', letters), judged()['steps'][-1]['sheet']
-        facts = 'meld 9h Th Jh Qh \n holds As \n Ks 45 5 2 \n 8s 47 6 4 \n'.split(' ')
+        facts = 'meld 9h Th Jh Qh \n holds As \n Ks 45 5 2 9 1 40 \n 8s 47 6 4 9 1 41 \n'.split(' ')
         first = 'Ks 0 \n 8s -3 \n Ks \n'.split(' ')
 
         class Model:
@@ -91,12 +113,12 @@ class WorseFactsTest(unittest.TestCase):
     def test_counts_only_the_changed_moves_value(self):
         # The gap shrinks: that is a fall for the favourite Ks, not for 8s.
         got = self.counts('Ks 0 \n 8s -1 \n Ks \n')
-        self.assertEqual(got['favourite'], {'tried': 3, 'fell': 3})
-        self.assertEqual(got['second'], {'tried': 3, 'fell': 0})
-        self.assertEqual(got['all'], {'tried': 6, 'fell': 3})
+        self.assertEqual(got['favourite'], {'tried': 6, 'fell': 6})
+        self.assertEqual(got['second'], {'tried': 6, 'fell': 0})
+        self.assertEqual(got['all'], {'tried': 12, 'fell': 6})
 
     def test_the_same_values_are_no_fall(self):
-        self.assertEqual(self.counts('Ks 0 \n 8s -3 \n Ks \n')['all'], {'tried': 6, 'fell': 0})
+        self.assertEqual(self.counts('Ks 0 \n 8s -3 \n Ks \n')['all'], {'tried': 12, 'fell': 0})
 
 
 if __name__ == '__main__':

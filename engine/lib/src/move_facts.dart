@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'actions.dart';
 import 'card.dart';
 import 'fast_hand.dart';
@@ -8,7 +10,18 @@ import 'view.dart';
 /// What a player can count about a move: the deadwood points it leaves, how
 /// many unseen cards would then complete a meld, and in how many melds of
 /// three the opponent could use the thrown card (0 to 6).
-typedef MoveFacts = ({int deadwood, int useful, int danger});
+///
+/// Then a look at the next card it draws: how many unseen cards would let it
+/// knock, how many would give gin, and the deadwood after the best throw,
+/// averaged over all unseen cards and rounded.
+typedef MoveFacts = ({
+  int deadwood,
+  int useful,
+  int danger,
+  int knock,
+  int gin,
+  int next,
+});
 
 /// The facts of [move], from nothing but what the player has [seen].
 ///
@@ -19,11 +32,7 @@ MoveFacts factsAfter(SeatKnowledge seen, Action move) => switch (move) {
   Knock(discard: final card) ||
   Gin(discard: final card) => _afterThrow(seen, seen.hand, cardToBit(card)),
   TakeUpcard(:final card) || TakeDiscard(:final card) => _afterTake(seen, card),
-  DrawStock() || PassUpcard() || BigGin() => (
-    deadwood: deadwoodOf(seen.hand),
-    useful: _useful(seen, seen.hand),
-    danger: 0,
-  ),
+  DrawStock() || PassUpcard() || BigGin() => _facts(seen, seen.hand, 0),
 };
 
 /// Whether the player of [view], with the moves [legal], has something to
@@ -44,26 +53,46 @@ bool isRealDecision(PlayerView view, List<Action> legal) {
 /// the least deadwood, then the most useful cards, then the first.
 MoveFacts _afterTake(SeatKnowledge seen, Card taken) {
   final hand = seen.hand | cardToBit(taken);
-  MoveFacts? best;
+  ({int thrown, int deadwood, int useful})? best;
   for (final card in bitsToCards(seen.hand)) {
-    final facts = _afterThrow(seen, hand, cardToBit(card));
+    final thrown = cardToBit(card), kept = hand & ~thrown;
+    final deadwood = deadwoodOf(kept), useful = _useful(seen, kept);
     if (best == null ||
-        facts.deadwood < best.deadwood ||
-        facts.deadwood == best.deadwood && facts.useful > best.useful) {
-      best = facts;
+        deadwood < best.deadwood ||
+        deadwood == best.deadwood && useful > best.useful) {
+      best = (thrown: thrown, deadwood: deadwood, useful: useful);
     }
   }
-  return best!;
+  return _afterThrow(seen, hand, best!.thrown);
 }
 
-MoveFacts _afterThrow(SeatKnowledge seen, int hand, int thrown) {
-  final kept = hand & ~thrown;
+MoveFacts _afterThrow(SeatKnowledge seen, int hand, int thrown) =>
+    _facts(seen, hand & ~thrown, _danger(seen, thrown));
+
+MoveFacts _facts(SeatKnowledge seen, int kept, int danger) {
+  final deadwood = deadwoodOf(kept);
+  var knock = 0, gin = 0, sum = 0, cards = 0;
+  for (final drawn in bitsToCards(seen.unseen)) {
+    final left = _leastDeadwood(kept | cardToBit(drawn));
+    if (left <= 10) knock++;
+    if (left == 0) gin++;
+    sum += left;
+    cards++;
+  }
   return (
-    deadwood: deadwoodOf(kept),
+    deadwood: deadwood,
     useful: _useful(seen, kept),
-    danger: _danger(seen, thrown),
+    danger: danger,
+    knock: knock,
+    gin: gin,
+    next: cards == 0 ? deadwood : (sum / cards).round(),
   );
 }
+
+/// The deadwood of [hand] after its best throw.
+int _leastDeadwood(int hand) => [
+  for (final card in bitsToCards(hand)) deadwoodOf(hand & ~cardToBit(card)),
+].reduce(min);
 
 int _useful(SeatKnowledge seen, int hand) =>
     bitsToCards(completingCards(hand) & seen.unseen).length;

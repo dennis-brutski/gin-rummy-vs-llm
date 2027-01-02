@@ -2,8 +2,15 @@ import 'package:gin_engine/gin_engine.dart';
 import 'package:gin_engine/src/fast_hand.dart';
 import 'package:gin_engine/src/move_facts.dart';
 
-/// Moves, and the chance to win the game (0 to 1) after each.
-typedef JudgedMoves = ({List<Action> moves, List<double> chances});
+import 'search_player.dart';
+
+/// Moves, and for each the chance to win the game (0 to 1) and how the hand
+/// goes on.
+typedef JudgedMoves = ({
+  List<Action> moves,
+  List<double> chances,
+  List<Forecast> forecasts,
+});
 
 /// [card] as rank and suit in letters: `Th`, `As`.
 String cardCode(Card card) =>
@@ -88,8 +95,14 @@ Map<String, Object?> _judged(SeatKnowledge seen, JudgedMoves judged) => {
         :final deadwood,
         :final useful,
         :final danger,
+        :final knock,
+        :final gin,
+        :final next,
       ))
-        [deadwood, useful, danger],
+        [deadwood, useful, danger, knock, gin, next],
+  ],
+  'forecasts': [
+    for (final (:won, :gain, :loss) in judged.forecasts) [won, gain, loss],
   ],
   'chances': judged.chances,
 };
