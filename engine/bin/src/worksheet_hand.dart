@@ -69,9 +69,8 @@ Map<String, Object?> _sheet(
   JudgedMoves? judge,
 ) {
   final hand = bitsToCards(seen.hand);
-  final melds = [
-    for (final meld in bestMelds(hand).melds) cardsToBits(meld),
-  ]..sort((a, b) => (a & -a).compareTo(b & -b));
+  final melds = [for (final meld in bestMelds(hand).melds) cardsToBits(meld)]
+    ..sort((a, b) => (a & -a).compareTo(b & -b));
   return {
     'hand': _codes(seen.hand),
     'melds': [for (final meld in melds) _codes(meld)],
@@ -85,7 +84,11 @@ Map<String, Object?> _judged(SeatKnowledge seen, JudgedMoves judged) => {
   'moves': [for (final move in judged.moves) _words(move)],
   'facts': [
     for (final move in judged.moves)
-      if (factsAfter(seen, move) case (:final deadwood, :final useful, :final danger))
+      if (factsAfter(seen, move) case (
+        :final deadwood,
+        :final useful,
+        :final danger,
+      ))
         [deadwood, useful, danger],
   ],
   'chances': judged.chances,

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:gin_engine/gin_engine.dart';
 import 'package:test/test.dart';
 
+import '../bin/src/record_worksheets_command.dart';
 import '../bin/src/worksheet_hand.dart';
 
 List<Card> h(String s) => Card.parseAll(s);
@@ -218,13 +219,7 @@ void main() {
         ('$melded 8♥', 'Q♥', const BigGin(), ['gin']),
       ]) {
         final [mine, other] = play(
-          start(
-            mine: hand,
-            theirs: theirs,
-            draws: draw,
-            dealer: 1,
-            handNo: 3,
-          ),
+          start(mine: hand, theirs: theirs, draws: draw, dealer: 1, handNo: 3),
           [const PassUpcard(), const PassUpcard(), const DrawStock(), last],
         );
         expect(steps(mine).last, {'do': written});
@@ -276,5 +271,89 @@ void main() {
     expect(drawn(theirs), ['7c']);
     expect(jsonEncode(mine.toJson()), isNot(contains('7c')));
     expect(jsonEncode(theirs.toJson()), isNot(contains('Kd')));
+  });
+
+  group('a whole game', () {
+    /// Compares three moves, or two if there are no more, and likes the last
+    /// one it compares best; of all moves, a knock.
+    JudgedMoves judge(
+      SeatKnowledge seen,
+      List<Action> legal, {
+      required bool all,
+    }) {
+      final knock = legal.whereType<Knock>().firstOrNull;
+      final moves = all
+          ? legal
+          : [...legal.take(2), ?knock ?? legal.elementAtOrNull(2)];
+      return (
+        moves: moves,
+        chances: [for (var i = 0; i < moves.length; i++) 0.25 + i / 100],
+      );
+    }
+
+    List<Map<String, Object?>> read(List<String> lines) => [
+      for (final line in lines) jsonDecode(line) as Map<String, Object?>,
+    ];
+    List<Map<String, Object?>> sheetsOf(WorksheetGame game) => [
+      for (final hand in read(game.hands))
+        for (final step in hand['steps']! as List)
+          if ((step as Map)['sheet'] case final Map<String, Object?> sheet)
+            sheet,
+    ];
+
+    test('has a line per seat with a sheet, and a position per real '
+        'decision', () {
+      final game = playWorksheets(5, [judge, judge])!;
+      final order = [
+        for (final hand in read(game.hands))
+          2 * (hand['hand']! as int) + (hand['seat']! as int),
+      ];
+      expect(order, [...order]..sort());
+      expect(order.toSet(), hasLength(order.length));
+      expect(sheetsOf(game), hasLength(game.decisions));
+      expect(game.positions, hasLength(game.decisions));
+      for (final (i, text) in game.positions.indexed) {
+        final line = readPositionLine(
+          text,
+          path: 'positions',
+          number: i + 1,
+          labels: Labels.valuesAndErrors,
+        );
+        final compared = judge(
+          SeatKnowledge.of(viewFor(line.state, line.state.turn)),
+          line.legal,
+          all: false,
+        ).moves;
+        for (final move in line.legal) {
+          final at = compared.indexOf(move);
+          expect(
+            line.values![move.id],
+            closeTo(at < 0 ? 25 - 1000 : 25 + at, 1e-9),
+          );
+        }
+        expect(line.stdErrors!.values, everyElement(0));
+      }
+    });
+
+    test('every third real decision is judged, and only those are '
+        'positions', () {
+      final game = playWorksheets(5, [judge, judge], judgeEvery: 3)!;
+      final sheets = sheetsOf(game);
+      final judged = sheets.where((s) => s.containsKey('judge'));
+      expect(judged, hasLength(game.decisions ~/ 3));
+      expect(game.positions, hasLength(game.decisions ~/ 3));
+      for (final position in read(game.positions)) {
+        expect(
+          (position['values']! as Map).values,
+          everyElement(greaterThan(0)),
+        );
+      }
+    });
+
+    test('is left out if a hand has too many moves', () {
+      // The longest hand of this game has more than 20 moves.
+      expect(playWorksheets(5, [judge, judge]), isNotNull);
+      expect(playWorksheets(5, [judge, judge], mostMoves: 20), isNull);
+    });
   });
 }
